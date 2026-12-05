@@ -1,0 +1,58 @@
+body { background: var(--void); padding: 18px; min-height: 100vh; }
+main { max-width: 1100px; margin: 0 auto; }
+h1 { margin: 0; font-weight: 400; }
+.cols { display: flex; flex-wrap: wrap; }
+.col { padding: 16px 20px; }
+.left { flex: 1 1 380px; max-width: 460px; border-right: 1px solid var(--line2); display: flex; flex-direction: column; gap: 18px; }
+.right { flex: 999 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.right > .block { padding-bottom: 14px; margin-bottom: 6px; border-bottom: 1px solid var(--line2); }
+#hotkey-problem:empty { display: none; }
+.block { display: flex; flex-direction: column; gap: 7px; }
+.h { font-size: 16px; color: var(--gold); }
+.hint { font-size: 13px; color: var(--dim); line-height: 1.4; }
+.status { font-size: 14px; color: var(--note); min-height: 1em; }
+.inline { display: flex; gap: 8px; align-items: center; }
+input[type="text"], input[type="number"], select {
+  height: 38px; padding: 0 10px; background: #0e0c0a; border: 1px solid #3a3226; color: var(--text); font: inherit; font-size: 15px;
+}
+input[type="text"] { flex: 1; min-width: 0; }
+#char-builds { flex: 1; min-width: 0; }
+.h2 { margin-top: 6px; font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.06em; }
+.char-row { display: flex; gap: 6px; }
+.char-row > button.pick { flex: 1; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 12px; }
+.char-row .sub { font-size: 12px; color: var(--dim); }
+.char-row > button.remove { width: 40px; padding: 0; color: var(--dim); }
+input[type="number"] { width: 90px; }
+input:focus, select:focus, button:focus-visible, summary:focus-visible { outline: 1px solid var(--select-line); outline-offset: 1px; }
+button {
+  height: 38px; padding: 0 14px; background: #17130a; border: 1px solid var(--frame); color: var(--text); font: inherit; font-size: 15px; cursor: pointer;
+}
+button:hover { border-color: var(--frame-hi); }
+button.primary { background: #2a2310; border-color: var(--frame-hi); color: #ffe9a8; font-family: var(--display); font-variant: small-caps; font-size: 16px; }
+button:disabled { opacity: 0.5; cursor: default; }
+.card { border: 1px solid #2f281d; background: #120f0c; padding: 10px 12px; }
+.card-title { font-size: 18px; color: var(--text); }
+.list { display: flex; flex-direction: column; gap: 5px; }
+.list button { display: flex; justify-content: space-between; align-items: center; height: auto; min-height: 40px; text-align: left; background: #120f0c; border-color: #2f281d; color: var(--note); }
+.list button[aria-checked="true"] { background: var(--select); border-color: var(--select-line); color: var(--text); }
+details { border: 1px solid #2f281d; padding: 8px 10px; }
+summary { cursor: pointer; color: var(--note); font-size: 14px; }
+.sets { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
+.sets label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--dim); }
+.level { margin-top: 10px; font-size: 13px; color: var(--dim); }
+.level label { flex: 1; }
+.gear { display: flex; flex-direction: column; }
+.gear-row { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.gear-row .slot { color: var(--note); }
+.gear-row .name { font-family: var(--display); font-variant: small-caps; }
+.rare { color: var(--rare); } .unique { color: var(--unique); } .magic { color: var(--magic); } .normal { color: var(--text); }
+.warnings { margin-top: 10px; font-size: 13px; color: var(--warn); line-height: 1.45; }
+.hotkey-box {
+  flex: 1; min-height: 38px; display: flex; align-items: center; padding: 0 12px;
+  background: #0e0c0a; border: 1px solid #3a3226; color: var(--text); font-size: 16px; font-variant-numeric: tabular-nums;
+}
+.hotkey-box.recording { border-color: var(--select-line); color: var(--select-line); }
+.diag { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; font-size: 13px; }
+.diag dt { color: var(--dim); }
+.diag dd { margin: 0; color: var(--note); overflow-wrap: anywhere; }
+.foot { padding: 9px 20px; border-top: 1px solid var(--line2); font-size: 12px; color: var(--dim); }

@@ -1,0 +1,21 @@
+Item Class: Rings
+Rarity: Rare
+Dusk Coil
+Two-Stone Ring
+--------
+Requirements:
+Level: 64
+--------
+Item Level: 84
+--------
+{ Implicit Modifier — Elemental, Fire, Cold, Resistance }
++15% to Fire and Cold Resistances (implicit)
+--------
+{ Prefix Modifier "Rotund" (Tier: 3) — Life }
++81(70-84) to maximum Life
+{ Suffix Modifier "of the Thunderhead" (Tier: 3) — Elemental, Lightning, Resistance }
++40(36-41)% to Lightning Resistance
+{ Suffix Modifier "of Bameth" (Tier: 4) — Chaos, Resistance }
++19(16-20)% to Chaos Resistance
+{ Suffix Modifier "of the Wind" (Tier: 6) — Attribute }
++22(18-22) to Dexterity

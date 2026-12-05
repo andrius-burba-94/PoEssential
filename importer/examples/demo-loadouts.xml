@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding>
+<Build level="90" className="Ranger" ascendClassName="Pathfinder" targetVersion="3_0" mainSocketGroup="1"><PlayerStat stat="FullDPS" value="1420000"/><PlayerStat stat="TotalDPS" value="212000"/><PlayerStat stat="TotalDot" value="1210000"/><PlayerStat stat="Life" value="5120"/><PlayerStat stat="TotalEHP" value="38200"/><PlayerStat stat="FireResist" value="76"/><PlayerStat stat="ColdResist" value="75"/><PlayerStat stat="LightningResist" value="75"/><PlayerStat stat="ChaosResist" value="-8"/></Build>
+<Items activeItemSet="3">
+<Item id="1">
+Rarity: UNIQUE
+Goldrim
+Leather Cap
+Variant: Pre 3.0.0
+Variant: Current
+Selected Variant: 2
+Implicits: 0
++(30-50) to Evasion Rating
+10% increased Rarity of Items found
+{variant:1}+(20-30)% to all Elemental Resistances
+{variant:2}{range:0.6}+(30-40)% to all Elemental Resistances
+Reflects 4 Physical Damage to Melee Attackers
+</Item>
+<Item id="2">
+Rarity: RARE
+Viper Fang
+Legion Sword
+Item Level: 84
+Quality: 20
+Sockets: G-G-R
+LevelReq: 62
+Implicits: 1
+40% increased Global Accuracy Rating
+Adds 37 to 68 Chaos Damage
+142% increased Physical Damage
+Adds 14 to 28 Physical Damage
+18% increased Attack Speed
+</Item>
+<Item id="3">
+Rarity: RARE
+Storm Loop
+Two-Stone Ring
+Unique ID: abc123
+Item Level: 84
+LevelReq: 64
+Implicits: 1
+{tags:resistance}+14% to Fire and Cold Resistances
++72 to maximum Life
+{fractured}+38% to Lightning Resistance
++24% to Chaos Resistance
+{crafted}+21 to Intelligence
+</Item>
+<Item id="4">
+Rarity: RARE
+Doom Visor
+Lion Pelt
+Item Level: 85
+Implicits: 0
++94 to maximum Life
+68% increased Evasion Rating
++41% to Cold Resistance
++45% to Lightning Resistance
++29% to Fire Resistance
+</Item>
+<Item id="5">
+Rarity: NORMAL
+Rusted Sword
+Implicits: 1
+40% increased Global Accuracy Rating
+</Item>
+<ItemSet id="1" title="Leveling {1}" useSecondWeaponSet="false"><Slot name="Weapon 1" itemId="5"/><Slot name="Helmet" itemId="1"/></ItemSet>
+<ItemSet id="2" title="Acts {2}" useSecondWeaponSet="false"><Slot name="Weapon 1" itemId="2"/><Slot name="Helmet" itemId="1"/></ItemSet>
+<ItemSet id="3" title="Endgame {3}" useSecondWeaponSet="false"><Slot name="Weapon 1" itemId="2"/><Slot name="Helmet" itemId="4"/><Slot name="Ring 1" itemId="3"/></ItemSet>
+<ItemSet id="4" title="Budget {4}" useSecondWeaponSet="false"><Slot name="Weapon 1" itemId="2"/><Slot name="Helmet" itemId="1"/><Slot name="Ring 1" itemId="3"/></ItemSet>
+</Items>
+<Skills activeSkillSet="2">
+<SkillSet id="1" title="Leveling {1}"><Skill enabled="true" slot="Weapon 1"><Gem nameSpec="Viper Strike" level="20" quality="20" enabled="true"/><Gem nameSpec="Added Chaos Damage" level="20" quality="20" enabled="true"/></Skill></SkillSet>
+<SkillSet id="2" title="Main {2,3,4}"><Skill enabled="true" slot="Weapon 1"><Gem nameSpec="Viper Strike" level="20" quality="20" enabled="true"/><Gem nameSpec="Added Chaos Damage" level="20" quality="20" enabled="true"/><Gem nameSpec="Void Manipulation" level="20" quality="20" enabled="true"/></Skill></SkillSet>
+</Skills>
+<Tree activeSpec="3">
+<Spec title="Leveling Lv 1-40 {1}" treeVersion="3_25" classId="2" ascendClassId="3" nodes="1,2,3" masteryEffects=""><URL>https://www.pathofexile.com/passive-skill-tree/AAAA</URL><Sockets></Sockets></Spec>
+<Spec title="Acts 6-10 Lv 40-70 {2}" treeVersion="3_25" classId="2" ascendClassId="3" nodes="1,2,3" masteryEffects=""><URL>https://www.pathofexile.com/passive-skill-tree/AAAA</URL><Sockets></Sockets></Spec>
+<Spec title="Endgame Lv 70+ {3}" treeVersion="3_25" classId="2" ascendClassId="3" nodes="1,2,3" masteryEffects=""><URL>https://www.pathofexile.com/passive-skill-tree/AAAA</URL><Sockets></Sockets></Spec>
+<Spec title="Endgame budget {4}" treeVersion="3_25" classId="2" ascendClassId="3" nodes="1,2,3" masteryEffects=""><URL>https://www.pathofexile.com/passive-skill-tree/AAAA</URL><Sockets></Sockets></Spec>
+</Tree>
+<Config activeConfigSet="2">
+<ConfigSet id="1" title="Leveling {1}"><Input name="enemyIsBoss" string="None"/></ConfigSet>
+<ConfigSet id="2" title="Mapping {2,3,4}"><Input name="enemyIsBoss" string="Pinnacle"/><Input name="multiplierPoisonOnEnemy" number="25"/></ConfigSet>
+</Config>
+</PathOfBuilding>

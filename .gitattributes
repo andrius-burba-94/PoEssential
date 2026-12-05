@@ -1,0 +1,6 @@
+# Store text with LF; Windows batch files keep CRLF so cmd.exe runs them correctly.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+# Big generated game data: don't show diffs.
+importer/data/generated/*.json -diff linguist-generated=true

@@ -1,0 +1,17 @@
+# Dependencies and build output
+node_modules/
+dist/
+
+# Raw RePoE downloads (re-created by `npm run data` in importer/); data/generated is committed
+importer/data/repoe/
+
+# Logs and temp files
+*.log
+*.tmp
+*.bak
+
+# OS / editor
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/

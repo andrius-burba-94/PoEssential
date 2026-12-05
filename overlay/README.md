@@ -1,0 +1,106 @@
+# PoE Build Checker: overlay
+
+Hover an item in Path of Exile 1, press **Ctrl+D**, and a PoE-styled panel shows how the item
+compares with your guide's item for that slot. It uses `../importer` for guides, stats and the
+matcher.
+
+## Start it
+
+Double-click **`start-overlay.cmd`**, or run `.\start-overlay.cmd` in this folder. It builds
+everything and starts the app.
+
+- **Tray icon:** the app lives in the system tray as a gold diamond icon, bottom right near the
+  clock. Windows may hide it under the **^** arrow.
+- **Tray menu:** Settings, Loadout, "Check item in clipboard" and Quit.
+- **First start:** the **Build & Guide** window opens. Paste a pobb.in / poe.ninja / Maxroll
+  link or a PoB code and click **Import**, then pick a loadout. Guides that don't link their sets
+  open "Pick tree, items and skills myself", where you can also pick sets by character level.
+- **In game:** PoE must run in **Windowed Fullscreen**. Hover an item and press **Ctrl+D**. Close
+  the panel with **Esc**, by moving the mouse away, or by pressing Ctrl+D again.
+- **Without the game:** copy an item's text and use **Check item in clipboard** (tray menu or
+  settings window).
+- **Change the hotkey:** click **Change…** and press the keys you want. It refuses keys that
+  clash with the game or that another program (e.g. Awakened PoE Trade) already uses.
+- **Troubleshooting:** the **Status** section of the settings window shows whether PoE is
+  detected, whether the hotkey is on, and what happened on the last press. Everything is also
+  logged to `%APPDATA%\@poe-build-checker\overlay\overlay.log`. For programs other than PoE only
+  their file name is logged.
+
+## Your character's DPS / life / EHP (Path of Building)
+
+Under **Characters** in the settings window you can keep several characters (yours, an alt, a
+friend's) and switch between them there or from the tray menu (**Character**). Add one by:
+- **A saved PoB build:** picked from the list of builds in Path of Building's default folder
+  (`Documents\Path of Building\Builds`).
+- **Open PoB file…:** any `.xml` build from any folder, e.g. one someone sent you.
+- **A PoB code or link** (pobb.in, poe.ninja, Maxroll, pastebin…), including other people's
+  characters.
+
+Defaults and syncing:
+- **First start:** with no character yet, the most recently saved build in PoB's folder is used
+  automatically.
+- **Kept in sync:** characters from a PoB file follow the file. Re-import your character in PoB
+  (Import/Export → Import character) and save, and the overlay reloads it on the next item check.
+  Characters from a code or link are a snapshot.
+
+The overlay then adds a **"Your character · if equipped"** panel under the guide check:
+- **Stats:** DPS (Full DPS when the build uses it), DoT and hit DPS, life, ES, mana, EHP,
+  resistances, suppression, block, armour, evasion and movement speed. Each shows before → after
+  with the change; rows that don't change are greyed out.
+- **Warnings:** a capped resistance dropping below cap, suppression under 100%, unmet
+  Str/Dex/Int requirements (and which item or gem needs them), reservation over 100%, and the
+  item not having the sockets or links for the gems you have in that slot.
+- **Slot:** it uses the slot the guide check chose, with the other slots summarised underneath.
+
+**How it works:**
+- **No new runtime:** it runs **your installed Path of Building** (found in
+  `%APPDATA%\Path of Building Community`) headless in a background process, using PoB's own
+  `lua51.dll` (LuaJIT). Nothing extra is downloaded or compiled.
+- **Same maths as PoB's tooltip:** it uses the "equipping this item will give you" calculation
+  (`calcsTab:GetMiscCalculator()` with the item swapped into the slot).
+- **Read-only:** PoB's files and settings are never written.
+- **Speed:** starting PoB takes about 6 s and loading a character a few more, once, in the
+  background. After that each item takes **about 30–150 ms**.
+
+Files:
+- `pob/bridge.lua`: the headless bridge, adapted from PoB's MIT-licensed
+  `src/HeadlessWrapper.lua` v2.69.0.
+- `pob/_SimpleGraphic.def.lua`: copied unchanged from PoB v2.69.0.
+- `src/main/pob/`: the koffi Lua host, the child process, the engine client and the stat/warning
+  logic (`impact.ts`, tested).
+
+## How it works, and GGG's rules
+
+| | |
+|---|---|
+| Hotkey | Registered only while PoE (`PathOfExile*.exe` with the window title "Path of Exile") is the active window. This is checked about three times a second by reading the foreground window's title and process name. PoE2 is excluded. |
+| Item copy | One press sends exactly one **Ctrl+Alt+C** to the game (advanced copy: tiers and affix names), reads the clipboard once, and then puts back what you had copied before. Nothing is automated or repeated, and the game's memory and files are never touched. |
+| Overlay | Frameless, transparent, always on top, click-through and never focused, so the game keeps keyboard and mouse. It appears next to the cursor. |
+| Data | Settings and the imported guide (its XML) are saved in `%APPDATA%\@poe-build-checker\overlay\settings.json`. No GGG API calls are made yet; character import comes in a later step. |
+| Disclaimer | Shown in the settings window and the tray menu: "This product isn't affiliated with or endorsed by Grinding Gear Games in any way." |
+
+## For development
+
+- `npm run build`: compiles `src/main` (TypeScript) into `dist/main`. The renderer
+  (`src/renderer`) is plain HTML, CSS and JS.
+- **Self-test.** It sends no keys and doesn't touch your saved settings. It imports a guide,
+  checks the items, saves screenshots of the overlay and the settings window, then exits. Use
+  absolute paths:
+  ```powershell
+  node_modules\electron\dist\electron.exe . --self-test --guide C:\path\guide.txt --item C:\path\item1.txt --item C:\path\item2.txt --shots C:\path\shots
+  ```
+- **Stack:** Electron 45.3.4. Windows calls go through `koffi` 3.3.8, which needs no compiler.
+  npm 11 blocks install scripts by default: koffi's is approved in `package.json` (`allowScripts`),
+  and Electron's binary is fetched with `node node_modules\electron\install.js` (start-overlay.cmd
+  does this).
+
+## Not done yet
+
+- **Official character sign-in:** waits for GGG to issue an app ID. Until then the character
+  comes from PoB, with gear changes picked up when you re-pick it.
+- **PoB extras:** jewel and cluster-jewel swaps aren't evaluated by PoB yet (they need tree
+  re-calculation), and gem colours aren't checked, only links and socket counts.
+- **Custom targets:** the Item Targets editor UI, Quick Setup window and auto-switching loadouts
+  by level from Client.txt.
+- **Releases:** an installer or auto-update, the app icon and bundled PoE-like fonts (it uses
+  Georgia small caps for now).

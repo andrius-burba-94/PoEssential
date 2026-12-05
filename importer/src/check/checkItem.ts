@@ -1,0 +1,251 @@
+import { parseItemText } from "../item.js";
+import type { Loadout, ParsedItem, PobBuild } from "../model.js";
+import { craftableAs, identifyAffix, summarizeAffixes, type AffixInfo, type AffixSummary } from "../stats/affixes.js";
+import { gameData, type GameData } from "../stats/data.js";
+import { isOneHand, isTwoHand, normalizeItem, statDefByKey, type NormalizedItem, type NormalizedMod } from "../stats/normalize.js";
+import { PSEUDO_STATS, isPseudoKey, statValue } from "../stats/pseudo.js";
+import { effectiveTargets, targetSetFromLoadout, type SlotTarget, type StatRequirement, type TargetOptions } from "./targets.js";
+
+export type RowStatus = "match" | "partial" | "missing";
+
+export interface CheckRow {
+  requirement: StatRequirement;
+  status: RowStatus;
+  value?: number;
+  tier?: number;
+  tierCount?: number;
+  affix?: "prefix" | "suffix";
+  /** For a missing stat: the bench can add it, as this affix type. */
+  craftable?: "prefix" | "suffix";
+  /** For unique rolls: 0 = worst, 1 = best. */
+  rollQuality?: number;
+}
+
+export type VerdictLevel = "strong" | "usable" | "weak" | "unique" | "other-item";
+
+export interface CheckResult {
+  slot: string;
+  target: SlotTarget;
+  item: { name: string; baseType?: string; rarity: string; itemClass?: string; itemLevel?: number };
+  base: "match" | "different" | "any";
+  itemLevelOk: boolean;
+  uniqueMatch?: boolean;
+  rows: CheckRow[];
+  /** Explicit lines the target doesn't ask for. */
+  extras: { text: string; affix?: "prefix" | "suffix"; tier?: number; crafted?: boolean }[];
+  affixes?: AffixSummary;
+  matched: number;
+  total: number;
+  /** 0..1, used to rank slots. */
+  score: number;
+  verdict: { level: VerdictLevel; label: string; detail: string };
+}
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+export function checkItem(itemOrText: ParsedItem | string, target: SlotTarget, data: GameData = gameData()): CheckResult {
+  const item = typeof itemOrText === "string" ? parseItemText(itemOrText) : itemOrText;
+  const n = normalizeItem(item, data);
+  const isUnique = item.rarity === "UNIQUE" || item.rarity === "RELIC";
+  const infos = new Map<NormalizedMod, AffixInfo>();
+  if (!isUnique) for (const m of n.mods) infos.set(m, identifyAffix(m, n.mods, n.ctx, data));
+  const affixes =
+    item.rarity === "RARE" || item.rarity === "MAGIC"
+      ? summarizeAffixes([...infos].map(([mod, info]) => ({ mod, info })), item.rarity, n.ctx.category)
+      : undefined;
+
+  const base: CheckResult["base"] = !target.baseTypes?.length
+    ? "any"
+    : n.ctx.baseType && target.baseTypes.includes(n.ctx.baseType)
+      ? "match"
+      : "different";
+  const itemLevelOk = target.minItemLevel === undefined || (item.itemLevel ?? 0) >= target.minItemLevel;
+  const summary = {
+    name: item.name,
+    baseType: n.ctx.baseType,
+    rarity: item.rarity,
+    itemClass: n.ctx.itemClass,
+    itemLevel: item.itemLevel,
+  };
+
+  const used = new Set<NormalizedMod>();
+  // Bench crafts only make sense on rare/magic items that aren't corrupted.
+  const craftHints = !target.unique && !isUnique && !item.corrupted;
+  const rows: CheckRow[] = target.stats.map((req) => evaluate(req, n, infos, used, data, craftHints));
+
+  const extras = n.mods
+    .filter((m) => m.source.section === "explicit" && !used.has(m))
+    .map((m) => {
+      const info = infos.get(m) ?? {};
+      return { text: m.text, ...(info.affix ? { affix: info.affix } : {}), ...(info.tier ? { tier: info.tier } : {}), ...(info.crafted ? { crafted: true } : {}) };
+    });
+
+  const matched = rows.filter((r) => r.status === "match").length;
+  const partial = rows.filter((r) => r.status === "partial").length;
+  const missing = rows.filter((r) => r.status === "missing");
+
+  // Unique targets: right item or not, then roll quality.
+  if (target.unique) {
+    const uniqueMatch = item.name.toLowerCase() === target.unique.toLowerCase();
+    const rolls = rows.map((r) => r.rollQuality).filter((q): q is number => q !== undefined);
+    const quality = rolls.length ? rolls.reduce((a, b) => a + b, 0) / rolls.length : 1;
+    return {
+      slot: target.slot,
+      target,
+      item: summary,
+      base,
+      itemLevelOk,
+      uniqueMatch,
+      rows,
+      extras: uniqueMatch ? [] : extras,
+      affixes,
+      matched,
+      total: rows.length,
+      score: uniqueMatch ? 0.5 + quality / 2 : 0,
+      verdict: uniqueMatch
+        ? {
+            level: "unique",
+            label: "Guide unique",
+            detail: rolls.length ? `The exact item the guide uses. Rolls are ${pct(quality)} of the way to perfect.` : "The exact item the guide uses.",
+          }
+        : { level: "other-item", label: "Not the guide's item", detail: `The guide uses ${target.unique} here.` },
+    };
+  }
+
+  const must = rows.filter((r) => r.requirement.priority === "must");
+  const nice = rows.filter((r) => r.requirement.priority === "nice");
+  const points = (r: CheckRow) => (r.status === "match" ? 1 : r.status === "partial" ? 0.5 : 0);
+  const score = rows.length ? rows.reduce((s, r) => s + points(r), 0) / rows.length : 0;
+  const mustAll = must.every((r) => r.status === "match");
+  const niceOk = nice.filter((r) => r.status === "match").length >= target.niceAtLeast;
+
+  const craftable = missing.filter((r) => {
+    if (!r.craftable || !affixes) return false;
+    return r.craftable === "prefix" ? affixes.openPrefixes > 0 : affixes.openSuffixes > 0;
+  });
+  const parts = [`${matched} match`];
+  if (partial) parts.push(`${partial} low roll${partial > 1 ? "s" : ""}`);
+  if (missing.length) parts.push(`${missing.length} missing`);
+  let detail = `${parts.join(", ")}.`;
+  if (craftable.length) detail += ` ${craftable.length === 1 ? "One missing stat" : `${craftable.length} missing stats`} can be bench-crafted.`;
+  if (base === "different") detail += ` Different base than the guide (${target.baseTypes!.join(" / ")}).`;
+  if (!itemLevelOk) detail += ` Item level is below ${target.minItemLevel}.`;
+
+  let verdict: CheckResult["verdict"];
+  if (rows.length === 0) verdict = { level: "weak", label: "Nothing to check", detail: "This slot has no stats to compare." };
+  else if (mustAll && niceOk && itemLevelOk) verdict = { level: "strong", label: "Strong match", detail };
+  else if (score >= 0.6) verdict = { level: "usable", label: craftable.length ? "Usable, needs a craft" : "Usable", detail };
+  else verdict = { level: "weak", label: "Weak match", detail };
+
+  return { slot: target.slot, target, item: summary, base, itemLevelOk, rows, extras, affixes, matched, total: rows.length, score, verdict };
+}
+
+function evaluate(
+  req: StatRequirement,
+  n: NormalizedItem,
+  infos: Map<NormalizedMod, AffixInfo>,
+  used: Set<NormalizedMod>,
+  data: GameData,
+  craftHints: boolean,
+): CheckRow {
+  const value = statValue(req.key, n.mods);
+  // Which lines supplied the value (for tiers and the "not in guide" list).
+  const pseudo = isPseudoKey(req.key) ? PSEUDO_STATS[req.key] : undefined;
+  const lines = n.mods.filter((m) =>
+    pseudo ? (m.parts ?? []).some((p) => pseudo.parts[p.statId] !== undefined) : m.key === req.key,
+  );
+  for (const l of lines) used.add(l);
+
+  if (value === undefined) {
+    const def = pseudo || !craftHints ? undefined : statDefByKey(req.key, data);
+    const craftable = def ? craftableAs(def.ids, n.ctx, data) : undefined;
+    return { requirement: req, status: "missing", ...(craftable ? { craftable } : {}) };
+  }
+
+  let status: RowStatus = "match";
+  if (req.min !== undefined && value < req.min) status = "partial";
+  if (req.max !== undefined && value > req.max) status = "partial";
+
+  const row: CheckRow = { requirement: req, status, value };
+  const explicitLine = lines.find((l) => l.source.section === "explicit");
+  const info = explicitLine ? infos.get(explicitLine) : undefined;
+  if (info?.tier) {
+    row.tier = info.tier;
+    if (info.tierCount) row.tierCount = info.tierCount;
+  }
+  if (info?.affix) row.affix = info.affix;
+  if (req.range) {
+    const span = req.range.max - req.range.min;
+    row.rollQuality = span === 0 ? 1 : Math.min(1, Math.max(0, (value - req.range.min) / span));
+  }
+  return row;
+}
+
+// ---- Which slots an item can go in ----
+
+const SLOT_BY_CLASS: Record<string, string[]> = {
+  Ring: ["Ring 1", "Ring 2", "Ring 3"],
+  Amulet: ["Amulet"],
+  Belt: ["Belt"],
+  Helmet: ["Helmet"],
+  "Body Armour": ["Body Armour"],
+  Gloves: ["Gloves"],
+  Boots: ["Boots"],
+  Shield: ["Weapon 2", "Weapon 2 Swap"],
+  Quiver: ["Weapon 2", "Weapon 2 Swap"],
+};
+
+export function slotsForItemClass(itemClass: string | undefined, available: string[]): string[] {
+  if (!itemClass) return [];
+  if (SLOT_BY_CLASS[itemClass]) return SLOT_BY_CLASS[itemClass]!.filter((s) => available.includes(s));
+  if (isOneHand(itemClass)) return ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"].filter((s) => available.includes(s));
+  if (isTwoHand(itemClass)) return ["Weapon 1", "Weapon 1 Swap"].filter((s) => available.includes(s));
+  if (/Flask$/.test(itemClass)) return available.filter((s) => /^Flask \d$/.test(s));
+  if (itemClass === "Jewel") return available.filter((s) => /^Jewel \d+$/.test(s));
+  if (itemClass === "AbyssJewel") return available.filter((s) => /Abyssal Socket|^Jewel \d+$/.test(s));
+  return [];
+}
+
+/** Whether a candidate's class can stand in for the guide item's class in a slot. */
+function compatible(candidateClass: string | undefined, guideBase: string | undefined, data: GameData): boolean {
+  const guideClass = guideBase ? data.bases[guideBase]?.c : undefined;
+  if (!candidateClass || !guideClass) return true;
+  if (candidateClass === guideClass) return true;
+  if (isOneHand(candidateClass) && isOneHand(guideClass)) return true;
+  if (isTwoHand(candidateClass) && isTwoHand(guideClass)) return true;
+  if (/Flask$/.test(candidateClass) && /Flask$/.test(guideClass)) return true;
+  return false;
+}
+
+export interface SlotCheck {
+  best?: CheckResult;
+  /** Every slot the item was checked against, best first. */
+  results: CheckResult[];
+  itemClass?: string;
+}
+
+/** Checks an item against every target slot it could go in. */
+export function checkAgainstTargets(
+  itemOrText: ParsedItem | string,
+  targets: Record<string, SlotTarget>,
+  data: GameData = gameData(),
+): SlotCheck {
+  const item = typeof itemOrText === "string" ? parseItemText(itemOrText) : itemOrText;
+  const n = normalizeItem(item, data);
+  const slots = slotsForItemClass(n.ctx.itemClass, Object.keys(targets)).filter((s) =>
+    compatible(n.ctx.itemClass, targets[s]!.guideItem?.baseType, data),
+  );
+  const results = slots.map((s) => checkItem(item, targets[s]!, data)).sort((a, b) => b.score - a.score);
+  return { best: results[0], results, itemClass: n.ctx.itemClass };
+}
+
+/** Convenience: guide targets for a loadout, then checkAgainstTargets. */
+export function checkAgainstLoadout(
+  build: PobBuild,
+  loadout: Loadout,
+  itemOrText: ParsedItem | string,
+  options: TargetOptions = {},
+): SlotCheck {
+  const set = targetSetFromLoadout(build, loadout, options);
+  return checkAgainstTargets(itemOrText, effectiveTargets(set));
+}

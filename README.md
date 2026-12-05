@@ -1,0 +1,51 @@
+# PoEssential
+
+**The PoEssential companion for every exile.** Hover any item in Path of Exile 1, press a key,
+and see how it compares with your build guide, plus what it would do to your own character's
+DPS, life and EHP.
+
+- **Guide check:** which of the guide's mods the item has, at what value and tier, what's
+  missing, open prefixes and suffixes, and what the bench can craft.
+- **Your character:** Path of Building's own numbers (DPS, life, EHP, resistances), with warnings
+  for resistance caps, requirements and socket links.
+- **Guides with several loadouts** (leveling → endgame) follow PoB's own rules, imported from
+  pobb.in, poe.ninja, Maxroll, pastebin, a PoB code or an `.xml` file.
+- **Characters** come from your saved Path of Building builds and stay in sync when you re-save.
+- **A PoE-styled overlay** that follows GGG's third-party rules: one action per key press, no
+  memory reading.
+
+> This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
+## Layout
+
+| Folder | What's in it |
+|---|---|
+| [`importer/`](importer/) | TypeScript library: PoB build import (codes, links, XML, loadouts), item parsing, stat matching with bundled RePoE data, guide targets, and the `pob-import` / `pob-check` CLIs. 85 tests. |
+| [`overlay/`](overlay/) | Electron tray app: hotkey, PoE-styled overlay, settings window, and headless Path of Building through the user's own PoB install. |
+| [`poe1-build-item-checker-notes.md`](poe1-build-item-checker-notes.md) | Research, requirements and the plan, with what's done. |
+
+## Run it (Windows)
+
+Needs [Node.js](https://nodejs.org) 20+. For the DPS / life / EHP part, also needs
+[Path of Building Community](https://pathofbuilding.community).
+
+```powershell
+.\overlay\start-overlay.cmd
+```
+
+Then look for the gold diamond in the system tray. See [overlay/README.md](overlay/README.md) for
+details and [importer/README.md](importer/README.md) for the library and CLIs.
+
+## Status
+
+Steps 1–4 of the plan are done and work in game. Next: the Item Targets editor and Quick Setup
+window, switching loadouts by character level, in-game highlighting (stash regex / filter rules),
+and packaging.
+
+## Licences and credits
+
+- Ports logic from, and runs, [Path of Building Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding)
+  (MIT). See `importer/NOTICE.md`.
+- Game data from [RePoE](https://github.com/repoe-fork/repoe). Check its licence before
+  distributing.
+- Path of Exile is a trademark of Grinding Gear Games.

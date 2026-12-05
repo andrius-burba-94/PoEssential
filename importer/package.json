@@ -1,0 +1,36 @@
+{
+  "name": "@poe-build-checker/importer",
+  "version": "0.1.0",
+  "description": "Imports Path of Building (PoE1) builds from share codes, build-site links and XML, including multi-loadout builds.",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "pob-import": "dist/cli.js",
+    "pob-check": "dist/check-cli.js"
+  },
+  "files": ["dist", "data/generated", "NOTICE.md"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "cli": "tsx src/cli.ts",
+    "check": "tsx src/check-cli.ts",
+    "data": "tsx scripts/build-data.ts"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^4.5.0",
+    "pako": "^2.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/pako": "^2.0.3",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

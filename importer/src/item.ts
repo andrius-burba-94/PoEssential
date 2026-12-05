@@ -1,0 +1,310 @@
+import type { ModLine, ParsedItem } from "./model.js";
+
+/**
+ * Light item-text parser for both formats the tool sees:
+ *  - PoB's internal format (stored in build XML): "Rarity:", name, base, spec lines,
+ *    "Implicits: N", then mod lines with {brace} markers.
+ *  - The in-game clipboard format (Ctrl+C / Ctrl+Alt+C): "--------" sections, "(implicit)"
+ *    suffixes and, for advanced copy, "{ Prefix Modifier ... }" headers.
+ * It extracts structure (rarity, names, sockets, requirements, mod lines). Mapping mod text
+ * to stat ids is a later step (bundled RePoE data).
+ * Behaviour follows PoB's ItemClass:ParseRaw where it matters (src/Classes/Item.lua).
+ */
+
+const INFLUENCES: Record<string, string> = {
+  "Shaper Item": "shaper",
+  "Elder Item": "elder",
+  "Crusader Item": "crusader",
+  "Redeemer Item": "redeemer",
+  "Hunter Item": "hunter",
+  "Warlord Item": "warlord",
+  "Searing Exarch Item": "exarch",
+  "Eater of Worlds Item": "eater",
+};
+
+/** Spec names PoB understands (anything else with a colon after the header is a mod). */
+const KNOWN_SPECS = new Set([
+  "Unique ID", "Item Level", "Memory Strands", "Requires Class", "Class:", "Quality", "Sockets", "Radius",
+  "Limited to", "Version", "Variant", "Talisman Tier", "Armour", "Evasion Rating", "Evasion", "Energy Shield",
+  "Ward", "Requires Level", "Level", "LevelReq", "Has Alt Variant", "Has Alt Variant Two", "Has Alt Variant Three",
+  "Has Alt Variant Four", "Has Alt Variant Five", "Selected Version", "Selected Variant Group", "Selected Variant",
+  "Selected Alt Variant", "Selected Alt Variant Two", "Selected Alt Variant Three", "Selected Alt Variant Four",
+  "Selected Alt Variant Five", "Allow Duplicate Variants", "Has Variants", "Selected Variants", "League", "Crafted",
+  "Scourge", "Crucible", "Implicit", "Prefix", "Suffix", "Implicits", "Unreleased", "Upgrade", "Source",
+  "Cluster Jewel Skill", "Cluster Jewel Node Count", "Catalyst", "CatalystQuality", "Intangibility", "Note",
+  "Str", "Strength", "Dex", "Dexterity", "Int", "Intelligence", "Critical Strike Range", "Attacks per Second",
+  "Weapon Range", "Critical Strike Chance", "Physical Damage", "Elemental Damage", "Chaos Damage",
+  "Chance to Block", "Block chance", "Item Class", "Rarity", "Map Tier", "Stack Size",
+]);
+
+const FLAG_LINES: Record<string, keyof ParsedItem> = {
+  Corrupted: "corrupted",
+  Mirrored: "mirrored",
+  "Fractured Item": "fractured",
+  "Synthesised Item": "synthesised",
+  Unidentified: "unidentified",
+};
+
+export function parseItemText(raw: string): ParsedItem {
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  let i = 0;
+  let itemClass: string | undefined;
+  const classLine = lines[i];
+  if (classLine?.startsWith("Item Class:")) {
+    itemClass = classLine.slice("Item Class:".length).trim();
+    i++;
+  }
+  // PoB treats items without a Rarity line as uniques (wiki format).
+  let rarity = "UNIQUE";
+  const rarityMatch = /^Rarity: (\w+)/.exec(lines[i] ?? "");
+  if (rarityMatch?.[1]) {
+    rarity = rarityMatch[1].toUpperCase();
+    i++;
+  }
+  if (lines[i] === "--------") i++;
+  const name = lines[i];
+  if (!name) throw new Error("The item has no name line.");
+  const unidentified = lines.includes("Unidentified");
+
+  let baseType: string | undefined;
+  if (rarity === "NORMAL" || rarity === "MAGIC" || unidentified) {
+    baseType = rarity === "NORMAL" || unidentified ? name : undefined;
+    i++;
+  } else {
+    const next = lines[i + 1];
+    baseType = next && next !== "--------" ? next : undefined;
+    i += baseType ? 2 : 1;
+  }
+
+  const item: ParsedItem = {
+    rarity,
+    name,
+    baseType,
+    itemClass,
+    requirements: {},
+    mods: [],
+    corrupted: false,
+    mirrored: false,
+    fractured: false,
+    synthesised: false,
+    unidentified,
+    influences: [],
+    format: lines.some((l) => /^Implicits: \d+$/.test(l)) ? "pob" : "game",
+  };
+
+  const pob = item.format === "pob";
+  let implicitsLeft = 0;
+  let sawItemLevel = false;
+  let inModSections = false;
+  // In-game copies: once a section with explicit mods ends, what follows is flavour text,
+  // notes or status lines, never mods.
+  let explicitSectionDone = false;
+  let sectionHasExplicit = false;
+  // Advanced-copy header state for the following mod line(s).
+  let header: Partial<ModLine> | null = null;
+
+  for (; i < lines.length; i++) {
+    const line = lines[i]!;
+
+    if (line === "--------") {
+      if (!pob && sawItemLevel) inModSections = true;
+      if (!pob && sectionHasExplicit) explicitSectionDone = true;
+      sectionHasExplicit = false;
+      header = null;
+      continue;
+    }
+    const flag = FLAG_LINES[line];
+    if (flag) {
+      (item as unknown as Record<string, unknown>)[flag] = true;
+      continue;
+    }
+    const influence = INFLUENCES[line];
+    if (influence) {
+      item.influences.push(influence);
+      continue;
+    }
+    if (line === "Requirements:" || line === "Split") continue;
+    // Reminder text, as PoB detects it: "(Word..." or "(25% of ...".
+    if (/^\(\p{L}/u.test(line) || /^\(\d+%? of /.test(line)) {
+      while (i < lines.length && !lines[i]!.endsWith(")")) i++;
+      continue;
+    }
+    if (line.startsWith("{ ")) {
+      header = parseAdvancedHeader(line);
+      inModSections = true;
+      continue;
+    }
+
+    const spec = /^([A-Za-z ()]+:?): (.+)$/.exec(line) ?? /^(Requires \w+) (.+)$/.exec(line);
+    const specName = spec?.[1];
+    const specVal = spec?.[2] ?? "";
+    const isSpec =
+      specName !== undefined &&
+      (KNOWN_SPECS.has(specName) || /^Quality \(/.test(specName) || (!pob && !inModSections));
+    if (isSpec && specName) {
+      applySpec(item, specName, specVal, (n) => {
+        implicitsLeft = n;
+      });
+      if (specName === "Item Level") sawItemLevel = true;
+      continue;
+    }
+    // In-game copies list properties (e.g. "One Handed Sword") before the mod sections.
+    if (!pob && (!inModSections || explicitSectionDone)) continue;
+
+    const mod = parseModLine(line, pob && implicitsLeft > 0 ? "implicit" : "explicit", header);
+    item.mods.push(mod);
+    if (mod.section === "explicit") sectionHasExplicit = true;
+    if (pob && implicitsLeft > 0) implicitsLeft--;
+  }
+  return item;
+}
+
+function applySpec(item: ParsedItem, name: string, val: string, setImplicits: (n: number) => void): void {
+  const num = (s: string) => {
+    const m = /-?\d+(\.\d+)?/.exec(s);
+    return m ? Number(m[0]) : undefined;
+  };
+  switch (name) {
+    case "Unique ID":
+      item.uniqueId = val;
+      break;
+    case "Item Level":
+      item.itemLevel = num(val);
+      break;
+    case "Quality":
+      item.quality = num(val);
+      break;
+    case "Sockets":
+      item.sockets = val.trim();
+      break;
+    case "LevelReq":
+    case "Level":
+      item.requirements.level = num(val);
+      break;
+    case "Requires Level": {
+      item.requirements.level = num(val);
+      for (const m of val.matchAll(/(\d+) (Str|Dex|Int)/g)) {
+        const key = m[2]!.toLowerCase() as "str" | "dex" | "int";
+        item.requirements[key] = Number(m[1]);
+      }
+      break;
+    }
+    case "Str":
+    case "Strength":
+      item.requirements.str = num(val);
+      break;
+    case "Dex":
+    case "Dexterity":
+      item.requirements.dex = num(val);
+      break;
+    case "Int":
+    case "Intelligence":
+      item.requirements.int = num(val);
+      break;
+    case "Implicits":
+      setImplicits(num(val) ?? 0);
+      break;
+    case "Variant": {
+      // "{ver}Name" is kept for backwards compatibility in PoB.
+      const m = /^\{[\w]+\}(.+)$/.exec(val);
+      (item.variantNames ??= []).push(m?.[1] ?? val);
+      break;
+    }
+    case "Selected Variant":
+      item.selectedVariant = num(val);
+      break;
+    case "Item Class":
+      item.itemClass = val;
+      break;
+    default:
+      break;
+  }
+}
+
+/** Parses "{ Prefix Modifier "Hale" (Tier: 2) — Life }" style headers from Ctrl+Alt+C. */
+function parseAdvancedHeader(line: string): Partial<ModLine> {
+  const h: Partial<ModLine> = {};
+  const body = line.replace(/^\{\s*/, "").replace(/\s*\}$/, "");
+  if (/Implicit Modifier/i.test(body)) h.section = "implicit";
+  if (/Enchant|Enhancement/i.test(body)) h.section = "enchant";
+  if (/Prefix Modifier/i.test(body)) h.affix = "prefix";
+  if (/Suffix Modifier/i.test(body)) h.affix = "suffix";
+  if (/Master Crafted/i.test(body)) h.crafted = true;
+  if (/Fractured/i.test(body)) h.fractured = true;
+  const name = /Modifier "([^"]*)"/.exec(body)?.[1];
+  if (name) h.affixName = name;
+  const tier = /\((?:Tier|Rank): (\d+)\)/.exec(body)?.[1];
+  if (tier) h.tier = Number(tier);
+  const tags = /[—–-]\s*([A-Za-z, ]+)\s*$/.exec(body)?.[1];
+  if (tags && !/Modifier/.test(tags)) h.tags = tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+  return h;
+}
+
+function parseModLine(rawLine: string, section: ModLine["section"], header: Partial<ModLine> | null): ModLine {
+  const mod: ModLine = { text: "", section, ...(header ?? {}) };
+  if (header?.section) mod.section = header.section;
+  const flags: string[] = [];
+  let text = rawLine.replace(/\{(\w*):?([^}]*)\}/g, (_m, key: string, val: string) => {
+    switch (key) {
+      case "variant":
+        mod.variants = (val.match(/\d+/g) ?? []).map(Number);
+        break;
+      case "tags":
+        mod.tags = (val.match(/[A-Za-z_]+/g) ?? []).map((t) => t.toLowerCase());
+        break;
+      case "range":
+        mod.range = Number(val);
+        break;
+      case "crafted":
+        mod.crafted = true;
+        break;
+      case "fractured":
+        mod.fractured = true;
+        break;
+      case "implicit":
+        mod.section = "implicit";
+        break;
+      case "enchant":
+        mod.section = "enchant";
+        break;
+      case "":
+        break;
+      default:
+        if (val === "") flags.push(key);
+        break;
+    }
+    return "";
+  });
+  // In-game suffix markers.
+  const suffixes: [RegExp, (m: ModLine) => void][] = [
+    [/ \(implicit\)$/, (m) => (m.section = "implicit")],
+    [/ \(enchant\)$/, (m) => (m.section = "enchant")],
+    [/ \(crafted\)$/, (m) => (m.crafted = true)],
+    [/ \(fractured\)$/, (m) => (m.fractured = true)],
+    [/ \((scourge|crucible)\)$/, () => flags.push("scourge-or-crucible")],
+  ];
+  for (const [re, apply] of suffixes) {
+    if (re.test(text)) {
+      apply(mod);
+      text = text.replace(re, "");
+    }
+  }
+  mod.text = text.trim();
+  if (flags.length) mod.flags = flags;
+  return mod;
+}
+
+/** The mods that apply for the item's selected variant (all mods for items without variants). */
+export function activeMods(item: ParsedItem, variant = item.selectedVariant): ModLine[] {
+  if (!item.variantNames?.length || variant === undefined) return item.mods;
+  return item.mods.filter((m) => !m.variants || m.variants.includes(variant));
+}
+
+export function displayName(item: ParsedItem): string {
+  if (item.baseType && item.baseType !== item.name) return `${item.name}, ${item.baseType}`;
+  return item.name;
+}

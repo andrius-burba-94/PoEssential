@@ -1,0 +1,149 @@
+import { gameData, type GameData, type ModDef } from "./data.js";
+import type { ItemContext, NormalizedMod } from "./normalize.js";
+
+export interface AffixInfo {
+  affix?: "prefix" | "suffix";
+  /** 1 = best tier this base can roll for that mod. */
+  tier?: number;
+  tierCount?: number;
+  modId?: string;
+  crafted?: boolean;
+  hybrid?: boolean;
+  /** Roll range of the best tier, for "how good could this be". */
+  bestRange?: { min: number; max: number };
+}
+
+/** PoE rule: the first spawn tag the base has decides the weight. */
+export function spawnWeight(mod: ModDef, tags: string[]): number {
+  for (const [tag, w] of mod.sw) if (tags.includes(tag)) return w;
+  return 0;
+}
+
+const within = (raw: number, a: number, b: number) => raw >= Math.min(a, b) - 1e-9 && raw <= Math.max(a, b) + 1e-9;
+
+function fits(mod: ModDef, parts: { statId: string; raw: number }[]): boolean {
+  return parts.every((p) => {
+    const s = mod.st.find(([id]) => id === p.statId);
+    return s ? within(p.raw, s[1], s[2]) : false;
+  });
+}
+
+const toAffix = (a: "p" | "s") => (a === "p" ? "prefix" : "suffix");
+
+/** Works out whether an explicit line is a prefix or a suffix, and its tier. */
+export function identifyAffix(
+  nm: NormalizedMod,
+  all: NormalizedMod[],
+  ctx: ItemContext,
+  data: GameData = gameData(),
+): AffixInfo {
+  const src = nm.source;
+  if (src.section !== "explicit") return {};
+  // In-game advanced copy already says it.
+  if (src.affix) return { affix: src.affix, ...(src.tier ? { tier: src.tier } : {}), ...(src.crafted ? { crafted: true } : {}) };
+
+  const parts = nm.parts ?? [];
+  if (parts.length === 0) return {};
+  const ids = parts.map((p) => p.statId);
+  const candidates = (data.modsByStat.get(ids[0]!) ?? []).filter((m) => ids.every((id) => m.st.some(([s]) => s === id)));
+  if (candidates.length === 0) return {};
+
+  if (src.crafted) {
+    const crafted = candidates.filter((m) => m.c);
+    const pick = crafted.find((m) => !!ctx.itemClass && m.bc?.includes(ctx.itemClass)) ?? crafted.find((m) => m.bc) ?? crafted[0];
+    return pick ? { affix: toAffix(pick.a), crafted: true, modId: pick.id } : { crafted: true };
+  }
+
+  const exact = candidates.filter((m) => !m.c && !m.e && m.st.length === ids.length && spawnWeight(m, ctx.tags) > 0);
+  const fit = exact.find((m) => fits(m, parts));
+  if (fit) {
+    const ladder = exact.filter((m) => m.t === fit.t).sort((a, b) => b.l - a.l);
+    const best = ladder[0]!.st.find(([id]) => id === ids[0]);
+    return {
+      affix: toAffix(fit.a),
+      tier: ladder.indexOf(fit) + 1,
+      tierCount: ladder.length,
+      modId: fit.id,
+      ...(best ? { bestRange: { min: Math.min(best[1], best[2]), max: Math.max(best[1], best[2]) } } : {}),
+    };
+  }
+
+  // Hybrid mods: two lines from one affix (e.g. "+# to Armour" and "+# to maximum Life").
+  const allParts = all.flatMap((m) => m.parts ?? []);
+  const hybrid = candidates.find(
+    (m) => !m.c && m.st.length > ids.length && spawnWeight(m, ctx.tags) > 0 && fits(m, allParts.filter((p) => m.st.some(([s]) => s === p.statId))),
+  );
+  if (hybrid) return { affix: toAffix(hybrid.a), hybrid: true, modId: hybrid.id };
+
+  const essence = candidates.find((m) => m.e && fits(m, parts));
+  if (essence) return { affix: toAffix(essence.a), modId: essence.id };
+
+  // Last resort: every candidate agrees on the affix type.
+  const types = new Set(candidates.filter((m) => !m.c).map((m) => m.a));
+  if (types.size === 1) return { affix: toAffix([...types][0]!) };
+  return {};
+}
+
+export interface AffixSummary {
+  prefixes: number;
+  suffixes: number;
+  maxPrefixes: number;
+  maxSuffixes: number;
+  /** Explicit lines whose affix type couldn't be worked out. */
+  unknown: number;
+  openPrefixes: number;
+  openSuffixes: number;
+}
+
+export function affixLimits(rarity: string, category?: string): { prefixes: number; suffixes: number } {
+  if (rarity === "MAGIC") return { prefixes: 1, suffixes: 1 };
+  if (rarity === "RARE") return category === "Jewel" ? { prefixes: 2, suffixes: 2 } : { prefixes: 3, suffixes: 3 };
+  return { prefixes: 0, suffixes: 0 };
+}
+
+export function summarizeAffixes(
+  infos: { info: AffixInfo; mod: NormalizedMod }[],
+  rarity: string,
+  category?: string,
+): AffixSummary {
+  const seen = new Set<string>();
+  let prefixes = 0;
+  let suffixes = 0;
+  let unknown = 0;
+  for (const { info, mod } of infos) {
+    if (mod.source.section !== "explicit") continue;
+    if (!info.affix) {
+      unknown++;
+      continue;
+    }
+    const id = info.modId && info.hybrid ? info.modId : `${mod.key}:${mod.text}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (info.affix === "prefix") prefixes++;
+    else suffixes++;
+  }
+  const lim = affixLimits(rarity, category);
+  return {
+    prefixes,
+    suffixes,
+    maxPrefixes: lim.prefixes,
+    maxSuffixes: lim.suffixes,
+    unknown,
+    openPrefixes: Math.max(0, lim.prefixes - prefixes),
+    openSuffixes: Math.max(0, lim.suffixes - suffixes),
+  };
+}
+
+/** Whether the crafting bench can add this stat to the base, and as which affix. */
+export function craftableAs(statIds: string[], ctx: ItemContext, data: GameData = gameData()): "prefix" | "suffix" | undefined {
+  if (statIds.length === 0) return undefined;
+  const mod = (data.modsByStat.get(statIds[0]!) ?? []).find(
+    (m) =>
+      m.c &&
+      !!ctx.itemClass &&
+      m.bc?.includes(ctx.itemClass) &&
+      statIds.every((id) => m.st.some(([s]) => s === id)) &&
+      m.st.length === statIds.length,
+  );
+  return mod ? toAffix(mod.a) : undefined;
+}

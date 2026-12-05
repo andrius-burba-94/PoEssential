@@ -1,0 +1,24 @@
+// Bridge between the windows and the main process. Sandboxed preloads must be CommonJS.
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("poeOverlay", {
+  onShow: (cb) => ipcRenderer.on("overlay:show", (_e, payload) => cb(payload)),
+  onUpdate: (cb) => ipcRenderer.on("overlay:update", (_e, update) => cb(update)),
+  resize: (height) => ipcRenderer.send("overlay:resize", height),
+});
+
+contextBridge.exposeInMainWorld("poeSettings", {
+  get: () => ipcRenderer.invoke("settings:get"),
+  importGuide: (input) => ipcRenderer.invoke("settings:import", input),
+  select: (selection) => ipcRenderer.invoke("settings:select", selection),
+  setLevel: (level) => ipcRenderer.invoke("settings:level", level),
+  setHotkey: (accel) => ipcRenderer.invoke("settings:hotkey", accel),
+  checkClipboard: () => ipcRenderer.invoke("settings:check-clipboard"),
+  importCharacter: (input) => ipcRenderer.invoke("settings:character-import", input),
+  importCharacterFile: (file) => ipcRenderer.invoke("settings:character-file", file),
+  openCharacterFile: () => ipcRenderer.invoke("settings:character-open"),
+  selectCharacter: (id) => ipcRenderer.invoke("settings:character-select", id),
+  removeCharacter: (id) => ipcRenderer.invoke("settings:character-remove", id),
+  setPobDir: (dir) => ipcRenderer.invoke("settings:pob-dir", dir),
+  onState: (cb) => ipcRenderer.on("settings:state", (_e, state) => cb(state)),
+});

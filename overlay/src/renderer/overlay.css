@@ -1,0 +1,31 @@
+html, body { background: transparent; overflow: hidden; }
+#root { padding: 4px; width: 470px; }
+.verdict { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line2); }
+.verdict .score { font-family: var(--display); font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
+.verdict .label { font-family: var(--display); font-variant: small-caps; font-size: 19px; }
+.verdict .detail { font-size: 13px; color: var(--note); line-height: 1.35; }
+.items { padding: 6px 16px 2px; font-size: 13px; color: var(--note); line-height: 1.45; }
+.items .rare { color: var(--rare); }
+.items .unique { color: var(--unique); }
+.items .magic { color: var(--magic); }
+.items .normal { color: var(--text); }
+.rows { padding: 2px 16px 6px; }
+.row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.row .icon { font-weight: 700; text-align: center; }
+.row .stat { color: var(--text); }
+.row.missing .stat { color: var(--note); }
+.row .meta { font-size: 12px; color: var(--dim); }
+.row .val { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.bar { margin-top: 3px; height: 4px; background: #241f17; }
+.bar > div { height: 4px; background: var(--gold); }
+.section { padding: 4px 16px 8px; font-size: 13px; line-height: 1.45; }
+.section h3 { margin: 4px 0 2px; font-family: var(--display); font-variant: small-caps; font-weight: 400; font-size: 15px; color: var(--gold); }
+.section .extra { color: var(--magic); }
+.others { padding: 6px 16px 8px; border-top: 1px solid var(--line2); font-size: 13px; color: var(--note); }
+.foot { padding: 6px 16px; border-top: 1px solid var(--line2); font-size: 12px; color: var(--dim); display: flex; gap: 14px; }
+.frame.pob { margin-top: 6px; }
+.prow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(56px, auto); gap: 10px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.prow .val { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
+.prow .delta { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.section .warn { color: #f0c56a; }
+.message { padding: 14px 16px 16px; font-size: 14px; color: var(--note); line-height: 1.5; }

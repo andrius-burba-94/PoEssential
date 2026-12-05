@@ -1,0 +1,110 @@
+import { readFileSync } from "node:fs";
+
+/** Shapes of data/generated/*.json (built by scripts/build-data.ts from RePoE). */
+export interface StatVariant {
+  /** Text with "#" for each number, used as a lookup key. */
+  s: string;
+  /** Anchored regex source; one capture per number. */
+  re: string;
+  /** For each capture: index into ids, negate flag, other display handler. */
+  a: { i: number; neg?: 1; h?: string }[];
+}
+export interface StatDef {
+  /** Stable key, e.g. "stat_3299347043" (the trade hash). */
+  k: string;
+  ids: string[];
+  /** Display template, e.g. "+# to maximum Life". */
+  tpl: string;
+  loc?: 1;
+  item?: 1;
+  v: StatVariant[];
+}
+export interface ModDef {
+  id: string;
+  d: string;
+  t: string;
+  a: "p" | "s";
+  l: number;
+  st: [string, number, number][];
+  sw: [string, number][];
+  c?: 1;
+  /** Item classes the crafting bench can add this mod to. */
+  bc?: string[];
+  e?: 1;
+  n?: string;
+}
+export interface BaseDef {
+  c: string;
+  t: string[];
+  /** [level, str, dex, int] */
+  r?: [number, number, number, number];
+}
+export interface ItemClassDef {
+  n: string;
+  cat?: string;
+  inf?: string[];
+}
+
+export interface GameData {
+  stats: StatDef[];
+  mods: ModDef[];
+  bases: Record<string, BaseDef>;
+  classes: Record<string, ItemClassDef>;
+  /** Lookup: text skeleton -> candidate stats (with the variant that produced the skeleton). */
+  bySkeleton: Map<string, { stat: StatDef; variant: StatVariant; re: RegExp }[]>;
+  /** Item class display name ("Rings") -> id ("Ring"). */
+  classByName: Map<string, string>;
+  /** Stat id -> mods that use it. */
+  modsByStat: Map<string, ModDef[]>;
+  baseNamesByLength: string[];
+}
+
+let cached: GameData | undefined;
+
+const read = <T>(file: string): T =>
+  JSON.parse(readFileSync(new URL(`../../data/generated/${file}`, import.meta.url), "utf8")) as T;
+
+/** Loads the bundled game data once (about 4 MB of JSON). */
+export function gameData(): GameData {
+  if (cached) return cached;
+  const { stats } = read<{ stats: StatDef[] }>("stats.json");
+  const { mods } = read<{ mods: ModDef[] }>("mods.json");
+  const { bases } = read<{ bases: Record<string, BaseDef> }>("bases.json");
+  const { classes } = read<{ classes: Record<string, ItemClassDef> }>("item-classes.json");
+
+  const bySkeleton = new Map<string, { stat: StatDef; variant: StatVariant; re: RegExp }[]>();
+  for (const stat of stats) {
+    for (const variant of stat.v) {
+      const key = skeletonKey(variant.s);
+      let list = bySkeleton.get(key);
+      if (!list) bySkeleton.set(key, (list = []));
+      list.push({ stat, variant, re: new RegExp(variant.re, "i") });
+    }
+  }
+  const classByName = new Map<string, string>();
+  for (const [id, c] of Object.entries(classes)) {
+    classByName.set(c.n.toLowerCase(), id);
+    classByName.set(id.toLowerCase(), id);
+  }
+  const modsByStat = new Map<string, ModDef[]>();
+  for (const m of mods) {
+    for (const [sid] of m.st) {
+      let list = modsByStat.get(sid);
+      if (!list) modsByStat.set(sid, (list = []));
+      list.push(m);
+    }
+  }
+  const baseNamesByLength = Object.keys(bases).sort((a, b) => b.length - a.length);
+  cached = { stats, mods, bases, classes, bySkeleton, classByName, modsByStat, baseNamesByLength };
+  return cached;
+}
+
+/** "+72% to Fire Resistance" and "{0}% to Fire Resistance" both become "#% to fire resistance". */
+export function skeletonKey(text: string): string {
+  return text
+    .replace(/[+-]?\d+(?:\.\d+)?/g, "#")
+    .replace(/\+#/g, "#")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}

@@ -1,0 +1,341 @@
+import { createHash, randomUUID } from "node:crypto";
+import { readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
+import { homedir } from "node:os";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
+import { getLoadout, importBuild, parseBuildXml, parseItemText, skillsInSlot, type PobBuild } from "@poe-build-checker/importer";
+import { findPobInstall, PobEngine, type EngineStatus } from "./pob/engine.js";
+import { impactFor, pickSlot, type Impact } from "./pob/impact.js";
+import type { SettingsStore, StoredCharacter } from "./store.js";
+
+/** The "Your character · if equipped" part of the overlay. */
+export interface PobSection {
+  state: "loading" | "ready" | "error" | "none";
+  message?: string;
+  character?: string;
+  impact?: Impact;
+  others?: { slot: string; summary: string }[];
+}
+
+export interface CharacterState {
+  pobDir?: string;
+  pobVersion?: string;
+  engine: EngineStatus;
+  activeId?: string;
+  characters: { id: string; label: string; source: string; importedAt: string; synced: boolean; auto: boolean }[];
+  builds: { name: string; file: string; modified: string }[];
+  buildsDir: string;
+}
+
+/** PoB's default folder for saved builds. */
+export function pobBuildsDir(): string {
+  return join(homedir(), "Documents", "Path of Building", "Builds");
+}
+
+interface BuildFile {
+  name: string;
+  file: string;
+  full: string;
+  modified: string;
+  mtime: number;
+}
+
+function listBuilds(dir: string, depth = 0, base = dir): BuildFile[] {
+  const out: BuildFile[] = [];
+  let entries: Dirent[] = [];
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const e of entries) {
+    const full = join(dir, e.name);
+    if (e.isDirectory() && depth < 2) out.push(...listBuilds(full, depth + 1, base));
+    else if (e.isFile() && e.name.toLowerCase().endsWith(".xml")) {
+      try {
+        const st = statSync(full);
+        out.push({
+          name: relative(base, full).replace(/\.xml$/i, "").split(sep).join(" / "),
+          file: relative(base, full),
+          full,
+          modified: st.mtime.toISOString(),
+          mtime: st.mtimeMs,
+        });
+      } catch {
+        /* vanished */
+      }
+    }
+  }
+  return out.sort((a, b) => b.mtime - a.mtime);
+}
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+export class Character {
+  private engine?: PobEngine;
+  private builds = new Map<string, PobBuild>();
+  private pob: ReturnType<typeof findPobInstall>;
+  private engineStatus: EngineStatus = { state: "off", reason: "No character yet." };
+
+  constructor(
+    private readonly store: SettingsStore,
+    private readonly log: (event: string, detail?: unknown) => void,
+    private readonly onChange: () => void,
+    options: { autoPick?: boolean } = {},
+  ) {
+    this.pob = findPobInstall(store.get().pobDir);
+    if (!this.pob) this.engineStatus = { state: "off", reason: "Path of Building isn't installed (or wasn't found)." };
+    this.migrate();
+    if (!this.list().length && options.autoPick !== false) this.autoPick();
+    if (this.active()) void this.load();
+  }
+
+  // ---- Stored characters ----
+
+  list(): StoredCharacter[] {
+    return this.store.get().characters ?? [];
+  }
+
+  active(): StoredCharacter | undefined {
+    const list = this.list();
+    return list.find((c) => c.id === this.store.get().activeCharacterId) ?? list[0];
+  }
+
+  /** Earlier versions kept one character; move it into the list and find its PoB file. */
+  private migrate(): void {
+    const s = this.store.get();
+    if (!s.character || s.characters?.length) return;
+    const id = randomUUID();
+    const match = listBuilds(pobBuildsDir()).find((b) => {
+      try {
+        return sha256(readFileSync(b.full, "utf8")) === s.character!.hash;
+      } catch {
+        return false;
+      }
+    });
+    const migrated: StoredCharacter = { ...s.character, id, ...(match ? { file: match.full, fileMtime: match.mtime } : {}) };
+    this.store.update({ characters: [migrated], activeCharacterId: id, character: undefined });
+    this.log("character-migrated", { synced: !!match });
+  }
+
+  /** No character yet: use the most recently saved build in PoB's default folder. */
+  private autoPick(): void {
+    const latest = listBuilds(pobBuildsDir())[0];
+    if (!latest) return;
+    try {
+      this.add(readFileSync(latest.full, "utf8"), latest.name, "", { file: latest.full, fileMtime: latest.mtime, auto: true });
+      this.log("character-auto-picked", { name: latest.name });
+    } catch (err) {
+      this.log("character-auto-pick-failed", String(err));
+    }
+  }
+
+  private label(b: PobBuild, name?: string): string {
+    const m = b.meta;
+    return [name, m.ascendClassName ?? m.className, m.level ? `Lv ${m.level}` : ""].filter(Boolean).join(" · ");
+  }
+
+  /** Adds (or updates, for the same file or identical build) a character and makes it active. */
+  private add(xml: string, name: string, input: string, extra: Partial<StoredCharacter> = {}): StoredCharacter {
+    const build = parseBuildXml(xml);
+    const hash = sha256(xml);
+    const list = this.list();
+    const existing = list.find((c) => (extra.file && c.file === extra.file) || c.hash === hash);
+    const entry: StoredCharacter = {
+      ...(existing ?? {}),
+      id: existing?.id ?? randomUUID(),
+      input,
+      sourceLabel: this.label(build, name),
+      xml,
+      hash,
+      importedAt: new Date().toISOString(),
+      ...extra,
+      auto: extra.auto ?? false,
+    };
+    const next = existing ? list.map((c) => (c.id === existing.id ? entry : c)) : [...list, entry];
+    this.store.update({ characters: next, activeCharacterId: entry.id });
+    this.builds.set(entry.id, build);
+    this.onChange();
+    return entry;
+  }
+
+  /** From a PoB code or a build link (also someone else's character). */
+  async importFromInput(input: string): Promise<void> {
+    const res = await importBuild(input);
+    const name = res.source.kind === "url" ? res.source.site : res.source.kind === "xml" ? "PoB XML" : "PoB code";
+    this.add(res.xml, name, res.source.kind === "url" ? input.trim() : "");
+    await this.load();
+  }
+
+  /** From any PoB build file (.xml), e.g. chosen with "Open PoB file…". Kept in sync with the file. */
+  async importFromFile(path: string): Promise<void> {
+    if (!isAbsolute(path) || !/\.xml$/i.test(path)) throw new Error("Pick a Path of Building build file (.xml).");
+    const st = statSync(path);
+    this.add(readFileSync(path, "utf8"), basename(path).replace(/\.xml$/i, ""), "", { file: path, fileMtime: st.mtimeMs });
+    await this.load();
+  }
+
+  /** From the list of builds saved in PoB's default folder. */
+  async importFromPobBuilds(file: string): Promise<void> {
+    const dir = pobBuildsDir();
+    const full = join(dir, file);
+    if (relative(dir, full).startsWith("..")) throw new Error("That file isn't in the PoB builds folder.");
+    await this.importFromFile(full);
+  }
+
+  async select(id: string): Promise<void> {
+    if (!this.list().some((c) => c.id === id)) return;
+    this.store.update({ activeCharacterId: id });
+    this.onChange();
+    await this.load();
+  }
+
+  remove(id: string): void {
+    const next = this.list().filter((c) => c.id !== id);
+    const s = this.store.get();
+    this.store.update({ characters: next, activeCharacterId: s.activeCharacterId === id ? next[0]?.id : s.activeCharacterId });
+    this.builds.delete(id);
+    this.onChange();
+    if (this.active()) void this.load();
+  }
+
+  /** Re-reads the active character's PoB file if it was saved again (e.g. after re-importing in PoB). */
+  private syncFromFile(): void {
+    const c = this.active();
+    if (!c?.file) return;
+    try {
+      const st = statSync(c.file);
+      if (c.fileMtime && st.mtimeMs <= c.fileMtime) return;
+      const xml = readFileSync(c.file, "utf8");
+      const hash = sha256(xml);
+      const build = parseBuildXml(xml);
+      const updated: StoredCharacter = { ...c, xml, hash, fileMtime: st.mtimeMs, sourceLabel: this.label(build, basename(c.file).replace(/\.xml$/i, "")), importedAt: new Date().toISOString() };
+      this.store.update({ characters: this.list().map((x) => (x.id === c.id ? updated : x)) });
+      this.builds.set(c.id, build);
+      this.log("character-file-changed", { label: updated.sourceLabel });
+      this.onChange();
+    } catch (err) {
+      this.log("character-file-unreadable", String(err));
+    }
+  }
+
+  private buildOf(c: StoredCharacter): PobBuild | undefined {
+    let b = this.builds.get(c.id);
+    if (!b) {
+      try {
+        b = parseBuildXml(c.xml);
+        this.builds.set(c.id, b);
+      } catch {
+        return undefined;
+      }
+    }
+    return b;
+  }
+
+  // ---- Path of Building ----
+
+  private getEngine(): PobEngine | undefined {
+    if (!this.pob) return undefined;
+    if (!this.engine) {
+      this.engine = new PobEngine(this.pob.dir, this.log, (s) => {
+        this.engineStatus = s;
+        this.onChange();
+      });
+    }
+    return this.engine;
+  }
+
+  private async load(): Promise<void> {
+    const c = this.active();
+    const engine = this.getEngine();
+    if (!c || !engine) return;
+    try {
+      await engine.loadCharacter(c.xml, c.hash, c.sourceLabel);
+    } catch (err) {
+      this.log("character-load-failed", String(err));
+    }
+  }
+
+  setPobDir(dir: string): boolean {
+    const found = findPobInstall(dir);
+    if (!found || found.dir !== dir) return false;
+    this.store.update({ pobDir: dir });
+    this.engine?.stop();
+    this.engine = undefined;
+    this.pob = found;
+    void this.load();
+    return true;
+  }
+
+  state(): CharacterState {
+    const active = this.active();
+    return {
+      pobDir: this.pob?.dir,
+      pobVersion: this.pob?.version,
+      engine: this.engineStatus,
+      activeId: active?.id,
+      characters: this.list().map((c) => ({
+        id: c.id,
+        label: c.sourceLabel,
+        source: c.file ? basename(c.file) : c.input || "pasted build",
+        importedAt: c.importedAt,
+        synced: !!c.file,
+        auto: !!c.auto,
+      })),
+      builds: listBuilds(pobBuildsDir())
+        .slice(0, 200)
+        .map(({ name, file, modified }) => ({ name, file, modified })),
+      buildsDir: pobBuildsDir(),
+    };
+  }
+
+  /** Placeholder shown with the guide check while PoB calculates (or why it can't). */
+  initialSection(): PobSection | undefined {
+    if (!this.active()) return undefined;
+    if (!this.pob) return { state: "none", message: "Install Path of Building to see DPS / life / EHP changes." };
+    if (this.engineStatus.state === "error") return { state: "error", message: this.engineStatus.reason };
+    return { state: "loading", message: this.engineStatus.state === "ready" ? "Calculating with Path of Building…" : "Path of Building is starting…" };
+  }
+
+  /** What equipping the item would do to the active character, according to PoB. */
+  async compare(itemText: string, preferredSlot?: string): Promise<PobSection> {
+    this.syncFromFile();
+    const c = this.active();
+    const engine = this.getEngine();
+    if (!c || !engine) return { state: "none" };
+    try {
+      await engine.loadCharacter(c.xml, c.hash, c.sourceLabel);
+      const cmp = await engine.compare(itemText);
+      if (!cmp.ok) return { state: "error", character: c.sourceLabel, message: cmp.error ?? "Path of Building couldn't compare this item." };
+      const chosen = pickSlot(cmp, preferredSlot);
+      if (!chosen) return { state: "error", character: c.sourceLabel, message: "Your character has no slot for this item." };
+      const impact = impactFor(cmp.base, chosen, this.socketInfo(c, itemText, chosen.slot));
+      const others = cmp.results.filter((r) => r !== chosen).map((r) => ({ slot: r.slot, summary: impactFor(cmp.base, r).summary }));
+      return { state: "ready", character: c.sourceLabel, impact, others };
+    } catch (err) {
+      return { state: "error", character: c.sourceLabel, message: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  private socketInfo(c: StoredCharacter, itemText: string, slot: string) {
+    const build = this.buildOf(c);
+    if (!build) return undefined;
+    const loadout = getLoadout(build);
+    if (!loadout) return undefined;
+    const groups = skillsInSlot(build, loadout, slot)
+      .filter((s) => s.enabled && !s.source)
+      .map((s) => ({ gems: s.gems.filter((g) => g.enabled).length, label: s.label || s.gems[0]?.nameSpec || "gem" }))
+      .filter((g) => g.gems > 0);
+    if (!groups.length) return undefined;
+    let sockets: string | undefined;
+    try {
+      sockets = parseItemText(itemText).sockets;
+    } catch {
+      sockets = undefined;
+    }
+    return { sockets, groups };
+  }
+
+  stop(): void {
+    this.engine?.stop();
+  }
+}

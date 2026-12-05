@@ -1,0 +1,27 @@
+Item Class: One Hand Swords
+Rarity: Rare
+Grim Edge
+Legion Sword
+--------
+One Handed Sword
+Quality: +20% (augmented)
+Physical Damage: 160-298 (augmented)
+Critical Strike Chance: 5.00%
+Attacks per Second: 1.20
+Weapon Range: 1.1 metres
+--------
+Requirements:
+Level: 62
+Str: 122
+Dex: 104
+--------
+Sockets: G-G-R
+--------
+Item Level: 83
+--------
+40% increased Global Accuracy Rating (implicit)
+--------
+151% increased Physical Damage
+Adds 12 to 24 Physical Damage
++36% to Cold Resistance
++180 to Accuracy Rating
