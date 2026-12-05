@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "electron": "45.3.4",
+    "electron": "45.6.1",
     "typescript": "^5.6.0"
   },
   "allowScripts": {

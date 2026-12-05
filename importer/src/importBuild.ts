@@ -3,6 +3,7 @@ import { BuildImportError } from "./errors.js";
 import type { PobBuild } from "./model.js";
 import { parseBuildXml } from "./parseBuild.js";
 import { BUILD_SITES, looksLikeUrl, resolveBuildSite } from "./sites.js";
+import { MAX_XML_CHARS } from "./xmltree.js";
 
 export type BuildSource =
   | { kind: "url"; site: string; url: string; rawUrl: string }
@@ -49,8 +50,12 @@ export async function importBuildFromText(text: string): Promise<ImportResult> {
   return finish(xml, kind === "xml" ? { kind: "xml" } : { kind: "code" });
 }
 
+/** Largest download accepted from a build site (a PoB code is tens of KB). */
+export const MAX_DOWNLOAD_BYTES = 4 * 1024 * 1024;
+
 /** Imports from a build-site link, a PoB code or build XML. */
 export async function importBuild(input: string, options: ImportOptions = {}): Promise<ImportResult> {
+  if (input.length > MAX_XML_CHARS) throw new BuildImportError("INVALID_CODE", "That's far too long to be a build code, link or build XML.");
   const t = input.trim();
   if (!t) throw new BuildImportError("EMPTY_INPUT", "Paste a PoB code, a build link or build XML.");
   if (detectInputKind(t) !== "url") return importBuildFromText(t);
@@ -93,7 +98,7 @@ async function download(url: string, siteName: string, options: ImportOptions): 
       const hint = res.status === 404 ? " The build may have been deleted or the link is wrong." : "";
       throw new BuildImportError("DOWNLOAD_FAILED", `${siteName} answered ${res.status} ${res.statusText}.${hint}`);
     }
-    return await res.text();
+    return await readCapped(res, siteName);
   } catch (err) {
     if (err instanceof BuildImportError) throw err;
     const aborted = err instanceof Error && err.name === "AbortError";
@@ -105,6 +110,38 @@ async function download(url: string, siteName: string, options: ImportOptions): 
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Reads a response body, giving up once it passes MAX_DOWNLOAD_BYTES. */
+async function readCapped(res: Response, siteName: string): Promise<string> {
+  const tooLarge = () => new BuildImportError("DOWNLOAD_FAILED", `${siteName} sent far more data than a build, so it wasn't used.`);
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_DOWNLOAD_BYTES) throw tooLarge();
+  if (!res.body) {
+    const text = await res.text();
+    if (text.length > MAX_DOWNLOAD_BYTES) throw tooLarge();
+    return text;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_DOWNLOAD_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder("utf-8").decode(all);
 }
 
 async function finish(xml: string, source: BuildSource): Promise<ImportResult> {

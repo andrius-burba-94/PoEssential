@@ -18,23 +18,39 @@ export interface DiagState {
   logFile: string;
 }
 
+const MAX_LOG_BYTES = 512 * 1024;
+const MAX_LINE = 2000;
+
 export class Diagnostics {
   readonly state: DiagState;
+  private written = 0;
 
   constructor(private readonly file: string, hotkey: string) {
     this.state = { helperLoaded: false, poeActive: false, hotkey, hotkeyRegistered: false, logFile: file };
     try {
       mkdirSync(dirname(file), { recursive: true });
-      if ((statSync(file, { throwIfNoEntry: false })?.size ?? 0) > 512 * 1024) renameSync(file, `${file}.old`);
+      this.written = statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+      this.rotateIfFull();
     } catch {
       /* ignore */
     }
   }
 
+  /** Keeps the log small while the app runs for days: the full log becomes overlay.log.old. */
+  private rotateIfFull(): void {
+    if (this.written <= MAX_LOG_BYTES) return;
+    renameSync(this.file, `${this.file}.old`);
+    this.written = 0;
+  }
+
   log(event: string, detail?: unknown): void {
-    const line = `${new Date().toISOString()} ${event}${detail === undefined ? "" : ` ${typeof detail === "string" ? detail : JSON.stringify(detail)}`}\n`;
+    let text = detail === undefined ? "" : ` ${typeof detail === "string" ? detail : JSON.stringify(detail)}`;
+    if (text.length > MAX_LINE) text = `${text.slice(0, MAX_LINE)}…`;
+    const line = `${new Date().toISOString()} ${event}${text}\n`;
     try {
       appendFileSync(this.file, line);
+      this.written += Buffer.byteLength(line);
+      this.rotateIfFull();
     } catch {
       /* ignore */
     }

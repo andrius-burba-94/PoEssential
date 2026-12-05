@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -8,14 +8,15 @@ import { Diagnostics } from "./diag.js";
 import { decideHover, initialHover } from "./hover.js";
 import { parseItemText, slotCatalog } from "@poe-build-checker/importer";
 import { GuideState, guideFacts, type OverlayPayload } from "./guide.js";
-import { SettingsStore, type Selection } from "./store.js";
+import { SettingsStore, validSelection } from "./store.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
 import type { PobSection } from "./character.js";
-import { exeName, foregroundWindow, helperStatus, isPoe, sendAdvancedCopy } from "./win32.js";
+import { clipboardSequence, exeName, foregroundWindow, helperStatus, isPoe, sendAdvancedCopy, writePrivateText } from "./win32.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RENDERER = join(here, "..", "..", "src", "renderer");
 const PRELOAD = join(RENDERER, "preload.cjs");
+const PRELOAD_OVERLAY = join(RENDERER, "preload-overlay.cjs");
 const DISCLAIMER = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.";
 const APP_NAME = "PoEssential";
 const OVERLAY_WIDTH = 460;
@@ -85,7 +86,7 @@ function createOverlay(): BrowserWindow {
     hasShadow: false,
     backgroundColor: "#00000000",
     // Keep the page running while hidden, so it can lay out the next panel immediately.
-    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, backgroundThrottling: false },
+    webPreferences: { preload: PRELOAD_OVERLAY, contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   win.setAlwaysOnTop(true, "screen-saver");
   win.setIgnoreMouseEvents(true);
@@ -232,19 +233,66 @@ function startCursorWatch(): void {
 }
 
 // ---- The hotkey: one Ctrl+Alt+C, one clipboard read, per press.
+
+/** What the user had copied (each entry: MIME type -> data), read in full before the game's copy. */
+type ClipboardSnapshot = Record<string, string | Blob | Electron.ClipboardBookmark>[];
+
+async function snapshotClipboard(): Promise<ClipboardSnapshot> {
+  try {
+    const items = await clipboard.read();
+    return await Promise.all(items.map(async (item) => Object.fromEntries(await Promise.all(item.types.map(async (t) => [t, await item.getType(t)] as const)))));
+  } catch (err) {
+    diag.log("clipboard-snapshot-failed", String(err));
+    return [];
+  }
+}
+
+/**
+ * Puts back what the user had copied. Plain text (what password managers copy) goes back marked
+ * private, so it doesn't reappear in Windows clipboard history or cloud sync. Other content
+ * (images, formatted text) is restored as it was.
+ */
+async function restoreClipboard(prev: ClipboardSnapshot): Promise<void> {
+  const types = prev.flatMap((item) => Object.keys(item));
+  if (!types.length) {
+    clipboard.clear();
+    return;
+  }
+  // Plain text, possibly already marked private by a password manager.
+  const privacyFlag = /^electron application\/osclipboard;format="(CanUploadToCloudClipboard|CanIncludeInClipboardHistory|ExcludeClipboardContentFromMonitorProcessing)"$/;
+  if (types.includes("text/plain") && types.every((t) => t === "text/plain" || privacyFlag.test(t))) {
+    const value = prev[0]?.["text/plain"];
+    const text = typeof value === "string" ? value : value instanceof Blob ? await value.text() : "";
+    const hwnd = overlay && !overlay.isDestroyed() ? overlay.getNativeWindowHandle() : undefined;
+    // If that fails the item text simply stays on the clipboard (never re-published in the open).
+    if (!hwnd || !writePrivateText(text, hwnd.readBigInt64LE(0))) diag.log("clipboard-restore-skipped");
+    return;
+  }
+  await clipboard.write(prev.map((item) => new ClipboardItem(item)));
+}
+
 async function readItemFromGame(): Promise<string> {
-  const previous = await clipboard.readText();
-  await clipboard.writeText("");
+  const before = clipboardSequence();
+  const previous = await snapshotClipboard();
+  // Without the Windows helper there's no change counter: fall back to clearing first.
+  if (before === undefined) await clipboard.writeText("");
   sendAdvancedCopy();
   let text = "";
   for (let waited = 0; waited < 600; waited += 25) {
     await new Promise((r) => setTimeout(r, 25));
+    if (before !== undefined && clipboardSequence() === before) continue; // the game hasn't copied yet
     text = await clipboard.readText();
     if (text) break;
   }
-  // Put back what the user had copied before.
-  if (previous) await clipboard.writeText(previous);
-  else await clipboard.clear();
+  // Only put the old content back if the clipboard still holds what the game just copied
+  // (if something else was copied meanwhile, that wins). Nothing copied: nothing was touched.
+  if (text && (await clipboard.readText()) === text) {
+    try {
+      await restoreClipboard(previous);
+    } catch (err) {
+      diag.log("clipboard-restore-failed", String(err));
+    }
+  }
   return text;
 }
 
@@ -386,14 +434,15 @@ function watchForeground(): void {
     const fg = foregroundWindow();
     const active = isPoe(fg);
     const exe = exeName(fg);
+    // Shown live in Troubleshooting, but not written to the log: only the game's focus is.
     if (exe !== lastExe) {
       lastExe = exe;
       diag.state.foregroundExe = exe;
-      diag.log("foreground", { exe, poe: active });
       pushSettingsState();
     }
     if (active !== poeActive) {
       poeActive = active;
+      diag.log(active ? "poe-focused" : "poe-unfocused");
       if (!active) hideOverlay("Path of Exile is no longer the active window");
       syncHotkey();
       updateTray();
@@ -454,8 +503,8 @@ function tryHotkey(accel: string): string | undefined {
 }
 
 function registerIpc(): void {
-  ipcMain.handle("settings:get", () => fullState());
-  ipcMain.handle("settings:import", async (_e, input: string) => {
+  handleSettings("settings:get", () => fullState());
+  handleSettings("settings:import", async (input: string) => {
     try {
       await guide.importGuide(String(input ?? ""));
       lastError = undefined;
@@ -465,17 +514,19 @@ function registerIpc(): void {
     updateTray();
     return fullState();
   });
-  ipcMain.handle("settings:select", (_e, selection: Selection) => {
+  handleSettings("settings:select", (raw: unknown) => {
+    const selection = validSelection(raw);
+    if (!selection) return fullState();
     guide.select(selection);
     updateTray();
     return fullState();
   });
-  ipcMain.handle("settings:level", (_e, level: number | null) => {
+  handleSettings("settings:level", (level: number | null) => {
     guide.setLevel(typeof level === "number" && level > 0 ? Math.min(100, Math.round(level)) : undefined);
     updateTray();
     return fullState();
   });
-  ipcMain.handle("settings:hotkey", (_e, accel: string) => {
+  handleSettings("settings:hotkey", (accel: string) => {
     const wanted = String(accel || "").trim();
     const problem = wanted ? tryHotkey(wanted) : "Press a key combination first.";
     if (problem) {
@@ -490,7 +541,7 @@ function registerIpc(): void {
     updateTray();
     return fullState();
   });
-  ipcMain.handle("settings:check-clipboard", () => checkClipboard());
+  handleSettings("settings:check-clipboard", () => checkClipboard());
   const characterAction = async (fn: () => Promise<void>) => {
     try {
       await fn();
@@ -500,9 +551,9 @@ function registerIpc(): void {
     }
     return fullState();
   };
-  ipcMain.handle("settings:character-import", (_e, input: string) => characterAction(() => character.importFromInput(String(input ?? ""))));
-  ipcMain.handle("settings:character-file", (_e, file: string) => characterAction(() => character.importFromPobBuilds(String(file ?? ""))));
-  ipcMain.handle("settings:character-open", async () => {
+  handleSettings("settings:character-import", (input: string) => characterAction(() => character.importFromInput(String(input ?? ""))));
+  handleSettings("settings:character-file", (file: string) => characterAction(() => character.importFromPobBuilds(String(file ?? ""))));
+  handleSettings("settings:character-open", async () => {
     const opts: Electron.OpenDialogOptions = {
       title: "Open a Path of Building build",
       defaultPath: character.state().buildsDir,
@@ -513,29 +564,29 @@ function registerIpc(): void {
     if (res.canceled || !res.filePaths[0]) return fullState();
     return characterAction(() => character.importFromFile(res.filePaths[0]!));
   });
-  ipcMain.handle("settings:character-select", (_e, id: string) => characterAction(() => character.select(String(id))));
-  ipcMain.handle("settings:character-remove", (_e, id: string) => {
+  handleSettings("settings:character-select", (id: string) => characterAction(() => character.select(String(id))));
+  handleSettings("settings:character-remove", (id: string) => {
     character.remove(String(id));
     return fullState();
   });
-  ipcMain.handle("settings:pob-dir", (_e, dir: string) => {
-    lastError = character.setPobDir(String(dir ?? "").trim()) ? undefined : "That folder doesn't look like a Path of Building install (no lua51.dll / Launch.lua).";
-    return fullState();
-  });
-  ipcMain.handle("settings:pob-locate", async () => {
+  // The PoB folder decides which lua51.dll is loaded, so it can only be picked in the system
+  // folder dialog (no path is accepted from the page), and only on a local drive.
+  handleSettings("settings:pob-locate", async () => {
     const opts: Electron.OpenDialogOptions = { title: "Find your Path of Building folder", properties: ["openDirectory"] };
     const res = settings && !settings.isDestroyed() ? await dialog.showOpenDialog(settings, opts) : await dialog.showOpenDialog(opts);
     if (res.canceled || !res.filePaths[0]) return fullState();
-    lastError = character.setPobDir(res.filePaths[0]) ? undefined : "That folder isn't a Path of Building install. Pick the folder that has Path of Building.exe in it.";
+    lastError = character.setPobDir(res.filePaths[0])
+      ? undefined
+      : "That folder isn't a Path of Building install on this PC. Pick the folder that has Path of Building.exe in it (network folders aren't used).";
     return fullState();
   });
-  ipcMain.handle("settings:guide-undo", () => {
+  handleSettings("settings:guide-undo", () => {
     lastError = guide.undoImport() ? undefined : "There's no earlier guide to go back to.";
     updateTray();
     return fullState();
   });
-  ipcMain.handle("settings:character-restore", () => characterAction(() => character.restore()));
-  ipcMain.handle("settings:level-from-character", () => {
+  handleSettings("settings:character-restore", () => characterAction(() => character.restore()));
+  handleSettings("settings:level-from-character", () => {
     const level = character.state().active?.level;
     const notice = level ? guide.matchLevel(level) : "Your character's level isn't known yet.";
     updateTray();
@@ -548,33 +599,66 @@ function registerIpc(): void {
     pushSettingsState();
     return guide.editorState();
   };
-  ipcMain.handle("targets:get", () => guide.editorState());
-  ipcMain.handle("targets:catalog", (_e, slot: string) => slotCatalog(slotName(slot)));
-  ipcMain.handle("targets:set-slot", (_e, slot: string, target: unknown) => {
+  handleSettings("targets:get", () => guide.editorState());
+  handleSettings("targets:catalog", (slot: string) => slotCatalog(slotName(slot)));
+  handleSettings("targets:set-slot", (slot: string, target: unknown) => {
     guide.setSlot(slotName(slot), target);
     return targetsChanged();
   });
-  ipcMain.handle("targets:reset-slot", (_e, slot: string) => {
+  handleSettings("targets:reset-slot", (slot: string) => {
     guide.resetSlot(slotName(slot));
     return targetsChanged();
   });
-  ipcMain.handle("targets:clear-slot", (_e, slot: string) => {
+  handleSettings("targets:clear-slot", (slot: string) => {
     guide.clearSlot(slotName(slot));
     return targetsChanged();
   });
-  ipcMain.handle("targets:mode", (_e, mode: string) => {
+  handleSettings("targets:mode", (mode: string) => {
     guide.setMode(mode === "custom" ? "custom" : "guide");
     return targetsChanged();
   });
-  ipcMain.handle("targets:copy-guide", () => {
+  handleSettings("targets:copy-guide", () => {
     guide.copyGuideToCustom();
     return targetsChanged();
   });
-  ipcMain.handle("setup:done", () => {
+  handleSettings("setup:done", () => {
     guide.setupDone();
     return fullState();
   });
-  ipcMain.on("overlay:resize", (_e, height: number) => placeAndShow(Number(height) || 200));
+  ipcMain.on("overlay:resize", (e: IpcMainEvent, height: unknown) => {
+    if (!fromPage(e, overlay, "overlay.html")) return refused("overlay:resize");
+    const h = Number(height);
+    placeAndShow(Number.isFinite(h) && h > 0 ? Math.min(h, 10_000) : 200);
+  });
+}
+
+/** True when an IPC message comes from our own page, in the main frame of the window we expect. */
+function fromPage(e: IpcMainInvokeEvent | IpcMainEvent, win: BrowserWindow | null, page: string): boolean {
+  if (!win || win.isDestroyed() || e.sender !== win.webContents) return false;
+  const frame = e.senderFrame;
+  if (!frame || frame.parent) return false;
+  try {
+    const url = new URL(frame.url);
+    return url.protocol === "file:" && fileURLToPath(url).toLowerCase() === join(RENDERER, page).toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function refused(channel: string): void {
+  diag.log("ipc-refused", channel);
+}
+
+/** Registers a Settings-window call; anything else asking is refused. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function handleSettings(channel: string, fn: (...args: any[]) => unknown): void {
+  ipcMain.handle(channel, (e: IpcMainInvokeEvent, ...args: unknown[]) => {
+    if (!fromPage(e, settings, "settings.html")) {
+      refused(channel);
+      throw new Error("Not allowed.");
+    }
+    return fn(...args);
+  });
 }
 
 async function selfTest(): Promise<void> {
@@ -678,9 +762,22 @@ async function selfTest(): Promise<void> {
   app.exit(0);
 }
 
+// ---- Window safety: our pages never navigate, open windows or ask for permissions.
+app.on("web-contents-created", (_e, contents) => {
+  contents.on("will-navigate", (e) => e.preventDefault());
+  contents.on("will-redirect", (e) => e.preventDefault());
+  contents.on("will-attach-webview", (e) => e.preventDefault());
+  // The Settings window replaces this with one that opens https links in the browser.
+  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+});
+
 app.whenReady().then(async () => {
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   store = new SettingsStore(app.getPath("userData"));
+  lastError = store.problem;
   diag = new Diagnostics(join(app.getPath("userData"), "overlay.log"), store.get().hotkey);
+  if (store.problem) diag.log("settings-unreadable", store.problem);
   const helper = helperStatus();
   diag.state.helperLoaded = helper.loaded;
   diag.state.helperError = helper.error;

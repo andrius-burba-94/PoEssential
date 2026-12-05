@@ -72,6 +72,8 @@ export class PobEngine {
   private nextId = 1;
   private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
   private loadedHash?: string;
+  /** Set when the child was stopped because a request hung. */
+  private restarting = false;
   status: EngineStatus = { state: "off", reason: "No character imported yet." };
 
   constructor(
@@ -127,6 +129,11 @@ export class PobEngine {
         this.ready = undefined;
         this.loadedHash = undefined;
         reject(new Error(`Path of Building stopped (code ${code}). ${stderr.slice(-300)}`));
+        // Stopped on purpose after a stuck request: not an error, the next item starts it again.
+        if (this.restarting) {
+          this.restarting = false;
+          this.setStatus({ state: "off", reason: "Path of Building is restarting." });
+        }
       });
     });
     this.ready.catch((err: Error) => this.setStatus({ state: "error", reason: err.message }));
@@ -142,6 +149,13 @@ export class PobEngine {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`Path of Building didn't answer in ${Math.round(timeoutMs / 1000)} s.`));
+        // It's stuck (Lua runs one request at a time, so every later one would wait too):
+        // stop it; the next request starts a fresh one and reloads the character.
+        this.log("pob-timeout", { fn, timeoutMs });
+        if (this.child === child) {
+          this.restarting = true;
+          child.kill();
+        }
       }, timeoutMs);
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
       child.send({ id, fn, args });

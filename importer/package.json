@@ -10,7 +10,11 @@
     "pob-import": "dist/cli.js",
     "pob-check": "dist/check-cli.js"
   },
-  "files": ["dist", "data/generated", "NOTICE.md"],
+  "files": [
+    "dist",
+    "data/generated",
+    "NOTICE.md"
+  ],
   "engines": {
     "node": ">=20"
   },
@@ -23,7 +27,7 @@
     "data": "tsx scripts/build-data.ts"
   },
   "dependencies": {
-    "fast-xml-parser": "^4.5.0",
+    "fast-xml-parser": "^5.12.1",
     "pako": "^2.1.0"
   },
   "devDependencies": {

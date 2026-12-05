@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import type { SetChoice, SlotTarget } from "@poe-build-checker/importer";
+import { sanitizeTarget } from "./targets.js";
 
 export interface StoredGuide {
   /** What the user pasted (link or code); XML is kept so no download is needed on start. */
@@ -51,13 +52,136 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = { hotkey: "Ctrl+D" };
 
+// ---- Validation. settings.json and the settings window's calls are checked field by field, so
+// one bad value is dropped instead of stopping the app from starting.
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+const str = (v: unknown, max: number): string | undefined => (typeof v === "string" && v.length <= max ? v : undefined);
+const int = (v: unknown, lo: number, hi: number): number | undefined =>
+  typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : undefined;
+/** Guide and character XML is kept as text; larger than this isn't a real build. */
+const MAX_XML_CHARS = 8 * 1024 * 1024;
+
+/** A loadout or set choice, or undefined if it isn't one. */
+export function validSelection(v: unknown): Selection | undefined {
+  if (!isObj(v)) return undefined;
+  if (v.kind === "loadout") {
+    const key = str(v.key, 200);
+    return key !== undefined ? { kind: "loadout", key } : undefined;
+  }
+  if (v.kind === "sets" && isObj(v.choice)) {
+    const c = v.choice;
+    const choice: SetChoice = {};
+    for (const k of ["treeSpecIndex", "itemSetId", "skillSetId", "configSetId"] as const) {
+      const n = int(c[k], 0, 1_000_000);
+      if (n !== undefined) choice[k] = n;
+    }
+    return { kind: "sets", choice };
+  }
+  return undefined;
+}
+
+/** A local, absolute folder path. Network shares (\\server\share) are refused: the PoB folder decides which DLL is loaded. */
+export function localFolder(v: unknown): string | undefined {
+  const s = str(v, 500)?.trim();
+  if (!s || !isAbsolute(s) || /^[\\/]{2}/.test(s) || !/^[A-Za-z]:[\\/]/.test(s)) return undefined;
+  return s;
+}
+
+function validGuide(v: unknown): StoredGuide | undefined {
+  if (!isObj(v)) return undefined;
+  const xml = str(v.xml, MAX_XML_CHARS);
+  const hash = str(v.hash, 128);
+  if (!xml || !hash) return undefined;
+  return {
+    input: str(v.input, 4 * 1024 * 1024) ?? "",
+    sourceLabel: str(v.sourceLabel, 300) ?? "Build",
+    xml,
+    hash,
+    importedAt: str(v.importedAt, 64) ?? new Date(0).toISOString(),
+  };
+}
+
+function validCharacter(v: unknown): StoredCharacter | undefined {
+  const g = validGuide(v);
+  if (!g || !isObj(v)) return undefined;
+  const id = str(v.id, 100);
+  if (!id) return undefined;
+  const file = str(v.file, 1000);
+  const fileMtime = typeof v.fileMtime === "number" && Number.isFinite(v.fileMtime) ? v.fileMtime : undefined;
+  return { ...g, id, ...(file ? { file } : {}), ...(fileMtime !== undefined ? { fileMtime } : {}), ...(v.auto === true ? { auto: true } : {}) };
+}
+
+function validTargets(v: unknown, source: "guide" | "custom"): Record<string, SlotTarget> {
+  const out: Record<string, SlotTarget> = {};
+  if (!isObj(v)) return out;
+  for (const [slot, t] of Object.entries(v).slice(0, 60)) {
+    if (slot.length > 60 || !isObj(t)) continue;
+    out[slot] = sanitizeTarget(t, slot, source, isObj(t.guideItem) ? (t.guideItem as SlotTarget["guideItem"]) : undefined);
+  }
+  return out;
+}
+
+/** Keeps only well-formed settings; anything else falls back to its default. */
+export function validateSettings(raw: unknown): Settings {
+  const r = isObj(raw) ? raw : {};
+  const s: Settings = { hotkey: str(r.hotkey, 60)?.trim() || DEFAULT_SETTINGS.hotkey };
+  const guide = validGuide(r.guide);
+  if (guide) s.guide = guide;
+  const selection = validSelection(r.selection);
+  if (selection) s.selection = selection;
+  const level = int(r.level, 1, 100);
+  if (level !== undefined) s.level = level;
+  const legacy = validGuide(r.character);
+  if (legacy) s.character = legacy;
+  if (Array.isArray(r.characters)) {
+    const list = r.characters.slice(0, 50).map(validCharacter).filter((c): c is StoredCharacter => !!c);
+    if (list.length) s.characters = list;
+  }
+  const activeId = str(r.activeCharacterId, 100);
+  if (activeId) s.activeCharacterId = activeId;
+  const pobDir = localFolder(r.pobDir);
+  if (pobDir) s.pobDir = pobDir;
+  if (isObj(r.previousGuide)) {
+    const pg = validGuide(r.previousGuide.guide);
+    const ps = validSelection(r.previousGuide.selection);
+    if (pg) s.previousGuide = { guide: pg, ...(ps ? { selection: ps } : {}) };
+  }
+  const shows = int(r.overlayShows, 0, Number.MAX_SAFE_INTEGER);
+  if (shows !== undefined) s.overlayShows = shows;
+  if (r.targetMode === "guide" || r.targetMode === "custom") s.targetMode = r.targetMode;
+  const custom = validTargets(r.customTargets, "custom");
+  if (Object.keys(custom).length) s.customTargets = custom;
+  if (isObj(r.targetEdits)) {
+    const edits: Record<string, Record<string, SlotTarget | null>> = {};
+    for (const [key, e] of Object.entries(r.targetEdits).slice(0, 200)) {
+      if (key.length > 400 || !isObj(e)) continue;
+      const set: Record<string, SlotTarget | null> = {};
+      for (const [slot, t] of Object.entries(e).slice(0, 60)) {
+        if (slot.length > 60) continue;
+        if (t === null) set[slot] = null;
+        else if (isObj(t)) set[slot] = validTargets({ [slot]: t }, "guide")[slot]!;
+      }
+      edits[key] = set;
+    }
+    if (Object.keys(edits).length) s.targetEdits = edits;
+  }
+  if (r.setupDone === true) s.setupDone = true;
+  return s;
+}
+
 export class SettingsStore {
   private readonly file: string;
   private current: Settings;
+  /** Set when settings.json couldn't be read and was set aside (shown in Settings). */
+  readonly problem?: string;
 
   constructor(dir: string) {
     this.file = join(dir, "settings.json");
-    this.current = this.read();
+    const { settings, problem } = this.read();
+    this.current = settings;
+    if (problem) this.problem = problem;
   }
 
   get(): Settings {
@@ -70,11 +194,24 @@ export class SettingsStore {
     return this.current;
   }
 
-  private read(): Settings {
+  private read(): { settings: Settings; problem?: string } {
+    let text: string;
     try {
-      return { ...DEFAULT_SETTINGS, ...(JSON.parse(readFileSync(this.file, "utf8")) as Partial<Settings>) };
+      text = readFileSync(this.file, "utf8");
     } catch {
-      return { ...DEFAULT_SETTINGS };
+      return { settings: { ...DEFAULT_SETTINGS } }; // first run
+    }
+    try {
+      return { settings: validateSettings(JSON.parse(text)) };
+    } catch {
+      // Unreadable: keep a copy instead of overwriting it on the next save.
+      const backup = `${this.file}.unreadable-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+      try {
+        copyFileSync(this.file, backup);
+      } catch {
+        /* best effort */
+      }
+      return { settings: { ...DEFAULT_SETTINGS }, problem: `Your settings file couldn't be read, so PoEssential started fresh. The old file was kept as ${basename(backup)}.` };
     }
   }
 

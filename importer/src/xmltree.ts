@@ -26,7 +26,13 @@ const parser = new XMLParser({
   commentPropName: false as unknown as string,
 });
 
+/** Build XML larger than this (characters) isn't parsed; real builds are well under it. */
+export const MAX_XML_CHARS = 8 * 1024 * 1024;
+
 export function parseXml(xml: string): XmlElement {
+  if (xml.length > MAX_XML_CHARS) {
+    throw new BuildImportError("INVALID_XML", "The build is far too large to be a Path of Building build.");
+  }
   const source = xml.replace(/^﻿/, "");
   const valid = XMLValidator.validate(source);
   if (valid !== true) {

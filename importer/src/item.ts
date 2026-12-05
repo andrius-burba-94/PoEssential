@@ -45,10 +45,15 @@ const FLAG_LINES: Record<string, keyof ParsedItem> = {
   Unidentified: "unidentified",
 };
 
+/** Real items are a few KB with lines under ~300 characters; anything far larger is not an item. */
+export const MAX_ITEM_TEXT = 64 * 1024;
+const MAX_LINE = 1000;
+
 export function parseItemText(raw: string): ParsedItem {
+  if (raw.length > MAX_ITEM_TEXT) throw new Error("The item text is too long to be an item.");
   const lines = raw
     .split(/\r?\n/)
-    .map((l) => l.trim())
+    .map((l) => l.slice(0, MAX_LINE).trim())
     .filter((l) => l.length > 0);
 
   let i = 0;
@@ -251,7 +256,10 @@ const DEFENCE_SPEC: Record<string, DefenceKind> = {
 /** Parses "{ Prefix Modifier "Hale" (Tier: 2) — Life }" style headers from Ctrl+Alt+C. */
 function parseAdvancedHeader(line: string): Partial<ModLine> {
   const h: Partial<ModLine> = {};
-  const body = line.replace(/^\{\s*/, "").replace(/\s*\}$/, "");
+  // Plain string work, not regexes: the line comes from shared builds (no backtracking).
+  let body = line.startsWith("{") ? line.slice(1) : line;
+  body = body.trim();
+  if (body.endsWith("}")) body = body.slice(0, -1).trimEnd();
   if (/Implicit Modifier/i.test(body)) h.section = "implicit";
   if (/Enchant|Enhancement/i.test(body)) h.section = "enchant";
   if (/Prefix Modifier/i.test(body)) h.affix = "prefix";
@@ -262,8 +270,10 @@ function parseAdvancedHeader(line: string): Partial<ModLine> {
   if (name) h.affixName = name;
   const tier = /\((?:Tier|Rank): (\d+)\)/.exec(body)?.[1];
   if (tier) h.tier = Number(tier);
-  const tags = /[—–-]\s*([A-Za-z, ]+)\s*$/.exec(body)?.[1];
-  if (tags && !/Modifier/.test(tags)) h.tags = tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+  // Tags follow the last dash: "… — Life, Defences".
+  const dash = Math.max(body.lastIndexOf("—"), body.lastIndexOf("–"), body.lastIndexOf("-"));
+  const tags = dash >= 0 ? body.slice(dash + 1).trim() : "";
+  if (tags && /^[A-Za-z, ]+$/.test(tags) && !/Modifier/.test(tags)) h.tags = tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
   return h;
 }
 
@@ -271,7 +281,14 @@ function parseModLine(rawLine: string, section: ModLine["section"], header: Part
   const mod: ModLine = { text: "", section, ...(header ?? {}) };
   if (header?.section) mod.section = header.section;
   const flags: string[] = [];
-  let text = rawLine.replace(/\{(\w*):?([^}]*)\}/g, (_m, key: string, val: string) => {
+  // "{key:value}" markers. The body can't contain braces, so each scan stops at the next one
+  // (linear time); the key/value split runs on that short body.
+  let text = rawLine.replace(/\{([^{}]*)\}/g, (_m, inner: string) => {
+    const colon = inner.indexOf(":");
+    const head = colon >= 0 ? inner.slice(0, colon) : inner;
+    const isKey = /^\w*$/.test(head);
+    const key = isKey ? head : "";
+    const val = isKey ? (colon >= 0 ? inner.slice(colon + 1) : "") : inner;
     switch (key) {
       case "variant":
         mod.variants = (val.match(/\d+/g) ?? []).map(Number);

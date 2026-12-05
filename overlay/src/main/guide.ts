@@ -47,8 +47,11 @@ export function guideFacts(r: CheckResult | undefined): GuideFacts | undefined {
   };
 }
 
-/** Loadout labels without PoB's {id} link tags. */
-export const cleanLabel = (s: string) => s.replace(/\s*\{[\w,]+\}\s*/g, " ").replace(/\s+/g, " ").trim();
+/**
+ * Loadout labels without PoB's {id} link tags. Titles come from shared builds, so they're cut
+ * to a sane length first and only linear-time patterns run on them.
+ */
+export const cleanLabel = (s: string) => s.slice(0, 300).replace(/\{[\w,]+\}/g, " ").replace(/\s+/g, " ").trim();
 
 /** What the settings window shows. */
 export interface SettingsState {
@@ -180,7 +183,14 @@ export class GuideState {
         console.error("[guide] stored guide no longer parses:", err);
       }
     }
-    this.refresh();
+    try {
+      this.refresh();
+    } catch (err) {
+      // A saved choice that no longer fits the guide must not stop the app from starting.
+      console.error("[guide] saved loadout choice doesn't work, using the default:", err);
+      store.update({ selection: undefined });
+      this.refresh();
+    }
   }
 
   async importGuide(input: string): Promise<void> {

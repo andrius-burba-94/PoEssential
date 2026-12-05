@@ -1,5 +1,30 @@
-import { deflate, inflate, inflateRaw } from "pako";
+import { deflate, Inflate } from "pako";
 import { BuildImportError } from "./errors.js";
+
+/**
+ * Size limits for untrusted builds. Real PoB codes are tens of KB and their XML a few hundred
+ * KB to a couple of MB; a small code can otherwise inflate to hundreds of MB.
+ */
+export const MAX_CODE_CHARS = 2 * 1024 * 1024;
+export const MAX_XML_BYTES = 8 * 1024 * 1024;
+
+class TooLarge extends Error {}
+
+/** zlib (or raw deflate) inflate that stops as soon as the output passes MAX_XML_BYTES. */
+function inflateCapped(bytes: Uint8Array, raw: boolean): Uint8Array {
+  const inf = new Inflate(raw ? { raw: true } : {});
+  const keep = inf.onData.bind(inf);
+  let total = 0;
+  inf.onData = (chunk: Uint8Array) => {
+    total += chunk.length;
+    if (total > MAX_XML_BYTES) throw new TooLarge();
+    keep(chunk);
+  };
+  inf.push(bytes, true);
+  if (inf.err) throw new Error(inf.msg || "inflate failed");
+  if (!inf.result) throw new Error("the compressed data ends early");
+  return inf.result as Uint8Array;
+}
 
 /**
  * PoB share-code format (src/Classes/ImportTab.lua):
@@ -8,6 +33,9 @@ import { BuildImportError } from "./errors.js";
  * Inflate/Deflate are zlib streams.
  */
 export function decodeBuildCode(code: string): string {
+  if (code.length > MAX_CODE_CHARS) {
+    throw new BuildImportError("INVALID_CODE", "That code is far too long to be a Path of Building build.");
+  }
   const cleaned = code.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
   if (cleaned.length === 0) {
     throw new BuildImportError("EMPTY_INPUT", "The build code is empty.");
@@ -24,14 +52,17 @@ export function decodeBuildCode(code: string): string {
     throw new BuildImportError("INVALID_CODE", "Not a valid PoB code: base64 decoding failed.", { cause });
   }
 
+  const tooLarge = () => new BuildImportError("INVALID_CODE", "That build is far too large to be a Path of Building build.");
   let inflated: Uint8Array;
   try {
-    inflated = inflate(bytes);
-  } catch {
+    inflated = inflateCapped(bytes, false);
+  } catch (err) {
+    if (err instanceof TooLarge) throw tooLarge();
     try {
       // Some tools emit raw deflate without the zlib header.
-      inflated = inflateRaw(bytes);
+      inflated = inflateCapped(bytes, true);
     } catch (cause) {
+      if (cause instanceof TooLarge) throw tooLarge();
       throw new BuildImportError("INVALID_CODE", "Not a valid PoB code: the data couldn't be decompressed.", { cause });
     }
   }

@@ -5,7 +5,7 @@ import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { getLoadout, importBuild, itemContext, parseBuildXml, parseItemText, skillsInSlot, type PobBuild } from "@poe-build-checker/importer";
 import { findPobInstall, PobEngine, type EngineStatus } from "./pob/engine.js";
 import { impactFor, pickSlot, type Impact } from "./pob/impact.js";
-import type { SettingsStore, StoredCharacter } from "./store.js";
+import { localFolder, type SettingsStore, type StoredCharacter } from "./store.js";
 
 /** The "Your character · if equipped" part of the overlay. */
 export interface PobSection {
@@ -74,6 +74,12 @@ function listBuilds(dir: string, depth = 0, base = dir): BuildFile[] {
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
+/** Reads a PoB build file, refusing files far larger than any real build. */
+function readBuildFile(path: string): string {
+  if (statSync(path).size > 8 * 1024 * 1024) throw new Error("That file is far too large to be a Path of Building build.");
+  return readFileSync(path, "utf8");
+}
+
 /** Plain-language versions of engine errors (the raw text goes to the log). */
 export function friendlyPobError(raw: string): string {
   if (/didn't answer|too long/i.test(raw)) return "Path of Building is taking too long. Try again in a moment.";
@@ -121,7 +127,7 @@ export class Character {
     const id = randomUUID();
     const match = listBuilds(pobBuildsDir()).find((b) => {
       try {
-        return sha256(readFileSync(b.full, "utf8")) === s.character!.hash;
+        return sha256(readBuildFile(b.full)) === s.character!.hash;
       } catch {
         return false;
       }
@@ -136,7 +142,7 @@ export class Character {
     const latest = listBuilds(pobBuildsDir())[0];
     if (!latest) return;
     try {
-      this.add(readFileSync(latest.full, "utf8"), latest.name, "", { file: latest.full, fileMtime: latest.mtime, auto: true });
+      this.add(readBuildFile(latest.full), latest.name, "", { file: latest.full, fileMtime: latest.mtime, auto: true });
       this.log("character-auto-picked", { name: latest.name });
     } catch (err) {
       this.log("character-auto-pick-failed", String(err));
@@ -184,7 +190,7 @@ export class Character {
   async importFromFile(path: string): Promise<void> {
     if (!isAbsolute(path) || !/\.xml$/i.test(path)) throw new Error("Pick a Path of Building build file (.xml).");
     const st = statSync(path);
-    this.add(readFileSync(path, "utf8"), basename(path).replace(/\.xml$/i, ""), "", { file: path, fileMtime: st.mtimeMs });
+    this.add(readBuildFile(path), basename(path).replace(/\.xml$/i, ""), "", { file: path, fileMtime: st.mtimeMs });
     await this.load();
   }
 
@@ -232,7 +238,7 @@ export class Character {
     try {
       const st = statSync(c.file);
       if (c.fileMtime && st.mtimeMs <= c.fileMtime) return;
-      const xml = readFileSync(c.file, "utf8");
+      const xml = readBuildFile(c.file);
       const hash = sha256(xml);
       const build = parseBuildXml(xml);
       const updated: StoredCharacter = { ...c, xml, hash, fileMtime: st.mtimeMs, sourceLabel: this.label(build, basename(c.file).replace(/\.xml$/i, "")), importedAt: new Date().toISOString() };
@@ -282,7 +288,10 @@ export class Character {
     }
   }
 
-  setPobDir(dir: string): boolean {
+  /** Only local folders: the PoB folder decides which lua51.dll gets loaded. */
+  setPobDir(picked: string): boolean {
+    const dir = localFolder(picked);
+    if (!dir) return false;
     const found = findPobInstall(dir);
     if (!found || found.dir !== dir) return false;
     this.store.update({ pobDir: dir });

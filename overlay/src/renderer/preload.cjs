@@ -1,11 +1,7 @@
-// Bridge between the windows and the main process. Sandboxed preloads must be CommonJS.
+// Bridge for the Settings window. Sandboxed preloads must be CommonJS.
+// The overlay window has its own, smaller bridge (preload-overlay.cjs), and the main process
+// only answers these calls when they come from the Settings page itself.
 const { contextBridge, ipcRenderer } = require("electron");
-
-contextBridge.exposeInMainWorld("poeOverlay", {
-  onShow: (cb) => ipcRenderer.on("overlay:show", (_e, payload) => cb(payload)),
-  onUpdate: (cb) => ipcRenderer.on("overlay:update", (_e, update) => cb(update)),
-  resize: (height) => ipcRenderer.send("overlay:resize", height),
-});
 
 contextBridge.exposeInMainWorld("poeSettings", {
   get: () => ipcRenderer.invoke("settings:get"),
@@ -19,7 +15,6 @@ contextBridge.exposeInMainWorld("poeSettings", {
   openCharacterFile: () => ipcRenderer.invoke("settings:character-open"),
   selectCharacter: (id) => ipcRenderer.invoke("settings:character-select", id),
   removeCharacter: (id) => ipcRenderer.invoke("settings:character-remove", id),
-  setPobDir: (dir) => ipcRenderer.invoke("settings:pob-dir", dir),
   locatePob: () => ipcRenderer.invoke("settings:pob-locate"),
   undoGuide: () => ipcRenderer.invoke("settings:guide-undo"),
   restoreCharacter: () => ipcRenderer.invoke("settings:character-restore"),
