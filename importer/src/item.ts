@@ -1,4 +1,4 @@
-import type { ModLine, ParsedItem } from "./model.js";
+import type { DefenceKind, ModLine, ParsedItem } from "./model.js";
 
 /**
  * Light item-text parser for both formats the tool sees:
@@ -144,7 +144,7 @@ export function parseItemText(raw: string): ParsedItem {
     const specVal = spec?.[2] ?? "";
     const isSpec =
       specName !== undefined &&
-      (KNOWN_SPECS.has(specName) || /^Quality \(/.test(specName) || (!pob && !inModSections));
+      (KNOWN_SPECS.has(specName) || /^Quality \(/.test(specName) || /BasePercentile$/.test(specName) || (!pob && !inModSections));
     if (isSpec && specName) {
       applySpec(item, specName, specVal, (n) => {
         implicitsLeft = n;
@@ -220,10 +220,33 @@ function applySpec(item: ParsedItem, name: string, val: string, setImplicits: (n
     case "Item Class":
       item.itemClass = val;
       break;
-    default:
+    case "Armour":
+    case "Evasion Rating":
+    case "Evasion":
+    case "Energy Shield":
+    case "Ward": {
+      const v = num(val);
+      if (v !== undefined) (item.defences ??= {})[DEFENCE_SPEC[name]!] = v;
       break;
+    }
+    default: {
+      // PoB: "ArmourBasePercentile: 0.79" (how high the base defence rolled, 0..1).
+      const kind = /^(Armour|Evasion|EnergyShield|Ward)BasePercentile$/.exec(name)?.[1];
+      const v = num(val);
+      if (kind && v !== undefined) (item.basePercentile ??= {})[DEFENCE_SPEC[kind]!] = Math.min(1, Math.max(0, v));
+      break;
+    }
   }
 }
+
+const DEFENCE_SPEC: Record<string, DefenceKind> = {
+  Armour: "armour",
+  "Evasion Rating": "evasion",
+  Evasion: "evasion",
+  "Energy Shield": "energyShield",
+  EnergyShield: "energyShield",
+  Ward: "ward",
+};
 
 /** Parses "{ Prefix Modifier "Hale" (Tier: 2) — Life }" style headers from Ctrl+Alt+C. */
 function parseAdvancedHeader(line: string): Partial<ModLine> {

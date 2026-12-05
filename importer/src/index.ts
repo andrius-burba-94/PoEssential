@@ -29,8 +29,12 @@ export {
   type SlotCheck,
   type VerdictLevel,
 } from "./check/checkItem.js";
+export { classesForSlot, EDITOR_SLOTS, slotCatalog, type CatalogStat, type SlotCatalog } from "./check/catalog.js";
+export { baseRolls, type BaseRoll } from "./stats/baseRoll.js";
+export { FRIENDLY, statName, type StatName } from "./stats/names.js";
 export {
   effectiveTargets,
+  named,
   refreshGuideTargets,
   targetFromGuideItem,
   targetSetFromLoadout,

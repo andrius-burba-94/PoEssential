@@ -15,12 +15,74 @@
     <p class="tagline">Checks items against your guide and your character, in game.</p>
   </header>
 
-  <ul id="ready" class="ready" aria-label="Setup status"></ul>
+  <nav class="tabs" aria-label="Sections">
+    <button id="tab-setup" class="tab" type="button" aria-current="page">Setup</button>
+    <button id="tab-targets" class="tab" type="button">Item targets</button>
+    <button id="tab-start" class="btn ghost tab-start" type="button">Start screen</button>
+  </nav>
 
   <div id="toast" class="toast" role="status" hidden>
     <span id="toast-text"></span>
     <button id="toast-undo" class="btn ghost" type="button">Undo</button>
   </div>
+
+  <!-- Start screen: what the app can do -->
+  <section id="view-start" class="start" aria-labelledby="start-h" hidden>
+    <h2 id="start-h" class="start-title">What do you want PoEssential to do?</h2>
+    <p class="hint">Pick one to start. You can use all three together and change this any time.</p>
+    <div class="start-cards">
+      <article class="start-card">
+        <span id="start-icon-guide" class="start-icon"></span>
+        <h3>Follow a build guide</h3>
+        <p>Import a guide. Every item you check is compared with the guide's gear for that slot.</p>
+        <div class="inline">
+          <input id="start-guide-input" type="text" placeholder="Guide link or PoB code" autocomplete="off" spellcheck="false" aria-label="Guide link or PoB code">
+          <button id="start-guide-go" class="btn primary" type="button">Import</button>
+        </div>
+        <p id="start-guide-status" class="status" role="status"></p>
+      </article>
+      <article class="start-card">
+        <span id="start-icon-char" class="start-icon"></span>
+        <h3>Check upgrades for my character</h3>
+        <p>Add your build from Path of Building. See what each item does to your DPS, life and defences.</p>
+        <div class="inline">
+          <select id="start-char-builds" aria-label="Your Path of Building builds"></select>
+          <button id="start-char-go" class="btn primary" type="button">Add</button>
+        </div>
+        <button id="start-char-open" class="btn ghost start-link" type="button">Open a PoB file instead…</button>
+        <p id="start-char-status" class="status" role="status"></p>
+      </article>
+      <article class="start-card">
+        <span id="start-icon-list" class="start-icon"></span>
+        <h3>Make my own item list</h3>
+        <p>Pick the stats you want on each slot, like a shopping list. No guide needed.</p>
+        <button id="start-custom-go" class="btn primary" type="button">Start my list</button>
+        <button id="start-custom-copy" class="btn ghost start-link" type="button" hidden>Start from the guide's gear</button>
+      </article>
+    </div>
+    <div class="start-foot"><button id="start-skip" class="btn ghost" type="button">Skip for now</button></div>
+  </section>
+
+  <!-- Item targets: the slot editor -->
+  <section id="view-targets" class="targets-view" aria-labelledby="targets-h" hidden>
+    <div class="targets-top">
+      <div>
+        <h2 id="targets-h">Item targets</h2>
+        <p id="targets-sub" class="hint">What each slot is checked against.</p>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="Check items against">
+        <button id="mode-guide" class="seg-btn" type="button" role="radio">Guide's gear</button>
+        <button id="mode-custom" class="seg-btn" type="button" role="radio">My own list</button>
+      </div>
+    </div>
+    <div class="targets">
+      <div id="slot-list" class="slot-list" role="listbox" aria-label="Slots"></div>
+      <div id="slot-editor" class="panel slot-editor" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <div id="view-setup">
+  <ul id="ready" class="ready" aria-label="Setup status"></ul>
 
   <div class="cols">
     <div class="col">
@@ -107,7 +169,11 @@
       </section>
 
       <section class="panel" aria-labelledby="gear-h">
-        <h2 id="gear-h">Guide gear</h2>
+        <div class="h-row">
+          <h2 id="gear-h">Guide gear</h2>
+          <button id="edit-targets" class="btn ghost" type="button">Edit item targets</button>
+        </div>
+        <p id="targets-summary" class="hint"></p>
         <div id="gear" class="gear"><p class="hint">Import a guide to see its items.</p></div>
         <ul id="warnings" class="warn-list"></ul>
       </section>
@@ -133,8 +199,11 @@
     </div>
   </div>
 
+  </div>
+
   <footer class="foot">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</footer>
 </div>
 <script type="module" src="settings.js"></script>
+<script type="module" src="targets.js"></script>
 </body>
 </html>

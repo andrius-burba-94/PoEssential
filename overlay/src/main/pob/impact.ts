@@ -25,6 +25,10 @@ export interface ResChange {
 export interface ImpactWarning {
   text: string;
   bad: boolean;
+  /** Not a problem with the item itself: something the player can craft (e.g. more links). */
+  fix?: boolean;
+  /** Neutral note (neither a problem nor a confirmation). */
+  info?: boolean;
 }
 
 export interface Impact {
@@ -48,6 +52,63 @@ export interface SocketInfo {
   sockets?: string;
   /** Gem groups the character has socketed in that slot (gem counts and a label). */
   groups: { gems: number; label: string }[];
+  /** Corrupted or mirrored items can't have their sockets changed. */
+  locked?: boolean;
+  itemLevel?: number;
+  itemClass?: string;
+  baseType?: string;
+}
+
+const TWO_HAND_RE = /^(Bow|Staff|Warstaff|Two Hand \w+)$/;
+const ONE_HAND_RE = /^(Claw|Dagger|Rune Dagger|Wand|Sceptre|One Hand \w+|Thrusting One Hand Sword|Shield)$/;
+
+/** Most sockets an item can ever have: by item class, capped by item level. */
+export function maxSockets(info: Pick<SocketInfo, "itemClass" | "itemLevel" | "baseType">): number {
+  return socketCaps(info).cap;
+}
+
+function socketCaps(info: Pick<SocketInfo, "itemClass" | "itemLevel" | "baseType">): { cap: number; byLevel: boolean } {
+  const c = info.itemClass ?? "";
+  let byClass = 6;
+  if (c === "Body Armour" || TWO_HAND_RE.test(c)) byClass = 6;
+  else if (["Helmet", "Gloves", "Boots"].includes(c)) byClass = 4;
+  else if (ONE_HAND_RE.test(c)) byClass = 3;
+  else if (c === "Ring") byClass = info.baseType === "Unset Ring" ? 1 : 0;
+  else if (["Amulet", "Belt", "Quiver"].includes(c) || /Flask|Jewel/.test(c)) byClass = 0;
+  const lvl = info.itemLevel;
+  const byLevel = lvl === undefined ? 6 : lvl <= 1 ? 2 : lvl <= 24 ? 3 : lvl <= 34 ? 4 : lvl <= 49 ? 5 : 6;
+  return { cap: Math.min(byClass, byLevel), byLevel: byLevel < byClass };
+}
+
+/**
+ * Do the character's gems for this slot fit the item's sockets? Socket and link counts can be
+ * rerolled with currency, so a shortfall is only a problem when it can't be fixed: the item is
+ * corrupted or mirrored, or its class / item level can't have that many sockets.
+ */
+export function socketWarning(s: SocketInfo): ImpactWarning | undefined {
+  if (!s.groups.length) return undefined;
+  const links = linkGroups(s.sockets);
+  const biggestLink = Math.max(0, ...links);
+  const totalSockets = links.reduce((a, n) => a + n, 0);
+  const group = s.groups.reduce((m, g) => (g.gems > m.gems ? g : m), s.groups[0]!);
+  const totalGems = s.groups.reduce((a, g) => a + g.gems, 0);
+  const { cap, byLevel } = socketCaps(s);
+  const what = s.itemClass ? s.itemClass.toLowerCase() : "item";
+
+  if (group.gems <= biggestLink && totalGems <= totalSockets) {
+    return { text: `Sockets fit your gems (${s.sockets}). Check the colours.`, bad: false };
+  }
+  if (cap === 0) return { text: `This ${what} can't have sockets, and your ${group.label} gems are in this slot.`, bad: true };
+  if (group.gems > cap) {
+    const why = byLevel ? ` at item level ${s.itemLevel}` : "";
+    return { text: `Your ${group.label} needs ${group.gems} linked sockets; this ${what} can have at most ${cap}${why}.`, bad: true };
+  }
+  // The copy had no "Sockets:" line (every socketable item has at least one in game).
+  if (!s.sockets) return { text: `Couldn't see this item's sockets. Your ${group.label} needs ${group.gems} linked.`, bad: false, info: true };
+  const has = biggestLink ? `has a ${biggestLink}-link` : "has no sockets";
+  if (s.locked) return { text: `Corrupted: its sockets can't change. Your ${group.label} needs ${group.gems} linked; it ${has}.`, bad: true };
+  const tool = biggestLink < group.gems && totalSockets >= group.gems ? "Orbs of Fusing (or the bench)" : "Jeweller's Orbs and Orbs of Fusing (or the bench)";
+  return { text: `Needs ${group.gems} linked sockets for your ${group.label}; it ${has}. Fixable with ${tool}.`, bad: false, fix: true };
 }
 
 const MINUS = "−";
@@ -182,18 +243,8 @@ export function impactFor(base: PobStats, result: PobCompare["results"][number],
   if ((after.LifeUnreserved ?? 1) <= 0 && (base.LifeUnreserved ?? 1) > 0) warnings.push({ text: "Your unreserved Life would drop below 1.", bad: true });
   if ((after.ManaUnreserved ?? 0) < 0 && (base.ManaUnreserved ?? 0) >= 0) warnings.push({ text: "Your mana reservation would go over 100%.", bad: true });
 
-  if (sockets && sockets.groups.length) {
-    const links = linkGroups(sockets.sockets);
-    const biggestLink = Math.max(0, ...links);
-    const totalSockets = links.reduce((s, n) => s + n, 0);
-    const biggestGroup = sockets.groups.reduce((m, g) => (g.gems > m.gems ? g : m), sockets.groups[0]!);
-    const totalGems = sockets.groups.reduce((s, g) => s + g.gems, 0);
-    if (!sockets.sockets) warnings.push({ text: `No sockets: your ${biggestGroup.label} gems are socketed in this slot.`, bad: true });
-    else if (biggestGroup.gems > biggestLink)
-      warnings.push({ text: `Your ${biggestGroup.label} setup needs ${biggestGroup.gems} linked sockets; this item's biggest link is ${biggestLink}.`, bad: true });
-    else if (totalGems > totalSockets) warnings.push({ text: `You have ${totalGems} gems in this slot; this item has ${totalSockets} sockets.`, bad: true });
-    else warnings.push({ text: `Sockets fit your gems (${sockets.sockets}); check the colours.`, bad: false });
-  }
+  const sw = sockets ? socketWarning(sockets) : undefined;
+  if (sw) warnings.push(sw);
   if (!warnings.some((w) => w.bad)) warnings.unshift({ text: "All requirements still met.", bad: false });
 
   const lifeRow = rows.find((r) => r.key === "Life");

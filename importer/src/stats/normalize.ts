@@ -33,8 +33,8 @@ export interface ItemContext {
 }
 
 const LOCAL_CATEGORIES = new Set(["Weapon", "Armour", "Shield", "Quiver", "Flask", "Jewel", "AbyssJewel"]);
-const ONE_HAND = new Set(["Claw", "Dagger", "Rune Dagger", "One Hand Sword", "Thrusting One Hand Sword", "One Hand Axe", "One Hand Mace", "Sceptre", "Wand"]);
-const TWO_HAND = new Set(["Bow", "Staff", "Warstaff", "Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "FishingRod"]);
+export const ONE_HAND = new Set(["Claw", "Dagger", "Rune Dagger", "One Hand Sword", "Thrusting One Hand Sword", "One Hand Axe", "One Hand Mace", "Sceptre", "Wand"]);
+export const TWO_HAND = new Set(["Bow", "Staff", "Warstaff", "Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "FishingRod"]);
 const ARMOUR = new Set(["Helmet", "Body Armour", "Gloves", "Boots", "Shield"]);
 
 /** Which broad category an item class belongs to (for local vs global stats). */

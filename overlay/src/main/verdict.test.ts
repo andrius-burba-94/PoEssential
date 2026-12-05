@@ -38,9 +38,22 @@ test("usable with a craftable missing stat says what to craft", () => {
 
 test("the ring case from the critique no longer contradicts itself", () => {
   // Guide 2/4 'usable', PoB DPS -43% because the replaced ring held a gem.
-  const v = decideVerdict(guide("usable"), impact(-43, 8.7, "No sockets: your Temporal Chains gems are socketed in this slot."), false);
+  const v = decideVerdict(guide("usable"), impact(-43, 8.7, "This ring can't have sockets, and your Temporal Chains gems are in this slot."), false);
   assert.equal(v.action, "skip");
-  assert.equal(v.reason, "2 of 4 guide stats · not enough sockets for your gems");
+  assert.equal(v.reason, "2 of 4 guide stats · can't hold your gem links");
+});
+
+test("own-list wording doesn't mention a guide", () => {
+  assert.equal(decideVerdict(guide("weak", { matched: 1, custom: true }), undefined, false).reason, "Only 1 of 4 of your stats");
+  assert.equal(decideVerdict(guide("strong", { custom: true }), undefined, false).reason, "Matches your targets");
+});
+
+test("a fixable link shortfall is a note, not a skip", () => {
+  const imp = impact(8);
+  imp.warnings = [{ text: "Needs 6 linked sockets for your Cyclone; it has a 4-link. Fixable with Orbs of Fusing (or the bench).", bad: false, fix: true }];
+  const v = decideVerdict(guide("strong"), imp, false);
+  assert.equal(v.action, "keep");
+  assert.match(v.reason, /needs a 6-link$/);
 });
 
 test("weak guide match can still be an upgrade for the character", () => {

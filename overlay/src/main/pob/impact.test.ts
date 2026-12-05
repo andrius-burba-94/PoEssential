@@ -70,14 +70,23 @@ test("warns about suppression, reservation and requirements", () => {
   assert.ok(!texts.includes("All requirements still met."));
 });
 
-test("checks sockets against the gems in that slot", () => {
+test("too few links is fixable unless the item is corrupted or can't have them", () => {
   const groups = [{ gems: 4, label: "Viper Strike" }];
-  const too = impactFor(base, result({}), { sockets: "G-G-R B", groups });
-  assert.ok(too.warnings.some((w) => w.bad && /needs 4 linked sockets; this item's biggest link is 3/.test(w.text)));
-  const fits = impactFor(base, result({}), { sockets: "G-G-G-R", groups });
-  assert.ok(fits.warnings.some((w) => !w.bad && /Sockets fit/.test(w.text)));
-  const none = impactFor(base, result({}), { sockets: undefined, groups });
-  assert.ok(none.warnings.some((w) => /No sockets/.test(w.text)));
+  const helm = { itemClass: "Helmet", itemLevel: 84, groups };
+  const fixable = impactFor(base, result({}), { ...helm, sockets: "G-G-R B" });
+  const w = fixable.warnings.find((x) => /Needs 4 linked/.test(x.text))!;
+  assert.ok(w && !w.bad && w.fix && /it has a 3-link\. Fixable with Orbs of Fusing/.test(w.text));
+  assert.ok(fixable.warnings.some((x) => x.text === "All requirements still met."));
+  const fits = impactFor(base, result({}), { ...helm, sockets: "G-G-G-R" });
+  assert.ok(fits.warnings.some((x) => !x.bad && /Sockets fit/.test(x.text)));
+  const corrupted = impactFor(base, result({}), { ...helm, sockets: "G-G-R", locked: true });
+  assert.ok(corrupted.warnings.some((x) => x.bad && /^Corrupted: its sockets can't change/.test(x.text)));
+  const ring = impactFor(base, result({}), { itemClass: "Ring", baseType: "Two-Stone Ring", groups });
+  assert.ok(ring.warnings.some((x) => x.bad && /can't have sockets/.test(x.text)));
+  const lowLevel = impactFor(base, result({}), { itemClass: "Body Armour", itemLevel: 30, sockets: "R-R-R", groups: [{ gems: 6, label: "Cyclone" }] });
+  assert.ok(lowLevel.warnings.some((x) => x.bad && /at most 4 at item level 30\./.test(x.text)));
+  const sword = impactFor(base, result({}), { itemClass: "One Hand Sword", itemLevel: 83, sockets: "G-G-R", groups: [{ gems: 6, label: "Toxic Rain" }] });
+  assert.ok(sword.warnings.some((x) => x.bad && /can have at most 3\.$/.test(x.text)));
 });
 
 test("prefers the guide's slot, else the best DPS", () => {

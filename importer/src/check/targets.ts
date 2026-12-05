@@ -3,6 +3,8 @@ import { equippedItems } from "../slots.js";
 import { gameData, type GameData } from "../stats/data.js";
 import { normalizeItem, type NormalizedMod } from "../stats/normalize.js";
 import { ELEMENTAL_RES_IDS, PSEUDO_STATS, pseudoValue } from "../stats/pseudo.js";
+import { baseRolls, type BaseRoll } from "../stats/baseRoll.js";
+import { statName } from "../stats/names.js";
 
 /**
  * What the overlay checks an item against, per slot. Built from a guide's item, or set by the
@@ -11,7 +13,11 @@ import { ELEMENTAL_RES_IDS, PSEUDO_STATS, pseudoValue } from "../stats/pseudo.js
 export interface StatRequirement {
   /** Stat key ("stat_3299347043") or pseudo key ("pseudo.total_elemental_resistance"). */
   key: string;
+  /** Trade template ("+#% to Chaos Resistance"). */
   label: string;
+  /** Player-facing name ("Chaos Resistance") and unit, see stats/names.ts. */
+  name?: string;
+  unit?: "" | "%";
   min?: number;
   max?: number;
   priority: "must" | "nice";
@@ -33,7 +39,13 @@ export interface SlotTarget {
   /** Matching needs every "must" and at least this many "nice". */
   niceAtLeast: number;
   /** What the guide had in the slot, for the panel header. */
-  guideItem?: { name: string; baseType?: string; rarity: string };
+  guideItem?: { name: string; baseType?: string; rarity: string; baseRolls?: BaseRoll[] };
+}
+
+/** Adds the player-facing name and unit to a requirement. */
+export function named<T extends { label: string }>(req: T): T & { name: string; unit: "" | "%" } {
+  const n = statName(req.label);
+  return { ...req, name: n.name, unit: n.unit };
 }
 
 export interface TargetSet {
@@ -63,18 +75,21 @@ export function targetFromGuideItem(
   data: GameData = gameData(),
 ): SlotTarget {
   const n = normalizeItem(item, data);
-  const guideItem = { name: item.name, baseType: n.ctx.baseType, rarity: item.rarity };
+  const rolls = baseRolls(n);
+  const guideItem = { name: item.name, baseType: n.ctx.baseType, rarity: item.rarity, ...(rolls.length ? { baseRolls: rolls } : {}) };
 
   if (item.rarity === "UNIQUE" || item.rarity === "RELIC") {
     const stats: StatRequirement[] = n.mods
       .filter((m) => m.source.section === "explicit" && m.ranges?.length && !m.key.startsWith("text:"))
-      .map((m) => ({
-        key: m.key,
-        label: m.label,
-        priority: "nice" as const,
-        guideValue: m.value,
-        range: averageRange(m),
-      }));
+      .map((m) =>
+        named({
+          key: m.key,
+          label: m.label,
+          priority: "nice" as const,
+          guideValue: m.value,
+          range: averageRange(m),
+        }),
+      );
     return { slot, source: "guide", unique: item.name, stats, niceAtLeast: 0, guideItem };
   }
 
@@ -86,25 +101,29 @@ export function targetFromGuideItem(
   for (const m of explicit) {
     if (resLines.includes(m)) continue;
     if (stats.some((s) => s.key === m.key)) continue;
-    stats.push({
-      key: m.key,
-      label: m.label,
-      min: roundDown(m.value * tol),
-      // Bench crafts are something the player adds, not something the item needs to roll.
-      priority: m.source.crafted ? "nice" : "must",
-      guideValue: m.value,
-    });
+    stats.push(
+      named({
+        key: m.key,
+        label: m.label,
+        min: roundDown(m.value * tol),
+        // Bench crafts are something the player adds, not something the item needs to roll.
+        priority: m.source.crafted ? "nice" : "must",
+        guideValue: m.value,
+      }),
+    );
   }
   if (resLines.length > 0) {
     // The item's total counts every line (implicits too), so the guide's total does as well.
     const total = pseudoValue("pseudo.total_elemental_resistance", n.mods) ?? 0;
-    stats.push({
-      key: "pseudo.total_elemental_resistance",
-      label: PSEUDO_STATS["pseudo.total_elemental_resistance"]!.label,
-      min: roundDown(total * tol),
-      priority: "must",
-      guideValue: total,
-    });
+    stats.push(
+      named({
+        key: "pseudo.total_elemental_resistance",
+        label: PSEUDO_STATS["pseudo.total_elemental_resistance"]!.label,
+        min: roundDown(total * tol),
+        priority: "must",
+        guideValue: total,
+      }),
+    );
   }
   const baseTypes = n.ctx.baseType ? [n.ctx.baseType] : undefined;
   return { slot, source: "guide", baseTypes, stats, niceAtLeast: 0, guideItem };

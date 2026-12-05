@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
-import { getLoadout, importBuild, parseBuildXml, parseItemText, skillsInSlot, type PobBuild } from "@poe-build-checker/importer";
+import { getLoadout, importBuild, itemContext, parseBuildXml, parseItemText, skillsInSlot, type PobBuild } from "@poe-build-checker/importer";
 import { findPobInstall, PobEngine, type EngineStatus } from "./pob/engine.js";
 import { impactFor, pickSlot, type Impact } from "./pob/impact.js";
 import type { SettingsStore, StoredCharacter } from "./store.js";
@@ -358,13 +358,20 @@ export class Character {
       .map((s) => ({ gems: s.gems.filter((g) => g.enabled).length, label: s.label || s.gems[0]?.nameSpec || "gem" }))
       .filter((g) => g.gems > 0);
     if (!groups.length) return undefined;
-    let sockets: string | undefined;
     try {
-      sockets = parseItemText(itemText).sockets;
+      const item = parseItemText(itemText);
+      const ctx = itemContext(item);
+      return {
+        sockets: item.sockets,
+        groups,
+        locked: item.corrupted || item.mirrored,
+        ...(item.itemLevel !== undefined ? { itemLevel: item.itemLevel } : {}),
+        ...(ctx.itemClass ? { itemClass: ctx.itemClass } : {}),
+        ...(ctx.baseType ? { baseType: ctx.baseType } : {}),
+      };
     } catch {
-      sockets = undefined;
+      return { groups };
     }
-    return { sockets, groups };
   }
 
   stop(): void {

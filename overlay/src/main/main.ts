@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Character } from "./character.js";
 import { Diagnostics } from "./diag.js";
 import { decideHover, initialHover } from "./hover.js";
-import { parseItemText } from "@poe-build-checker/importer";
+import { parseItemText, slotCatalog } from "@poe-build-checker/importer";
 import { GuideState, guideFacts, type OverlayPayload } from "./guide.js";
 import { SettingsStore, type Selection } from "./store.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
@@ -47,6 +47,7 @@ let busy = false;
 let lastError: string | undefined;
 let overlayAnchor: { x: number; y: number } | null = null;
 let cursorTimer: NodeJS.Timeout | null = null;
+let pendingView: "start" | "targets" | undefined;
 
 // ---- Tray icon: a small gold diamond drawn into a BGRA bitmap (no image files needed).
 function trayIcon(): Electron.NativeImage {
@@ -93,12 +94,15 @@ function createOverlay(): BrowserWindow {
   return win;
 }
 
-function openSettings(): void {
+/** Opens Settings, optionally on a view ("start" screen or "targets" editor). */
+function openSettings(view?: "start" | "targets"): void {
   if (settings && !settings.isDestroyed()) {
     settings.show();
     settings.focus();
+    if (view) settings.webContents.send("settings:view", view);
     return;
   }
+  pendingView = view;
   settings = new BrowserWindow({
     width: 980,
     height: 840,
@@ -114,7 +118,8 @@ function openSettings(): void {
   // No menu bar: with one, Windows uses the Alt key for the menu and the hotkey recorder
   // never sees Alt combinations.
   settings.setMenu(null);
-  settings.loadFile(join(RENDERER, "settings.html"));
+  settings.loadFile(join(RENDERER, "settings.html"), pendingView ? { hash: pendingView } : undefined);
+  pendingView = undefined;
   settings.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
     return { action: "deny" };
@@ -310,7 +315,23 @@ function showItemCheck(text: string, guidePayload: OverlayPayload, at?: { x: num
   let item: OverlayPayload["item"];
   try {
     const p = parseItemText(text);
-    item = { name: p.name, ...(p.baseType && p.baseType !== p.name ? { baseType: p.baseType } : {}), rarity: p.rarity };
+    const flags = [
+      p.corrupted ? "Corrupted" : "",
+      p.mirrored ? "Mirrored" : "",
+      p.fractured ? "Fractured" : "",
+      p.synthesised ? "Synthesised" : "",
+      p.unidentified ? "Unidentified" : "",
+      ...p.influences.map((i) => ({ exarch: "Searing Exarch", eater: "Eater of Worlds" })[i] ?? i.charAt(0).toUpperCase() + i.slice(1)),
+    ].filter(Boolean);
+    item = {
+      name: p.name,
+      ...(p.baseType && p.baseType !== p.name ? { baseType: p.baseType } : {}),
+      rarity: p.rarity,
+      ...(p.itemLevel !== undefined ? { itemLevel: p.itemLevel } : {}),
+      ...(p.quality ? { quality: p.quality } : {}),
+      ...(p.sockets ? { sockets: p.sockets } : {}),
+      ...(flags.length ? { flags } : {}),
+    };
   } catch {
     item = undefined;
   }
@@ -407,7 +428,9 @@ function updateTray(): void {
       { label: APP_NAME, enabled: false },
       { label: poeActive ? `Active: ${store.get().hotkey} on an item` : "Waiting for Path of Exile…", enabled: false },
       { type: "separator" },
-      { label: "Settings…", click: openSettings },
+      { label: "Settings…", click: () => openSettings() },
+      { label: "Item targets…", click: () => openSettings("targets") },
+      { label: "Start screen…", click: () => openSettings("start") },
       { label: "Loadout", submenu: loadoutItems.length ? loadoutItems : [{ label: "Import a guide first", enabled: false }] },
       { label: "Character", submenu: characterItems.length ? characterItems : [{ label: "Add one in Settings", enabled: false }] },
       { label: "Check item in clipboard", click: () => void checkClipboard() },
@@ -518,6 +541,39 @@ function registerIpc(): void {
     updateTray();
     return { ...fullState(), notice };
   });
+  // ---- Item targets (slot editor)
+  const slotName = (v: unknown) => String(v ?? "").slice(0, 60);
+  const targetsChanged = () => {
+    updateTray();
+    pushSettingsState();
+    return guide.editorState();
+  };
+  ipcMain.handle("targets:get", () => guide.editorState());
+  ipcMain.handle("targets:catalog", (_e, slot: string) => slotCatalog(slotName(slot)));
+  ipcMain.handle("targets:set-slot", (_e, slot: string, target: unknown) => {
+    guide.setSlot(slotName(slot), target);
+    return targetsChanged();
+  });
+  ipcMain.handle("targets:reset-slot", (_e, slot: string) => {
+    guide.resetSlot(slotName(slot));
+    return targetsChanged();
+  });
+  ipcMain.handle("targets:clear-slot", (_e, slot: string) => {
+    guide.clearSlot(slotName(slot));
+    return targetsChanged();
+  });
+  ipcMain.handle("targets:mode", (_e, mode: string) => {
+    guide.setMode(mode === "custom" ? "custom" : "guide");
+    return targetsChanged();
+  });
+  ipcMain.handle("targets:copy-guide", () => {
+    guide.copyGuideToCustom();
+    return targetsChanged();
+  });
+  ipcMain.handle("setup:done", () => {
+    guide.setupDone();
+    return fullState();
+  });
   ipcMain.on("overlay:resize", (_e, height: number) => placeAndShow(Number(height) || 200));
 }
 
@@ -535,6 +591,18 @@ async function selfTest(): Promise<void> {
   }
   const loadoutArg = arg("--loadout");
   if (loadoutArg) guide.select({ kind: "loadout", key: loadoutArg });
+  // "My own list" mode, started from the guide's gear, with one slot changed.
+  if (argv.includes("--custom-list")) {
+    guide.copyGuideToCustom();
+    guide.setSlot("Helmet", {
+      baseTypes: ["Lion Pelt"],
+      stats: [
+        { key: "pseudo.total_life", label: "+# total maximum Life", min: 70, priority: "must" },
+        { key: "pseudo.total_elemental_resistance", label: "+#% total Elemental Resistance", min: 60, priority: "nice" },
+      ],
+      niceAtLeast: 1,
+    });
+  }
   const items = argv.flatMap((a, i) => (a === "--item" ? [argv[i + 1]!] : []));
   // The Windows helper must load inside Electron, or the hotkey can never turn on.
   const fg = foregroundWindow();
@@ -590,6 +658,14 @@ async function selfTest(): Promise<void> {
   const sOut = join(shots, "settings.png");
   writeFileSync(sOut, sImg.toPNG());
   log.push({ shot: sOut });
+  // The other views: the slot editor and the start screen.
+  for (const view of ["targets", "start"] as const) {
+    settings!.webContents.send("settings:view", view);
+    await new Promise((r) => setTimeout(r, 900));
+    const out = join(shots, `settings-${view}.png`);
+    writeFileSync(out, (await settings!.webContents.capturePage()).toPNG());
+    log.push({ shot: out });
+  }
   console.log(JSON.stringify({ selfTest: "ok", results: log }, null, 2));
   // --hold keeps the last overlay and the settings window open (for design reviews / DevTools).
   if (argv.includes("--hold")) {
@@ -633,13 +709,14 @@ app.whenReady().then(async () => {
   }
   overlay = createOverlay();
   tray = new Tray(trayIcon());
-  tray.on("click", openSettings);
+  tray.on("click", () => openSettings());
   updateTray();
   watchForeground();
-  if (!store.get().guide) openSettings();
+  const s0 = store.get();
+  if (!s0.guide && !s0.characters?.length && !Object.keys(s0.customTargets ?? {}).length) openSettings(s0.setupDone ? undefined : "start");
 });
 
-app.on("second-instance", openSettings);
+app.on("second-instance", () => openSettings());
 // Keep running in the tray when windows close.
 app.on("window-all-closed", () => undefined);
 app.on("will-quit", () => {

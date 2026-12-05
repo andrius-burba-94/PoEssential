@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { SetChoice } from "@poe-build-checker/importer";
+import type { SetChoice, SlotTarget } from "@poe-build-checker/importer";
 
 export interface StoredGuide {
   /** What the user pasted (link or code); XML is kept so no download is needed on start. */
@@ -39,6 +39,14 @@ export interface Settings {
   previousGuide?: { guide: StoredGuide; selection?: Selection };
   /** How many times the overlay has been shown (key hints show for the first few). */
   overlayShows?: number;
+  /** Which targets items are checked against: the guide's gear (with edits) or the player's own list. */
+  targetMode?: "guide" | "custom";
+  /** The player's own per-slot targets ("My own list"). */
+  customTargets?: Record<string, SlotTarget>;
+  /** Edits over a guide's gear, per guide + loadout ("<hash>:<loadoutKey>"); null hides a slot. */
+  targetEdits?: Record<string, Record<string, SlotTarget | null>>;
+  /** The start screen was answered (or skipped). */
+  setupDone?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = { hotkey: "Ctrl+D" };

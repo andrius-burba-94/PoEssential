@@ -26,6 +26,11 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .verdict-reason { margin-top: 4px; color: var(--text); font-size: 14px; line-height: 1.35; }
 .verdict.dim .icon.xl { animation: spin 1.1s linear infinite; }
 
+/* item facts: item level, quality, sockets, status */
+.facts { margin: 0; padding: 7px 16px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--note); display: flex; flex-wrap: wrap; align-items: baseline; }
+.facts .sep { margin: 0 6px; color: var(--dim); }
+.facts.warn { color: var(--warn); }
+
 /* sections */
 .sec { padding: 9px 16px 10px; border-bottom: 1px solid var(--line); }
 .sec:last-child { border-bottom: 0; }
@@ -66,7 +71,7 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 
 .warnings { list-style: none; margin: 7px 0 0; padding: 0; }
 .warnings li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.4; padding: 2px 0; }
-.warnings li.warn { color: var(--text); }
+.warnings li.warn, .warnings li.fix { color: var(--text); }
 .warnings .icon { margin-top: 1px; }
 
 /* loading placeholder: same height as typical results, so nothing jumps */

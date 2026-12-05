@@ -4,7 +4,8 @@ import { craftableAs, identifyAffix, summarizeAffixes, type AffixInfo, type Affi
 import { gameData, type GameData } from "../stats/data.js";
 import { isOneHand, isTwoHand, normalizeItem, statDefByKey, type NormalizedItem, type NormalizedMod } from "../stats/normalize.js";
 import { PSEUDO_STATS, isPseudoKey, statValue } from "../stats/pseudo.js";
-import { effectiveTargets, targetSetFromLoadout, type SlotTarget, type StatRequirement, type TargetOptions } from "./targets.js";
+import { baseRolls, type BaseRoll } from "../stats/baseRoll.js";
+import { effectiveTargets, named, targetSetFromLoadout, type SlotTarget, type StatRequirement, type TargetOptions } from "./targets.js";
 
 export type RowStatus = "match" | "partial" | "missing";
 
@@ -26,7 +27,9 @@ export type VerdictLevel = "strong" | "usable" | "weak" | "unique" | "other-item
 export interface CheckResult {
   slot: string;
   target: SlotTarget;
-  item: { name: string; baseType?: string; rarity: string; itemClass?: string; itemLevel?: number };
+  item: { name: string; baseType?: string; rarity: string; itemClass?: string; itemLevel?: number; corrupted?: boolean };
+  /** How high the item's base defences rolled (armour pieces). */
+  baseRolls?: BaseRoll[];
   base: "match" | "different" | "any";
   itemLevelOk: boolean;
   uniqueMatch?: boolean;
@@ -66,12 +69,14 @@ export function checkItem(itemOrText: ParsedItem | string, target: SlotTarget, d
     rarity: item.rarity,
     itemClass: n.ctx.itemClass,
     itemLevel: item.itemLevel,
+    ...(item.corrupted ? { corrupted: true } : {}),
   };
+  const defenceRolls = baseRolls(n);
 
   const used = new Set<NormalizedMod>();
   // Bench crafts only make sense on rare/magic items that aren't corrupted.
   const craftHints = !target.unique && !isUnique && !item.corrupted;
-  const rows: CheckRow[] = target.stats.map((req) => evaluate(req, n, infos, used, data, craftHints));
+  const rows: CheckRow[] = target.stats.map((req) => evaluate(req.name ? req : named(req), n, infos, used, data, craftHints));
 
   const extras = n.mods
     .filter((m) => m.source.section === "explicit" && !used.has(m))
@@ -93,6 +98,7 @@ export function checkItem(itemOrText: ParsedItem | string, target: SlotTarget, d
       slot: target.slot,
       target,
       item: summary,
+      ...(defenceRolls.length ? { baseRolls: defenceRolls } : {}),
       base,
       itemLevelOk,
       uniqueMatch,
@@ -137,7 +143,7 @@ export function checkItem(itemOrText: ParsedItem | string, target: SlotTarget, d
   else if (score >= 0.6) verdict = { level: "usable", label: craftable.length ? "Usable, needs a craft" : "Usable", detail };
   else verdict = { level: "weak", label: "Weak match", detail };
 
-  return { slot: target.slot, target, item: summary, base, itemLevelOk, rows, extras, affixes, matched, total: rows.length, score, verdict };
+  return { slot: target.slot, target, item: summary, ...(defenceRolls.length ? { baseRolls: defenceRolls } : {}), base, itemLevelOk, rows, extras, affixes, matched, total: rows.length, score, verdict };
 }
 
 function evaluate(

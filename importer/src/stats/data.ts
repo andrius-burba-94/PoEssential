@@ -38,6 +38,8 @@ export interface BaseDef {
   t: string[];
   /** [level, str, dex, int] */
   r?: [number, number, number, number];
+  /** Base defence ranges: armour, evasion, energy shield, ward. */
+  p?: { ar?: [number, number]; ev?: [number, number]; es?: [number, number]; wd?: [number, number] };
 }
 export interface ItemClassDef {
   n: string;

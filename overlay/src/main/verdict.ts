@@ -22,6 +22,8 @@ export interface GuideFacts {
   /** Missing guide stats the bench can add (requirement labels). */
   craftable: string[];
   rollQuality?: number;
+  /** The player's own list rather than a guide (changes the wording only). */
+  custom?: boolean;
 }
 
 /** "+# to Intelligence" -> "Intelligence", "#% increased Attack Speed" -> "Attack Speed". */
@@ -56,13 +58,30 @@ function shortWarning(text: string): string {
   if (/drops to 0/.test(text)) return "your skill can't use it";
   const res = /^(\w+) resistance drops below the cap/.exec(text);
   if (res) return `${res[1]!.toLowerCase()} res below cap`;
-  if (/linked sockets|No sockets|sockets\./.test(text)) return "not enough sockets for your gems";
+  if (/^Corrupted: its sockets/.test(text)) return "corrupted, too few links";
+  if (/can't have sockets|can have at most/.test(text)) return "can't hold your gem links";
   if (/^Not enough (\w+)/.test(text)) return `not enough ${/^Not enough (\w+)/.exec(text)![1]!.toLowerCase()}`;
   if (/Suppression/.test(text)) return "suppression below 100%";
   return "check the warnings";
 }
 
 export function decideVerdict(guide: GuideFacts | undefined, impact: Impact | undefined, pobPending: boolean): Verdict {
+  const v = decide(guide, impact, pobPending);
+  // A fixable shortfall (more links) doesn't change the call, but the player should know.
+  const fix = impact?.warnings.find((w) => w.fix);
+  const n = fix ? /Needs (\d+) linked/.exec(fix.text)?.[1] : undefined;
+  if (n && v.action !== "skip" && v.action !== "pending") return { ...v, reason: `${v.reason} · needs a ${n}-link` };
+  return v;
+}
+
+/** Guide wording vs. the player's own list. */
+function wording(custom: boolean) {
+  return custom
+    ? { unique: "Your unique", notItem: "Not the unique you want", matches: "Matches your targets", target: "your targets", stats: "of your stats", match: "match", none: "None of your stats" }
+    : { unique: "Guide unique", notItem: "Not the guide's item", matches: "Matches the guide", target: "the guide", stats: "guide stats", match: "guide match", none: "None of the guide's stats" };
+}
+
+function decide(guide: GuideFacts | undefined, impact: Impact | undefined, pobPending: boolean): Verdict {
   const pob = pobRead(impact);
   const keep = (reason: string): Verdict => ({ action: "keep", title: "Keep", reason, tone: "ok" });
   const craft = (reason: string): Verdict => ({ action: "craft", title: "Craft", reason, tone: "warn" });
@@ -77,28 +96,29 @@ export function decideVerdict(guide: GuideFacts | undefined, impact: Impact | un
     return maybe(and("Sidegrade", pob.reason));
   }
 
+  const w = wording(!!guide.custom);
   if (guide.level === "unique") {
     const roll = guide.rollQuality !== undefined ? `rolls ${Math.round(guide.rollQuality * 100)}%` : undefined;
-    return pob?.worse ? maybe(and("Guide unique", pob.reason)) : keep(and("Guide unique", roll));
+    return pob?.worse ? maybe(and(w.unique, pob.reason)) : keep(and(w.unique, roll));
   }
   if (guide.level === "other-item") {
-    return pob?.good ? keep(and("Not the guide's item, but better for you", pob.reason)) : skip("Not the guide's item");
+    return pob?.good ? keep(and(w.notItem + ", but better for you", pob.reason)) : skip(w.notItem);
   }
   if (guide.level === "strong") {
-    if (pob?.worse) return maybe(and("Matches the guide", `but ${pob.reason}`));
-    return keep(and("Matches the guide", pob?.good ? pob.reason : undefined));
+    if (pob?.worse) return maybe(and(w.matches, `but ${pob.reason}`));
+    return keep(and(w.matches, pob?.good ? pob.reason : undefined));
   }
   if (guide.level === "usable") {
     const firstCraft = guide.craftable[0];
     if (firstCraft) {
-      const text = `Craft ${statName(firstCraft)} to match the guide`;
+      const text = `Craft ${statName(firstCraft)} to match ${w.target}`;
       return pob?.worse ? maybe(and(text, `but ${pob.reason}`)) : craft(text);
     }
-    if (pob?.good) return keep(and(`${guide.matched} of ${guide.total} guide stats`, pob.reason));
-    if (pob?.worse) return skip(and(`${guide.matched} of ${guide.total} guide stats`, pob.reason));
-    return maybe(`${guide.matched} of ${guide.total} guide stats`);
+    if (pob?.good) return keep(and(`${guide.matched} of ${guide.total} ${w.stats}`, pob.reason));
+    if (pob?.worse) return skip(and(`${guide.matched} of ${guide.total} ${w.stats}`, pob.reason));
+    return maybe(`${guide.matched} of ${guide.total} ${w.stats}`);
   }
   // weak
-  if (pob?.good) return keep(and("Weak guide match, but better for you", pob.reason));
-  return skip(and(guide.matched === 0 ? "None of the guide's stats" : `Only ${guide.matched} of ${guide.total} guide stats`, pob?.worse ? pob.reason : undefined));
+  if (pob?.good) return keep(and(`Weak ${w.match}, but better for you`, pob.reason));
+  return skip(and(guide.matched === 0 ? w.none : `Only ${guide.matched} of ${guide.total} ${w.stats}`, pob?.worse ? pob.reason : undefined));
 }

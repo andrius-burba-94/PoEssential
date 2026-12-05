@@ -45,7 +45,13 @@ export interface ParsedItem {
   selectedVariant?: number;
   /** Which text format the item came in. */
   format: "pob" | "game";
+  /** Defences as shown on the item (game copies: "Evasion Rating: 532 (augmented)"). */
+  defences?: Partial<Record<DefenceKind, number>>;
+  /** PoB's stored base rolls ("EvasionBasePercentile: 0.94"), 0..1. */
+  basePercentile?: Partial<Record<DefenceKind, number>>;
 }
+
+export type DefenceKind = "armour" | "evasion" | "energyShield" | "ward";
 
 export interface PobItem {
   id: number;

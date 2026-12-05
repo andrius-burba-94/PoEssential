@@ -24,6 +24,13 @@
   --bad: #ec7b62;
   --info: #8fb2e6;
 
+  /* roll quality, worst to best (always shown with the number) */
+  --q1: #ec6a55;
+  --q2: #f0913c;
+  --q3: #e6cf52;
+  --q4: #a3dc7c;
+  --q5: #3fd68f;
+
   /* PoE item rarity */
   --rare: #ffff77;
   --unique: #d68a45;
@@ -81,6 +88,8 @@ p, li, dd { text-wrap: pretty; }
 .icon.lg { width: 26px; height: 26px; stroke-width: 2; }
 .icon.sm { width: 13px; height: 13px; }
 
+.q1 { color: var(--q1); } .q2 { color: var(--q2); } .q3 { color: var(--q3); } .q4 { color: var(--q4); } .q5 { color: var(--q5); }
+.roll { font-weight: 700; font-variant-numeric: tabular-nums; }
 .ok { color: var(--ok); }
 .warn { color: var(--warn); }
 .bad { color: var(--bad); }

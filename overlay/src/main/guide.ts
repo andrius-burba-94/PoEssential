@@ -1,4 +1,5 @@
 import {
+  EDITOR_SLOTS,
   checkAgainstTargets,
   effectiveTargets,
   equippedItems,
@@ -16,6 +17,7 @@ import {
 import type { PobSection } from "./character.js";
 import type { GuideFacts, Verdict } from "./verdict.js";
 import type { Selection, SettingsStore, StoredGuide } from "./store.js";
+import { applyEdits, editorSlots, sanitizeTarget } from "./targets.js";
 
 /** What the overlay window draws. `pob` is filled in later, when Path of Building answers. */
 export type OverlayPayload = (
@@ -25,7 +27,7 @@ export type OverlayPayload = (
   requestId?: number;
   pob?: PobSection;
   verdict?: Verdict;
-  item?: { name: string; baseType?: string; rarity: string };
+  item?: { name: string; baseType?: string; rarity: string; itemLevel?: number; quality?: number; sockets?: string; flags?: string[] };
   /** Show the key hints (only for the first few uses). */
   showHint?: boolean;
 };
@@ -40,6 +42,7 @@ export function guideFacts(r: CheckResult | undefined): GuideFacts | undefined {
     total: r.total,
     uniqueMatch: r.uniqueMatch,
     craftable: r.rows.filter((x) => x.status === "missing" && x.craftable && x.requirement.priority === "must").map((x) => x.requirement.label),
+    ...(r.target.source === "custom" ? { custom: true } : {}),
     ...(rolls.length ? { rollQuality: rolls.reduce((a, b) => a + b, 0) / rolls.length } : {}),
   };
 }
@@ -52,6 +55,8 @@ export interface SettingsState {
   hotkey: string;
   poeActive: boolean;
   level?: number;
+  targets: { mode: "guide" | "custom"; customCount: number; editedCount: number };
+  setupDone: boolean;
   guide?: {
     title: string;
     className?: string;
@@ -78,7 +83,93 @@ export interface SettingsState {
 export class GuideState {
   build?: PobBuild;
   private targets: Record<string, SlotTarget> = {};
+  private guideTargets: Record<string, SlotTarget> = {};
   private loadout?: Loadout;
+
+  // ---- Item targets: guide gear (with edits) or the player's own list
+
+  mode(): "guide" | "custom" {
+    const s = this.store.get();
+    if (s.targetMode === "custom" || !this.build) return "custom";
+    return "guide";
+  }
+
+  setMode(mode: "guide" | "custom"): void {
+    this.store.update({ targetMode: mode });
+    this.refresh();
+  }
+
+  private editKey(): string | undefined {
+    const g = this.store.get().guide;
+    return g && this.loadout ? `${g.hash}:${this.loadout.key}` : undefined;
+  }
+
+  private edits(): Record<string, SlotTarget | null> {
+    const k = this.editKey();
+    return (k && this.store.get().targetEdits?.[k]) || {};
+  }
+
+  editorState() {
+    const s = this.store.get();
+    const mode = this.mode();
+    return {
+      mode,
+      guideAvailable: !!this.build,
+      loadoutLabel: this.loadout ? cleanLabel(this.loadout.label) : undefined,
+      customCount: Object.keys(s.customTargets ?? {}).length,
+      slots: editorSlots(EDITOR_SLOTS, mode, this.guideTargets, this.edits(), s.customTargets ?? {}),
+    };
+  }
+
+  /** Saves one slot from the editor. */
+  setSlot(slot: string, raw: unknown): void {
+    const s = this.store.get();
+    if (this.mode() === "custom") {
+      this.store.update({ customTargets: { ...(s.customTargets ?? {}), [slot]: sanitizeTarget(raw, slot, "custom") } });
+    } else {
+      const k = this.editKey();
+      if (!k) return;
+      const t = sanitizeTarget(raw, slot, "guide", this.guideTargets[slot]?.guideItem);
+      this.store.update({ targetEdits: { ...(s.targetEdits ?? {}), [k]: { ...this.edits(), [slot]: t } } });
+    }
+    this.refresh();
+  }
+
+  /** Guide mode: back to the guide's own target. */
+  resetSlot(slot: string): void {
+    const k = this.editKey();
+    if (!k) return;
+    const e = { ...this.edits() };
+    delete e[slot];
+    this.store.update({ targetEdits: { ...(this.store.get().targetEdits ?? {}), [k]: e } });
+    this.refresh();
+  }
+
+  /** Stops checking items for a slot. */
+  clearSlot(slot: string): void {
+    const s = this.store.get();
+    if (this.mode() === "custom") {
+      const c = { ...(s.customTargets ?? {}) };
+      delete c[slot];
+      this.store.update({ customTargets: c });
+    } else {
+      const k = this.editKey();
+      if (!k) return;
+      this.store.update({ targetEdits: { ...(s.targetEdits ?? {}), [k]: { ...this.edits(), [slot]: null } } });
+    }
+    this.refresh();
+  }
+
+  /** Starts "My own list" from the guide's current gear (with edits). */
+  copyGuideToCustom(): void {
+    const copy: Record<string, SlotTarget> = {};
+    for (const [slot, t] of Object.entries(applyEdits(this.guideTargets, this.edits()))) {
+      const { guideItem: _g, ...rest } = t;
+      copy[slot] = { ...rest, source: "custom" };
+    }
+    this.store.update({ customTargets: copy, targetMode: "custom" });
+    this.refresh();
+  }
 
   constructor(private readonly store: SettingsStore) {
     const g = store.get().guide;
@@ -102,8 +193,12 @@ export class GuideState {
       : { kind: "sets", choice: {} };
     const old = this.store.get();
     // Keep the replaced guide so the import can be undone.
-    this.store.update({ guide, selection: sel, previousGuide: old.guide ? { guide: old.guide, selection: old.selection } : undefined });
+    this.store.update({ guide, selection: sel, targetMode: "guide", previousGuide: old.guide ? { guide: old.guide, selection: old.selection } : undefined });
     this.refresh();
+  }
+
+  setupDone(): void {
+    this.store.update({ setupDone: true });
   }
 
   /** Puts back the guide that the last import replaced. */
@@ -154,29 +249,30 @@ export class GuideState {
   /** Recomputes the active loadout and its targets after any change. */
   refresh(): void {
     this.loadout = undefined;
-    this.targets = {};
-    if (!this.build) return;
-    const sel = this.store.get().selection;
-    this.loadout =
-      sel?.kind === "sets" ? makeLoadout(this.build, sel.choice) : getLoadout(this.build, sel?.key) ?? getLoadout(this.build);
-    if (this.loadout) this.targets = effectiveTargets(targetSetFromLoadout(this.build, this.loadout));
+    this.guideTargets = {};
+    if (this.build) {
+      const sel = this.store.get().selection;
+      this.loadout =
+        sel?.kind === "sets" ? makeLoadout(this.build, sel.choice) : getLoadout(this.build, sel?.key) ?? getLoadout(this.build);
+      if (this.loadout) this.guideTargets = effectiveTargets(targetSetFromLoadout(this.build, this.loadout));
+    }
+    this.targets = this.mode() === "custom" ? { ...(this.store.get().customTargets ?? {}) } : applyEdits(this.guideTargets, this.edits());
   }
 
   check(itemText: string, hotkey: string): OverlayPayload {
-    if (!this.build || !this.loadout) {
-      return { kind: "message", title: "No guide yet", message: "Click the PoEssential tray icon, then import a guide or add your Path of Building character.", hotkey };
+    const custom = this.mode() === "custom";
+    if (!Object.keys(this.targets).length) {
+      return custom && this.store.get().guide === undefined && !Object.keys(this.store.get().customTargets ?? {}).length
+        ? { kind: "message", title: "No guide yet", message: "Click the PoEssential tray icon, then import a guide, add your Path of Building character, or make your own item list.", hotkey }
+        : { kind: "message", title: "Nothing to compare", message: custom ? "Your item list has no slots yet. Add some in Settings → Item targets." : "The guide's gear has no slots left to check.", hotkey };
     }
+    const where = custom ? "your item list" : `the guide's "${cleanLabel(this.loadout?.label ?? "")}" gear`;
     const check = checkAgainstTargets(itemText, this.targets);
     if (check.results.length === 0) {
       const cls = check.itemClass ? `This ${check.itemClass.toLowerCase()}` : "This item";
-      return {
-        kind: "message",
-        title: "Nothing to compare",
-        message: `${cls} has no slot in the guide's "${cleanLabel(this.loadout.label)}" gear.`,
-        hotkey,
-      };
+      return { kind: "message", title: "Nothing to compare", message: `${cls} has no slot in ${where}.`, hotkey };
     }
-    return { kind: "result", loadout: cleanLabel(this.loadout.label), guide: this.guideTitle(), results: check.results, hotkey };
+    return { kind: "result", loadout: custom ? "Your targets" : cleanLabel(this.loadout?.label ?? ""), guide: custom ? "Your targets" : this.guideTitle(), results: check.results, hotkey };
   }
 
   private guideTitle(): string {
@@ -186,7 +282,14 @@ export class GuideState {
 
   settingsState(hotkey: string, poeActive: boolean, lastError?: string): SettingsState {
     const s = this.store.get();
-    const base: SettingsState = { hotkey, poeActive, level: s.level, ...(lastError ? { lastError } : {}) };
+    const base: SettingsState = {
+      hotkey,
+      poeActive,
+      level: s.level,
+      targets: { mode: this.mode(), customCount: Object.keys(s.customTargets ?? {}).length, editedCount: Object.keys(this.edits()).length },
+      setupDone: !!s.setupDone,
+      ...(lastError ? { lastError } : {}),
+    };
     const b = this.build;
     const g = s.guide;
     if (!b || !g || !this.loadout) return base;

@@ -15,6 +15,12 @@ const PATHS = {
   maybe: ["M12 3l9 9-9 9-9-9z", "M12 8v5", "M12 16v.2"],
   skip: ["M6 6l12 12", "M18 6L6 18"],
   pending: ["M12 3a9 9 0 1 0 9 9"],
+  // start screen (24 grid)
+  book: ["M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z", "M5 19.5A1.5 1.5 0 0 0 6.5 21H19", "M9 7.5h6"],
+  person: ["M12 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4.5 21c.6-4 3.6-6 7.5-6s6.9 2 7.5 6"],
+  list: ["M9.5 6.5H20", "M9.5 12H20", "M9.5 17.5H20", "M4.5 6.5h.5", "M4.5 12h.5", "M4.5 17.5h.5"],
+  plus: ["M8 3.5v9", "M3.5 8h9"],
+  search: ["M7 12.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11z", "M11 11l3.5 3.5"],
   // chrome
   diamond: ["M8 1.5l6.5 6.5L8 14.5 1.5 8z"],
   remove: ["M4.5 4.5l7 7", "M11.5 4.5l-7 7"],
@@ -25,7 +31,7 @@ const PATHS = {
 
 /** svg("check", "icon ok") -> <svg class="icon ok">…</svg> */
 export function svg(name, cls = "icon", label) {
-  const big = ["keep", "craft", "maybe", "skip", "pending"].includes(name);
+  const big = ["keep", "craft", "maybe", "skip", "pending", "book", "person", "list"].includes(name);
   const el = document.createElementNS(NS, "svg");
   el.setAttribute("viewBox", big ? "0 0 24 24" : "0 0 16 16");
   el.setAttribute("class", cls);

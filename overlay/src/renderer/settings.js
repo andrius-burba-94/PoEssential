@@ -14,6 +14,117 @@ const rarityClass = (r) => ({ RARE: "rare", UNIQUE: "unique", RELIC: "unique", M
 const lv = (l) => (l.levelRange ? `Lv ${l.levelRange.min}${l.levelRange.max ? `–${l.levelRange.max}` : "+"}` : l.kind === "fallback" ? "item set" : "");
 
 $("brand-mark").append(svg("diamond", "icon brand"));
+$("start-icon-guide").append(svg("book", "icon start-svg"));
+$("start-icon-char").append(svg("person", "icon start-svg"));
+$("start-icon-list").append(svg("list", "icon start-svg"));
+
+// ---- Views: Setup, Item targets, Start screen
+const VIEWS = { setup: "view-setup", targets: "view-targets", start: "view-start" };
+let currentView = "setup";
+function showView(view) {
+  if (!VIEWS[view]) return;
+  currentView = view;
+  for (const [name, id] of Object.entries(VIEWS)) $(id).hidden = name !== view;
+  $("tab-setup").toggleAttribute("aria-current", view === "setup");
+  $("tab-targets").toggleAttribute("aria-current", view === "targets");
+  for (const id of ["tab-setup", "tab-targets"]) if ($(id).hasAttribute("aria-current")) $(id).setAttribute("aria-current", "page");
+  if (view === "targets") document.dispatchEvent(new CustomEvent("view:targets"));
+  window.scrollTo(0, 0);
+}
+$("tab-setup").addEventListener("click", () => showView("setup"));
+$("tab-targets").addEventListener("click", () => showView("targets"));
+$("tab-start").addEventListener("click", () => showView("start"));
+$("edit-targets").addEventListener("click", () => showView("targets"));
+api.onView(showView);
+document.addEventListener("view:setup", () => showView("setup"));
+
+async function finishStart(view, message) {
+  render(await api.setupDone());
+  showView(view);
+  if (message) toast(message, null);
+}
+
+$("start-guide-go").addEventListener("click", async () => {
+  const input = $("start-guide-input").value.trim();
+  if (!input) return $("start-guide-input").focus();
+  $("start-guide-go").disabled = true;
+  $("start-guide-status").textContent = "Importing…";
+  $("start-guide-status").className = "status";
+  errorPlace = "start";
+  try {
+    const state = await api.importGuide(input);
+    if (state.lastError) {
+      $("start-guide-status").textContent = friendly(state.lastError);
+      $("start-guide-status").className = "status bad";
+      render(state);
+      return;
+    }
+    $("start-guide-input").value = "";
+    $("start-guide-status").textContent = "";
+    await finishStart("setup", `Imported ${state.guide?.title ?? "the guide"}. Pick the gear to compare against below.`);
+  } finally {
+    $("start-guide-go").disabled = false;
+  }
+});
+$("start-guide-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("start-guide-go").click();
+});
+async function startCharacter(fn) {
+  errorPlace = "start";
+  $("start-char-status").textContent = "Adding your character…";
+  $("start-char-status").className = "status";
+  const state = await fn();
+  if (state.lastError || !state.character?.active) {
+    $("start-char-status").textContent = state.lastError ? friendly(state.lastError) : "";
+    $("start-char-status").className = "status bad";
+    render(state);
+    return;
+  }
+  $("start-char-status").textContent = "";
+  await finishStart("setup", `Added ${state.character.active.label}.`);
+}
+$("start-char-go").addEventListener("click", () => {
+  const file = $("start-char-builds").value;
+  if (file) void startCharacter(() => api.importCharacterFile(file));
+});
+$("start-char-open").addEventListener("click", () => void startCharacter(() => api.openCharacterFile()));
+$("start-custom-go").addEventListener("click", async () => {
+  await api.setTargetMode("custom");
+  await finishStart("targets");
+});
+$("start-custom-copy").addEventListener("click", async () => {
+  await api.copyGuideToCustom();
+  await finishStart("targets", "Your list starts as a copy of the guide's gear. Change anything you like.");
+});
+$("start-skip").addEventListener("click", () => void finishStart("setup"));
+
+function renderStart(state) {
+  const c = state.character;
+  const sel = $("start-char-builds");
+  const keep = sel.value;
+  sel.replaceChildren(
+    ...(c?.builds.length
+      ? c.builds.map((b) => {
+          const o = el("option", "", `${b.name}  ·  ${new Date(b.modified).toLocaleDateString()}`);
+          o.value = b.file;
+          return o;
+        })
+      : [el("option", "", "No saved builds found")]),
+  );
+  if (keep && c?.builds.some((b) => b.file === keep)) sel.value = keep;
+  $("start-char-go").disabled = !c?.builds.length;
+  $("start-custom-copy").hidden = !state.guide;
+}
+
+function renderTargetsSummary(state) {
+  const t = state.targets;
+  $("targets-summary").textContent =
+    t.mode === "custom"
+      ? `Items are checked against your own list (${t.customCount} slot${t.customCount === 1 ? "" : "s"}). The guide's gear below is for reference.`
+      : t.editedCount
+        ? `Items are checked against this gear, with ${t.editedCount} slot${t.editedCount === 1 ? "" : "s"} you edited.`
+        : "Items are checked against this gear. Edit it to add, change or drop stats per slot.";
+}
 
 /** Network and parser errors in words a player can act on. */
 function friendly(msg) {
@@ -75,9 +186,14 @@ function renderReady(state) {
   const g = state.guide;
   const e = c?.engine;
   const pobOk = !!c?.pobDir && e?.state !== "error";
+  const t = state.targets;
   const items = [
-    ["Guide", g ? g.title : "not imported", !!g],
-    ["Gear", g ? g.current.label : "pick after importing", !!g],
+    ...(t.mode === "custom"
+      ? [["Targets", `your own list, ${t.customCount} slot${t.customCount === 1 ? "" : "s"}`, t.customCount > 0]]
+      : [
+          ["Guide", g ? g.title : "not imported", !!g],
+          ["Gear", g ? `${g.current.label}${t.editedCount ? ` (${t.editedCount} edited)` : ""}` : "pick after importing", !!g],
+        ]),
     ["Character", c?.active ? c.active.label.replace(/^PoB (XML|code) · /, "") : "not added", !!c?.active],
     ["Path of Building", !c?.pobDir ? "not found" : e?.state === "error" ? "error" : e?.state === "ready" ? "ready" : "starting", pobOk],
     ["Hotkey", state.hotkey, !state.diag?.hotkeyError],
@@ -219,7 +335,18 @@ function fillSelect(select, options, selected) {
 let recording = false;
 let errorPlace = "guide";
 
+let firstRender = true;
+
 function render(state) {
+  renderStart(state);
+  renderTargetsSummary(state);
+  if (firstRender) {
+    firstRender = false;
+    const fromHash = location.hash.replace("#", "");
+    const nothingSetUp = !state.guide && !state.character?.active && !state.targets.customCount;
+    if (VIEWS[fromHash]) showView(fromHash);
+    else if (!state.setupDone && nothingSetUp) showView("start");
+  }
   renderReady(state);
   renderCharacter(state.character, state.guide);
   renderGuide(state.guide, state);

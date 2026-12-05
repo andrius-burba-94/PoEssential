@@ -25,4 +25,13 @@ contextBridge.exposeInMainWorld("poeSettings", {
   restoreCharacter: () => ipcRenderer.invoke("settings:character-restore"),
   levelFromCharacter: () => ipcRenderer.invoke("settings:level-from-character"),
   onState: (cb) => ipcRenderer.on("settings:state", (_e, state) => cb(state)),
+  onView: (cb) => ipcRenderer.on("settings:view", (_e, view) => cb(view)),
+  setupDone: () => ipcRenderer.invoke("setup:done"),
+  targets: () => ipcRenderer.invoke("targets:get"),
+  catalog: (slot) => ipcRenderer.invoke("targets:catalog", slot),
+  setSlot: (slot, target) => ipcRenderer.invoke("targets:set-slot", slot, target),
+  resetSlot: (slot) => ipcRenderer.invoke("targets:reset-slot", slot),
+  clearSlot: (slot) => ipcRenderer.invoke("targets:clear-slot", slot),
+  setTargetMode: (mode) => ipcRenderer.invoke("targets:mode", mode),
+  copyGuideToCustom: () => ipcRenderer.invoke("targets:copy-guide"),
 });

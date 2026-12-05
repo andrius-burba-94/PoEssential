@@ -64,6 +64,18 @@ interface RawBase {
   implicits: string[];
   release_state: string;
   requirements?: { level: number; strength: number; dexterity: number; intelligence: number } | null;
+  properties?: Record<string, unknown>;
+}
+
+/** Base defence ranges ({min, max} in RePoE) as [min, max]. */
+function defenceRanges(props: Record<string, unknown> | undefined): Record<string, [number, number]> | undefined {
+  if (!props) return undefined;
+  const out: Record<string, [number, number]> = {};
+  for (const [raw, key] of [["armour", "ar"], ["evasion", "ev"], ["energy_shield", "es"], ["ward", "wd"]] as const) {
+    const v = props[raw] as { min?: number; max?: number } | undefined;
+    if (v && typeof v.min === "number" && typeof v.max === "number" && v.max > 0) out[key] = [v.min, v.max];
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 interface RawItemClass {
   category?: string | null;
@@ -162,16 +174,18 @@ function main(): void {
   }
 
   // ---- bases.json ----
-  const outBases: Record<string, { c: string; t: string[]; r?: number[] }> = {};
+  const outBases: Record<string, { c: string; t: string[]; r?: number[]; p?: Record<string, [number, number]> }> = {};
   for (const b of Object.values(bases)) {
     if (b.domain !== "item" && b.domain !== "flask" && b.domain !== "abyss_jewel" && b.domain !== "misc") continue;
     if (b.release_state !== "released" || !b.name || outBases[b.name]) continue;
     if (!itemClasses[b.item_class]) continue;
     const r = b.requirements;
+    const p = defenceRanges(b.properties);
     outBases[b.name] = {
       c: b.item_class,
       t: b.tags,
       ...(r ? { r: [r.level, r.strength, r.dexterity, r.intelligence] } : {}),
+      ...(p ? { p } : {}),
     };
   }
 
