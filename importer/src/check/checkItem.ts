@@ -123,7 +123,7 @@ export function checkItem(itemOrText: ParsedItem | string, target: SlotTarget, d
     if (!r.craftable || !affixes) return false;
     return r.craftable === "prefix" ? affixes.openPrefixes > 0 : affixes.openSuffixes > 0;
   });
-  const parts = [`${matched} match`];
+  const parts = [matched === 0 ? "None match" : matched === rows.length ? "All match" : `${matched} match`];
   if (partial) parts.push(`${partial} low roll${partial > 1 ? "s" : ""}`);
   if (missing.length) parts.push(`${missing.length} missing`);
   let detail = `${parts.join(", ")}.`;

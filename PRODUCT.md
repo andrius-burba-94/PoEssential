@@ -1,0 +1,107 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+(Electron desktop app for Windows; its UI is HTML/CSS/JS in `overlay/src/renderer/`.)
+
+## Users
+
+Two primary groups, equally important:
+
+- **Guide followers**: Path of Exile 1 players following a build guide (pobb.in, poe.ninja,
+  Maxroll…) from leveling to endgame. Mid-map, they hover a drop or a trade item and need to know
+  whether it fits the guide's item for that slot.
+- **Own-build players**: players with their own Path of Building build who mostly want to know what
+  an item does to their character's DPS, life and EHP.
+
+Both use it **in game, mid-action**: PoE runs in Windowed Fullscreen, the overlay appears next to
+the cursor on a hotkey, and attention returns to the game within seconds.
+
+The product is intended for a **public release later**: strangers will install it without help,
+so first-run setup, empty states and error messages must stand on their own.
+
+## Product Purpose
+
+PoEssential answers "keep or skip?" for any PoE1 item in one keypress:
+- how the item matches the guide's item for that slot (stats, values, tiers, open affixes, bench
+  crafts), and
+- what equipping it would do to the player's own character, calculated by their installed Path
+  of Building.
+
+Success is an **instant verdict**, readable in about one second, with details underneath for when
+the player wants them.
+
+## Positioning
+
+- Combines guide matching (from any PoB guide, including multi-loadout leveling guides) with the
+  player's own PoB numbers in one in-game panel.
+- Runs the player's own installed Path of Building headless, so the numbers are PoB's.
+- Keeps characters in sync with their PoB build files.
+- Follows GGG's third-party rules: one action per key press, no memory reading.
+
+## Operating Context
+
+Windows desktop, Path of Exile 1 in Windowed Fullscreen, Path of Building Community installed for
+character numbers. The workflow:
+1. The player imports a guide (link or PoB code) and picks a loadout or sets.
+2. They pick a character (a saved PoB build, a PoB file, or a code).
+3. In game, they hover an item and press the hotkey (default Ctrl+D, user-set).
+4. The panel shows next to the cursor and stays open while hovered. Esc or moving away closes it.
+
+Surfaces:
+- the in-game overlay panel (Guide Check + "Your character · if equipped"),
+- the Build & Guide settings window,
+- the tray menu,
+- planned: Quick Setup (first run) and the Item Targets editor.
+
+## Capabilities and Constraints
+
+- **Overlay window:** click-through until hovered, never takes keyboard focus, sits above the game,
+  about 470 px wide, height follows its content (up to ~1000 px), dark game backdrop behind it.
+- **Hotkey:** one Ctrl+Alt+C and one clipboard read per press. It's registered only while PoE is
+  the active window.
+- **PoB numbers:** arrive ~30–150 ms after the guide check. The panel updates in place, so the
+  layout must not jump.
+- **Terminology:** follows PoE (prefix/suffix, tier, implicit, crafted, Full DPS, EHP, spell
+  suppression, loadout, item set).
+- **Not built yet:** account sign-in (GGG app registration is closed), Item Targets editor, Quick
+  Setup, installer.
+
+## Brand Commitments
+
+- **Name:** PoEssential. Tagline: "The PoEssential companion for every exile."
+- **Look:** the overlay and windows use Path of Exile's own visual language, which the user
+  made binding: dark panels, gold frame lines and diamond ornaments, small-caps display type, and
+  PoE item-rarity colours (rare yellow, unique orange, magic blue).
+- **Disclaimer:** "This product isn't affiliated with or endorsed by Grinding Gear Games in any
+  way." It must stay visible in the app (GGG requirement). Never use GGG logos or official-looking
+  branding.
+
+## Evidence on Hand
+
+- Real PoB test builds in `importer/tests/fixtures/pob-testbuilds/`, and example items in
+  `importer/examples/items/`.
+- Self-test screenshots come from `electron . --self-test` (see `overlay/README.md`).
+- No testimonials, user numbers or press exist; don't invent any.
+
+## Product Principles
+
+1. **Verdict first, detail second.** The answer to "keep or skip?" must land in about a second;
+   numbers and reasons sit underneath.
+2. **Never get in the way of the game.** No focus stealing, no accidental clicks reaching the
+   game, quick to dismiss.
+3. **Say why.** Every verdict or warning names its cause (the stat, the tier, the gem that loses
+   its socket).
+4. **Trust through PoB.** Numbers come from Path of Building and match what players see there.
+5. **Stand on its own.** A stranger must be able to set it up and recover from errors without
+   help.
+
+## Accessibility & Inclusion
+
+- Status never relies on colour alone: icons and +/− signs carry the meaning, for colour-blind
+  players.
+- Text must stay readable over any game scene at a glance: high contrast on dark panels.

@@ -35,6 +35,10 @@ export interface Settings {
   activeCharacterId?: string;
   /** Path of Building install folder, if not in the default place. */
   pobDir?: string;
+  /** The guide before the last import, so an import can be undone. */
+  previousGuide?: { guide: StoredGuide; selection?: Selection };
+  /** How many times the overlay has been shown (key hints show for the first few). */
+  overlayShows?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = { hotkey: "Ctrl+D" };

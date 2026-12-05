@@ -20,5 +20,9 @@ contextBridge.exposeInMainWorld("poeSettings", {
   selectCharacter: (id) => ipcRenderer.invoke("settings:character-select", id),
   removeCharacter: (id) => ipcRenderer.invoke("settings:character-remove", id),
   setPobDir: (dir) => ipcRenderer.invoke("settings:pob-dir", dir),
+  locatePob: () => ipcRenderer.invoke("settings:pob-locate"),
+  undoGuide: () => ipcRenderer.invoke("settings:guide-undo"),
+  restoreCharacter: () => ipcRenderer.invoke("settings:character-restore"),
+  levelFromCharacter: () => ipcRenderer.invoke("settings:level-from-character"),
   onState: (cb) => ipcRenderer.on("settings:state", (_e, state) => cb(state)),
 });

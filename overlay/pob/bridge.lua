@@ -161,7 +161,9 @@ function bridge.compare(itemText)
 			end
 			table.insert(results, {
 				slot = slotName,
-				replacing = current and current.name or nil,
+				-- PoB names unnamed crafted items "New Item"; show the base type instead.
+				replacing = current and ((current.name and not current.name:find("^New Item") and current.name)
+					or current.baseName or (current.base and current.base.name) or current.name) or nil,
 				stats = pick(output),
 				unmetRequirements = req,
 			})

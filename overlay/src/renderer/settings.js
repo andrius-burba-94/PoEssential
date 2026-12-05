@@ -1,14 +1,209 @@
 // Settings window. Text from builds (titles, item names) is inserted with textContent only.
+import { svg } from "./icons.js";
+
 const api = window.poeSettings;
 const $ = (id) => document.getElementById(id);
 
-function el(tag, cls, text) {
+function el(tag, cls, ...children) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
+  for (const c of children) if (c !== undefined && c !== null && c !== false) e.append(c);
   return e;
 }
 const rarityClass = (r) => ({ RARE: "rare", UNIQUE: "unique", RELIC: "unique", MAGIC: "magic" })[r] || "normal";
+const lv = (l) => (l.levelRange ? `Lv ${l.levelRange.min}${l.levelRange.max ? `–${l.levelRange.max}` : "+"}` : l.kind === "fallback" ? "item set" : "");
+
+$("brand-mark").append(svg("diamond", "icon brand"));
+
+/** Network and parser errors in words a player can act on. */
+function friendly(msg) {
+  if (!msg) return "";
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|fetch failed|network/i.test(msg)) return "Couldn't reach that site. Check the link and your internet connection.";
+  if (/HTTP 404|not found/i.test(msg)) return "That link doesn't point to a build (the page wasn't found).";
+  if (/inflate|base64|zlib|incorrect header/i.test(msg)) return "That doesn't look like a PoB code. Copy it again from Path of Building (Import/Export → Generate).";
+  if (/XML|parse/i.test(msg)) return "That build couldn't be read. Try exporting it from Path of Building again.";
+  return msg;
+}
+
+// ---- Radio groups: one tab stop, arrow keys move (WAI-ARIA radio pattern)
+function radioGroup(container) {
+  const items = [...container.querySelectorAll('[role="radio"]')];
+  const checked = items.find((b) => b.getAttribute("aria-checked") === "true") ?? items[0];
+  for (const b of items) b.tabIndex = b === checked ? 0 : -1;
+  container.onkeydown = (e) => {
+    const i = items.indexOf(document.activeElement);
+    if (i < 0) return;
+    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = items[(i + step + items.length) % items.length];
+    next.focus();
+    next.click();
+  };
+}
+
+function radio(on, label, sub, onClick) {
+  const b = el("button", "choice");
+  b.type = "button";
+  b.setAttribute("role", "radio");
+  b.setAttribute("aria-checked", on ? "true" : "false");
+  b.append(el("span", "choice-mark", on ? svg("check", "icon sm") : null), el("span", "choice-label", label));
+  if (sub) b.append(el("span", "choice-sub", sub));
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+// ---- Undo toast (guide import, character removal)
+let toastTimer = null;
+let toastUndo = null;
+function toast(text, undo) {
+  $("toast-text").textContent = text;
+  toastUndo = undo;
+  $("toast-undo").hidden = !undo;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("toast").hidden = true), 12000);
+}
+$("toast-undo").addEventListener("click", async () => {
+  $("toast").hidden = true;
+  if (toastUndo) render(await toastUndo());
+});
+
+// ---- Setup status strip
+function renderReady(state) {
+  const c = state.character;
+  const g = state.guide;
+  const e = c?.engine;
+  const pobOk = !!c?.pobDir && e?.state !== "error";
+  const items = [
+    ["Guide", g ? g.title : "not imported", !!g],
+    ["Gear", g ? g.current.label : "pick after importing", !!g],
+    ["Character", c?.active ? c.active.label.replace(/^PoB (XML|code) · /, "") : "not added", !!c?.active],
+    ["Path of Building", !c?.pobDir ? "not found" : e?.state === "error" ? "error" : e?.state === "ready" ? "ready" : "starting", pobOk],
+    ["Hotkey", state.hotkey, !state.diag?.hotkeyError],
+    ["Game", state.poeActive ? "active" : "waiting", state.poeActive],
+  ];
+  $("ready").replaceChildren(
+    ...items.map(([k, v, ok]) => el("li", ok ? "is-ok" : "is-todo", svg(ok ? "check" : "info", `icon sm ${ok ? "ok" : "dim"}`), el("span", "ready-k", k), el("span", "ready-v", v))),
+  );
+}
+
+function renderDiag(d, state) {
+  if (!d) return;
+  const rows = [
+    ["Windows helper", d.helperLoaded ? "loaded" : `not loaded: ${d.helperError || "unknown error"}`],
+    ["Active program", `${d.foregroundExe || "none"}${d.poeActive ? " (Path of Exile)" : ""}`],
+    [`Hotkey ${state.hotkey}`, d.hotkeyError ? d.hotkeyError : d.hotkeyRegistered ? "on (the game is active)" : "off until Path of Exile is the active window"],
+    ["Last press", d.lastPress ? `${d.lastPress.at}: ${d.lastPress.outcome}` : "none yet"],
+    ["Log file", d.logFile],
+  ];
+  $("diag").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)]));
+}
+
+function renderCharacter(c, g) {
+  if (!c) return;
+  const select = $("char-builds");
+  const keep = select.value;
+  select.replaceChildren(
+    ...(c.builds.length
+      ? c.builds.map((b) => {
+          const o = el("option", "", `${b.name}  ·  ${new Date(b.modified).toLocaleDateString()}`);
+          o.value = b.file;
+          return o;
+        })
+      : [el("option", "", "No saved builds found")]),
+  );
+  if (keep && c.builds.some((b) => b.file === keep)) select.value = keep;
+  $("char-use-build").disabled = !c.builds.length;
+
+  const list = $("char-list");
+  list.replaceChildren(
+    ...(c.characters.length
+      ? c.characters.map((ch) => {
+          const row = el("div", "char-row");
+          const sub = [ch.source, ch.synced ? "kept in sync" : `imported ${new Date(ch.importedAt).toLocaleDateString()}`, ch.auto ? "picked automatically" : ""].filter(Boolean).join(" · ");
+          const pick = radio(ch.id === c.activeId, ch.label, sub, async () => render(await api.selectCharacter(ch.id)));
+          const remove = el("button", "icon-btn", svg("remove", "icon"));
+          remove.type = "button";
+          remove.setAttribute("aria-label", `Remove ${ch.label}`);
+          remove.title = "Remove";
+          remove.addEventListener("click", async () => {
+            const state = await api.removeCharacter(ch.id);
+            render(state);
+            toast(`Removed ${ch.label}.`, () => api.restoreCharacter());
+          });
+          row.append(pick, remove);
+          return row;
+        })
+      : [el("p", "hint", c.builds.length ? "None yet. Add one from your Path of Building builds below." : `No saved builds in ${c.buildsDir}. Add one below.`)]),
+  );
+  radioGroup(list);
+
+  // Guide and character classes differ: say so (the numbers are still right for the character).
+  const note = $("class-note");
+  const a = c.active;
+  const mismatch = g && a?.className && g.className && a.className !== g.className;
+  note.hidden = !mismatch;
+  if (mismatch) note.textContent = `Your character is a ${a.ascendancy || a.className}; the guide is for a ${g.ascendancy || g.className}. Path of Building's numbers are still for your character.`;
+
+  const pob = c.pobVersion ? `Path of Building ${c.pobVersion}` : "Path of Building";
+  const e = c.engine;
+  const s = $("pob-status");
+  s.textContent = !c.pobDir
+    ? "Path of Building wasn't found. Install it from pathofbuilding.community, or show PoEssential where it is."
+    : e.state === "ready"
+      ? `${pob} is ready.`
+      : e.state === "starting"
+        ? `${pob} is starting (a few seconds)…`
+        : e.state === "loading"
+          ? `${pob} is loading your character…`
+          : e.state === "error"
+            ? `${pob} couldn't start: ${e.reason}`
+            : c.characters.length
+              ? `${pob} found.`
+              : `${pob} found. Add a character to use it.`;
+  s.className = `status ${e.state === "ready" ? "ok" : e.state === "error" ? "bad" : ""}`;
+  $("pob-locate").hidden = !!c.pobDir && e.state !== "error";
+}
+
+function renderGuide(g, state) {
+  $("guide-card").hidden = !g;
+  $("loadout-block").hidden = !g;
+  $("guide-input-label").textContent = g ? "Import a different guide" : "Import a guide";
+  if (!g) {
+    $("gear").replaceChildren(el("p", "hint", "Import a guide to see its items."));
+    $("warnings").replaceChildren();
+    return;
+  }
+  $("guide-title").textContent = g.title;
+  $("guide-meta").textContent = `From ${g.source} · ${new Date(g.importedAt).toLocaleDateString()} · ${g.loadouts.length} loadout${g.loadouts.length === 1 ? "" : "s"}`;
+
+  const list = $("loadouts");
+  const radios = g.loadouts.map((l) => radio(g.selection.kind === "loadout" && g.selection.key === l.key, l.label, lv(l), async () => render(await api.select({ kind: "loadout", key: l.key }))));
+  if (g.selection.kind === "sets") radios.push(radio(true, g.current.label, "picked sets", () => undefined));
+  list.replaceChildren(...radios);
+  radioGroup(list);
+
+  const level = state.character?.active?.level;
+  const hasLevels = g.loadouts.some((l) => l.levelRange);
+  $("match-level").hidden = !(level && hasLevels);
+  if (level) $("match-level").textContent = `Match my character (Lv ${level})`;
+
+  fillSelect($("set-tree"), g.sets.trees, g.current.treeSpecIndex);
+  fillSelect($("set-items"), g.sets.items, g.current.itemSetId);
+  fillSelect($("set-skills"), g.sets.skills, g.current.skillSetId);
+  fillSelect($("set-config"), g.sets.configs, g.current.configSetId);
+  if (g.loadouts.every((l) => l.kind === "fallback")) $("sets-details").open = true;
+  if (state.level) $("level").value = String(state.level);
+
+  $("gear-h").textContent = `Guide gear · ${g.current.label}`;
+  $("gear").replaceChildren(
+    ...(g.slots.length
+      ? g.slots.map((s) => el("div", "gear-row", el("span", "slot", s.slot), el("span", `name ${rarityClass(s.rarity)}`, s.item)))
+      : [el("p", "hint", "This item set has no items.")]),
+  );
+  $("warnings").replaceChildren(...g.warnings.map((w) => el("li", "", svg("warn", "icon sm warn"), el("span", "", w))));
+}
 
 function fillSelect(select, options, selected) {
   select.replaceChildren(
@@ -22,162 +217,48 @@ function fillSelect(select, options, selected) {
 }
 
 let recording = false;
-
-function renderDiag(d, state) {
-  if (!d) return;
-  const rows = [
-    ["Windows helper", d.helperLoaded ? "loaded" : `not loaded: ${d.helperError || "unknown error"}`],
-    ["Active program", `${d.foregroundExe || "—"}${d.poeActive ? " (Path of Exile ✓)" : ""}`],
-    [
-      `Hotkey ${state.hotkey}`,
-      d.hotkeyError ? d.hotkeyError : d.hotkeyRegistered ? "on (PoE is the active window)" : "off until Path of Exile is the active window",
-    ],
-    ["Last press", d.lastPress ? `${d.lastPress.at}: ${d.lastPress.outcome}` : "none received yet"],
-    ["Log file", d.logFile],
-  ];
-  $("diag").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)]));
-}
-
-function renderCharacter(c) {
-  if (!c) return;
-  const select = $("char-builds");
-  const keep = select.value;
-  select.replaceChildren(
-    ...(c.builds.length
-      ? c.builds.map((b) => {
-          const o = el("option", "", `${b.name}  ·  ${new Date(b.modified).toLocaleDateString()}`);
-          o.value = b.file;
-          return o;
-        })
-      : [el("option", "", "No saved PoB builds found")]),
-  );
-  if (keep && c.builds.some((b) => b.file === keep)) select.value = keep;
-  $("char-use-build").disabled = !c.builds.length;
-
-  const list = $("char-list");
-  list.replaceChildren(
-    ...(c.characters.length
-      ? c.characters.map((ch) => {
-          const row = el("div", "char-row");
-          const pick = el("button", "pick");
-          pick.type = "button";
-          pick.setAttribute("role", "radio");
-          pick.setAttribute("aria-checked", ch.id === c.activeId ? "true" : "false");
-          pick.append(el("span", "", ch.label));
-          const sub = [ch.source, ch.synced ? "kept in sync" : `imported ${new Date(ch.importedAt).toLocaleDateString()}`, ch.auto ? "picked automatically" : ""].filter(Boolean).join(" · ");
-          pick.append(el("span", "sub", sub));
-          pick.addEventListener("click", async () => render(await api.selectCharacter(ch.id)));
-          const remove = el("button", "remove", "✕");
-          remove.type = "button";
-          remove.setAttribute("aria-label", `Remove ${ch.label}`);
-          remove.addEventListener("click", async () => render(await api.removeCharacter(ch.id)));
-          row.append(pick, remove);
-          return row;
-        })
-      : [el("div", "hint", c.builds.length ? "No character yet. Add one below." : `No saved PoB builds found in ${c.buildsDir}. Add one below.`)]),
-  );
-  const pob = c.pobVersion ? `Path of Building ${c.pobVersion}` : "Path of Building";
-  const e = c.engine;
-  const s = $("pob-status");
-  const text = !c.pobDir
-    ? "Path of Building wasn't found. Install it (pathofbuilding.community) to see DPS / life / EHP changes."
-    : e.state === "ready"
-      ? `${pob}: ready.`
-      : e.state === "starting"
-        ? `${pob}: starting (a few seconds)…`
-        : e.state === "loading"
-          ? `${pob}: loading your character…`
-          : e.state === "error"
-            ? `${pob}: ${e.reason}`
-            : c.characters.length
-              ? `${pob}: waiting.`
-              : `${pob} found. Add a character to use it.`;
-  s.textContent = text;
-  s.className = `status ${e.state === "ready" ? "ok" : e.state === "error" ? "bad" : ""}`;
-}
+let errorPlace = "guide";
 
 function render(state) {
-  renderCharacter(state.character);
+  renderReady(state);
+  renderCharacter(state.character, state.guide);
+  renderGuide(state.guide, state);
   if (!recording) {
     $("hotkey-display").textContent = state.hotkey;
     $("hotkey-display").className = "hotkey-box";
   }
   $("hotkey-problem").textContent = state.hotkeyProblem || "";
   renderDiag(state.diag, state);
-  $("poe-status").textContent = state.poeActive
-    ? `Path of Exile is active. Hover an item and press ${state.hotkey}.`
-    : "Waiting for Path of Exile (it must be the active window).";
+  $("poe-status").textContent = state.poeActive ? `Path of Exile is active. Hover an item and press ${state.hotkey}.` : "Waiting for Path of Exile (it must be the active window).";
   $("poe-status").className = `status ${state.poeActive ? "ok" : ""}`;
+  // Errors show next to whatever caused them (guide import or character).
   const status = $("import-status");
-  status.textContent = state.lastError || "";
-  status.className = `status ${state.lastError ? "bad" : ""}`;
-  if (state.level) $("level").value = String(state.level);
-
-  const g = state.guide;
-  $("guide-card").hidden = !g;
-  $("loadout-block").hidden = !g;
-  if (!g) return;
-
-  $("guide-title").textContent = g.title;
-  $("guide-meta").textContent = `From ${g.source} · imported ${new Date(g.importedAt).toLocaleString()} · ${g.loadouts.length} loadout${g.loadouts.length === 1 ? "" : "s"}`;
-
-  const list = $("loadouts");
-  list.replaceChildren(
-    ...g.loadouts.map((l) => {
-      const b = el("button");
-      b.type = "button";
-      b.setAttribute("role", "radio");
-      const on = g.selection.kind === "loadout" && g.selection.key === l.key;
-      b.setAttribute("aria-checked", on ? "true" : "false");
-      b.append(el("span", "", l.label));
-      const lv = l.levelRange ? `Lv ${l.levelRange.min}${l.levelRange.max ? `–${l.levelRange.max}` : "+"}` : l.kind === "fallback" ? "item set" : "";
-      b.append(el("span", "dim", lv));
-      b.addEventListener("click", async () => render(await api.select({ kind: "loadout", key: l.key })));
-      return b;
-    }),
-  );
-  if (g.selection.kind === "sets") {
-    const b = el("button");
-    b.type = "button";
-    b.setAttribute("role", "radio");
-    b.setAttribute("aria-checked", "true");
-    b.append(el("span", "", g.current.label), el("span", "dim", "picked sets"));
-    list.append(b);
+  const guideError = errorPlace === "guide" ? state.lastError : undefined;
+  status.textContent = friendly(guideError);
+  status.className = `status ${guideError ? "bad" : ""}`;
+  if (state.notice) {
+    $("loadout-status").textContent = state.notice;
   }
-
-  fillSelect($("set-tree"), g.sets.trees, g.current.treeSpecIndex);
-  fillSelect($("set-items"), g.sets.items, g.current.itemSetId);
-  fillSelect($("set-skills"), g.sets.skills, g.current.skillSetId);
-  fillSelect($("set-config"), g.sets.configs, g.current.configSetId);
-  if (g.loadouts.every((l) => l.kind === "fallback")) $("sets-details").open = true;
-
-  $("gear-title").textContent = `Guide gear · ${g.current.label}`;
-  const gear = $("gear");
-  gear.replaceChildren(
-    ...(g.slots.length
-      ? g.slots.map((s) => {
-          const row = el("div", "gear-row");
-          row.append(el("span", "slot", s.slot), el("span", `name ${rarityClass(s.rarity)}`, s.item));
-          return row;
-        })
-      : [el("div", "hint", "This item set has no items.")]),
-  );
-  $("warnings").replaceChildren(...g.warnings.map((w) => el("div", "", `⚠ ${w}`)));
 }
 
+// ---- Guide
 $("import").addEventListener("click", async () => {
   const input = $("guide-input").value.trim();
-  if (!input) return;
+  if (!input) {
+    $("guide-input").focus();
+    return;
+  }
+  errorPlace = "guide";
   $("import").disabled = true;
   $("import-status").textContent = "Importing…";
   $("import-status").className = "status";
   try {
     const state = await api.importGuide(input);
-    if (!state.lastError) $("guide-input").value = "";
     render(state);
     if (!state.lastError) {
-      $("import-status").textContent = "Imported.";
-      $("import-status").className = "status ok";
+      $("guide-input").value = "";
+      $("import-status").textContent = "";
+      toast(`Imported ${state.guide?.title ?? "the guide"}.`, state.guide?.canUndo ? () => api.undoGuide() : null);
     }
   } finally {
     $("import").disabled = false;
@@ -186,6 +267,9 @@ $("import").addEventListener("click", async () => {
 $("guide-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter") $("import").click();
 });
+
+// ---- Loadout
+$("match-level").addEventListener("click", async () => render(await api.levelFromCharacter()));
 $("apply-sets").addEventListener("click", async () => {
   const num = (id) => Number($(id).value);
   render(await api.select({ kind: "sets", choice: { treeSpecIndex: num("set-tree"), itemSetId: num("set-items"), skillSetId: num("set-skills"), configSetId: num("set-config") } }));
@@ -194,7 +278,11 @@ $("apply-level").addEventListener("click", async () => {
   const v = Number($("level").value);
   if (v > 0) render(await api.setLevel(v));
 });
-// ---- Click-to-record hotkey ----
+$("level").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("apply-level").click();
+});
+
+// ---- Click-to-record hotkey
 const CODE_KEYS = {
   Space: "Space", Tab: "Tab", Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]",
   Backslash: "\\", Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Insert: "Insert",
@@ -220,7 +308,7 @@ function problemWith({ key, mods, accel }) {
   const fKey = /^F\d{1,2}$/.test(key);
   if (!mods.length && !fKey) return "Add Ctrl, Alt or Shift: single keys are used by the game.";
   if (mods.length === 1 && mods[0] === "Shift" && !fKey) return "Shift plus a key types text in game chat. Add Ctrl or Alt.";
-  if (key === "C" && mods.includes("Ctrl")) return `${accel} is the game's copy shortcut, which the overlay uses itself.`;
+  if (key === "C" && mods.includes("Ctrl")) return `${accel} is the game's copy shortcut, which PoEssential uses itself.`;
   return null;
 }
 
@@ -264,18 +352,26 @@ $("record-hotkey").addEventListener("click", () => {
   }
   recording = true;
   $("hotkey-problem").textContent = "";
-  $("hotkey-display").textContent = "Press the keys you want…";
+  $("hotkey-display").textContent = "Press the keys you want (Esc cancels)";
   $("hotkey-display").className = "hotkey-box recording";
   $("record-hotkey").textContent = "Cancel";
   window.addEventListener("keydown", onRecordKey, true);
 });
 $("check-clipboard").addEventListener("click", () => api.checkClipboard());
 
+// ---- Character
 async function characterAction(button, fn) {
+  errorPlace = "character";
   button.disabled = true;
-  $("pob-status").textContent = "Importing your character…";
+  $("pob-status").textContent = "Adding your character…";
   try {
-    render(await fn());
+    const state = await fn();
+    render(state);
+    if (state.lastError) {
+      $("pob-status").textContent = friendly(state.lastError);
+      $("pob-status").className = "status bad";
+    }
+    return state;
   } finally {
     button.disabled = false;
   }
@@ -285,13 +381,26 @@ $("char-use-build").addEventListener("click", () => {
   if (file) characterAction($("char-use-build"), () => api.importCharacterFile(file));
 });
 $("char-open").addEventListener("click", () => characterAction($("char-open"), () => api.openCharacterFile()));
-$("char-import").addEventListener("click", () => {
+$("char-import").addEventListener("click", async () => {
   const input = $("char-input").value.trim();
-  if (input) characterAction($("char-import"), async () => {
-    const state = await api.importCharacter(input);
-    if (!state.lastError) $("char-input").value = "";
-    return state;
-  });
+  if (!input) {
+    $("char-input").focus();
+    return;
+  }
+  const state = await characterAction($("char-import"), () => api.importCharacter(input));
+  if (!state.lastError) $("char-input").value = "";
+});
+$("char-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("char-import").click();
+});
+$("pob-locate").addEventListener("click", async () => {
+  errorPlace = "character";
+  const state = await api.locatePob();
+  render(state);
+  if (state.lastError) {
+    $("pob-status").textContent = state.lastError;
+    $("pob-status").className = "status bad";
+  }
 });
 
 api.onState(render);

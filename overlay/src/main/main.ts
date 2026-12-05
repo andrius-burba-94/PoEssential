@@ -6,14 +6,21 @@ import { fileURLToPath } from "node:url";
 import { Character } from "./character.js";
 import { Diagnostics } from "./diag.js";
 import { decideHover, initialHover } from "./hover.js";
-import { GuideState, type OverlayPayload } from "./guide.js";
+import { parseItemText } from "@poe-build-checker/importer";
+import { GuideState, guideFacts, type OverlayPayload } from "./guide.js";
 import { SettingsStore, type Selection } from "./store.js";
+import { decideVerdict, type Verdict } from "./verdict.js";
+import type { PobSection } from "./character.js";
 import { exeName, foregroundWindow, helperStatus, isPoe, sendAdvancedCopy } from "./win32.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RENDERER = join(here, "..", "..", "src", "renderer");
 const PRELOAD = join(RENDERER, "preload.cjs");
 const DISCLAIMER = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.";
+const APP_NAME = "PoEssential";
+const OVERLAY_WIDTH = 460;
+/** Key hints show in the overlay footer for the first few uses only. */
+const HINT_SHOWS = 8;
 
 // ---- Self-test mode (no keys sent): electron . --self-test --guide <file> --item <file>... --shots <dir>
 const argv = process.argv;
@@ -64,7 +71,7 @@ function trayIcon(): Electron.NativeImage {
 
 function createOverlay(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 470,
+    width: OVERLAY_WIDTH,
     height: 300,
     show: false,
     frame: false,
@@ -97,7 +104,7 @@ function openSettings(): void {
     height: 840,
     minWidth: 760,
     minHeight: 560,
-    title: "PoE Build Checker",
+    title: `${APP_NAME} · Settings`,
     icon: trayIcon(),
     backgroundColor: "#0b0a09",
     autoHideMenuBar: true,
@@ -128,11 +135,16 @@ function pushSettingsState(): void {
 // ---- Overlay showing / hiding
 let lastHeight = 300;
 let showFallback: NodeJS.Timeout | null = null;
+/** Where the current panel was put; it stays there until the next item (no jumping). */
+let placed: { x: number; y: number; maxHeight: number } | null = null;
 
 function showOverlay(payload: OverlayPayload, at?: { x: number; y: number }): void {
   if (!overlay || overlay.isDestroyed()) overlay = createOverlay();
   overlayAnchor = at ?? screen.getCursorScreenPoint();
-  overlay.webContents.send("overlay:show", payload);
+  placed = null;
+  const shows = store.get().overlayShows ?? 0;
+  if (!SELF_TEST) store.update({ overlayShows: shows + 1 });
+  overlay.webContents.send("overlay:show", { ...payload, showHint: shows < HINT_SHOWS });
   // The renderer answers with its height (overlay:resize); the window is placed and shown then.
   // If that answer doesn't come, show it anyway rather than silently doing nothing.
   if (showFallback) clearTimeout(showFallback);
@@ -147,16 +159,22 @@ function placeAndShow(height: number): void {
   showFallback = null;
   if (!overlay || !overlayAnchor) return;
   lastHeight = height;
-  const width = 470;
-  const h = Math.min(Math.ceil(height), 1000);
-  const display = screen.getDisplayNearestPoint(overlayAnchor);
-  const area = display.workArea;
-  let x = overlayAnchor.x + 24;
-  if (x + width > area.x + area.width) x = overlayAnchor.x - 24 - width;
-  let y = overlayAnchor.y - 40;
-  y = Math.max(area.y, Math.min(y, area.y + area.height - h));
-  x = Math.max(area.x, x);
-  overlay.setBounds({ x: Math.round(x), y: Math.round(y), width, height: h });
+  const width = OVERLAY_WIDTH;
+  if (!placed) {
+    // First answer for this item: pick a spot beside the cursor that fits this height, and
+    // keep it. Later answers (PoB numbers arriving) only change the height, downwards, up to
+    // the bottom of the screen; past that the panel scrolls.
+    const area = screen.getDisplayNearestPoint(overlayAnchor).workArea;
+    const first = Math.min(Math.ceil(height), area.height);
+    let x = overlayAnchor.x + 24;
+    if (x + width > area.x + area.width) x = overlayAnchor.x - 24 - width;
+    x = Math.max(area.x, x);
+    let y = overlayAnchor.y - 40;
+    y = Math.max(area.y, Math.min(y, area.y + area.height - first));
+    placed = { x: Math.round(x), y: Math.round(y), maxHeight: area.y + area.height - Math.round(y) };
+  }
+  const h = Math.max(80, Math.min(Math.ceil(height), placed.maxHeight));
+  overlay.setBounds({ x: placed.x, y: placed.y, width, height: h });
   if (!overlay.isVisible()) overlay.showInactive();
   overlay.setAlwaysOnTop(true, "screen-saver");
   overlay.moveTop();
@@ -266,17 +284,51 @@ async function checkClipboard(): Promise<void> {
  * Shows the guide check right away, then asks Path of Building what the item would do to the
  * character and updates the panel when it answers (usually well under a second).
  */
-function showItemCheck(text: string, payload: OverlayPayload, at?: { x: number; y: number }): Promise<void> {
+function showItemCheck(text: string, guidePayload: OverlayPayload, at?: { x: number; y: number }): Promise<void> {
   const requestId = ++overlaySeq;
   const initial = character.initialSection();
-  showOverlay({ ...payload, requestId, ...(initial ? { pob: initial } : {}) }, at);
-  if (!initial || initial.state === "none" || initial.state === "error") return Promise.resolve();
-  const preferred = payload.kind === "result" ? payload.results[0]?.slot : undefined;
+  let payload = guidePayload;
+  // No guide (or the guide has no slot for this item) but a character: PoB alone decides.
+  if (payload.kind === "message" && initial && /^(No guide yet|Nothing to compare)$/.test(payload.title)) {
+    payload = {
+      kind: "result",
+      loadout: "",
+      guide: "",
+      results: [],
+      hotkey: payload.hotkey,
+      noGuide: true,
+      ...(payload.title === "Nothing to compare" ? { guideNote: payload.message } : {}),
+    };
+  }
+  const facts = payload.kind === "result" ? guideFacts(payload.results[0]) : undefined;
+  const verdictFor = (pob?: PobSection): Verdict => {
+    if (payload.kind === "result" && payload.noGuide && pob && pob.state !== "loading" && pob.state !== "ready") {
+      return { action: "maybe", title: "Unknown", reason: pob.message ?? "Path of Building couldn't check it", tone: "dim" };
+    }
+    return decideVerdict(facts, pob?.impact, pob?.state === "loading");
+  };
+  let item: OverlayPayload["item"];
+  try {
+    const p = parseItemText(text);
+    item = { name: p.name, ...(p.baseType && p.baseType !== p.name ? { baseType: p.baseType } : {}), rarity: p.rarity };
+  } catch {
+    item = undefined;
+  }
+  const full: OverlayPayload = {
+    ...payload,
+    requestId,
+    ...(item ? { item } : {}),
+    ...(initial ? { pob: initial } : {}),
+    ...(payload.kind === "result" ? { verdict: verdictFor(initial) } : {}),
+  };
+  showOverlay(full, at);
+  if (payload.kind !== "result" || !initial || initial.state === "none" || initial.state === "error") return Promise.resolve();
+  const preferred = payload.results[0]?.slot;
   const started = Date.now();
   return character.compare(text, preferred).then((pob) => {
     diag.log("pob-compare", { ms: Date.now() - started, state: pob.state, slot: pob.impact?.slot, summary: pob.impact?.summary, message: pob.message });
     if (requestId !== overlaySeq || !overlay || overlay.isDestroyed()) return;
-    overlay.webContents.send("overlay:update", { requestId, pob });
+    overlay.webContents.send("overlay:update", { requestId, pob, verdict: verdictFor(pob) });
   });
 }
 
@@ -332,7 +384,7 @@ function watchForeground(): void {
 function updateTray(): void {
   if (!tray) return;
   const g = guide.settingsState(store.get().hotkey, poeActive).guide;
-  tray.setToolTip(`PoE Build Checker\n${g ? `${g.title} · ${g.current.label}` : "No guide imported"}\n${poeActive ? `Active: press ${store.get().hotkey} on an item` : "Waiting for Path of Exile"}`);
+  tray.setToolTip(`${APP_NAME}\n${g ? `${g.title} · ${g.current.label}` : "No guide imported"}\n${poeActive ? `Active: press ${store.get().hotkey} on an item` : "Waiting for Path of Exile"}`);
   const loadoutItems: Electron.MenuItemConstructorOptions[] = (g?.loadouts ?? []).map((l) => ({
     label: l.label,
     type: "radio",
@@ -352,7 +404,7 @@ function updateTray(): void {
   }));
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "PoE Build Checker", enabled: false },
+      { label: APP_NAME, enabled: false },
       { label: poeActive ? `Active: ${store.get().hotkey} on an item` : "Waiting for Path of Exile…", enabled: false },
       { type: "separator" },
       { label: "Settings…", click: openSettings },
@@ -447,6 +499,25 @@ function registerIpc(): void {
     lastError = character.setPobDir(String(dir ?? "").trim()) ? undefined : "That folder doesn't look like a Path of Building install (no lua51.dll / Launch.lua).";
     return fullState();
   });
+  ipcMain.handle("settings:pob-locate", async () => {
+    const opts: Electron.OpenDialogOptions = { title: "Find your Path of Building folder", properties: ["openDirectory"] };
+    const res = settings && !settings.isDestroyed() ? await dialog.showOpenDialog(settings, opts) : await dialog.showOpenDialog(opts);
+    if (res.canceled || !res.filePaths[0]) return fullState();
+    lastError = character.setPobDir(res.filePaths[0]) ? undefined : "That folder isn't a Path of Building install. Pick the folder that has Path of Building.exe in it.";
+    return fullState();
+  });
+  ipcMain.handle("settings:guide-undo", () => {
+    lastError = guide.undoImport() ? undefined : "There's no earlier guide to go back to.";
+    updateTray();
+    return fullState();
+  });
+  ipcMain.handle("settings:character-restore", () => characterAction(() => character.restore()));
+  ipcMain.handle("settings:level-from-character", () => {
+    const level = character.state().active?.level;
+    const notice = level ? guide.matchLevel(level) : "Your character's level isn't known yet.";
+    updateTray();
+    return { ...fullState(), notice };
+  });
   ipcMain.on("overlay:resize", (_e, height: number) => placeAndShow(Number(height) || 200));
 }
 
@@ -505,6 +576,14 @@ async function selfTest(): Promise<void> {
       verdicts: payload.kind === "result" ? payload.results.map((r) => `${r.slot}: ${r.verdict.label}`) : payload.message,
     });
   }
+  // A plain message panel too (what a miss looks like).
+  hideOverlay("self-test");
+  await new Promise((r) => setTimeout(r, 300));
+  showOverlay({ kind: "message", title: "No item copied", message: "Hover an item in game, then press the hotkey.", hotkey: store.get().hotkey }, { x: 200, y: 120 });
+  await new Promise((r) => setTimeout(r, 700));
+  const mOut = join(shots, "overlay-message.png");
+  writeFileSync(mOut, (await overlay.webContents.capturePage()).toPNG());
+  log.push({ shot: mOut });
   openSettings();
   await new Promise<void>((r) => settings!.webContents.once("did-finish-load", () => setTimeout(r, 600)));
   const sImg = await settings!.webContents.capturePage();
@@ -512,6 +591,14 @@ async function selfTest(): Promise<void> {
   writeFileSync(sOut, sImg.toPNG());
   log.push({ shot: sOut });
   console.log(JSON.stringify({ selfTest: "ok", results: log }, null, 2));
+  // --hold keeps the last overlay and the settings window open (for design reviews / DevTools).
+  if (argv.includes("--hold")) {
+    if (items.length) {
+      const lastText = readFileSync(items[items.length - 1]!, "utf8");
+      await showItemCheck(lastText, guide.check(lastText, store.get().hotkey), { x: 200, y: 120 });
+    }
+    return;
+  }
   app.exit(0);
 }
 

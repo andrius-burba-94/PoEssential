@@ -1,57 +1,93 @@
-/* PoE-style look shared by the overlay and settings windows (matches the design mockup). */
+/* PoEssential: Path of Exile's visual language (binding brand commitment, see PRODUCT.md).
+   Chrome gold is for frames and headings only; verdict and status colours are separate so a
+   verdict never blends into the frame. Status never relies on colour alone (icons + signs). */
 :root {
+  /* surfaces */
   --void: #0b0a09;
-  --panel: rgba(6, 5, 4, 0.96);
-  --frame: #6b5a3a;
-  --frame-hi: #a88d4a;
-  --gold: #c8aa6e;
+  --panel: rgba(9, 8, 6, 0.97);
+  --panel-2: #14110d;          /* raised: inputs, rows, cards */
+  --panel-3: #1c1812;          /* hover */
+  --line: #2b251c;             /* dividers inside panels */
+  --line-2: #3d3427;           /* control borders */
+  --frame: #6b5a3a;            /* outer frame */
+  --frame-hi: #a88d4a;         /* ornaments, selected border */
+
+  /* text */
+  --text: #ece6da;
+  --note: #c2b9a8;             /* secondary, ~10:1 on panel */
+  --dim: #9a9282;              /* tertiary, ~6:1 on panel, ~4.9:1 on --select */
+  --chrome: #c9ab6c;           /* frame headings (gold) */
+
+  /* status (verdict + rows) */
+  --ok: #5fd6a5;
+  --warn: #f2a83b;             /* amber-orange: distinct from chrome gold and rare yellow */
+  --bad: #ec7b62;
+  --info: #8fb2e6;
+
+  /* PoE item rarity */
   --rare: #ffff77;
-  --unique: #c8743a;
-  --magic: #8888ff;
-  --prop: #7f7f7f;
-  --text: #e6e2d8;
-  --note: #b9b2a3;
-  --dim: #8a8375;
-  --line: #1d1913;
-  --line2: #2a241a;
-  --ok: #5fd3a6;
-  --warn: #e8b04b;
-  --bad: #e07a5f;
-  --select: #1d2a3f;
-  --select-line: #8fb3e8;
-  --display: "Fontin SmallCaps", "Alegreya Sans SC", Georgia, "Palatino Linotype", serif;
-  --body: "Fontin", "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
+  --unique: #d68a45;
+  --magic: #8f8fff;
+  --normal: #e6e2d8;
+
+  /* selection */
+  --select: #2a2215;
+  --select-line: #c9ab6c;
+
+  --display: "Alegreya Sans SC", "Fontin SmallCaps", Georgia, serif;
+  --body: "Alegreya Sans", "Fontin", "Segoe UI", system-ui, sans-serif;
+  --radius: 2px;
   color-scheme: dark;
 }
+
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body { font-family: var(--body); color: var(--text); }
-.sc { font-family: var(--display); font-variant: small-caps; letter-spacing: 0.02em; }
+body {
+  font-family: var(--body);
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  caret-color: var(--chrome);
+}
+p, li, dd { text-wrap: pretty; }
+.display { font-family: var(--display); font-weight: 500; letter-spacing: 0.01em; }
 
+/* browser surfaces, themed */
+::selection { background: rgba(201, 171, 108, 0.35); color: #fff; }
+::placeholder { color: var(--dim); opacity: 1; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line-2); border: 3px solid transparent; background-clip: padding-box; border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: var(--frame); background-clip: padding-box; }
+:focus-visible { outline: 2px solid var(--select-line); outline-offset: 2px; }
+
+/* the PoE frame */
 .frame {
   background: var(--panel);
   border: 1px solid var(--frame);
-  box-shadow: 0 0 0 1px #000, 0 10px 40px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 0 0 1px #000, 0 12px 32px rgba(0, 0, 0, 0.55);
 }
-.frame-head {
-  position: relative;
-  padding: 7px 40px;
-  background: linear-gradient(#22201a, #14120d 55%, #1f1c15);
-  border-bottom: 1px solid var(--frame);
-  text-align: center;
+.rule {
+  height: 1px;
+  border: 0;
+  margin: 0;
+  background: linear-gradient(90deg, transparent, #7a6640 18%, #c2a467 50%, #7a6640 82%, transparent);
 }
-.frame-head::before, .frame-head::after {
-  content: ""; position: absolute; top: 50%; width: 12px; height: 12px; margin-top: -6px;
-  border: 1px solid var(--frame-hi); transform: rotate(45deg); background: #1a150b;
-}
-.frame-head::before { left: 12px; }
-.frame-head::after { right: 12px; }
-.frame-title { font-size: 20px; color: var(--gold); }
-.frame-sub { font-size: 14px; color: var(--note); }
-.sep { height: 1px; margin: 6px auto; width: 92%; background: linear-gradient(90deg, transparent, #7a6640 20%, #c2a467 50%, #7a6640 80%, transparent); }
+
+/* icons (inline SVG, see icons.js) */
+.icon { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon.lg { width: 26px; height: 26px; stroke-width: 2; }
+.icon.sm { width: 13px; height: 13px; }
+
 .ok { color: var(--ok); }
 .warn { color: var(--warn); }
 .bad { color: var(--bad); }
 .dim { color: var(--dim); }
 .note { color: var(--note); }
-.kbd { color: var(--text); border: 1px solid #3a3226; padding: 0 6px; }
+.rare { color: var(--rare); }
+.unique, .relic { color: var(--unique); }
+.magic { color: var(--magic); }
+.normal { color: var(--normal); }
+.kbd { font-family: var(--body); font-size: 12px; color: var(--text); border: 1px solid var(--line-2); border-bottom-width: 2px; padding: 0 5px; border-radius: var(--radius); }

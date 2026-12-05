@@ -2,53 +2,52 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
-<title>PoE Build Checker</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'">
+<title>PoEssential · Settings</title>
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="settings.css">
 </head>
 <body>
-<main class="frame">
-  <header class="frame-head"><h1 class="frame-title sc">Build &amp; Guide</h1></header>
+<div class="page">
+  <header class="top">
+    <h1><span id="brand-mark"></span>PoEssential</h1>
+    <p class="tagline">Checks items against your guide and your character, in game.</p>
+  </header>
+
+  <ul id="ready" class="ready" aria-label="Setup status"></ul>
+
+  <div id="toast" class="toast" role="status" hidden>
+    <span id="toast-text"></span>
+    <button id="toast-undo" class="btn ghost" type="button">Undo</button>
+  </div>
+
   <div class="cols">
-    <section class="col left">
-      <div class="block">
-        <label for="guide-input" class="h sc">Guide</label>
-        <div class="inline">
-          <input id="guide-input" type="text" placeholder="pobb.in / poe.ninja / Maxroll link, or a PoB code" autocomplete="off" spellcheck="false">
-          <button id="import" class="primary" type="button">Import</button>
-        </div>
-        <div class="hint">pobb.in, pob.codes, poe.ninja, Maxroll, pastebin, rentry, poedb, or a PoB code</div>
-        <div id="import-status" class="status" role="status"></div>
+    <div class="col">
+      <!-- 1. Guide -->
+      <section class="panel" aria-labelledby="guide-h">
+        <h2 id="guide-h">Guide</h2>
         <div id="guide-card" class="card" hidden>
-          <div id="guide-title" class="card-title sc"></div>
+          <div id="guide-title" class="card-title"></div>
           <div id="guide-meta" class="hint"></div>
         </div>
-      </div>
+        <label for="guide-input" class="field-label" id="guide-input-label">Import a guide</label>
+        <div class="inline">
+          <input id="guide-input" type="text" placeholder="Guide link or PoB code" autocomplete="off" spellcheck="false" aria-describedby="guide-hint">
+          <button id="import" class="btn primary" type="button">Import</button>
+        </div>
+        <p id="guide-hint" class="hint">Links from pobb.in, pob.codes, poe.ninja, Maxroll, pastebin, rentry or poedb, or a code copied from Path of Building.</p>
+        <p id="import-status" class="status" role="status"></p>
+      </section>
 
-      <div class="block">
-        <div class="h sc" id="char-heading">Characters</div>
-        <div id="char-list" class="list" role="radiogroup" aria-labelledby="char-heading"></div>
-        <div id="pob-status" class="status"></div>
-        <div class="h2">Add a character</div>
+      <!-- 2. Loadout -->
+      <section class="panel" id="loadout-block" aria-labelledby="loadout-h" hidden>
+        <h2 id="loadout-h">Gear to compare against</h2>
+        <div id="loadouts" class="list" role="radiogroup" aria-labelledby="loadout-h"></div>
         <div class="inline">
-          <select id="char-builds" aria-label="Builds saved in Path of Building"></select>
-          <button id="char-use-build" type="button">Add</button>
+          <button id="match-level" class="btn" type="button" hidden></button>
         </div>
-        <div class="inline">
-          <button id="char-open" type="button">Open PoB file…</button>
-          <span class="hint">any .xml build, from any folder</span>
-        </div>
-        <div class="inline">
-          <input id="char-input" type="text" placeholder="…or a PoB code / pobb.in link (anyone's)" autocomplete="off" spellcheck="false">
-          <button id="char-import" type="button">Import</button>
-        </div>
-        <div class="hint">Used for DPS / life / EHP changes. Characters from a PoB file stay in sync: re-import your character in Path of Building (Import/Export → Import character), save, and the overlay picks it up on the next item.</div>
-      </div>
-
-      <div class="block" id="loadout-block" hidden>
-        <div class="h sc">Loadout to compare against</div>
-        <div id="loadouts" class="list" role="radiogroup" aria-label="Loadouts"></div>
+        <p id="loadout-status" class="status" role="status"></p>
         <details id="sets-details">
           <summary>Pick tree, items and skills myself</summary>
           <div class="sets">
@@ -56,45 +55,86 @@
             <label>Item set <select id="set-items"></select></label>
             <label>Skill set <select id="set-skills"></select></label>
             <label>Config <select id="set-config"></select></label>
-            <button id="apply-sets" type="button">Use these sets</button>
+            <button id="apply-sets" class="btn" type="button">Use these sets</button>
           </div>
           <div class="inline level">
-            <label for="level">Or pick by character level</label>
-            <input id="level" type="number" min="1" max="100" placeholder="e.g. 60">
-            <button id="apply-level" type="button">Pick</button>
+            <label for="level">Or pick by level</label>
+            <input id="level" type="number" min="1" max="100" placeholder="60">
+            <button id="apply-level" class="btn" type="button">Pick</button>
           </div>
         </details>
-      </div>
+      </section>
 
-      <div class="block">
-        <div class="h sc" id="hotkey-label">Hotkey</div>
-        <div class="inline">
-          <span id="hotkey-display" class="hotkey-box" aria-labelledby="hotkey-label" aria-live="polite"></span>
-          <button id="record-hotkey" type="button">Change…</button>
+      <!-- 3. Character -->
+      <section class="panel" aria-labelledby="char-h">
+        <h2 id="char-h">Your character</h2>
+        <p class="hint">Path of Building works out what each item does to your DPS, life and defences.</p>
+        <div id="char-list" class="list" role="radiogroup" aria-labelledby="char-h"></div>
+        <p id="class-note" class="note-line" hidden></p>
+        <div class="pob-line">
+          <p id="pob-status" class="status"></p>
+          <button id="pob-locate" class="btn ghost" type="button" hidden>Locate Path of Building…</button>
         </div>
-        <div id="hotkey-problem" class="status bad" role="alert"></div>
-        <div class="hint">Click Change…, then press the keys you want (e.g. Alt+D or F6). Esc cancels. Hover an item in game and press it; it only works while Path of Exile is the active window.</div>
-      </div>
+        <label for="char-builds" class="field-label">Add from Path of Building <span class="dim">(stays in sync)</span></label>
+        <div class="inline">
+          <select id="char-builds"></select>
+          <button id="char-use-build" class="btn" type="button">Add</button>
+        </div>
+        <details>
+          <summary>Other ways to add one</summary>
+          <div class="inline gap-top">
+            <button id="char-open" class="btn" type="button">Open a PoB file…</button>
+            <span class="hint">any .xml build, from any folder</span>
+          </div>
+          <div class="inline gap-top">
+            <input id="char-input" type="text" placeholder="PoB code or link" autocomplete="off" spellcheck="false" aria-label="PoB code or link for a character">
+            <button id="char-import" class="btn" type="button">Import</button>
+          </div>
+          <p class="hint gap-top">To keep a character current, re-import it in Path of Building (Import/Export → Import character) and save. PoEssential picks up the change on the next item.</p>
+        </details>
+      </section>
+    </div>
 
-    </section>
+    <div class="col">
+      <section class="panel" aria-labelledby="hotkey-h">
+        <h2 id="hotkey-h">Hotkey</h2>
+        <div class="inline">
+          <span id="hotkey-display" class="hotkey-box" aria-labelledby="hotkey-h" aria-live="polite"></span>
+          <button id="record-hotkey" class="btn" type="button">Change…</button>
+        </div>
+        <p id="hotkey-problem" class="status bad" role="alert"></p>
+        <p class="hint">Hover an item in game and press it. It only works while Path of Exile is the active window.</p>
+      </section>
 
-    <section class="col right">
-      <div class="block">
-        <div class="h sc">Status</div>
-        <div id="poe-status" class="status"></div>
+      <section class="panel" aria-labelledby="gear-h">
+        <h2 id="gear-h">Guide gear</h2>
+        <div id="gear" class="gear"><p class="hint">Import a guide to see its items.</p></div>
+        <ul id="warnings" class="warn-list"></ul>
+      </section>
+
+      <details class="panel">
+        <summary class="h2-summary">Troubleshooting</summary>
+        <p id="poe-status" class="status"></p>
         <dl id="diag" class="diag"></dl>
-        <div class="inline">
-          <button id="check-clipboard" type="button">Check the item in my clipboard</button>
+        <div class="inline gap-top">
+          <button id="check-clipboard" class="btn" type="button">Check the item in my clipboard</button>
         </div>
-        <div class="hint">If the hotkey does nothing in game: switch to PoE, press it once over an item, come back here and look at "Last press". To try it without the game, copy an item's text and click the button.</div>
-      </div>
-      <div class="h sc" id="gear-title">Guide gear</div>
-      <div id="gear" class="gear"><div class="hint">Import a guide to see its items.</div></div>
-      <div id="warnings" class="warnings"></div>
-    </section>
+        <p class="hint gap-top">If the hotkey does nothing: switch to the game, press it once over an item, come back and read "Last press". To test without the game, copy an item's text and use the button.</p>
+      </details>
+
+      <details class="panel">
+        <summary class="h2-summary">How it works</summary>
+        <ul class="plain">
+          <li>The hotkey sends one advanced copy (Ctrl+Alt+C) to the game, the same as pressing it yourself, and reads the item text from the clipboard. Your clipboard is put back after.</li>
+          <li>Nothing reads the game's memory or files. Path of Building runs on your PC; builds you add are only read, never changed.</li>
+          <li>The overlay needs Path of Exile in windowed fullscreen.</li>
+        </ul>
+      </details>
+    </div>
   </div>
-  <footer class="foot">Overlay needs Path of Exile in Windowed Fullscreen. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</footer>
-</main>
+
+  <footer class="foot">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</footer>
+</div>
 <script type="module" src="settings.js"></script>
 </body>
 </html>

@@ -1,167 +1,212 @@
-// Draws the Guide Check panel. Item text comes from the game/clipboard, so everything is
-// inserted with textContent (never innerHTML).
+// The PoEssential panel: one frame, one verdict (keep / craft / maybe / skip), then the guide
+// match and what Path of Building says the item does to your character.
+// Item text comes from the game/clipboard, so everything is inserted with textContent.
+import { svg } from "./icons.js";
 
 const root = document.getElementById("root");
 
-function el(tag, cls, text) {
+function el(tag, cls, ...children) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
+  for (const c of children) if (c !== undefined && c !== null && c !== false) e.append(c);
   return e;
 }
 
 const fmt = (n) => (n === undefined || n === null ? "" : Number.isInteger(n) ? String(n) : n.toFixed(1));
-const ICON = { match: ["✓", "ok"], partial: ["!", "warn"], missing: ["✗", "bad"] };
-const LEVEL_CLASS = { strong: "ok", unique: "ok", usable: "warn", weak: "bad", "other-item": "bad" };
 const rarityClass = (r) => ({ RARE: "rare", UNIQUE: "unique", RELIC: "unique", MAGIC: "magic" })[r] || "normal";
-const named = (name, base) => (base && base !== name ? `${name}, ${base}` : name);
+const ROW = {
+  match: { icon: "check", cls: "ok", label: "Matches" },
+  partial: { icon: "below", cls: "warn", label: "Below the guide" },
+  missing: { icon: "cross", cls: "bad", label: "Missing" },
+};
+const RES_CLASS = { Fire: "fire", Cold: "cold", Lightning: "lightning", Chaos: "chaos" };
+/** "+#% to Chaos Resistance" -> { name: "Chaos Resistance", unit: "%" }; the numbers go in the value column. */
+function statLabel(label) {
+  const unit = /#%/.test(label) && !/^Adds/i.test(label) ? "%" : "";
+  let name = label
+    .replace(/^Adds # to # (.+)$/i, "Added $1")
+    .replace(/^[+-]?#%?\s+(to\s+)?/i, "")
+    .replace(/#%?/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  name = name.charAt(0).toUpperCase() + name.slice(1);
+  return { name, unit };
+}
+const plural =(n, word) => `${n} ${word}${n === 1 ? "" : word.endsWith("x") ? "es" : "s"}`;
 
-function header(title, sub) {
-  const h = el("div", "frame-head");
-  h.append(el("div", "frame-title sc", title));
-  if (sub) h.append(el("div", "frame-sub", sub));
+// ---- Head: what you copied, and which guide gear it's judged against
+function head(p) {
+  const h = el("header", "head");
+  h.append(svg("diamond", "icon sm chrome"));
+  const name = p.item ? el("span", `item-name ${rarityClass(p.item.rarity)}`, p.item.name) : el("span", "item-name", "Item");
+  h.append(name);
+  const best = p.kind === "result" ? p.results?.[0] : undefined;
+  const slot = best?.slot ?? p.pob?.impact?.slot;
+  const where = [slot, p.noGuide ? "your character" : p.loadout].filter(Boolean).join(" · ");
+  if (where) h.append(el("span", "where", where));
   return h;
 }
 
-function renderResult(p) {
+// ---- The verdict: the one thing to read in a second
+function verdictBlock(v) {
+  const b = el("section", `verdict ${v.tone}`);
+  b.setAttribute("aria-live", "polite");
+  b.append(svg(v.action, `icon xl ${v.tone}`));
+  const words = el("div", "verdict-words", el("div", "verdict-title", v.title), el("div", "verdict-reason", v.reason));
+  b.append(words);
+  return b;
+}
+
+// ---- Guide: which of the guide's stats the item has
+function guideSection(p) {
   const best = p.results[0];
-  const frame = el("div", "frame");
-  frame.append(header("Guide Check", `${best.slot} · ${p.loadout}`));
+  const s = el("section", "sec");
+  const t = best.target;
+  const count = t.unique
+    ? best.uniqueMatch
+      ? "same unique"
+      : "different item"
+    : `${best.matched} of ${best.total}`;
+  s.append(el("h2", "sec-head", el("span", "", "Guide"), el("span", "sec-meta", count)));
 
-  const v = el("div", "verdict");
-  const level = LEVEL_CLASS[best.verdict.level] || "note";
-  const score = best.target.unique ? (best.uniqueMatch ? "✓" : "✗") : `${best.matched}/${best.total}`;
-  v.append(el("div", `score ${level}`, score));
-  const vt = el("div");
-  vt.append(el("div", `label ${level}`, best.verdict.label), el("div", "detail", best.verdict.detail));
-  v.append(vt);
-  frame.append(v);
-
-  const items = el("div", "items");
-  const g = best.target.guideItem;
-  if (g) {
-    const line = el("div");
-    line.append("Guide: ", el("span", rarityClass(g.rarity), named(g.name, g.baseType)));
-    items.append(line);
+  if (t.guideItem && (t.unique || best.verdict.level === "other-item")) {
+    const g = t.guideItem;
+    s.append(el("p", "line", "Guide item: ", el("span", rarityClass(g.rarity), g.baseType && g.baseType !== g.name ? `${g.name}, ${g.baseType}` : g.name)));
   }
-  const mine = el("div");
-  mine.append("Yours: ", el("span", rarityClass(best.item.rarity), named(best.item.name, best.item.baseType)));
-  if (best.item.itemLevel) mine.append(` · ilvl ${best.item.itemLevel}`);
-  if (best.base === "different") mine.append(el("span", "warn", " · different base"));
-  items.append(mine);
-  frame.append(items);
+  if (best.base === "different" && t.guideItem?.baseType) {
+    s.append(el("p", "line note", `Different base from the guide's ${t.guideItem.baseType}.`));
+  }
 
   if (best.rows.length) {
-    const rows = el("div", "rows");
+    const list = el("ul", "rows");
     for (const r of best.rows) {
+      const k = ROW[r.status];
       const req = r.requirement;
-      const row = el("div", `row ${r.status}`);
-      const [icon, cls] = ICON[r.status];
-      row.append(el("span", `icon ${cls}`, icon));
-      const mid = el("div");
-      mid.append(el("div", "stat", req.label));
-      const meta = [
-        r.tier ? `T${r.tier}${r.tierCount ? ` of ${r.tierCount}` : ""}` : "",
-        r.affix || "",
-        r.craftable ? `bench-craftable as ${r.craftable}` : "",
-        req.priority === "nice" && !req.range ? "nice-to-have" : "",
-      ].filter(Boolean);
-      if (meta.length) mid.append(el("div", "meta", meta.join(" · ")));
-      if (r.rollQuality !== undefined) {
-        const bar = el("div", "bar");
-        const fill = el("div");
-        fill.style.width = `${Math.round(r.rollQuality * 100)}%`;
-        bar.append(fill);
-        mid.append(bar);
-      }
-      row.append(mid);
-      const want = req.range ? `(${fmt(req.range.min)}–${fmt(req.range.max)})` : req.min !== undefined ? `${fmt(req.min)}+` : "";
-      const have = r.value !== undefined ? fmt(r.value) : "missing";
-      row.append(el("span", `val ${cls}`, want ? `${have} / ${want}` : have));
-      rows.append(row);
+      const li = el("li", `row ${r.status}`);
+      li.append(svg(k.icon, `icon ${k.cls}`, k.label));
+      const { name, unit } = statLabel(req.label);
+      const label = el("span", "row-label", name);
+      label.title = req.label;
+      const meta = [r.tier ? `T${r.tier}` : "", r.affix || "", req.priority === "nice" ? "nice to have" : ""].filter(Boolean).join(" ");
+      const mid = el("div", "row-main", label, meta ? el("span", "row-meta", meta) : null);
+      if (r.status === "missing" && r.craftable) mid.append(el("div", "row-sub", `Bench-craftable (${r.craftable})`));
+      li.append(mid);
+      const want = req.range ? `${fmt(req.range.min)}–${fmt(req.range.max)}${unit}` : req.min !== undefined ? `${fmt(req.min)}${unit}+` : "";
+      const have = r.value !== undefined ? `${fmt(r.value)}${unit}` : "none";
+      li.append(el("span", `row-val ${k.cls}`, want ? `${have} · need ${want}` : have));
+      list.append(li);
     }
-    frame.append(rows);
+    s.append(list);
   }
 
-  if (best.extras.length) {
-    const s = el("div", "section");
-    s.append(el("h3", "", "Not in guide"));
-    for (const e of best.extras) {
-      const line = el("div");
-      line.append(el("span", "extra", e.text));
-      const meta = [e.affix, e.tier ? `T${e.tier}` : "", e.crafted ? "crafted" : ""].filter(Boolean).join(" · ");
-      if (meta) line.append(el("span", "dim", `  ${meta}`));
-      s.append(line);
+  if (best.extras?.length) {
+    s.append(el("p", "line note", el("span", "dim", "Also on it: "), best.extras.map((e) => e.text).join(", ")));
+  }
+  const a = best.affixes;
+  if (a && (a.maxPrefixes || a.maxSuffixes)) {
+    const open = [a.openPrefixes ? plural(a.openPrefixes, "prefix") : "", a.openSuffixes ? plural(a.openSuffixes, "suffix") : ""].filter(Boolean).join(", ");
+    s.append(el("p", "line note", el("span", "dim", "Open: "), open || "no open affixes"));
+  }
+  return s;
+}
+
+function guideNoteSection(p) {
+  const s = el("section", "sec");
+  s.append(el("h2", "sec-head", el("span", "", "Guide"), el("span", "sec-meta", p.guideNote ? "no slot" : "none")));
+  s.append(el("p", "line note", p.guideNote || "No guide imported. Judging by your character alone."));
+  return s;
+}
+
+// ---- Your character: what PoB says changes if you equip it
+function characterSection(pob) {
+  const s = el("section", "sec");
+  const imp = pob.impact;
+  const right = imp?.replacing ? `replaces ${imp.replacing}` : pob.character || "";
+  s.append(el("h2", "sec-head", el("span", "", "Your character"), right ? el("span", "sec-meta", right) : null));
+
+  if (pob.state === "loading") {
+    const sk = el("div", "skeleton");
+    sk.setAttribute("aria-label", pob.message || "Calculating with Path of Building");
+    // Roughly the height of a typical answer (4 stat rows, resistances, a warning), so the
+    // panel barely grows when the numbers arrive.
+    for (let i = 0; i < 4; i++) sk.append(el("div", "sk-row", el("span", "sk sk-a"), el("span", "sk sk-b"), el("span", "sk sk-c")));
+    sk.append(el("div", "sk-chips", el("span", "sk sk-chip"), el("span", "sk sk-chip")));
+    s.append(sk, el("p", "line dim", pob.message || "Calculating with Path of Building…"), el("p", "line sk-gap"));
+    return s;
+  }
+  if (pob.state !== "ready" || !imp) {
+    const cls = pob.state === "error" ? "warn" : "note";
+    s.append(el("p", `line msg ${cls}`, svg(pob.state === "error" ? "warn" : "info", `icon ${cls}`), el("span", "", pob.message || "Path of Building isn't available.")));
+    return s;
+  }
+
+  if (imp.rows.length) {
+    const t = el("table", "impact");
+    const body = el("tbody");
+    for (const r of imp.rows) {
+      const cls = r.dir > 0 ? "ok" : r.dir < 0 ? "bad" : "dim";
+      body.append(el("tr", "", el("th", "", r.label), el("td", "num", r.before === r.after ? r.after : `${r.before} → ${r.after}`), el("td", `num delta ${cls}`, r.delta)));
     }
-    frame.append(s);
+    t.append(body);
+    s.append(t);
+  } else {
+    s.append(el("p", "line note", "No change to DPS, life or defences."));
   }
 
-  if (best.affixes && (best.affixes.maxPrefixes || best.affixes.maxSuffixes)) {
-    const a = best.affixes;
-    const open = [
-      a.openPrefixes ? `${a.openPrefixes} open prefix${a.openPrefixes > 1 ? "es" : ""}` : "",
-      a.openSuffixes ? `${a.openSuffixes} open suffix${a.openSuffixes > 1 ? "es" : ""}` : "",
-    ].filter(Boolean).join(", ") || "no open affixes";
-    const s = el("div", "section");
-    s.append(el("h3", "", "Crafting room"));
-    s.append(el("div", "note", `${a.prefixes}/${a.maxPrefixes} prefixes · ${a.suffixes}/${a.maxSuffixes} suffixes → ${open}`));
-    frame.append(s);
+  if (imp.resistances?.length) {
+    const chips = el("div", "chips");
+    for (const r of imp.resistances) {
+      const c = el("span", `chip ${RES_CLASS[r.name] || ""}`);
+      c.append(el("span", "chip-name", r.name), el("span", "num", `${r.before}% → ${r.after}%`), svg(r.dir > 0 ? "up" : "below", `icon sm ${r.dir > 0 ? "ok" : "bad"}`, r.dir > 0 ? "up" : "down"));
+      chips.append(c);
+    }
+    s.append(chips);
   }
+  if (imp.unchanged?.length) s.append(el("p", "line dim", `Unchanged: ${imp.unchanged.join(", ")}`));
 
-  if (p.results.length > 1) {
-    const o = el("div", "others");
-    o.append(el("span", "sc", "Other slots: "));
-    o.append(p.results.slice(1).map((r) => `${r.slot} — ${r.target.unique ? r.verdict.label : `${r.matched}/${r.total} ${r.verdict.label}`}`).join(" · "));
-    frame.append(o);
+  const warnings = imp.warnings.filter((w) => w.bad || imp.warnings.length === 1 || !/requirements still met/.test(w.text));
+  if (warnings.length) {
+    const list = el("ul", "warnings");
+    for (const w of warnings) list.append(el("li", w.bad ? "warn" : "note", svg(w.bad ? "warn" : "check", `icon ${w.bad ? "warn" : "ok"}`), el("span", "", w.text)));
+    s.append(list);
   }
+  return s;
+}
 
-  const foot = el("div", "foot");
-  foot.append(el("span", "", "Hover to keep open"), el("span", "", "Esc or move away to close"), el("span", "", `${p.hotkey} on another item`));
-  frame.append(foot);
+// ---- Other slots the item also fits (guide and PoB together, one line each)
+function otherSlots(p) {
+  const bySlot = new Map();
+  for (const r of p.results?.slice(1) ?? []) bySlot.set(r.slot, [r.target.unique ? r.verdict.label : `guide ${r.matched} of ${r.total}`]);
+  for (const o of p.pob?.others ?? []) bySlot.set(o.slot, [...(bySlot.get(o.slot) ?? []), o.summary]);
+  if (!bySlot.size) return null;
+  const s = el("section", "sec others");
+  for (const [slot, parts] of bySlot) s.append(el("p", "line note", el("span", "dim", `${slot}: `), parts.filter(Boolean).join(" · ")));
+  return s;
+}
+
+function hint(p) {
+  const kbd = (k) => el("span", "kbd", k);
+  return el("footer", "hint", "Hover to keep open", el("span", "sep", "·"), kbd("Esc"), " closes", el("span", "sep", "·"), kbd(p.hotkey), " on another item");
+}
+
+function renderResult(p) {
+  const frame = el("article", "frame panel");
+  frame.append(head(p), el("hr", "rule"));
+  if (p.verdict) frame.append(verdictBlock(p.verdict));
+  frame.append(p.results.length ? guideSection(p) : guideNoteSection(p));
+  if (p.pob) frame.append(characterSection(p.pob));
+  else if (p.showHint) frame.append(el("section", "sec", el("p", "line dim", "Add your Path of Building character in Settings to see DPS and life changes too.")));
+  const others = otherSlots(p);
+  if (others) frame.append(others);
+  if (p.showHint) frame.append(hint(p));
   return frame;
 }
 
 function renderMessage(p) {
-  const frame = el("div", "frame");
-  frame.append(header(p.title));
-  frame.append(el("div", "message", p.message));
-  return frame;
-}
-
-/** "Your character · if equipped": Path of Building's numbers for the player's own build. */
-function renderPob(pob) {
-  const frame = el("div", "frame pob");
-  const imp = pob.impact;
-  const sub = imp ? `${imp.slot}${imp.replacing ? ` · replacing ${imp.replacing}` : ""}` : pob.character || "";
-  frame.append(header("Your character · if equipped", sub));
-  if (pob.state !== "ready" || !imp) {
-    frame.append(el("div", `message ${pob.state === "error" ? "bad" : ""}`, pob.message || "Calculating with Path of Building…"));
-    return frame;
-  }
-  const rows = el("div", "rows");
-  for (const r of imp.rows) {
-    const row = el("div", "prow");
-    const cls = r.dir > 0 ? "ok" : r.dir < 0 ? "bad" : "dim";
-    row.append(el("span", r.dir === 0 ? "dim" : "stat", r.label));
-    row.append(el("span", r.dir === 0 ? "dim val" : "val", r.before === r.after ? r.after : `${r.before} → ${r.after}`));
-    row.append(el("span", `delta ${cls}`, r.delta));
-    rows.append(row);
-  }
-  frame.append(rows);
-  if (imp.warnings.length) {
-    const w = el("div", "section");
-    for (const warn of imp.warnings) {
-      const line = el("div", warn.bad ? "warn" : "note");
-      line.append(el("span", "", warn.bad ? "⚠ " : "✓ "), warn.text);
-      w.append(line);
-    }
-    frame.append(w);
-  }
-  if (pob.others?.length) {
-    const o = el("div", "others");
-    o.append(el("span", "sc", "Other slots: "), pob.others.map((x) => `${x.slot}: ${x.summary}`).join(" · "));
-    frame.append(o);
-  }
+  const frame = el("article", "frame panel");
+  frame.append(el("header", "head", svg("diamond", "icon sm chrome"), el("span", "item-name", p.title)), el("hr", "rule"));
+  frame.append(el("p", "message", p.message));
+  frame.append(el("footer", "hint", el("span", "kbd", "Esc"), " or move the mouse away to close"));
   return frame;
 }
 
@@ -169,15 +214,14 @@ let current = null;
 
 function show(payload) {
   current = payload;
-  const parts = [payload.kind === "result" ? renderResult(payload) : renderMessage(payload)];
-  if (payload.pob) parts.push(renderPob(payload.pob));
-  root.replaceChildren(...parts);
-  // Measure right away: a hidden window gets no animation frames, so waiting for one would
-  // mean the panel is never shown again after the first time it was hidden.
-  window.poeOverlay?.resize(root.getBoundingClientRect().height + 2);
+  const frame = payload.kind === "result" ? renderResult(payload) : renderMessage(payload);
+  root.replaceChildren(frame);
+  // Measure right away: a hidden window gets no animation frames. scrollHeight is the full
+  // height even when the window is shorter (the panel then scrolls).
+  window.poeOverlay?.resize(frame.scrollHeight + 2);
 }
 
 window.poeOverlay?.onShow(show);
 window.poeOverlay?.onUpdate((u) => {
-  if (current && u.requestId === current.requestId) show({ ...current, pob: u.pob });
+  if (current && u.requestId === current.requestId) show({ ...current, pob: u.pob, ...(u.verdict ? { verdict: u.verdict } : {}) });
 });

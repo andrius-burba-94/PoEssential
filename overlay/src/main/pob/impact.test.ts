@@ -14,11 +14,11 @@ const result = (stats: Record<string, number>, extra: Partial<PobCompare["result
   slot: "Helmet", replacing: "Old Helm", stats: { ...base, ...stats }, unmetRequirements: [], ...extra,
 });
 
-test("formats numbers compactly", () => {
+test("formats numbers compactly, with true minus signs", () => {
   assert.equal(compact(1_420_000), "1.42M");
   assert.equal(compact(38_200), "38.2k");
   assert.equal(compact(5120), "5,120");
-  assert.equal(compact(-8), "-8");
+  assert.equal(compact(-8), "−8");
 });
 
 test("leads with Combined DPS when Full DPS isn't used", () => {
@@ -26,22 +26,36 @@ test("leads with Combined DPS when Full DPS isn't used", () => {
   assert.equal(headlineDps({ ...base, FullDPS: 2_000_000 }).label, "Full DPS");
 });
 
-test("shows DPS, life, EHP and resistance changes with signs", () => {
-  const imp = impactFor(base, result({ CombinedDPS: 1_710_000, TotalDot: 1_460_000, Life: 5151, TotalEHP: 39_200 }));
-  const row = (l: string) => imp.rows.find((r) => r.label === l)!;
-  assert.deepEqual([row("DPS").before, row("DPS").after, row("DPS").delta, row("DPS").dir], ["1.42M", "1.71M", "+20%", 1]);
-  assert.equal(row("Life").delta, "+31");
-  assert.equal(row("Effective Hit Pool").delta, "+2.6%");
-  assert.equal(row("DoT DPS").delta, "+21%");
-  assert.equal(row("Res F/C/L/Ch").delta, "0");
+test("shows only what changes, and lists the rest as unchanged", () => {
+  const imp = impactFor(base, result({ CombinedDPS: 1_710_000, TotalDot: 1_460_000, TotalDPS: 255_000, Life: 5151, TotalEHP: 39_200 }));
+  assert.deepEqual(imp.rows.map((r) => [r.label, r.delta, r.dir]), [
+    ["DPS", "+20%", 1],
+    ["Life", "+31", 1],
+    ["EHP", "+2.6%", 1],
+  ]);
+  assert.deepEqual(imp.unchanged, ["Resistances", "Suppression"]);
   assert.equal(imp.summary, "DPS +20%, Life +31");
+  assert.equal(Math.round(imp.metrics.dpsPct!), 20);
   assert.deepEqual(imp.warnings, [{ text: "All requirements still met.", bad: false }]);
 });
 
-test("warns when a capped resistance drops below the cap", () => {
-  const imp = impactFor(base, result({ FireResist: 65, FireResistOverCap: 0 }));
+test("shows DoT / hit DPS only when they move differently from the headline", () => {
+  const imp = impactFor(base, result({ CombinedDPS: 1_500_000, TotalDot: 1_210_000, TotalDPS: 290_000 }));
+  assert.deepEqual(imp.rows.map((r) => r.label), ["DPS", "Hit DPS"]);
+});
+
+test("each resistance change has its own direction, and cap drops warn", () => {
+  const imp = impactFor(base, result({ FireResist: 65, FireResistOverCap: 0, ChaosResist: 10 }));
+  assert.deepEqual(imp.resistances, [
+    { name: "Fire", before: 76, after: 65, dir: -1 },
+    { name: "Chaos", before: -8, after: 10, dir: 1 },
+  ]);
   assert.ok(imp.warnings.some((w) => w.bad && /Fire resistance drops below the cap: 76% → 65%/.test(w.text)));
-  assert.equal(imp.rows.find((r) => r.label.startsWith("Res "))!.delta, "F −11");
+});
+
+test("explains a drop to 0 DPS", () => {
+  const imp = impactFor(base, result({ CombinedDPS: 0, TotalDot: 0, TotalDPS: 0 }));
+  assert.ok(imp.warnings[0]!.bad && /drops to 0/.test(imp.warnings[0]!.text));
 });
 
 test("warns about suppression, reservation and requirements", () => {
@@ -50,7 +64,7 @@ test("warns about suppression, reservation and requirements", () => {
     result({ EffectiveSpellSuppressionChance: 82, ManaUnreserved: -10 }, { unmetRequirements: [{ attr: "Dex", need: 155, have: 126, from: "Viper Fang" }] }),
   );
   const texts = imp.warnings.map((w) => w.text);
-  assert.ok(texts.includes("Not enough Dexterity: 126 of 155 needed (for Viper Fang)."));
+  assert.ok(texts.includes("Not enough Dexterity: 126 of 155 (for Viper Fang)."));
   assert.ok(texts.includes("Spell Suppression drops below 100%: 82%."));
   assert.ok(texts.includes("Your mana reservation would go over 100%."));
   assert.ok(!texts.includes("All requirements still met."));
@@ -63,7 +77,7 @@ test("checks sockets against the gems in that slot", () => {
   const fits = impactFor(base, result({}), { sockets: "G-G-G-R", groups });
   assert.ok(fits.warnings.some((w) => !w.bad && /Sockets fit/.test(w.text)));
   const none = impactFor(base, result({}), { sockets: undefined, groups });
-  assert.ok(none.warnings.some((w) => /no sockets/.test(w.text)));
+  assert.ok(none.warnings.some((w) => /No sockets/.test(w.text)));
 });
 
 test("prefers the guide's slot, else the best DPS", () => {

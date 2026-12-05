@@ -21,6 +21,10 @@ export interface CharacterState {
   pobVersion?: string;
   engine: EngineStatus;
   activeId?: string;
+  /** The active character's class and level (for "match my level" and mismatch notes). */
+  active?: { label: string; className?: string; ascendancy?: string; level?: number };
+  /** The character removed last, for Undo. */
+  lastRemoved?: string;
   characters: { id: string; label: string; source: string; importedAt: string; synced: boolean; auto: boolean }[];
   builds: { name: string; file: string; modified: string }[];
   buildsDir: string;
@@ -70,9 +74,19 @@ function listBuilds(dir: string, depth = 0, base = dir): BuildFile[] {
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
+/** Plain-language versions of engine errors (the raw text goes to the log). */
+export function friendlyPobError(raw: string): string {
+  if (/didn't answer|too long/i.test(raw)) return "Path of Building is taking too long. Try again in a moment.";
+  if (/stopped|isn't running/i.test(raw)) return "Path of Building stopped. It restarts on the next item.";
+  if (/base type/i.test(raw)) return "Path of Building doesn't know this item's base type yet (new league item?).";
+  if (/couldn't read this item/i.test(raw)) return "Path of Building couldn't read this item.";
+  return "Path of Building couldn't calculate this item. Details are in the log (Settings → Troubleshooting).";
+}
+
 export class Character {
   private engine?: PobEngine;
   private builds = new Map<string, PobBuild>();
+  private lastRemoved?: { entry: StoredCharacter; wasActive: boolean };
   private pob: ReturnType<typeof findPobInstall>;
   private engineStatus: EngineStatus = { state: "off", reason: "No character yet." };
 
@@ -161,7 +175,7 @@ export class Character {
   /** From a PoB code or a build link (also someone else's character). */
   async importFromInput(input: string): Promise<void> {
     const res = await importBuild(input);
-    const name = res.source.kind === "url" ? res.source.site : res.source.kind === "xml" ? "PoB XML" : "PoB code";
+    const name = res.source.kind === "url" ? res.source.site : "Imported build";
     this.add(res.xml, name, res.source.kind === "url" ? input.trim() : "");
     await this.load();
   }
@@ -190,12 +204,25 @@ export class Character {
   }
 
   remove(id: string): void {
+    const entry = this.list().find((c) => c.id === id);
+    if (!entry) return;
     const next = this.list().filter((c) => c.id !== id);
     const s = this.store.get();
+    this.lastRemoved = { entry, wasActive: this.active()?.id === id };
     this.store.update({ characters: next, activeCharacterId: s.activeCharacterId === id ? next[0]?.id : s.activeCharacterId });
     this.builds.delete(id);
     this.onChange();
     if (this.active()) void this.load();
+  }
+
+  /** Undo the last removal. */
+  async restore(): Promise<void> {
+    const r = this.lastRemoved;
+    if (!r) return;
+    this.lastRemoved = undefined;
+    this.store.update({ characters: [...this.list(), r.entry], ...(r.wasActive ? { activeCharacterId: r.entry.id } : {}) });
+    this.onChange();
+    await this.load();
   }
 
   /** Re-reads the active character's PoB file if it was saved again (e.g. after re-importing in PoB). */
@@ -268,15 +295,18 @@ export class Character {
 
   state(): CharacterState {
     const active = this.active();
+    const ab = active ? this.buildOf(active) : undefined;
     return {
       pobDir: this.pob?.dir,
       pobVersion: this.pob?.version,
       engine: this.engineStatus,
       activeId: active?.id,
+      ...(active ? { active: { label: active.sourceLabel, className: ab?.meta.className, ascendancy: ab?.meta.ascendClassName, level: ab?.meta.level } } : {}),
+      ...(this.lastRemoved ? { lastRemoved: this.lastRemoved.entry.sourceLabel } : {}),
       characters: this.list().map((c) => ({
         id: c.id,
         label: c.sourceLabel,
-        source: c.file ? basename(c.file) : c.input || "pasted build",
+        source: c.file ? basename(c.file) : c.input || "pasted PoB code",
         importedAt: c.importedAt,
         synced: !!c.file,
         auto: !!c.auto,
@@ -305,14 +335,16 @@ export class Character {
     try {
       await engine.loadCharacter(c.xml, c.hash, c.sourceLabel);
       const cmp = await engine.compare(itemText);
-      if (!cmp.ok) return { state: "error", character: c.sourceLabel, message: cmp.error ?? "Path of Building couldn't compare this item." };
+      if (!cmp.ok) return { state: "error", character: c.sourceLabel, message: friendlyPobError(cmp.error ?? "") };
       const chosen = pickSlot(cmp, preferredSlot);
       if (!chosen) return { state: "error", character: c.sourceLabel, message: "Your character has no slot for this item." };
       const impact = impactFor(cmp.base, chosen, this.socketInfo(c, itemText, chosen.slot));
       const others = cmp.results.filter((r) => r !== chosen).map((r) => ({ slot: r.slot, summary: impactFor(cmp.base, r).summary }));
       return { state: "ready", character: c.sourceLabel, impact, others };
     } catch (err) {
-      return { state: "error", character: c.sourceLabel, message: err instanceof Error ? err.message : String(err) };
+      const raw = err instanceof Error ? err.message : String(err);
+      this.log("pob-compare-failed", raw);
+      return { state: "error", character: c.sourceLabel, message: friendlyPobError(raw) };
     }
   }
 
