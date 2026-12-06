@@ -44,7 +44,7 @@ export {
   type TargetSet,
 } from "./check/targets.js";
 export { craftableAs, identifyAffix, summarizeAffixes, type AffixInfo, type AffixSummary } from "./stats/affixes.js";
-export { gameData } from "./stats/data.js";
+export { gameData, setGameDataDir } from "./stats/data.js";
 export { itemContext, normalizeItem, normalizeMod, resolveRanges, type NormalizedItem, type NormalizedMod } from "./stats/normalize.js";
 export { PSEUDO_STATS, pseudoValue, statValue } from "./stats/pseudo.js";
 export type * from "./model.js";

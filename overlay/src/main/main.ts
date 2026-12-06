@@ -1,22 +1,25 @@
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Character } from "./character.js";
 import { Diagnostics } from "./diag.js";
 import { decideHover, initialHover } from "./hover.js";
-import { parseItemText, slotCatalog } from "@poe-build-checker/importer";
+import { parseItemText, setGameDataDir, slotCatalog } from "@poe-build-checker/importer";
+import { paths } from "./paths.js";
+import { applyStartupDefault, HIDDEN_ARG, installUpdate, migrateSourceSettings, setStartup, shellState, startUpdates } from "./appShell.js";
+import { runEngineCheck } from "./engineCheck.js";
 import { GuideState, guideFacts, type OverlayPayload } from "./guide.js";
 import { SettingsStore, validSelection } from "./store.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
 import type { PobSection } from "./character.js";
 import { clipboardSequence, exeName, foregroundWindow, helperStatus, isPoe, sendAdvancedCopy, writePrivateText } from "./win32.js";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const RENDERER = join(here, "..", "..", "src", "renderer");
-const PRELOAD = join(RENDERER, "preload.cjs");
-const PRELOAD_OVERLAY = join(RENDERER, "preload-overlay.cjs");
+const RENDERER = paths.renderer();
+const PRELOAD = paths.preload();
+const PRELOAD_OVERLAY = paths.preloadOverlay();
+setGameDataDir(paths.gameData());
 const DISCLAIMER = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.";
 const APP_NAME = "PoEssential";
 const OVERLAY_WIDTH = 460;
@@ -24,15 +27,21 @@ const OVERLAY_WIDTH = 460;
 const HINT_SHOWS = 8;
 
 // ---- Self-test mode (no keys sent): electron . --self-test --guide <file> --item <file>... --shots <dir>
-const argv = process.argv;
+// Test modes read and write arbitrary paths and can run unapproved PoB versions, so the
+// installed app ignores them, unless a developer sets POESSENTIAL_DEV_FLAGS=1 to test a
+// packaged build (see RELEASING.md). --engine-check only ever runs from source (CI).
+const TEST_FLAGS = !app.isPackaged || process.env.POESSENTIAL_DEV_FLAGS === "1";
+const argv = TEST_FLAGS ? process.argv : process.argv.filter((a) => a === "--hidden");
 const arg = (name: string) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
 };
 const SELF_TEST = argv.includes("--self-test");
-if (SELF_TEST) app.setPath("userData", join(tmpdir(), `poe-overlay-selftest-${process.pid}`));
+/** CI: download a PoB release into a temp folder and run the bridge tests on it (see engineCheck.ts). */
+const ENGINE_CHECK = !app.isPackaged && argv.includes("--engine-check");
+if (SELF_TEST || ENGINE_CHECK) app.setPath("userData", join(tmpdir(), `poe-overlay-selftest-${process.pid}`));
 
-if (!SELF_TEST && !app.requestSingleInstanceLock()) app.quit();
+if (!SELF_TEST && !ENGINE_CHECK && !app.requestSingleInstanceLock()) app.quit();
 
 let store: SettingsStore;
 let guide: GuideState;
@@ -131,7 +140,7 @@ function openSettings(view?: "start" | "targets"): void {
 function fullState() {
   diag.state.hotkey = store.get().hotkey;
   diag.state.poeActive = poeActive;
-  return { ...guide.settingsState(store.get().hotkey, poeActive, lastError), diag: diag.state, character: character.state() };
+  return { ...guide.settingsState(store.get().hotkey, poeActive, lastError), diag: diag.state, character: character.state(), shell: shellState() };
 }
 
 function pushSettingsState(): void {
@@ -580,6 +589,23 @@ function registerIpc(): void {
       : "That folder isn't a Path of Building install on this PC. Pick the folder that has Path of Building.exe in it (network folders aren't used).";
     return fullState();
   });
+  handleSettings("settings:engine-source", async (source: unknown) => {
+    character.setEngineSource(source === "install" ? "install" : "managed");
+    lastError = undefined;
+    return fullState();
+  });
+  handleSettings("settings:engine-check", async () => {
+    await character.checkEngineNow();
+    return fullState();
+  });
+  handleSettings("settings:startup", (enabled: unknown) => {
+    setStartup(enabled === true);
+    return fullState();
+  });
+  handleSettings("settings:update-install", () => {
+    installUpdate();
+    return fullState();
+  });
   handleSettings("settings:guide-undo", () => {
     lastError = guide.undoImport() ? undefined : "There's no earlier guide to go back to.";
     updateTray();
@@ -774,14 +800,23 @@ app.on("web-contents-created", (_e, contents) => {
 app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
+  const migrated = !SELF_TEST && !ENGINE_CHECK && migrateSourceSettings();
   store = new SettingsStore(app.getPath("userData"));
   lastError = store.problem;
   diag = new Diagnostics(join(app.getPath("userData"), "overlay.log"), store.get().hotkey);
   if (store.problem) diag.log("settings-unreadable", store.problem);
+  if (migrated) diag.log("settings-migrated", "from the run-from-source app");
   const helper = helperStatus();
   diag.state.helperLoaded = helper.loaded;
   diag.state.helperError = helper.error;
-  diag.log("start", { version: app.getVersion(), electron: process.versions.electron, helper });
+  diag.log("start", { version: app.getVersion(), electron: process.versions.electron, packaged: app.isPackaged, helper });
+  if (ENGINE_CHECK) {
+    app.exit(await runEngineCheck(argv, (e, d) => diag.log(e, d)));
+    return;
+  }
+  // Self-tests use the PoB install (fast) unless asked to test the managed engine.
+  if (SELF_TEST && !argv.includes("--managed-engine")) store.update({ pobEngine: "install" });
+  const enginesDir = arg("--engines-dir");
   character = new Character(
     store,
     (e, d) => diag.log(e, d),
@@ -791,11 +826,16 @@ app.whenReady().then(async () => {
       updateTray();
     },
     // Self-tests stay isolated from the user's own PoB builds unless asked.
-    { autoPick: !SELF_TEST || argv.includes("--auto-character") },
+    { autoPick: !SELF_TEST || argv.includes("--auto-character"), ...(enginesDir ? { enginesDir } : {}) },
   );
   guide = new GuideState(store);
   registerIpc();
   if (SELF_TEST) {
+    if (argv.includes("--managed-engine")) {
+      const t = Date.now();
+      await character.checkEngineNow();
+      console.log(JSON.stringify({ managedEngine: character.state().managed, pobDir: character.state().pobDir, ms: Date.now() - t }));
+    }
     try {
       await selfTest();
     } catch (err) {
@@ -809,8 +849,13 @@ app.whenReady().then(async () => {
   tray.on("click", () => openSettings());
   updateTray();
   watchForeground();
+  applyStartupDefault(store);
+  character.startEngineUpdates();
+  startUpdates((e, d) => diag.log(e, d), () => pushSettingsState());
+  // Started by Windows at sign-in: stay in the tray.
   const s0 = store.get();
-  if (!s0.guide && !s0.characters?.length && !Object.keys(s0.customTargets ?? {}).length) openSettings(s0.setupDone ? undefined : "start");
+  const nothingSetUp = !s0.guide && !s0.characters?.length && !Object.keys(s0.customTargets ?? {}).length;
+  if (nothingSetUp && !argv.includes(HIDDEN_ARG)) openSettings(s0.setupDone ? undefined : "start");
 });
 
 app.on("second-instance", () => openSettings());

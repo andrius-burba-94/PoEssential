@@ -1,7 +1,7 @@
 /**
- * Child process that runs Path of Building headless (started by PobEngine with
- * child_process.fork; in Electron that runs as plain Node). Its working directory is the
- * PoB install folder. Messages: { id, fn, args } -> { id, result } | { id, error }.
+ * Runs Path of Building headless, in an Electron utility process started by PobEngine
+ * (utilityProcess.fork). Its working directory is the PoB engine folder (the managed copy or
+ * the player's own install). Messages: { id, fn, args } -> { id, result } | { id, error }.
  */
 import { join } from "node:path";
 import { LuaHost, luaCall } from "./luaHost.js";
@@ -12,21 +12,28 @@ interface Request {
   args: unknown[];
 }
 
+interface ParentPort {
+  on(event: "message", cb: (e: { data: unknown }) => void): void;
+  postMessage(msg: unknown): void;
+}
+
+const port = (process as unknown as { parentPort?: ParentPort }).parentPort;
+const send = (msg: unknown) => port?.postMessage(msg);
 const pobDir = process.env.POB_DIR;
 const bridgeDir = process.env.BRIDGE_DIR;
-const send = (msg: unknown) => process.send?.(msg);
 
 try {
+  if (!port) throw new Error("hostProcess must run as an Electron utility process.");
   if (!pobDir || !bridgeDir) throw new Error("POB_DIR and BRIDGE_DIR must be set.");
   process.chdir(pobDir);
   const lua = new LuaHost(pobDir);
   lua.run(`BRIDGE_DIR = ${JSON.stringify(bridgeDir.replace(/\\/g, "/"))}`);
   const started = Date.now();
-  lua.runFile(join(bridgeDir, "bridge.lua"));
-  send({ ready: true, bootMs: Date.now() - started });
+  const boot = JSON.parse(lua.runFile(join(bridgeDir, "bridge.lua"))) as { version?: string };
+  send({ ready: true, bootMs: Date.now() - started, version: boot.version });
 
-  process.on("message", (raw) => {
-    const req = raw as Request;
+  port.on("message", (e) => {
+    const req = e.data as Request;
     try {
       const out = lua.run(luaCall(req.fn, req.args ?? []));
       send({ id: req.id, result: JSON.parse(out) });

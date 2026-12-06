@@ -27,13 +27,35 @@ function runCallback(name, ...)
 	end
 end
 
-local l_require = require
-function require(name)
-	-- No network access from the bridge.
-	if name == "lcurl.safe" then
-		return
+-- Sandbox. PoB only needs to read its own files to calculate; take away everything else
+-- (security audit 2026-12-06): no commands, no native libraries, no network, no writing.
+do
+	local l_require = require
+	local blocked = { ffi = true, ["jit.util"] = true }
+	function require(name)
+		name = tostring(name)
+		if blocked[name] or name:find("^socket") or name:find("^lcurl") or name:find("^ssl") then
+			return nil
+		end
+		return l_require(name)
 	end
-	return l_require(name)
+	os.execute = nil
+	io.popen = nil
+	io.output = nil
+	package.loadlib = nil
+	package.preload.ffi = nil
+	package.loaded.ffi = nil
+	local deny = function() return nil, "disabled in PoEssential" end
+	os.remove = deny
+	os.rename = deny
+	os.exit = function() error("os.exit is disabled in PoEssential") end
+	local open = io.open
+	io.open = function(path, mode)
+		if mode and tostring(mode):find("[wa+]") then
+			return nil, "writing files is disabled in PoEssential"
+		end
+		return open(path, mode)
+	end
 end
 
 dofile("Launch.lua")
@@ -172,4 +194,4 @@ function bridge.compare(itemText)
 	return encode({ ok = true, item = item.name, base = pick(base), results = results })
 end
 
-return encode({ ok = true, ready = true })
+return encode({ ok = true, ready = true, version = launch and launch.versionNumber or nil })

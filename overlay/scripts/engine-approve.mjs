@@ -1,0 +1,48 @@
+// Adds a PoB release that passed the engine check to the built-in approved list (pob/engines.json).
+//   node scripts/engine-approve.mjs <engine-check.json> <tag>
+// Prints "changed=true|false" and "version=<x>" lines (for $GITHUB_OUTPUT).
+//
+// The check result comes from a job that ran PoB's code, so only its "passed" flag is used.
+// The tag is validated here and the manifest hash is recomputed from GitHub; if it differs
+// from what the check job saw, nothing is approved.
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const [resultPath, tag] = process.argv.slice(2);
+if (!/^v\d{1,4}(\.\d{1,4}){1,3}$/.test(tag ?? "")) throw new Error(`Not a PoB release tag: ${tag}`);
+const version = tag.slice(1);
+
+const result = JSON.parse(readFileSync(resultPath, "utf8"));
+if (result.passed !== true) {
+  console.error("The engine check didn't pass; nothing approved.");
+  process.exit(1);
+}
+
+const res = await fetch(`https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding/${tag}/manifest.xml`);
+if (!res.ok) throw new Error(`Couldn't download PoB ${tag}'s manifest: ${res.status}`);
+const manifest = Buffer.from(await res.arrayBuffer());
+const manifestSha256 = createHash("sha256").update(manifest).digest("hex");
+if (!new RegExp(`<Version\\b[^>]*\\bnumber="${version.replace(/\./g, "\\.")}"`).test(manifest.toString("utf8"))) {
+  throw new Error(`PoB ${tag}'s manifest doesn't say version ${version}.`);
+}
+if (result.entry?.manifestSha256 !== manifestSha256 || result.entry?.tag !== tag) {
+  throw new Error(`The checked release (${result.entry?.tag} ${result.entry?.manifestSha256}) isn't ${tag} ${manifestSha256}; not approving.`);
+}
+
+const listPath = join(dirname(fileURLToPath(import.meta.url)), "..", "pob", "engines.json");
+const list = JSON.parse(readFileSync(listPath, "utf8"));
+const existing = list.engines.find((e) => e.pob === version);
+if (existing && existing.manifestSha256 === manifestSha256) {
+  console.log("changed=false");
+  console.log(`version=${version}`);
+  process.exit(0);
+}
+// Newest first; keep the last 10 approved versions.
+const entry = { pob: version, tag, manifestSha256, approvedAt: new Date().toISOString() };
+list.engines = [entry, ...list.engines.filter((e) => e.pob !== version)].slice(0, 10);
+list.updatedAt = entry.approvedAt;
+writeFileSync(listPath, `${JSON.stringify(list, null, 2)}\n`);
+console.log("changed=true");
+console.log(`version=${version}`);

@@ -36,6 +36,10 @@ export interface Settings {
   activeCharacterId?: string;
   /** Path of Building install folder, if not in the default place. */
   pobDir?: string;
+  /** Calculations: PoEssential's own, auto-updated PoB copy ("managed", default) or the player's install. */
+  pobEngine?: "managed" | "install";
+  /** The installed app turned "start with Windows" on once, on its first run (the player can turn it off). */
+  startupDefaultApplied?: boolean;
   /** The guide before the last import, so an import can be undone. */
   previousGuide?: { guide: StoredGuide; selection?: Selection };
   /** How many times the overlay has been shown (key hints show for the first few). */
@@ -143,6 +147,8 @@ export function validateSettings(raw: unknown): Settings {
   if (activeId) s.activeCharacterId = activeId;
   const pobDir = localFolder(r.pobDir);
   if (pobDir) s.pobDir = pobDir;
+  if (r.pobEngine === "managed" || r.pobEngine === "install") s.pobEngine = r.pobEngine;
+  if (r.startupDefaultApplied === true) s.startupDefaultApplied = true;
   if (isObj(r.previousGuide)) {
     const pg = validGuide(r.previousGuide.guide);
     const ps = validSelection(r.previousGuide.selection);

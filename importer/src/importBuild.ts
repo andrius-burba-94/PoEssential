@@ -32,7 +32,7 @@ export const DEFAULT_USER_AGENT = "PoEBuildChecker/0.1.0 (build importer)";
 type InputKind = "xml" | "url" | "code";
 
 export function detectInputKind(input: string): InputKind {
-  const t = input.trim().replace(/^﻿/, "");
+  const t = input.trim().replace(/^\uFEFF/, "");
   if (t.startsWith("<")) return "xml";
   if (looksLikeUrl(t)) return "url";
   return "code";

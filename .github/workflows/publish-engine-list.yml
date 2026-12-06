@@ -1,0 +1,49 @@
+# Publishes the signed list of approved PoB versions after a person merges a change to it.
+#
+# Runs on main when overlay/pob/engines.json changes (normally a merged "Approve Path of
+# Building x" pull request from pob-engine.yml). It runs no PoB or third-party code: it only
+# signs the JSON with ENGINE_SIGNING_KEY and uploads it to the releases repo, where installed
+# apps read it. Without the releases repo or the key configured, it does nothing.
+#
+# Setup (overlay/RELEASING.md): variable RELEASES_REPO, secrets ENGINE_SIGNING_KEY and
+# RELEASES_TOKEN. Optionally protect the "engine-list" environment with a required reviewer.
+name: Publish engine list
+
+on:
+  push:
+    branches: [main]
+    paths: ["overlay/pob/engines.json"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  publish:
+    if: vars.RELEASES_REPO != ''
+    runs-on: ubuntu-latest
+    environment: engine-list
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Sign and upload
+        working-directory: overlay
+        env:
+          ENGINE_SIGNING_KEY: ${{ secrets.ENGINE_SIGNING_KEY }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASES_REPO: ${{ vars.RELEASES_REPO }}
+        run: |
+          if [ -z "$ENGINE_SIGNING_KEY" ]; then echo "No ENGINE_SIGNING_KEY secret; nothing published."; exit 0; fi
+          node scripts/sign-engine-list.mjs pob/engines.json "$RUNNER_TEMP/pob-engines.json"
+          if ! gh release view pob-engines --repo "$RELEASES_REPO" > /dev/null 2>&1; then
+            gh release create pob-engines --repo "$RELEASES_REPO" --title "Approved Path of Building versions" \
+              --notes "Signed list read by PoEssential. Updated automatically." --latest=false
+          fi
+          gh release upload pob-engines "$RUNNER_TEMP/pob-engines.json" --repo "$RELEASES_REPO" --clobber

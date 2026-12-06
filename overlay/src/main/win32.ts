@@ -34,6 +34,7 @@ interface Api {
   GlobalUnlock: Fn;
   GlobalFree: Fn;
   RtlMoveMemory: Fn;
+  GetDriveTypeW: Fn;
 }
 
 let api: Api | null | undefined;
@@ -74,6 +75,7 @@ function load(): Api | null {
       GlobalUnlock: kernel32.func("bool __stdcall GlobalUnlock(void* h)"),
       GlobalFree: kernel32.func("void* __stdcall GlobalFree(void* h)"),
       RtlMoveMemory: kernel32.func("void __stdcall RtlMoveMemory(void* dst, const void* src, uintptr_t len)"),
+      GetDriveTypeW: kernel32.func("uint32_t __stdcall GetDriveTypeW(const char16_t* root)"),
     };
   } catch (err) {
     loadError = err instanceof Error ? err.message : String(err);
@@ -130,6 +132,20 @@ export function isPoe(info: ForegroundInfo | null): boolean {
 /** File name of the foreground program, for diagnostics (no window titles). */
 export function exeName(info: ForegroundInfo | null): string {
   return info?.exe ? basename(info.exe) : info ? "(unknown program)" : "(none)";
+}
+
+const DRIVE_REMOTE = 4;
+
+/**
+ * Whether a path ("Z:\...") is on a network drive, including a network share mapped to a
+ * drive letter. Without the Windows helper it can't tell and says no (UNC paths are refused
+ * separately, see localFolder in store.ts).
+ */
+export function isNetworkDrive(path: string): boolean {
+  const a = load();
+  const root = /^[A-Za-z]:[\\/]/.exec(path)?.[0];
+  if (!a || !root) return false;
+  return (a.GetDriveTypeW(`${root.slice(0, 2)}\\`) as number) === DRIVE_REMOTE;
 }
 
 /** Windows' clipboard change counter (undefined without the helper). Reading it changes nothing. */

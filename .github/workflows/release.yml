@@ -1,0 +1,71 @@
+# Builds the Windows installer.
+#
+# On a version tag (v0.2.0) or by hand. The installer and update files are kept as a workflow
+# artifact; when the RELEASES_REPO variable and RELEASES_TOKEN secret are set, a tagged build
+# is also published there and installed apps update to it (see overlay/RELEASING.md).
+# Values from the event are passed to scripts as environment variables; actions are pinned to
+# commits; npm install scripts don't run.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Install (no install scripts)
+        shell: pwsh
+        run: |
+          cd importer; npm ci --ignore-scripts --no-audit --no-fund
+          cd ../overlay; npm ci --ignore-scripts --no-audit --no-fund
+          # Electron's own installer: downloads the binary and checks its SHA-256.
+          node node_modules/electron/install.js
+
+      - name: Test
+        shell: pwsh
+        run: |
+          cd importer; npm run build; npx vitest run
+          cd ../overlay; npm test
+
+      - name: Check the version matches the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $v = (Get-Content overlay/package.json -Raw | ConvertFrom-Json).version
+          if ("v$v" -ne $env:REF_NAME) { throw "overlay/package.json says $v but the tag is $env:REF_NAME" }
+
+      - name: Build the installer
+        working-directory: overlay
+        shell: pwsh
+        env:
+          POESSENTIAL_RELEASES_REPO: ${{ vars.RELEASES_REPO }}
+          POESSENTIAL_PUBLISH: ${{ vars.RELEASES_REPO != '' && startsWith(github.ref, 'refs/tags/v') && '1' || '0' }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: npm run package
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: PoEssential-installer
+          path: |
+            overlay/release/*.exe
+            overlay/release/*.blockmap
+            overlay/release/latest.yml
+          if-no-files-found: error

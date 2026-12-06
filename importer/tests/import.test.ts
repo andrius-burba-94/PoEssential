@@ -93,7 +93,7 @@ describe("importBuild", () => {
   });
 
   it("imports pasted XML", async () => {
-    const res = await importBuild(`﻿${XML}`);
+    const res = await importBuild(`\uFEFF${XML}`);
     expect(res.source).toEqual({ kind: "xml" });
   });
 

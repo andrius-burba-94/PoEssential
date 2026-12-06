@@ -15,3 +15,11 @@ Thumbs.db
 .DS_Store
 .vscode/
 .idea/
+
+# Engine-list signing key (private half lives only here and in the CI secret ENGINE_SIGNING_KEY)
+keys/
+
+# Packaging output (overlay/scripts/package.mjs)
+overlay/bundle/
+overlay/release/
+overlay/build/app-config.json

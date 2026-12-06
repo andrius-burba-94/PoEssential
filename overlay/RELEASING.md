@@ -1,0 +1,109 @@
+# Installers, updates and the Path of Building engine
+
+## Build an installer
+
+```powershell
+cd overlay
+npm run package        # release/PoEssential-Setup-<version>.exe
+npm run package:dir    # release/win-unpacked/ only, faster, for testing
+```
+
+`scripts/package.mjs` compiles both packages, bundles the main process with esbuild and runs
+electron-builder. The installer is a per-user NSIS installer (no admin prompt) with Start menu
+and desktop shortcuts and an uninstaller that also removes the "start with Windows" entry.
+
+Packaged builds lock Electron down with fuses (no RunAsNode, no `NODE_OPTIONS`, no inspector,
+the app only loads from its integrity-checked `app.asar`). Path of Building runs in an Electron
+utility process, so none of that is needed at runtime.
+
+Building on Windows from a very deep folder can fail in NSIS ("could not open file … .nsh")
+because NSIS can't open paths over 260 characters. Build from a shorter path, for example via
+`subst P: <repo>` and `cd P:\overlay`.
+
+Test a packaged build without installing it. The installed app ignores test flags unless
+`POESSENTIAL_DEV_FLAGS=1` is set (`--engine-check` only runs from source):
+
+```powershell
+$env:POESSENTIAL_DEV_FLAGS = "1"
+.\release\win-unpacked\PoEssential.exe --self-test --managed-engine --character <build.xml> --item <item.txt>
+```
+
+## Releasing
+
+1. Bump `version` in `overlay/package.json`.
+2. Tag and push: `git tag v0.2.0` then `git push origin v0.2.0`.
+3. `.github/workflows/release.yml` tests, builds the installer and keeps it as a workflow
+   artifact. With the releases repo set up (below), it also publishes it there, and installed
+   apps update themselves (they download in the background and install on restart, or when the
+   player clicks "Restart to update" in Settings → App).
+
+Installers aren't code-signed yet, so Windows SmartScreen shows "Windows protected your PC"
+(More info → Run anyway). Signing (for example Azure Trusted Signing) removes that; set it up in
+electron-builder's `win.azureSignOptions` before a wide release.
+
+## The managed Path of Building engine
+
+PoEssential runs Path of Building Community's own calculation code. By default it keeps its own
+copy in `%APPDATA%\PoEssential\pob-engine\<version>\` (about 76 MB), instead of relying on the
+player's PoB install:
+
+- **What's downloaded:** the files listed in PoB's `manifest.xml` for a release tag, from PoB's
+  GitHub repository, the same way PoB's own updater does it, minus what headless calculations
+  don't use (images, fonts, GUI libraries, timeless-jewel tables). Every file's SHA-1 is checked
+  against the manifest. Older passive tree versions are fetched when a build uses one.
+- **Which versions:** only versions in the approved list. Each entry pins that release's
+  `manifest.xml` by SHA-256, so every file is pinned. The list ships with the app
+  (`pob/engines.json`) and can also come signed from the releases repo (Ed25519; public key in
+  `src/main/pob/engineList.ts`), so a new PoB reaches players without an app update.
+- **Switching:** a new version is downloaded in the background, started once as a test, and
+  only then used. The previous version stays as a fallback; older ones are removed.
+- **Players' choice:** Settings → Your character → "Use my own Path of Building install
+  instead" switches to the player's PoB install (for PoB's beta branch or a modified copy).
+
+### Approving new PoB releases
+
+`.github/workflows/pob-engine.yml` runs every 6 hours. When PoB has a release that isn't
+approved yet:
+
+1. **check** runs `electron . --engine-check <tag>`: installs the release as players would,
+   loads the five test builds and compares the example items. This job runs code from outside
+   the repo, so it has read-only permissions, no secrets and no stored git credentials.
+2. **propose** recomputes the release's manifest hash itself (it uses only the "passed" flag
+   from the check) and opens a pull request adding the version to `pob/engines.json`.
+3. If the check fails, an issue is opened and players stay on the last approved version.
+
+**Nothing reaches players until you merge that pull request.** Merging triggers
+`publish-engine-list.yml`, which signs the list and uploads it to the releases repo. It runs no
+PoB code, and the signing key exists only in that job. For a second gate, add a required
+reviewer to the `engine-list` environment (Settings → Environments).
+
+All workflows start with no permissions, give each job only what it needs, pin actions to
+commit SHAs, pass event values to scripts as environment variables, and install npm packages
+with `--ignore-scripts`.
+
+The managed engine runs PoB in a sandbox (`pob/bridge.lua`): no `os.execute`, `io.popen`,
+`package.loadlib`, FFI, sockets or curl, and no writing or deleting files. PoB's network
+libraries aren't downloaded.
+
+Run the check locally: `npm run engine-check -- v2.70.0` (or without a tag for PoB's latest).
+
+## One-time setup for public releases
+
+Nothing here is needed to build installers for yourself. For other players:
+
+1. **A public releases repo**, for example `<you>/poessential-releases` (empty; it only holds
+   releases). This repo can stay private.
+2. In this repo's GitHub settings:
+   - variable `RELEASES_REPO` = `<you>/poessential-releases`
+   - secret `RELEASES_TOKEN` = a fine-grained token with *Contents: read and write* on the
+     releases repo only
+   - secret `ENGINE_SIGNING_KEY` = the contents of `keys/engine-signing-key.pem` (the private
+     half of the engine-list key; it's git-ignored and exists only on the machine that made it.
+     Keep a copy in your password manager)
+3. Optional: Settings → Environments → `engine-list` → add yourself as a required reviewer.
+4. Build or tag a release. Apps built with `RELEASES_REPO` set check that repo for app updates
+   and for the signed list (release `pob-engines`, asset `pob-engines.json`).
+
+If the signing key is ever lost, make a new pair (see `scripts/sign-engine-list.mjs`), put the
+new public key in `src/main/pob/engineList.ts` and release an app update; until then, apps use
+their built-in list.

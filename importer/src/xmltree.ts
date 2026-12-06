@@ -33,7 +33,7 @@ export function parseXml(xml: string): XmlElement {
   if (xml.length > MAX_XML_CHARS) {
     throw new BuildImportError("INVALID_XML", "The build is far too large to be a Path of Building build.");
   }
-  const source = xml.replace(/^﻿/, "");
+  const source = xml.replace(/^\uFEFF/, "");
   const valid = XMLValidator.validate(source);
   if (valid !== true) {
     throw new BuildImportError(

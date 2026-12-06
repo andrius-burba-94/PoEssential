@@ -137,6 +137,15 @@
           <p id="pob-status" class="status"></p>
           <button id="pob-locate" class="btn ghost" type="button" hidden>Locate Path of Building…</button>
         </div>
+        <div class="engine">
+          <p id="engine-line" class="hint"></p>
+          <p id="engine-note" class="note-line" role="status" hidden></p>
+          <label class="check">
+            <input id="engine-own" type="checkbox">
+            <span>Use my own Path of Building install instead</span>
+          </label>
+          <p id="engine-own-hint" class="hint">For PoB's beta branch or a modified copy. Its numbers are only as current as your PoB: it updates when you open it.</p>
+        </div>
         <label for="char-builds" class="field-label">Add from Path of Building <span class="dim">(stays in sync)</span></label>
         <div class="inline">
           <select id="char-builds"></select>
@@ -178,6 +187,19 @@
         <ul id="warnings" class="warn-list"></ul>
       </section>
 
+      <section class="panel" aria-labelledby="app-h">
+        <h2 id="app-h">App</h2>
+        <label class="check">
+          <input id="startup" type="checkbox">
+          <span>Start with Windows <span class="dim">(quietly, in the tray)</span></span>
+        </label>
+        <p id="startup-hint" class="hint" hidden>Available in the installed app.</p>
+        <div class="pob-line">
+          <p id="update-line" class="status"></p>
+          <button id="update-install" class="btn" type="button" hidden>Restart to update</button>
+        </div>
+      </section>
+
       <details class="panel">
         <summary class="h2-summary">Troubleshooting</summary>
         <p id="poe-status" class="status"></p>
@@ -193,6 +215,7 @@
         <ul class="plain">
           <li>The hotkey sends one advanced copy (Ctrl+Alt+C) to the game, the same as pressing it yourself, and reads the item text from the clipboard. Your clipboard is put back after.</li>
           <li>Nothing reads the game's memory or files. Path of Building runs on your PC; builds you add are only read, never changed.</li>
+          <li>The numbers come from Path of Building Community itself. PoEssential downloads it from PoB's official GitHub releases, checks every file, and switches to a new version only after it has been tested with PoEssential.</li>
           <li>The overlay needs Path of Exile in windowed fullscreen.</li>
         </ul>
       </details>

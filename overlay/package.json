@@ -11,15 +11,21 @@
     "test": "tsc -p tsconfig.json && node --test dist/main/",
     "start": "tsc -p tsconfig.json && electron .",
     "self-test": "tsc -p tsconfig.json && electron . --self-test",
+    "engine-check": "tsc -p tsconfig.json && electron . --engine-check",
+    "package": "node scripts/package.mjs",
+    "package:dir": "node scripts/package.mjs --dir",
     "preview": "node scripts/serve-renderer.mjs"
   },
   "dependencies": {
-    "@poe-build-checker/importer": "file:../importer",
+    "electron-updater": "6.8.11",
     "koffi": "3.3.8"
   },
   "devDependencies": {
+    "@poe-build-checker/importer": "file:../importer",
     "@types/node": "^22.0.0",
     "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
     "typescript": "^5.6.0"
   },
   "allowScripts": {

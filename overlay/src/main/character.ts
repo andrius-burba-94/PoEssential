@@ -3,9 +3,15 @@ import { readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { getLoadout, importBuild, itemContext, parseBuildXml, parseItemText, skillsInSlot, type PobBuild } from "@poe-build-checker/importer";
+import { appConfig } from "./config.js";
+import { paths } from "./paths.js";
 import { findPobInstall, PobEngine, type EngineStatus } from "./pob/engine.js";
+import { EngineManager, type ManagedState } from "./pob/engineManager.js";
 import { impactFor, pickSlot, type Impact } from "./pob/impact.js";
 import { localFolder, type SettingsStore, type StoredCharacter } from "./store.js";
+
+/** Which Path of Building does the calculations: PoEssential's own copy, or the player's install. */
+export type EngineSource = "managed" | "install";
 
 /** The "Your character · if equipped" part of the overlay. */
 export interface PobSection {
@@ -17,8 +23,14 @@ export interface PobSection {
 }
 
 export interface CharacterState {
+  /** The PoB folder in use and its version. */
   pobDir?: string;
   pobVersion?: string;
+  engineSource: EngineSource;
+  /** The managed engine's download/update state. */
+  managed: ManagedState;
+  /** The player's own PoB install, if one was found (for the "use my install" option). */
+  install?: { dir: string; version?: string };
   engine: EngineStatus;
   activeId?: string;
   /** The active character's class and level (for "match my level" and mismatch notes). */
@@ -93,20 +105,83 @@ export class Character {
   private engine?: PobEngine;
   private builds = new Map<string, PobBuild>();
   private lastRemoved?: { entry: StoredCharacter; wasActive: boolean };
-  private pob: ReturnType<typeof findPobInstall>;
+  /** The PoB folder calculations run in (managed copy or the player's install). */
+  private pob: { dir: string; version?: string } | undefined;
   private engineStatus: EngineStatus = { state: "off", reason: "No character yet." };
+  private readonly manager: EngineManager;
 
   constructor(
     private readonly store: SettingsStore,
     private readonly log: (event: string, detail?: unknown) => void,
     private readonly onChange: () => void,
-    options: { autoPick?: boolean } = {},
+    options: { autoPick?: boolean; enginesDir?: string } = {},
   ) {
-    this.pob = findPobInstall(store.get().pobDir);
-    if (!this.pob) this.engineStatus = { state: "off", reason: "Path of Building isn't installed (or wasn't found)." };
+    this.manager = new EngineManager({
+      enginesDir: options.enginesDir ?? paths.enginesDir(),
+      builtinListPath: paths.builtinEngines(),
+      ...(appConfig().engineListUrl ? { remoteListUrl: appConfig().engineListUrl } : {}),
+      log,
+      onChange: () => this.onChange(),
+      onSwitch: () => this.retarget(),
+      smokeTest: (dir) => this.smokeTest(dir),
+    });
+    this.retarget(false);
     this.migrate();
     if (!this.list().length && options.autoPick !== false) this.autoPick();
     if (this.active()) void this.load();
+  }
+
+  // ---- Which Path of Building runs the numbers ----
+
+  source(): EngineSource {
+    return this.store.get().pobEngine ?? "managed";
+  }
+
+  /** Starts keeping the managed engine up to date (downloads it on first run). */
+  startEngineUpdates(): void {
+    if (this.source() === "managed") this.manager.start();
+  }
+
+  /** Checks for a newer approved PoB now (Settings button). */
+  async checkEngineNow(): Promise<void> {
+    if (this.source() === "managed") await this.manager.check();
+  }
+
+  setEngineSource(source: EngineSource): void {
+    this.store.update({ pobEngine: source });
+    this.retarget();
+    this.startEngineUpdates();
+  }
+
+  private resolveTarget(): { dir: string; version?: string } | undefined {
+    if (this.source() === "install") return findPobInstall(this.store.get().pobDir);
+    return this.manager.current();
+  }
+
+  /** Points calculations at the folder that should run them now; restarts PoB if it changed. */
+  private retarget(reload = true): void {
+    const next = this.resolveTarget();
+    if (next?.dir === this.pob?.dir && next?.version === this.pob?.version) return;
+    this.engine?.stop();
+    this.engine = undefined;
+    this.pob = next;
+    this.engineStatus = next
+      ? { state: "off", reason: "Not started yet." }
+      : { state: "off", reason: this.source() === "install" ? "Path of Building isn't installed (or wasn't found)." : "Path of Building is being set up." };
+    this.log("pob-target", { source: this.source(), dir: next?.dir, version: next?.version });
+    this.onChange();
+    if (reload && this.active()) void this.load();
+  }
+
+  /** Starts PoB in a freshly downloaded folder and checks it answers. */
+  private async smokeTest(dir: string): Promise<void> {
+    const e = new PobEngine(dir, this.log, () => undefined);
+    try {
+      const res = await e.ping();
+      if (!res?.ok) throw new Error("Path of Building didn't answer the start-up check.");
+    } finally {
+      e.stop();
+    }
   }
 
   // ---- Stored characters ----
@@ -267,12 +342,19 @@ export class Character {
   // ---- Path of Building ----
 
   private getEngine(): PobEngine | undefined {
-    if (!this.pob) return undefined;
+    const pob = this.pob;
+    if (!pob) return undefined;
     if (!this.engine) {
-      this.engine = new PobEngine(this.pob.dir, this.log, (s) => {
-        this.engineStatus = s;
-        this.onChange();
-      });
+      const managed = this.source() === "managed";
+      this.engine = new PobEngine(
+        pob.dir,
+        this.log,
+        (s) => {
+          this.engineStatus = s;
+          this.onChange();
+        },
+        managed ? (xml) => this.manager.ensureTrees(pob.dir, xml) : undefined,
+      );
     }
     return this.engine;
   }
@@ -294,20 +376,22 @@ export class Character {
     if (!dir) return false;
     const found = findPobInstall(dir);
     if (!found || found.dir !== dir) return false;
-    this.store.update({ pobDir: dir });
-    this.engine?.stop();
-    this.engine = undefined;
-    this.pob = found;
-    void this.load();
+    // Picking an install means "use my own install".
+    this.store.update({ pobDir: dir, pobEngine: "install" });
+    this.retarget();
     return true;
   }
 
   state(): CharacterState {
     const active = this.active();
     const ab = active ? this.buildOf(active) : undefined;
+    const install = findPobInstall(this.store.get().pobDir);
     return {
       pobDir: this.pob?.dir,
-      pobVersion: this.pob?.version,
+      pobVersion: this.engine?.version ?? this.pob?.version,
+      engineSource: this.source(),
+      managed: this.manager.state(),
+      ...(install ? { install } : {}),
       engine: this.engineStatus,
       activeId: active?.id,
       ...(active ? { active: { label: active.sourceLabel, className: ab?.meta.className, ascendancy: ab?.meta.ascendClassName, level: ab?.meta.level } } : {}),
@@ -330,7 +414,17 @@ export class Character {
   /** Placeholder shown with the guide check while PoB calculates (or why it can't). */
   initialSection(): PobSection | undefined {
     if (!this.active()) return undefined;
-    if (!this.pob) return { state: "none", message: "Install Path of Building to see DPS / life / EHP changes." };
+    if (!this.pob) {
+      if (this.source() === "install") return { state: "none", message: "Path of Building wasn't found. Locate it in Settings, or let PoEssential use its own copy." };
+      const m = this.manager.state();
+      return {
+        state: "none",
+        message:
+          m.state === "downloading"
+            ? `Setting up Path of Building${m.target ? ` ${m.target}` : ""} (${Math.round((m.progress ?? 0) * 100)}%). DPS / life / EHP changes appear once it's ready.`
+            : m.message ?? "Path of Building is being set up. DPS / life / EHP changes appear once it's ready.",
+      };
+    }
     if (this.engineStatus.state === "error") return { state: "error", message: this.engineStatus.reason };
     return { state: "loading", message: this.engineStatus.state === "ready" ? "Calculating with Path of Building…" : "Path of Building is starting…" };
   }
@@ -384,6 +478,7 @@ export class Character {
   }
 
   stop(): void {
+    this.manager.stop();
     this.engine?.stop();
   }
 }

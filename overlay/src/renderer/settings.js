@@ -195,7 +195,23 @@ function renderReady(state) {
           ["Gear", g ? `${g.current.label}${t.editedCount ? ` (${t.editedCount} edited)` : ""}` : "pick after importing", !!g],
         ]),
     ["Character", c?.active ? c.active.label.replace(/^PoB (XML|code) · /, "") : "not added", !!c?.active],
-    ["Path of Building", !c?.pobDir ? "not found" : e?.state === "error" ? "error" : e?.state === "ready" ? "ready" : "starting", pobOk],
+    [
+      "Path of Building",
+      !c?.pobDir
+        ? c?.engineSource === "install"
+          ? "not found"
+          : c?.managed?.state === "downloading"
+            ? `setting up ${Math.round((c.managed.progress ?? 0) * 100)}%`
+            : c?.managed?.state === "error"
+              ? "couldn't set up"
+              : "setting up"
+        : e?.state === "error"
+          ? "error"
+          : e?.state === "ready"
+            ? `ready${c.pobVersion ? ` (${c.pobVersion})` : ""}`
+            : "starting",
+      pobOk,
+    ],
     ["Hotkey", state.hotkey, !state.diag?.hotkeyError],
     ["Game", state.poeActive ? "active" : "waiting", state.poeActive],
   ];
@@ -265,8 +281,16 @@ function renderCharacter(c, g) {
   const pob = c.pobVersion ? `Path of Building ${c.pobVersion}` : "Path of Building";
   const e = c.engine;
   const s = $("pob-status");
+  const m = c.managed;
+  const own = c.engineSource === "install";
   s.textContent = !c.pobDir
-    ? "Path of Building wasn't found. Install it from pathofbuilding.community, or show PoEssential where it is."
+    ? own
+      ? "Path of Building wasn't found. Show PoEssential where it is, or untick the option below to use PoEssential's own copy."
+      : m.state === "downloading"
+        ? `Setting up Path of Building${m.target ? ` ${m.target}` : ""}… ${Math.round((m.progress ?? 0) * 100)}%`
+        : m.state === "error"
+          ? m.message || "Path of Building couldn't be set up. It retries later."
+          : "Setting up Path of Building…"
     : e.state === "ready"
       ? `${pob} is ready.`
       : e.state === "starting"
@@ -278,8 +302,59 @@ function renderCharacter(c, g) {
             : c.characters.length
               ? `${pob} found.`
               : `${pob} found. Add a character to use it.`;
-  s.className = `status ${e.state === "ready" ? "ok" : e.state === "error" ? "bad" : ""}`;
-  $("pob-locate").hidden = !!c.pobDir && e.state !== "error";
+  s.className = `status ${c.pobDir && e.state === "ready" ? "ok" : e.state === "error" || (!c.pobDir && (own || m.state === "error")) ? "bad" : ""}`;
+  $("pob-locate").hidden = !own || (!!c.pobDir && e.state !== "error");
+  renderEngine(c);
+}
+
+/** Which Path of Building does the numbers, and whether it's current. */
+function renderEngine(c) {
+  const m = c.managed;
+  const own = c.engineSource === "install";
+  const version = c.pobVersion || m.version;
+  $("engine-line").textContent = own
+    ? c.install
+      ? `Calculations use your own Path of Building${c.install.version ? ` ${c.install.version}` : ""} (${c.install.dir}).`
+      : "Calculations use your own Path of Building install."
+    : version
+      ? `Calculations use Path of Building ${version}. PoEssential keeps it up to date and checks each new version before switching.`
+      : "PoEssential downloads its own copy of Path of Building and keeps it up to date.";
+  const notes = [];
+  if (!own && m.target && m.state !== "downloading") notes.push(`Updating to Path of Building ${m.target}… ${Math.round((m.progress ?? 0) * 100)}%`);
+  if (!own && m.newerPob) notes.push(`Path of Building ${m.newerPob} is out. PoEssential switches to it once it has been checked (usually within a day).`);
+  if (!own && m.message && m.state !== "error") notes.push(m.message);
+  const note = $("engine-note");
+  note.hidden = !notes.length;
+  note.textContent = notes.join(" ");
+  $("engine-own").checked = own;
+  $("engine-own-hint").textContent =
+    own && !c.install
+      ? "Path of Building wasn't found in the usual places. Use “Locate Path of Building…” above."
+      : "For PoB's beta branch or a modified copy. Its numbers are only as current as your PoB: it updates when you open it.";
+}
+
+/** Start with Windows and app updates. */
+function renderShell(sh) {
+  if (!sh) return;
+  $("startup").checked = sh.startup.enabled;
+  $("startup").disabled = !sh.startup.available;
+  $("startup-hint").hidden = sh.startup.available;
+  const u = sh.update;
+  const line = $("update-line");
+  line.textContent =
+    u.state === "ready"
+      ? `PoEssential ${u.version} is ready to install.`
+      : u.state === "downloading"
+        ? `Downloading PoEssential ${u.version ?? "update"}… ${Math.round((u.progress ?? 0) * 100)}%`
+        : u.state === "checking"
+          ? `PoEssential ${sh.version} · checking for updates…`
+          : u.state === "error"
+            ? `PoEssential ${sh.version} · ${u.message}`
+            : u.state === "idle"
+              ? `PoEssential ${sh.version} is up to date.`
+              : `PoEssential ${sh.version}${sh.packaged ? "" : " (run from source)"}`;
+  line.className = `status ${u.state === "ready" ? "ok" : ""}`;
+  $("update-install").hidden = u.state !== "ready";
 }
 
 function renderGuide(g, state) {
@@ -356,6 +431,7 @@ function render(state) {
   }
   $("hotkey-problem").textContent = state.hotkeyProblem || "";
   renderDiag(state.diag, state);
+  renderShell(state.shell);
   $("poe-status").textContent = state.poeActive ? `Path of Exile is active. Hover an item and press ${state.hotkey}.` : "Waiting for Path of Exile (it must be the active window).";
   $("poe-status").className = `status ${state.poeActive ? "ok" : ""}`;
   // Errors show next to whatever caused them (guide import or character).
@@ -529,6 +605,13 @@ $("pob-locate").addEventListener("click", async () => {
     $("pob-status").className = "status bad";
   }
 });
+$("engine-own").addEventListener("change", async (e) => {
+  render(await api.setEngineSource(e.target.checked ? "install" : "managed"));
+});
+$("startup").addEventListener("change", async (e) => {
+  render(await api.setStartup(e.target.checked));
+});
+$("update-install").addEventListener("click", () => void api.installUpdate());
 
 api.onState(render);
 api.get().then(render);

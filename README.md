@@ -21,13 +21,21 @@ DPS, life and EHP.
 | Folder | What's in it |
 |---|---|
 | [`importer/`](importer/) | TypeScript library: PoB build import (codes, links, XML, loadouts), item parsing, stat matching with bundled RePoE data, guide targets, and the `pob-import` / `pob-check` CLIs. 85 tests. |
-| [`overlay/`](overlay/) | Electron tray app: hotkey, PoE-styled overlay, settings window, and headless Path of Building through the user's own PoB install. |
+| [`overlay/`](overlay/) | Electron tray app: hotkey, PoE-styled overlay, settings window, the Windows installer, and headless Path of Building (its own auto-updated copy, or the player's install). |
 | [`poe1-build-item-checker-notes.md`](poe1-build-item-checker-notes.md) | Research, requirements and the plan, with what's done. |
 
-## Run it (Windows)
+## Install (Windows)
 
-Needs [Node.js](https://nodejs.org) 20+. For the DPS / life / EHP part, also needs
-[Path of Building Community](https://pathofbuilding.community).
+Run `PoEssential-Setup-<version>.exe`. It installs for your Windows user (no admin prompt), adds
+Start menu and desktop shortcuts, starts with Windows in the tray (you can turn that off in
+Settings → App), and has a normal uninstaller. Path of Building doesn't need to be installed:
+PoEssential downloads its own copy on first start (about 76 MB, from PoB's official GitHub
+releases) and keeps it up to date. See [overlay/RELEASING.md](overlay/RELEASING.md) for how
+installers and PoB updates are built and published.
+
+## Run from source
+
+Needs [Node.js](https://nodejs.org) 20+.
 
 ```powershell
 .\overlay\start-overlay.cmd
@@ -38,9 +46,9 @@ details and [importer/README.md](importer/README.md) for the library and CLIs.
 
 ## Status
 
-Steps 1–4 of the plan are done and work in game. Next: the Item Targets editor and Quick Setup
-window, switching loadouts by character level, in-game highlighting (stash regex / filter rules),
-and packaging.
+Steps 1–4 of the plan are done and work in game, with the start screen, the item targets
+editor, a Windows installer and the managed Path of Building engine. Next: switching loadouts by
+character level and in-game highlighting (stash regex / filter rules).
 
 ## Licences and credits
 

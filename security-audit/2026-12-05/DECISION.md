@@ -79,6 +79,15 @@ All 11 items above are fixed:
 11. Only game focus changes are logged; the log rotates at 512 KB while running; log lines are
     capped at 2,000 characters.
 
+### Packaging follow-up (2026-12-06)
+
+With the Windows installer, two accepted items are now done: Electron fuses are set in packaged
+builds (RunAsNode, `NODE_OPTIONS` and inspector arguments off; embedded asar integrity on; app
+only from `app.asar`), possible because Path of Building now runs in an Electron utility
+process. Code signing and auto-update are prepared (see `overlay/RELEASING.md`); signing still
+needs a certificate. The managed PoB engine only runs versions from an approved list pinned by
+SHA-256, with a signed online list (Ed25519).
+
 ## ACCEPT (no change now)
 
 Redirect re-validation (hosts allow-listed, caps cover the rest); fuses/ASAR/signing/

@@ -85,6 +85,10 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--select-line
 .char-row .choice-sub { grid-column: 2; text-align: left; }
 .char-row { display: flex; gap: 6px; }
 .pob-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.engine { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+.check { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 15px; color: var(--text); cursor: pointer; }
+.check input { width: 18px; height: 18px; margin: 0; accent-color: var(--chrome); cursor: pointer; }
+.check input:disabled, .check input:disabled + span { cursor: default; opacity: 0.55; }
 
 details:not(.panel) { border: 1px solid var(--line); border-radius: var(--radius); padding: 9px 12px; }
 details:not(.panel) > summary { cursor: pointer; color: var(--note); font-size: 14px; }

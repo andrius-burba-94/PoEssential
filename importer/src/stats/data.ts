@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /** Shapes of data/generated/*.json (built by scripts/build-data.ts from RePoE). */
 export interface StatVariant {
@@ -62,9 +63,18 @@ export interface GameData {
 }
 
 let cached: GameData | undefined;
+let dataDir: string | undefined;
+
+/** Where data/generated is, when it isn't next to this package (e.g. in an installed app). */
+export function setGameDataDir(dir: string | undefined): void {
+  dataDir = dir;
+  cached = undefined;
+}
 
 const read = <T>(file: string): T =>
-  JSON.parse(readFileSync(new URL(`../../data/generated/${file}`, import.meta.url), "utf8")) as T;
+  JSON.parse(
+    readFileSync(dataDir ? join(dataDir, file) : new URL(`../../data/generated/${file}`, import.meta.url), "utf8"),
+  ) as T;
 
 /** Loads the bundled game data once (about 4 MB of JSON). */
 export function gameData(): GameData {
