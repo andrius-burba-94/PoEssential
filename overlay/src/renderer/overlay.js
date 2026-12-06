@@ -63,7 +63,7 @@ function verdictBlock(v) {
 // ---- Guide: which of the guide's stats the item has
 function guideSection(p) {
   const best = p.results[0];
-  const s = el("section", "sec");
+  const s = el("section", "sec col-guide");
   const t = best.target;
   const count = t.unique
     ? best.uniqueMatch
@@ -134,7 +134,7 @@ function guideSection(p) {
 }
 
 function guideNoteSection(p) {
-  const s = el("section", "sec");
+  const s = el("section", "sec col-guide");
   s.append(el("h2", "sec-head", el("span", "", "Guide"), el("span", "sec-meta", p.guideNote ? "no slot" : "none")));
   s.append(el("p", "line note", p.guideNote || "No guide imported. Judging by your character alone."));
   return s;
@@ -142,7 +142,7 @@ function guideNoteSection(p) {
 
 // ---- Your character: what PoB says changes if you equip it
 function characterSection(pob) {
-  const s = el("section", "sec");
+  const s = el("section", "sec col-char");
   const imp = pob.impact;
   const right = imp?.replacing ? `replaces ${imp.replacing}` : pob.character || "";
   s.append(el("h2", "sec-head", el("span", "", "Your character"), right ? el("span", "sec-meta", right) : null));
@@ -224,7 +224,7 @@ function renderResult(p) {
   if (p.item?.flags?.includes("Unidentified")) frame.append(el("p", "facts warn", "Unidentified: identify it to see all its stats."));
   frame.append(p.results.length ? guideSection(p) : guideNoteSection(p));
   if (p.pob) frame.append(characterSection(p.pob));
-  else if (p.showHint) frame.append(el("section", "sec", el("p", "line dim", "Add your Path of Building character in Settings to see DPS and life changes too.")));
+  else if (p.showHint) frame.append(el("section", "sec col-char", el("p", "line dim", "Add your Path of Building character in Settings to see DPS and life changes too.")));
   const others = otherSlots(p);
   if (others) frame.append(others);
   if (p.showHint) frame.append(hint(p));
@@ -240,17 +240,39 @@ function renderMessage(p) {
 }
 
 let current = null;
+/** Two columns (guide | character), when one column would be taller than the screen. */
+let wide = false;
+
+function render() {
+  const frame = current.kind === "result" ? renderResult(current) : renderMessage(current);
+  frame.classList.toggle("wide", wide && current.kind === "result");
+  root.replaceChildren(frame);
+  // Measure right away: a hidden window gets no animation frames. scrollHeight is the full
+  // height even when the window is shorter (the panel then scrolls, as a last resort).
+  window.poeOverlay?.resize(frame.scrollHeight + 2);
+}
 
 function show(payload) {
   current = payload;
-  const frame = payload.kind === "result" ? renderResult(payload) : renderMessage(payload);
-  root.replaceChildren(frame);
-  // Measure right away: a hidden window gets no animation frames. scrollHeight is the full
-  // height even when the window is shorter (the panel then scrolls).
-  window.poeOverlay?.resize(frame.scrollHeight + 2);
+  wide = false; // every new item starts as one column
+  render();
 }
 
 window.poeOverlay?.onShow(show);
 window.poeOverlay?.onUpdate((u) => {
-  if (current && u.requestId === current.requestId) show({ ...current, pob: u.pob, ...(u.verdict ? { verdict: u.verdict } : {}) });
+  if (current && u.requestId === current.requestId) {
+    current = { ...current, pob: u.pob, ...(u.verdict ? { verdict: u.verdict } : {}) };
+    render();
+  }
+});
+// The main process widened the window: lay out in two columns once the new width applies.
+window.poeOverlay?.onLayout((l) => {
+  if (!current || l.requestId !== current.requestId) return;
+  wide = !!l.wide;
+  const apply = () => render();
+  if (window.innerWidth === l.width) apply();
+  else {
+    const t = setTimeout(apply, 150);
+    window.addEventListener("resize", () => (clearTimeout(t), apply()), { once: true });
+  }
 });

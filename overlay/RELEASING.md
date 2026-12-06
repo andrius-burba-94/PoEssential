@@ -9,8 +9,20 @@ npm run package:dir    # release/win-unpacked/ only, faster, for testing
 ```
 
 `scripts/package.mjs` compiles both packages, bundles the main process with esbuild and runs
-electron-builder. The installer is a per-user NSIS installer (no admin prompt) with Start menu
-and desktop shortcuts and an uninstaller that also removes the "start with Windows" entry.
+electron-builder. The installer is an NSIS wizard:
+
+1. Welcome (with the GGG disclaimer).
+2. Install for me only (no admin prompt) or for everyone on the PC.
+3. Install folder.
+4. Options (`build/installer.nsh`): start with Windows, desktop shortcut. The choice is written
+   to `installer-choices.json` next to the exe and applied by the app on its next start
+   (`applyInstallerChoices` in `src/main/appShell.ts`); afterwards Settings → App decides.
+5. Finish, with "Run PoEssential".
+
+The uninstaller asks whether to also remove the player's settings (`%APPDATA%\PoEssential`,
+including the managed PoB copy) and always removes the "start with Windows" entry. Updates skip
+the wizard pages and keep the player's choices. The side artwork comes from
+`scripts/make-installer-art.mjs`, the icon from `scripts/make-icon.mjs`.
 
 Packaged builds lock Electron down with fuses (no RunAsNode, no `NODE_OPTIONS`, no inspector,
 the app only loads from its integrity-checked `app.asar`). Path of Building runs in an Electron

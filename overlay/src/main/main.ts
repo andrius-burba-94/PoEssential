@@ -8,7 +8,7 @@ import { Diagnostics } from "./diag.js";
 import { decideHover, initialHover } from "./hover.js";
 import { parseItemText, setGameDataDir, slotCatalog } from "@poe-build-checker/importer";
 import { paths } from "./paths.js";
-import { applyStartupDefault, HIDDEN_ARG, installUpdate, migrateSourceSettings, setStartup, shellState, startUpdates } from "./appShell.js";
+import { applyInstallerChoices, HIDDEN_ARG, installUpdate, migrateSourceSettings, setStartup, shellState, startUpdates } from "./appShell.js";
 import { runEngineCheck } from "./engineCheck.js";
 import { GuideState, guideFacts, type OverlayPayload } from "./guide.js";
 import { SettingsStore, validSelection } from "./store.js";
@@ -150,13 +150,25 @@ function pushSettingsState(): void {
 // ---- Overlay showing / hiding
 let lastHeight = 300;
 let showFallback: NodeJS.Timeout | null = null;
-/** Where the current panel was put; it stays there until the next item (no jumping). */
-let placed: { x: number; y: number; maxHeight: number } | null = null;
+/** Where the current panel was put. It only moves up (when it grows) or widens, never jumps around. */
+let placed: { x: number; y: number; width: number } | null = null;
+/** Two columns: used when one column would be taller than the screen. */
+let wide = false;
+let shownRequestId: number | undefined;
+/** Two-column width, and the narrowest screen worth widening on. */
+const WIDE_WIDTH = 900;
+const MIN_WIDE_AREA = 700;
+/** Self-tests can pretend the screen is shorter, to see the two-column layout. */
+const AREA_CAP = Number(arg("--panel-max-height")) || undefined;
+/** Self-tests: where the panel opens (default near the top left; `--panel-anchor 200,980` to test low on the screen). */
+const TEST_ANCHOR = ((a) => (a && a.length === 2 && a.every(Number.isFinite) ? { x: a[0]!, y: a[1]! } : { x: 200, y: 120 }))(arg("--panel-anchor")?.split(",").map(Number));
 
 function showOverlay(payload: OverlayPayload, at?: { x: number; y: number }): void {
   if (!overlay || overlay.isDestroyed()) overlay = createOverlay();
   overlayAnchor = at ?? screen.getCursorScreenPoint();
   placed = null;
+  wide = false;
+  shownRequestId = payload.requestId;
   const shows = store.get().overlayShows ?? 0;
   if (!SELF_TEST) store.update({ overlayShows: shows + 1 });
   overlay.webContents.send("overlay:show", { ...payload, showHint: shows < HINT_SHOWS });
@@ -169,31 +181,62 @@ function showOverlay(payload: OverlayPayload, at?: { x: number; y: number }): vo
   }, 400);
 }
 
+function panelArea(anchor: { x: number; y: number }): Electron.Rectangle {
+  const a = screen.getDisplayNearestPoint(anchor).workArea;
+  return AREA_CAP ? { ...a, height: Math.min(a.height, AREA_CAP) } : a;
+}
+
+/** Beside the cursor: right if it fits, else left, else on screen on the roomier side. */
+function panelX(area: Electron.Rectangle, anchor: { x: number }, width: number): number {
+  const right = anchor.x + 24;
+  if (right + width <= area.x + area.width) return right;
+  const left = anchor.x - 24 - width;
+  if (left >= area.x) return left;
+  const roomRight = area.x + area.width - anchor.x;
+  return anchor.x - area.x > roomRight ? area.x : area.x + area.width - width;
+}
+
+/**
+ * Sizes the panel to its content, so it doesn't need a scrollbar (an extra mouse movement in an
+ * already busy game):
+ *  1. it opens beside the cursor at the height it needs;
+ *  2. when it grows (Path of Building's numbers arrive), it moves up just enough to fit;
+ *  3. if one column is taller than the whole screen, it widens to two columns (guide | character);
+ *  4. only if even that doesn't fit does it scroll.
+ */
 function placeAndShow(height: number): void {
   if (showFallback) clearTimeout(showFallback);
   showFallback = null;
   if (!overlay || !overlayAnchor) return;
   lastHeight = height;
-  const width = OVERLAY_WIDTH;
-  if (!placed) {
-    // First answer for this item: pick a spot beside the cursor that fits this height, and
-    // keep it. Later answers (PoB numbers arriving) only change the height, downwards, up to
-    // the bottom of the screen; past that the panel scrolls.
-    const area = screen.getDisplayNearestPoint(overlayAnchor).workArea;
-    const first = Math.min(Math.ceil(height), area.height);
-    let x = overlayAnchor.x + 24;
-    if (x + width > area.x + area.width) x = overlayAnchor.x - 24 - width;
-    x = Math.max(area.x, x);
-    let y = overlayAnchor.y - 40;
-    y = Math.max(area.y, Math.min(y, area.y + area.height - first));
-    placed = { x: Math.round(x), y: Math.round(y), maxHeight: area.y + area.height - Math.round(y) };
+  const area = panelArea(overlayAnchor);
+  const bottom = area.y + area.height;
+
+  if (!wide && height > area.height && area.width >= MIN_WIDE_AREA) {
+    // Too tall for one column: widen, and wait for the height of the two-column layout.
+    wide = true;
+    const width = Math.min(WIDE_WIDTH, area.width);
+    placed = null;
+    overlay.setBounds({ x: Math.round(panelX(area, overlayAnchor, width)), y: area.y, width, height: area.height });
+    overlay.webContents.send("overlay:layout", { requestId: shownRequestId, wide: true, width });
+    diag?.log("overlay-wide", { oneColumn: Math.round(height), screen: area.height });
+    showFallback = setTimeout(() => placeAndShow(lastHeight), 400);
+    return;
   }
-  const h = Math.max(80, Math.min(Math.ceil(height), placed.maxHeight));
+
+  const width = wide ? Math.min(WIDE_WIDTH, area.width) : OVERLAY_WIDTH;
+  const h = Math.max(80, Math.min(Math.ceil(height), area.height));
+  if (!placed || placed.width !== width) {
+    const y = Math.max(area.y, Math.min(overlayAnchor.y - 40, bottom - h));
+    placed = { x: Math.round(panelX(area, overlayAnchor, width)), y: Math.round(y), width };
+  } else if (placed.y + h > bottom) {
+    placed.y = Math.round(Math.max(area.y, bottom - h));
+  }
   overlay.setBounds({ x: placed.x, y: placed.y, width, height: h });
   if (!overlay.isVisible()) overlay.showInactive();
   overlay.setAlwaysOnTop(true, "screen-saver");
   overlay.moveTop();
-  diag?.log("overlay-shown", { visible: overlay.isVisible(), height: h });
+  diag?.log("overlay-shown", { visible: overlay.isVisible(), y: placed.y, height: h, width, wide, scrolls: height > h + 1 });
   if (!SELF_TEST) {
     try {
       if (!globalShortcut.isRegistered("Escape")) globalShortcut.register("Escape", () => hideOverlay("Esc"));
@@ -735,7 +778,7 @@ async function selfTest(): Promise<void> {
       });
     });
     const text = readFileSync(file, "utf8");
-    const pobDone = showItemCheck(text, payload, { x: 200, y: 120 });
+    const pobDone = showItemCheck(text, payload, TEST_ANCHOR);
     const resizeAnswered = await answered;
     const tPob = Date.now();
     await pobDone;
@@ -757,7 +800,7 @@ async function selfTest(): Promise<void> {
   // A plain message panel too (what a miss looks like).
   hideOverlay("self-test");
   await new Promise((r) => setTimeout(r, 300));
-  showOverlay({ kind: "message", title: "No item copied", message: "Hover an item in game, then press the hotkey.", hotkey: store.get().hotkey }, { x: 200, y: 120 });
+  showOverlay({ kind: "message", title: "No item copied", message: "Hover an item in game, then press the hotkey.", hotkey: store.get().hotkey }, TEST_ANCHOR);
   await new Promise((r) => setTimeout(r, 700));
   const mOut = join(shots, "overlay-message.png");
   writeFileSync(mOut, (await overlay.webContents.capturePage()).toPNG());
@@ -781,7 +824,7 @@ async function selfTest(): Promise<void> {
   if (argv.includes("--hold")) {
     if (items.length) {
       const lastText = readFileSync(items[items.length - 1]!, "utf8");
-      await showItemCheck(lastText, guide.check(lastText, store.get().hotkey), { x: 200, y: 120 });
+      await showItemCheck(lastText, guide.check(lastText, store.get().hotkey), TEST_ANCHOR);
     }
     return;
   }
@@ -849,7 +892,7 @@ app.whenReady().then(async () => {
   tray.on("click", () => openSettings());
   updateTray();
   watchForeground();
-  applyStartupDefault(store);
+  applyInstallerChoices(store);
   character.startEngineUpdates();
   startUpdates((e, d) => diag.log(e, d), () => pushSettingsState());
   // Started by Windows at sign-in: stay in the tray.

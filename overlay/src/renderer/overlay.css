@@ -1,4 +1,5 @@
-/* The in-game panel. One frame; the window is sized to it and never moves while open. */
+/* The in-game panel. One frame; the window is sized to fit it (it moves up, then widens to two
+   columns, before it would ever need a scrollbar). */
 html, body { background: transparent; height: 100%; overflow: hidden; }
 #root { height: 100%; }
 .panel {
@@ -8,6 +9,13 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
   overscroll-behavior: contain;
   font-size: 14px;
 }
+
+/* Two columns when one would be taller than the screen: guide on the left, character on the
+   right; head, verdict, facts, other slots and hints span both. */
+.panel.wide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; }
+.panel.wide > * { grid-column: 1 / -1; }
+.panel.wide > .col-guide { grid-column: 1; }
+.panel.wide > .col-char { grid-column: 2; border-left: 1px solid var(--line); }
 
 /* head: what was copied, and against which gear */
 .head { display: flex; align-items: center; gap: 8px; padding: 9px 14px 8px; min-width: 0; }

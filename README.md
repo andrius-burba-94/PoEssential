@@ -26,9 +26,10 @@ DPS, life and EHP.
 
 ## Install (Windows)
 
-Run `PoEssential-Setup-<version>.exe`. It installs for your Windows user (no admin prompt), adds
-Start menu and desktop shortcuts, starts with Windows in the tray (you can turn that off in
-Settings → App), and has a normal uninstaller. Path of Building doesn't need to be installed:
+Run `PoEssential-Setup-<version>.exe`. The wizard asks whether to install for you only (no
+admin prompt) or for everyone, where to install, whether PoEssential starts with Windows
+(quietly, in the tray) and whether to add a desktop shortcut, then offers to start it. The
+uninstaller asks whether to remove your settings too. Path of Building doesn't need to be installed:
 PoEssential downloads its own copy on first start (about 76 MB, from PoB's official GitHub
 releases) and keeps it up to date. See [overlay/RELEASING.md](overlay/RELEASING.md) for how
 installers and PoB updates are built and published.

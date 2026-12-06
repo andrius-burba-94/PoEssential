@@ -1,5 +1,5 @@
 import { app } from "electron";
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import type { SettingsStore } from "./store.js";
@@ -59,11 +59,24 @@ export function setStartup(enabled: boolean): void {
   app.setLoginItemSettings({ openAtLogin: enabled, name: LOGIN_ITEM_NAME, args: [HIDDEN_ARG] });
 }
 
-/** First run of the installed app: start with Windows on (once; the player can turn it off). */
-export function applyStartupDefault(store: SettingsStore): void {
-  if (!app.isPackaged || store.get().startupDefaultApplied) return;
-  setStartup(true);
-  store.update({ startupDefaultApplied: true });
+/**
+ * Applies the "Start with Windows" choice from the installer wizard (installer-choices.json next
+ * to the exe, written by build/installer.nsh) once per install: a fresh install or reinstall
+ * writes a new file, and it's applied on the next start. Between installs, the switch in
+ * Settings > App decides. No file (e.g. a silent install): nothing changes, so it stays off.
+ */
+export function applyInstallerChoices(store: SettingsStore): void {
+  if (!app.isPackaged) return;
+  const file = join(dirname(process.execPath), "installer-choices.json");
+  try {
+    const written = statSync(file).mtimeMs;
+    if (store.get().installerChoicesAt === written) return;
+    const raw = JSON.parse(readFileSync(file, "utf8")) as { startWithWindows?: unknown };
+    if (typeof raw.startWithWindows === "boolean") setStartup(raw.startWithWindows);
+    store.update({ installerChoicesAt: written });
+  } catch {
+    /* no choice recorded */
+  }
 }
 
 export function shellState(): ShellState {
