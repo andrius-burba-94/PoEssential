@@ -43,6 +43,7 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .sec { padding: 9px 16px 10px; border-bottom: 1px solid var(--line); }
 .sec:last-child { border-bottom: 0; }
 .sec-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 5px; font-family: var(--display); font-weight: 500; font-size: 15px; color: var(--chrome); }
+.sec-skill { font-family: var(--body); font-size: 14px; color: var(--text); }
 .sec-meta { margin-left: auto; font-family: var(--body); font-size: 13px; color: var(--note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
 .line { margin: 4px 0 0; font-size: 13px; line-height: 1.45; }
 .line.msg { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }

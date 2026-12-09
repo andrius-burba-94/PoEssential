@@ -1,3 +1,5 @@
+import { currentGame } from "./game.js";
+
 /**
  * Build-sharing sites, mirroring Path of Building's `buildSites.websiteList`
  * (src/Modules/BuildSiteTools.lua). Each site maps a pasted URL to a raw download
@@ -58,6 +60,49 @@ export const BUILD_SITES: readonly BuildSite[] = [
   },
 ];
 
+/**
+ * PoE2 build sites, mirroring Path of Building (PoE2)'s BuildSiteTools.lua (v0.23.1). pobb.in
+ * serves both games from one domain; poe.ninja, Maxroll and poe2db have PoE2 paths of their own.
+ */
+export const POE2_BUILD_SITES: readonly BuildSite[] = [
+  {
+    name: "pobb.in",
+    match: /^https?:\/\/pobb\.in\/(?:pob\/)?([\w-]+)\/?(?:raw)?$/i,
+    rawUrl: (id) => `https://pobb.in/pob/${id}`,
+  },
+  {
+    // PoB2: "poe2?%.ninja/?p?o?e?2?/pob/(.+)" -> poe.ninja/poe2/pob/raw/<id> (poe2.ninja moved to poe.ninja/poe2).
+    name: "poe.ninja",
+    match: /^https?:\/\/poe2?\.ninja\/(?:poe2\/)?pob\/(?:raw\/)?([\w-]+)\/?$/i,
+    rawUrl: (id) => `https://poe.ninja/poe2/pob/raw/${id}`,
+  },
+  {
+    name: "Maxroll",
+    match: /^https?:\/\/maxroll\.gg\/poe2\/pob\/([\w-]+)\/?$/i,
+    rawUrl: (id) => `https://maxroll.gg/poe2/api/pob/${id}`,
+  },
+  {
+    name: "Pastebin",
+    match: /^https?:\/\/pastebin\.com\/(?:raw\/)?(\w+)\/?$/i,
+    rawUrl: (id) => `https://pastebin.com/raw/${id}`,
+  },
+  {
+    name: "Rentry",
+    match: /^https?:\/\/rentry\.co\/(?:paste\/)?(\w+)(?:\/raw)?\/?$/i,
+    rawUrl: (id) => `https://rentry.co/paste/${id}/raw`,
+  },
+  {
+    name: "poe2db.tw",
+    match: /^https?:\/\/poe2db\.tw\/(?:[a-z]{2}\/)?pob\/([\w-]+)(?:\/raw)?\/?$/i,
+    rawUrl: (id) => `https://poe2db.tw/pob/${id}/raw`,
+  },
+];
+
+/** The build sites for the game the importer works for (see game.ts). */
+export function buildSites(): readonly BuildSite[] {
+  return currentGame() === "poe2" ? POE2_BUILD_SITES : BUILD_SITES;
+}
+
 export interface ResolvedSite {
   site: BuildSite;
   id: string;
@@ -74,7 +119,7 @@ export function resolveBuildSite(url: string): ResolvedSite | null {
   if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
   // Drop query strings and fragments: ids never live there.
   u = u.replace(/[?#].*$/, "");
-  for (const site of BUILD_SITES) {
+  for (const site of buildSites()) {
     const m = site.match.exec(u);
     if (m?.[1]) return { site, id: m[1], rawUrl: site.rawUrl(m[1]) };
   }

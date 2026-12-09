@@ -1,10 +1,11 @@
 import {
-  EDITOR_SLOTS,
+  editorSlots as gameEditorSlots,
   checkAgainstTargets,
   effectiveTargets,
   equippedItems,
   getLoadout,
   importBuild,
+  importBuildFiles,
   makeLoadout,
   parseBuildXml,
   setsForLevel,
@@ -14,9 +15,10 @@ import {
   type PobBuild,
   type SlotTarget,
 } from "@poe-build-checker/importer";
-import type { PobSection } from "./character.js";
+import type { GuidePobTarget, PobSection } from "./character.js";
+import type { FilterSources } from "./lootFilter.js";
 import type { GuideFacts, Verdict } from "./verdict.js";
-import type { Selection, SettingsStore, StoredGuide } from "./store.js";
+import { DEFAULT_TIER_SLACK, type Selection, type SettingsStore, type StoredGuide } from "./store.js";
 import { applyEdits, editorSlots, sanitizeTarget } from "./targets.js";
 
 /** What the overlay window draws. `pob` is filled in later, when Path of Building answers. */
@@ -53,6 +55,47 @@ export function guideFacts(r: CheckResult | undefined): GuideFacts | undefined {
  */
 export const cleanLabel = (s: string) => s.slice(0, 300).replace(/\{[\w,]+\}/g, " ").replace(/\s+/g, " ").trim();
 
+/**
+ * How a guide item is listed in Settings. Uniques by name ("Goldrim, Leather Cap"); rares and
+ * magic items by base, since their names are random or PoB's placeholder "New Item".
+ */
+export function gearName(p: { name: string; baseType?: string; rarity: string }): string {
+  const placeholder = /^New Item\b/i.test(p.name);
+  if (p.rarity === "UNIQUE" || p.rarity === "RELIC") return p.baseType && p.baseType !== p.name && !placeholder ? `${p.name}, ${p.baseType}` : p.baseType ?? p.name;
+  return p.baseType ?? (placeholder ? "Item" : p.name);
+}
+
+/** What items in a slot are checked against, for the hover card in Settings. */
+export interface TargetSummary {
+  bases?: string[];
+  unique?: string;
+  minItemLevel?: number;
+  must: string[];
+  nice: string[];
+  niceAtLeast: number;
+  edited: boolean;
+}
+
+export function targetSummary(t: SlotTarget, edited: boolean): TargetSummary {
+  const line = (r: SlotTarget["stats"][number]) => {
+    const name = r.name ?? r.label;
+    const unit = r.unit ?? "";
+    if (r.min !== undefined && r.max !== undefined) return `${name} ${r.min}–${r.max}${unit}`;
+    if (r.min !== undefined) return `${name} ${r.min}${unit}+`;
+    if (r.max !== undefined) return `${name} up to ${r.max}${unit}`;
+    return name;
+  };
+  return {
+    ...(t.baseTypes?.length ? { bases: t.baseTypes } : {}),
+    ...(t.unique ? { unique: t.unique } : {}),
+    ...(t.minItemLevel ? { minItemLevel: t.minItemLevel } : {}),
+    must: t.stats.filter((s) => s.priority === "must").map(line),
+    nice: t.stats.filter((s) => s.priority === "nice").map(line),
+    niceAtLeast: t.niceAtLeast,
+    edited,
+  };
+}
+
 /** What the settings window shows. */
 export interface SettingsState {
   hotkey: string;
@@ -60,6 +103,8 @@ export interface SettingsState {
   level?: number;
   targets: { mode: "guide" | "custom"; customCount: number; editedCount: number };
   setupDone: boolean;
+  /** Tiers below the guide's roll that still count as a match. */
+  tierSlack: 0 | 1 | 2;
   guide?: {
     title: string;
     className?: string;
@@ -77,7 +122,7 @@ export interface SettingsState {
     };
     selection: Selection;
     current: { key: string; label: string; treeSpecIndex: number; itemSetId: number; skillSetId: number; configSetId: number };
-    slots: { slot: string; item: string; rarity: string }[];
+    slots: { slot: string; item: string; rarity: string; target?: TargetSummary }[];
     warnings: string[];
   };
   lastError?: string;
@@ -120,7 +165,7 @@ export class GuideState {
       guideAvailable: !!this.build,
       loadoutLabel: this.loadout ? cleanLabel(this.loadout.label) : undefined,
       customCount: Object.keys(s.customTargets ?? {}).length,
-      slots: editorSlots(EDITOR_SLOTS, mode, this.guideTargets, this.edits(), s.customTargets ?? {}),
+      slots: editorSlots(gameEditorSlots(), mode, this.guideTargets, this.edits(), s.customTargets ?? {}),
     };
   }
 
@@ -194,9 +239,20 @@ export class GuideState {
   }
 
   async importGuide(input: string): Promise<void> {
-    const res = await importBuild(input);
-    const sourceLabel = res.source.kind === "url" ? res.source.site : res.source.kind === "code" ? "PoB code" : "PoB XML";
-    const guide: StoredGuide = { input: res.source.kind === "url" ? input.trim() : "", sourceLabel, xml: res.xml, hash: res.hash, importedAt: new Date().toISOString() };
+    this.adopt(await importBuild(input), input);
+  }
+
+  /** PoE2 Build Planner files of one guide (each file a loadout). */
+  async importGuideFiles(files: { name: string; text: string }[], label: string): Promise<void> {
+    this.adopt(await importBuildFiles(files), "", `Build Planner: ${label}`.slice(0, 280));
+  }
+
+  private adopt(res: Awaited<ReturnType<typeof importBuild>>, input: string, label?: string): void {
+    const s = res.source;
+    const sourceLabel =
+      label ?? (s.kind === "url" ? s.site : s.kind === "guide" ? `${s.site} guide` : s.kind === "buildFile" ? "Build Planner files" : s.kind === "code" ? "PoB code" : "PoB XML");
+    const keepInput = s.kind === "url" || s.kind === "guide";
+    const guide: StoredGuide = { input: keepInput ? input.trim() : "", sourceLabel, xml: res.xml, hash: res.hash, importedAt: new Date().toISOString() };
     this.build = res.build;
     const sel: Selection = res.build.activeLoadoutKey
       ? { kind: "loadout", key: res.build.activeLoadoutKey }
@@ -277,12 +333,56 @@ export class GuideState {
         : { kind: "message", title: "Nothing to compare", message: custom ? "Your item list has no slots yet. Add some in Settings → Item targets." : "The guide's gear has no slots left to check.", hotkey };
     }
     const where = custom ? "your item list" : `the guide's "${cleanLabel(this.loadout?.label ?? "")}" gear`;
-    const check = checkAgainstTargets(itemText, this.targets);
+    const check = checkAgainstTargets(itemText, this.targets, undefined, { tierSlack: this.tierSlack() });
     if (check.results.length === 0) {
       const cls = check.itemClass ? `This ${check.itemClass.toLowerCase()}` : "This item";
       return { kind: "message", title: "Nothing to compare", message: `${cls} has no slot in ${where}.`, hotkey };
     }
     return { kind: "result", loadout: custom ? "Your targets" : cleanLabel(this.loadout?.label ?? ""), guide: custom ? "Your targets" : this.guideTitle(), results: check.results, hotkey };
+  }
+
+  /**
+   * Bases and uniques for the loot filter: what items are checked against now (the guide's
+   * gear with your edits, or your own list).
+   */
+  filterSources(): { sources: FilterSources; label: string } | undefined {
+    const targets = Object.values(this.targets);
+    if (!targets.length) return undefined;
+    const bases: string[] = [];
+    const uniques: { name: string; base: string }[] = [];
+    for (const t of targets) {
+      if (t.unique) {
+        const base = t.guideItem?.baseType;
+        if (base) uniques.push({ name: t.unique, base });
+      } else {
+        bases.push(...(t.baseTypes ?? []));
+      }
+    }
+    const label = this.mode() === "custom" ? "your item list" : `the guide's "${cleanLabel(this.loadout?.label ?? "")}" gear (${this.guideTitle()})`;
+    return { sources: { bases, uniques }, label };
+  }
+
+  /** The guide build for Path of Building, switched to the picked loadout. */
+  pobTarget(): GuidePobTarget | undefined {
+    const g = this.store.get().guide;
+    const l = this.loadout;
+    if (!this.build || !g || !l) return undefined;
+    return {
+      label: `Guide build · ${this.guideTitle()}`,
+      xml: g.xml,
+      hash: `${g.hash}:${l.treeSpecIndex}:${l.itemSetId}:${l.skillSetId}:${l.configSetId}`,
+      sets: [l.treeSpecIndex, l.itemSetId, l.skillSetId, l.configSetId],
+      build: this.build,
+      loadout: l,
+    };
+  }
+
+  tierSlack(): 0 | 1 | 2 {
+    return this.store.get().tierSlack ?? DEFAULT_TIER_SLACK;
+  }
+
+  setTierSlack(v: 0 | 1 | 2): void {
+    this.store.update({ tierSlack: v });
   }
 
   private guideTitle(): string {
@@ -298,6 +398,7 @@ export class GuideState {
       level: s.level,
       targets: { mode: this.mode(), customCount: Object.keys(s.customTargets ?? {}).length, editedCount: Object.keys(this.edits()).length },
       setupDone: !!s.setupDone,
+      tierSlack: this.tierSlack(),
       ...(lastError ? { lastError } : {}),
     };
     const b = this.build;
@@ -325,8 +426,9 @@ export class GuideState {
         current: { key: l.key, label: cleanLabel(l.label), treeSpecIndex: l.treeSpecIndex, itemSetId: l.itemSetId, skillSetId: l.skillSetId, configSetId: l.configSetId },
         slots: equippedItems(b, l).map(({ slot, item }) => ({
           slot,
-          item: item.parsed ? (item.parsed.baseType && item.parsed.baseType !== item.parsed.name ? `${item.parsed.name}, ${item.parsed.baseType}` : item.parsed.name) : "(unreadable)",
+          item: item.parsed ? gearName(item.parsed) : "(unreadable)",
           rarity: item.parsed?.rarity ?? "?",
+          ...(this.targets[slot] ? { target: targetSummary(this.targets[slot]!, this.mode() === "custom" || slot in this.edits()) } : {}),
         })),
         warnings: b.warnings.map((w) => w.message),
       },

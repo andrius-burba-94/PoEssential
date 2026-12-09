@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'">
+<title>PoEssential</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="chooser.css">
+</head>
+<body>
+<main class="chooser" aria-labelledby="chooser-h">
+  <h1 id="chooser-h"><span id="brand-mark"></span>PoEssential</h1>
+  <p class="question">Which game are you playing?</p>
+  <div class="games">
+    <button id="pick-poe1" class="game" type="button" data-game="poe1">
+      <span class="game-name">Path of Exile</span>
+      <span class="game-note">PoE1 · Path of Building Community</span>
+    </button>
+    <button id="pick-poe2" class="game" type="button" data-game="poe2">
+      <span class="game-name">Path of Exile 2</span>
+      <span class="game-note">PoE2 · Path of Building (PoE2)</span>
+    </button>
+  </div>
+  <label class="check"><input id="remember" type="checkbox"><span>Don't ask again (switch any time from the tray icon)</span></label>
+  <p class="hint">Each game keeps its own guides, characters and settings.</p>
+  <footer class="foot">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</footer>
+</main>
+<script type="module" src="chooser.js"></script>
+</body>
+</html>

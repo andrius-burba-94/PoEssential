@@ -2,8 +2,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
-import { getLoadout, importBuild, itemContext, parseBuildXml, parseItemText, skillsInSlot, type PobBuild } from "@poe-build-checker/importer";
-import { appConfig } from "./config.js";
+import { equippedItems, getLoadout, importBuild, itemContext, parseBuildXml, parseItemText, skillsInSlot, type Loadout, type PobBuild } from "@poe-build-checker/importer";
+import type { FilterSources } from "./lootFilter.js";
+import { engineListUrl } from "./config.js";
+import { game } from "./game.js";
 import { paths } from "./paths.js";
 import { findPobInstall, PobEngine, type EngineStatus } from "./pob/engine.js";
 import { EngineManager, type ManagedState } from "./pob/engineManager.js";
@@ -13,10 +15,39 @@ import { localFolder, type SettingsStore, type StoredCharacter } from "./store.j
 /** Which Path of Building does the calculations: PoEssential's own copy, or the player's install. */
 export type EngineSource = "managed" | "install";
 
+/** What items are compared against in PoB: "auto" = the character if there is one, else the guide. */
+export type CompareWith = "auto" | "character" | "guide";
+
+/** The guide build as PoB should load it: the guide's XML switched to the picked loadout. */
+export interface GuidePobTarget {
+  label: string;
+  xml: string;
+  /** Guide hash + loadout sets, so a different loadout reloads. */
+  hash: string;
+  /** PoB set ids: tree spec, item set, skill set, config set. */
+  sets: number[];
+  build: PobBuild;
+  loadout: Loadout;
+}
+
+interface PobTarget {
+  kind: "character" | "guide";
+  label: string;
+  xml: string;
+  hash: string;
+  sets?: number[];
+  build?: PobBuild;
+  loadout?: Loadout;
+}
+
 /** The "Your character · if equipped" part of the overlay. */
 export interface PobSection {
   state: "loading" | "ready" | "error" | "none";
   message?: string;
+  /** Whose numbers these are: the player's character or the guide build. */
+  comparing?: "character" | "guide";
+  /** The skill the DPS is for, e.g. "Cyclone". */
+  mainSkill?: string;
   character?: string;
   impact?: Impact;
   others?: { slot: string; summary: string }[];
@@ -27,6 +58,9 @@ export interface CharacterState {
   pobDir?: string;
   pobVersion?: string;
   engineSource: EngineSource;
+  /** What items are compared against now, and the player's choice. */
+  comparing?: { kind: "character" | "guide"; label: string; mainSkill?: string };
+  compareWith: CompareWith;
   /** The managed engine's download/update state. */
   managed: ManagedState;
   /** The player's own PoB install, if one was found (for the "use my install" option). */
@@ -42,9 +76,9 @@ export interface CharacterState {
   buildsDir: string;
 }
 
-/** PoB's default folder for saved builds. */
+/** PoB's default folder for saved builds (PoE2's Path of Building has its own). */
 export function pobBuildsDir(): string {
-  return join(homedir(), "Documents", "Path of Building", "Builds");
+  return join(homedir(), "Documents", game().pobUserFolder, "Builds");
 }
 
 interface BuildFile {
@@ -109,6 +143,9 @@ export class Character {
   private pob: { dir: string; version?: string } | undefined;
   private engineStatus: EngineStatus = { state: "off", reason: "No character yet." };
   private readonly manager: EngineManager;
+  private guideSource?: () => GuidePobTarget | undefined;
+  /** The main skill of the build loaded in PoB (from the last load or comparison). */
+  private mainSkill?: string;
 
   constructor(
     private readonly store: SettingsStore,
@@ -119,7 +156,7 @@ export class Character {
     this.manager = new EngineManager({
       enginesDir: options.enginesDir ?? paths.enginesDir(),
       builtinListPath: paths.builtinEngines(),
-      ...(appConfig().engineListUrl ? { remoteListUrl: appConfig().engineListUrl } : {}),
+      ...(engineListUrl() ? { remoteListUrl: engineListUrl() } : {}),
       log,
       onChange: () => this.onChange(),
       onSwitch: () => this.retarget(),
@@ -170,7 +207,24 @@ export class Character {
       : { state: "off", reason: this.source() === "install" ? "Path of Building isn't installed (or wasn't found)." : "Path of Building is being set up." };
     this.log("pob-target", { source: this.source(), dir: next?.dir, version: next?.version });
     this.onChange();
-    if (reload && this.active()) void this.load();
+    if (reload && this.target()) void this.load();
+  }
+
+  /** The active character's gear, for the loot filter: bases of rares/magic/normal items, and uniques. */
+  filterSources(): { sources: FilterSources; label: string } | undefined {
+    const c = this.active();
+    const build = c ? this.buildOf(c) : undefined;
+    const loadout = build ? getLoadout(build) : undefined;
+    if (!c || !build || !loadout) return undefined;
+    const bases: string[] = [];
+    const uniques: { name: string; base: string }[] = [];
+    for (const { item } of equippedItems(build, loadout)) {
+      const p = item.parsed;
+      if (!p?.baseType) continue;
+      if (p.rarity === "UNIQUE" || p.rarity === "RELIC") uniques.push({ name: p.name, base: p.baseType });
+      else bases.push(p.baseType);
+    }
+    return { sources: { bases, uniques }, label: `your character (${c.sourceLabel})` };
   }
 
   /** Starts PoB in a freshly downloaded folder and checks it answers. */
@@ -293,7 +347,7 @@ export class Character {
     this.store.update({ characters: next, activeCharacterId: s.activeCharacterId === id ? next[0]?.id : s.activeCharacterId });
     this.builds.delete(id);
     this.onChange();
-    if (this.active()) void this.load();
+    void this.load();
   }
 
   /** Undo the last removal. */
@@ -359,12 +413,53 @@ export class Character {
     return this.engine;
   }
 
-  private async load(): Promise<void> {
+  // ---- What items are compared against: the player's character or the guide build ----
+
+  /** Where the guide build comes from (set by main: the imported guide and the picked loadout). */
+  setGuideSource(fn: () => GuidePobTarget | undefined): void {
+    this.guideSource = fn;
+  }
+
+  compareWith(): CompareWith {
+    return this.store.get().pobCompare ?? "auto";
+  }
+
+  setCompareWith(v: CompareWith): void {
+    this.store.update({ pobCompare: v });
+    this.onChange();
+    void this.load();
+  }
+
+  /** The guide or loadout changed: load the new build in the background if it's what's compared. */
+  targetChanged(): void {
+    if (this.target()?.kind === "guide") void this.load();
+    this.onChange();
+  }
+
+  /** Character if there is one (or if chosen), else the guide build. */
+  private target(): PobTarget | undefined {
+    const pref = this.compareWith();
     const c = this.active();
+    const g = this.guideSource?.();
+    const asCharacter = (): PobTarget | undefined => {
+      if (!c) return undefined;
+      const build = this.buildOf(c);
+      const loadout = build ? getLoadout(build) : undefined;
+      return { kind: "character", label: c.sourceLabel, xml: c.xml, hash: c.hash, build, loadout };
+    };
+    const asGuide = (): PobTarget | undefined => (g ? { kind: "guide", label: g.label, xml: g.xml, hash: g.hash, sets: g.sets, build: g.build, loadout: g.loadout } : undefined);
+    if (pref === "guide") return asGuide() ?? asCharacter();
+    if (pref === "character") return asCharacter() ?? asGuide();
+    return asCharacter() ?? asGuide();
+  }
+
+  private async load(): Promise<void> {
+    const t = this.target();
     const engine = this.getEngine();
-    if (!c || !engine) return;
+    if (!t || !engine) return;
     try {
-      await engine.loadCharacter(c.xml, c.hash, c.sourceLabel);
+      const res = await engine.loadCharacter(t.xml, t.hash, t.label, t.sets);
+      if (res.mainSkill) this.mainSkill = res.mainSkill;
     } catch (err) {
       this.log("character-load-failed", String(err));
     }
@@ -386,10 +481,13 @@ export class Character {
     const active = this.active();
     const ab = active ? this.buildOf(active) : undefined;
     const install = findPobInstall(this.store.get().pobDir);
+    const t = this.target();
     return {
       pobDir: this.pob?.dir,
       pobVersion: this.engine?.version ?? this.pob?.version,
       engineSource: this.source(),
+      ...(t ? { comparing: { kind: t.kind, label: t.label, ...(this.mainSkill ? { mainSkill: this.mainSkill } : {}) } } : {}),
+      compareWith: this.compareWith(),
       managed: this.manager.state(),
       ...(install ? { install } : {}),
       engine: this.engineStatus,
@@ -413,11 +511,14 @@ export class Character {
 
   /** Placeholder shown with the guide check while PoB calculates (or why it can't). */
   initialSection(): PobSection | undefined {
-    if (!this.active()) return undefined;
+    const t = this.target();
+    if (!t) return undefined;
+    const who = { comparing: t.kind, character: t.label } as const;
     if (!this.pob) {
-      if (this.source() === "install") return { state: "none", message: "Path of Building wasn't found. Locate it in Settings, or let PoEssential use its own copy." };
+      if (this.source() === "install") return { ...who, state: "none", message: "Path of Building wasn't found. Locate it in Settings, or let PoEssential use its own copy." };
       const m = this.manager.state();
       return {
+        ...who,
         state: "none",
         message:
           m.state === "downloading"
@@ -425,37 +526,43 @@ export class Character {
             : m.message ?? "Path of Building is being set up. DPS / life / EHP changes appear once it's ready.",
       };
     }
-    if (this.engineStatus.state === "error") return { state: "error", message: this.engineStatus.reason };
-    return { state: "loading", message: this.engineStatus.state === "ready" ? "Calculating with Path of Building…" : "Path of Building is starting…" };
+    if (this.engineStatus.state === "error") return { ...who, state: "error", message: this.engineStatus.reason };
+    return { ...who, state: "loading", message: this.engineStatus.state === "ready" ? "Calculating with Path of Building…" : "Path of Building is starting…" };
   }
 
-  /** What equipping the item would do to the active character, according to PoB. */
+  /** What equipping the item would do to the character (or the guide build), according to PoB. */
   async compare(itemText: string, preferredSlot?: string): Promise<PobSection> {
     this.syncFromFile();
-    const c = this.active();
+    const t = this.target();
     const engine = this.getEngine();
-    if (!c || !engine) return { state: "none" };
+    if (!t || !engine) return { state: "none" };
+    const who = { comparing: t.kind, character: t.label } as const;
+    const noSlot = t.kind === "guide" ? "The guide build has no slot for this item." : "Your character has no slot for this item.";
     try {
-      await engine.loadCharacter(c.xml, c.hash, c.sourceLabel);
+      const loaded = await engine.loadCharacter(t.xml, t.hash, t.label, t.sets);
+      if (loaded.mainSkill) this.mainSkill = loaded.mainSkill;
       const cmp = await engine.compare(itemText);
-      if (!cmp.ok) return { state: "error", character: c.sourceLabel, message: friendlyPobError(cmp.error ?? "") };
+      if (cmp.mainSkill) this.mainSkill = cmp.mainSkill;
+      const skill = this.mainSkill ? { mainSkill: this.mainSkill } : {};
+      if (!cmp.ok) return { ...who, ...skill, state: "error", message: friendlyPobError(cmp.error ?? "") };
       const chosen = pickSlot(cmp, preferredSlot);
-      if (!chosen) return { state: "error", character: c.sourceLabel, message: "Your character has no slot for this item." };
-      const impact = impactFor(cmp.base, chosen, this.socketInfo(c, itemText, chosen.slot));
+      if (!chosen) return { ...who, ...skill, state: "error", message: noSlot };
+      const impact = impactFor(cmp.base, chosen, this.socketInfo(t, itemText, chosen.slot));
       const others = cmp.results.filter((r) => r !== chosen).map((r) => ({ slot: r.slot, summary: impactFor(cmp.base, r).summary }));
-      return { state: "ready", character: c.sourceLabel, impact, others };
+      return { ...who, ...skill, state: "ready", impact, others };
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
       this.log("pob-compare-failed", raw);
-      return { state: "error", character: c.sourceLabel, message: friendlyPobError(raw) };
+      return { ...who, state: "error", message: friendlyPobError(raw) };
     }
   }
 
-  private socketInfo(c: StoredCharacter, itemText: string, slot: string) {
-    const build = this.buildOf(c);
-    if (!build) return undefined;
-    const loadout = getLoadout(build);
-    if (!loadout) return undefined;
+  private socketInfo(t: PobTarget, itemText: string, slot: string) {
+    // PoE2 gear has no gem links (supports go in the skill gems themselves).
+    if (!game().poe1Mechanics) return undefined;
+    const build = t.build;
+    const loadout = t.loadout;
+    if (!build || !loadout) return undefined;
     const groups = skillsInSlot(build, loadout, slot)
       .filter((s) => s.enabled && !s.source)
       .map((s) => ({ gems: s.gems.filter((g) => g.enabled).length, label: s.label || s.gems[0]?.nameSpec || "gem" }))

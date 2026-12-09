@@ -35,6 +35,8 @@ const KNOWN_SPECS = new Set([
   "Str", "Strength", "Dex", "Dexterity", "Int", "Intelligence", "Critical Strike Range", "Attacks per Second",
   "Weapon Range", "Critical Strike Chance", "Physical Damage", "Elemental Damage", "Chaos Damage",
   "Chance to Block", "Block chance", "Item Class", "Rarity", "Map Tier", "Stack Size",
+  // PoE2
+  "Requires", "Grants Skill", "Spirit", "Critical Hit Chance", "Reload Time", "Reservation", "Waystone Tier",
 ]);
 
 const FLAG_LINES: Record<string, keyof ParsedItem> = {
@@ -43,6 +45,10 @@ const FLAG_LINES: Record<string, keyof ParsedItem> = {
   "Fractured Item": "fractured",
   "Synthesised Item": "synthesised",
   Unidentified: "unidentified",
+  // PoE2: a sanctified item can't be modified any more, like a corrupted one.
+  Sanctified: "corrupted",
+  // PoE2: some uniques can never be changed.
+  Unmodifiable: "corrupted",
 };
 
 /** Real items are a few KB with lines under ~300 characters; anything far larger is not an item. */
@@ -73,7 +79,7 @@ export function parseItemText(raw: string): ParsedItem {
   if (lines[i] === "--------") i++;
   const name = lines[i];
   if (!name) throw new Error("The item has no name line.");
-  const unidentified = lines.includes("Unidentified");
+  const unidentified = lines.some((l) => /^Unidentified( \(Tier \d+\))?$/.test(l));
 
   let baseType: string | undefined;
   if (rarity === "NORMAL" || rarity === "MAGIC" || unidentified) {
@@ -111,6 +117,7 @@ export function parseItemText(raw: string): ParsedItem {
   let sectionHasExplicit = false;
   // Advanced-copy header state for the following mod line(s).
   let header: Partial<ModLine> | null = null;
+  let headers = 0;
 
   for (; i < lines.length; i++) {
     const line = lines[i]!;
@@ -122,7 +129,7 @@ export function parseItemText(raw: string): ParsedItem {
       header = null;
       continue;
     }
-    const flag = FLAG_LINES[line];
+    const flag = FLAG_LINES[line] ?? (/^Unidentified \(Tier \d+\)$/.test(line) ? "unidentified" : undefined);
     if (flag) {
       (item as unknown as Record<string, unknown>)[flag] = true;
       continue;
@@ -139,7 +146,7 @@ export function parseItemText(raw: string): ParsedItem {
       continue;
     }
     if (line.startsWith("{ ")) {
-      header = parseAdvancedHeader(line);
+      header = { ...parseAdvancedHeader(line), affixGroup: ++headers };
       inModSections = true;
       continue;
     }
@@ -190,6 +197,17 @@ function applySpec(item: ParsedItem, name: string, val: string, setImplicits: (n
     case "Level":
       item.requirements.level = num(val);
       break;
+    case "Requires": {
+      // PoE2: "Requires: Level 65, 121 (unmet) Str" or "Requires: 78 (unmet) Intelligence".
+      const v = val.replace(/ \(unmet\)/g, "");
+      const level = /Level (\d+)/.exec(v)?.[1];
+      if (level) item.requirements.level = Number(level);
+      for (const m of v.matchAll(/(\d+) (Str|Dex|Int)\w*/g)) {
+        const key = m[2]!.toLowerCase() as "str" | "dex" | "int";
+        item.requirements[key] = Number(m[1]);
+      }
+      break;
+    }
     case "Requires Level": {
       item.requirements.level = num(val);
       for (const m of val.matchAll(/(\d+) (Str|Dex|Int)/g)) {
@@ -266,6 +284,7 @@ function parseAdvancedHeader(line: string): Partial<ModLine> {
   if (/Suffix Modifier/i.test(body)) h.affix = "suffix";
   if (/Master Crafted/i.test(body)) h.crafted = true;
   if (/Fractured/i.test(body)) h.fractured = true;
+  if (/Desecrated/i.test(body)) h.desecrated = true;
   const name = /Modifier "([^"]*)"/.exec(body)?.[1];
   if (name) h.affixName = name;
   const tier = /\((?:Tier|Rank): (\d+)\)/.exec(body)?.[1];
@@ -325,6 +344,11 @@ function parseModLine(rawLine: string, section: ModLine["section"], header: Part
     [/ \(enchant\)$/, (m) => (m.section = "enchant")],
     [/ \(crafted\)$/, (m) => (m.crafted = true)],
     [/ \(fractured\)$/, (m) => (m.fractured = true)],
+    // PoE2: augments in the item's sockets, and desecrated affixes.
+    [/ \((added )?rune\)$/, (m) => (m.section = "rune")],
+    [/ \(desecrated\)$/, (m) => (m.desecrated = true)],
+    // PoE2 advanced copy: "Cannot Leech Mana — Unscalable Value" (the value can't be scaled).
+    [/ [—–-] Unscalable Value$/, () => undefined],
     [/ \((scourge|crucible)\)$/, () => flags.push("scourge-or-crucible")],
   ];
   for (const [re, apply] of suffixes) {

@@ -1,14 +1,23 @@
 import { decodeBuildCode } from "./codec.js";
+import { currentGame } from "./game.js";
+import { guideFromBuildFiles, parseBuildFile } from "./guides/buildFile.js";
+import { MAXROLL_GUIDE_URL, MAXROLL_PLANNER_URL, maxrollFromPlannerHtml, maxrollPlannerId } from "./guides/maxroll.js";
+import { MOBALYTICS_URL, mobalyticsFromHtml } from "./guides/mobalytics.js";
+import { guideToPobXml } from "./guides/toPob.js";
 import { BuildImportError } from "./errors.js";
 import type { PobBuild } from "./model.js";
 import { parseBuildXml } from "./parseBuild.js";
-import { BUILD_SITES, looksLikeUrl, resolveBuildSite } from "./sites.js";
+import { buildSites, looksLikeUrl, resolveBuildSite } from "./sites.js";
 import { MAX_XML_CHARS } from "./xmltree.js";
 
 export type BuildSource =
   | { kind: "url"; site: string; url: string; rawUrl: string }
   | { kind: "code" }
-  | { kind: "xml" };
+  | { kind: "xml" }
+  /** A guide page (Mobalytics, Maxroll) rebuilt as a PoB build. */
+  | { kind: "guide"; site: string; url: string }
+  /** In-game Build Planner files (PoE2), rebuilt as a PoB build. */
+  | { kind: "buildFile"; files: string[] };
 
 export interface ImportResult {
   build: PobBuild;
@@ -60,9 +69,11 @@ export async function importBuild(input: string, options: ImportOptions = {}): P
   if (!t) throw new BuildImportError("EMPTY_INPUT", "Paste a PoB code, a build link or build XML.");
   if (detectInputKind(t) !== "url") return importBuildFromText(t);
 
+  const page = await importGuidePage(t, options);
+  if (page) return page;
   const resolved = resolveBuildSite(t);
   if (!resolved) {
-    const names = BUILD_SITES.map((s) => s.name).join(", ");
+    const names = buildSites().map((s) => s.name).join(", ");
     throw new BuildImportError("UNSUPPORTED_URL", `That link isn't from a supported build site (${names}).`);
   }
   const body = await download(resolved.rawUrl, resolved.site.name, options);
@@ -84,13 +95,53 @@ export async function importBuild(input: string, options: ImportOptions = {}): P
   return finish(xml, { kind: "url", site: resolved.site.name, url: t, rawUrl: resolved.rawUrl });
 }
 
-async function download(url: string, siteName: string, options: ImportOptions): Promise<string> {
+/** Largest guide page accepted (the build data is embedded in the page). */
+export const MAX_PAGE_BYTES = 24 * 1024 * 1024;
+
+/**
+ * PoE2 guide pages without a PoB export: Mobalytics builds, Maxroll build guides and planners.
+ * Returns undefined for other links.
+ */
+async function importGuidePage(url: string, options: ImportOptions): Promise<ImportResult | undefined> {
+  const u = url.trim().replace(/[?#].*$/, "");
+  const site = MOBALYTICS_URL.test(u) ? "Mobalytics" : MAXROLL_GUIDE_URL.test(u) || MAXROLL_PLANNER_URL.test(u) ? "Maxroll" : undefined;
+  if (!site) return undefined;
+  if (currentGame() !== "poe2") {
+    throw new BuildImportError("UNSUPPORTED_URL", `${site} guide links work for Path of Exile 2 builds. For PoE1, use the guide's Path of Building link or code.`);
+  }
+  const page = { ...options, maxBytes: MAX_PAGE_BYTES };
+  if (site === "Mobalytics") {
+    const res = mobalyticsFromHtml(await download(u, site, page), u);
+    if (res.kind === "code") {
+      // The guide has its own PoB export: use it as is.
+      return finish(decodeBuildCode(res.code), { kind: "guide", site, url: u });
+    }
+    return finish(guideToPobXml(res.guide), { kind: "guide", site, url: u });
+  }
+  let plannerUrl = u;
+  if (MAXROLL_GUIDE_URL.test(u)) {
+    const id = maxrollPlannerId(await download(u, site, page));
+    if (!id) throw new BuildImportError("NOT_A_BUILD", "That Maxroll guide doesn't link a PoE2 planner PoEssential can read.");
+    plannerUrl = `https://maxroll.gg/poe2/planner/${id}`;
+  }
+  const guide = maxrollFromPlannerHtml(await download(plannerUrl, site, page), u);
+  return finish(guideToPobXml(guide), { kind: "guide", site, url: u });
+}
+
+/** Imports PoE2 Build Planner (.build) files of one guide: each file is a loadout. */
+export async function importBuildFiles(files: { name: string; text: string }[]): Promise<ImportResult> {
+  if (currentGame() !== "poe2") throw new BuildImportError("NOT_A_BUILD", "Build Planner files are for Path of Exile 2.");
+  const parsed = files.slice(0, 30).map((f) => parseBuildFile(f.text, f.name));
+  return finish(guideToPobXml(guideFromBuildFiles(parsed)), { kind: "buildFile", files: files.map((f) => f.name) });
+}
+
+async function download(url: string, siteName: string, options: ImportOptions & { maxBytes?: number }): Promise<string> {
   const doFetch = options.fetch ?? globalThis.fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 15000);
   try {
     const res = await doFetch(url, {
-      headers: { "User-Agent": options.userAgent ?? DEFAULT_USER_AGENT, Accept: "text/plain, */*" },
+      headers: { "User-Agent": options.userAgent ?? DEFAULT_USER_AGENT, Accept: "text/plain, text/html, */*" },
       signal: controller.signal,
       redirect: "follow",
     });
@@ -98,7 +149,7 @@ async function download(url: string, siteName: string, options: ImportOptions): 
       const hint = res.status === 404 ? " The build may have been deleted or the link is wrong." : "";
       throw new BuildImportError("DOWNLOAD_FAILED", `${siteName} answered ${res.status} ${res.statusText}.${hint}`);
     }
-    return await readCapped(res, siteName);
+    return await readCapped(res, siteName, options.maxBytes ?? MAX_DOWNLOAD_BYTES);
   } catch (err) {
     if (err instanceof BuildImportError) throw err;
     const aborted = err instanceof Error && err.name === "AbortError";
@@ -113,13 +164,13 @@ async function download(url: string, siteName: string, options: ImportOptions): 
 }
 
 /** Reads a response body, giving up once it passes MAX_DOWNLOAD_BYTES. */
-async function readCapped(res: Response, siteName: string): Promise<string> {
+async function readCapped(res: Response, siteName: string, maxBytes: number): Promise<string> {
   const tooLarge = () => new BuildImportError("DOWNLOAD_FAILED", `${siteName} sent far more data than a build, so it wasn't used.`);
   const declared = Number(res.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_DOWNLOAD_BYTES) throw tooLarge();
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge();
   if (!res.body) {
     const text = await res.text();
-    if (text.length > MAX_DOWNLOAD_BYTES) throw tooLarge();
+    if (text.length > maxBytes) throw tooLarge();
     return text;
   }
   const reader = res.body.getReader();
@@ -129,7 +180,7 @@ async function readCapped(res: Response, siteName: string): Promise<string> {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_DOWNLOAD_BYTES) {
+    if (total > maxBytes) {
       await reader.cancel().catch(() => undefined);
       throw tooLarge();
     }

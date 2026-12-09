@@ -1,0 +1,202 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFile, setGame, guideFromBuildFiles, guideToPobXml } from "../src/index.js";
+import { formatMod, maxrollFromPlannerHtml } from "../src/guides/maxroll.js";
+import { mobalyticsFromHtml } from "../src/guides/mobalytics.js";
+import { embeddedJson } from "../src/guides/pageData.js";
+import { guideData } from "../src/guides/data.js";
+
+/** A small Build Planner file in the official format (two variants of one guide). */
+const buildFile = (variant: string, extra: { passives?: unknown[]; mods?: string[] } = {}) =>
+  JSON.stringify({
+    author: "Tester",
+    link: "https://example.com/poe-2/builds/test-deadeye",
+    ascendancy: "Ranger1",
+    name: `${variant} - Test Deadeye`,
+    inventory_slots: [
+      { inventory_id: "Weapon1", additional_text: "Warmonger Bow\n1. Adds 20 to 40 Physical Damage", level_interval: [77, 100], slot_x: 0, slot_y: 0 },
+      { inventory_id: "Helm1", additional_text: ["Ancestral Tiara", ...(extra.mods ?? ["1. +42 to maximum Life", "2. +41% to Fire Resistance"])].join("\n"), level_interval: [80, 100], slot_x: 0, slot_y: 0 },
+      { inventory_id: "Belt1", unique_name: "Headhunter", slot_x: 0, slot_y: 0 },
+      { inventory_id: "Ring1", additional_text: "Gold Ring\n1. +20% to Chaos Resistance", slot_x: 0, slot_y: 0 },
+      { inventory_id: "Flask1", additional_text: "Ultimate Life Flask\n1. 20% reduced Charges per use", slot_x: 0, slot_y: 0 },
+      { inventory_id: "Flask1", additional_text: "Ultimate Mana Flask\n1. 20% reduced Charges per use", slot_x: 0, slot_y: 0 },
+      { inventory_id: "Charm1", additional_text: "Thawing Charm\n1. 26% increased Duration", slot_x: 0, slot_y: 0 },
+      { inventory_id: "Charm1", unique_name: "Nascent Hope", slot_x: 0, slot_y: 0 },
+    ],
+    passives: extra.passives ?? [{ id: "evasion11" }, { id: "evasion12" }, { id: "daze_7", weapon_set: 1 }, { id: "daze_7", weapon_set: 2 }, { id: "criticals13", weapon_set: 2 }],
+    skills: [
+      { id: "Metadata/Items/Gem/SkillGemIceShot", level_interval: [31, 100], support_skills: [{ id: "Metadata/Items/Gems/SupportGemFork" }] },
+    ],
+  });
+
+describe("guide imports (PoE2)", () => {
+  beforeAll(() => setGame("poe2"));
+  afterAll(() => setGame("poe1"));
+
+  it("reads a Build Planner file: slots, mods, uniques, passives, gems", () => {
+    const f = parseBuildFile(buildFile("Endgame"), "a.build");
+    expect(f.ascendancy).toBe("Ranger1");
+    expect(f.unknownPassives).toBe(0);
+    const v = f.variant;
+    expect(v.items.map((i) => i.slot)).toEqual(["Weapon 1", "Helmet", "Belt", "Ring 1", "Flask 1", "Flask 2", "Charm 1", "Charm 2"]);
+    expect(v.items[1]).toMatchObject({ rarity: "RARE", base: "Ancestral Tiara", explicits: ["+42 to maximum Life", "+41% to Fire Resistance"], levelRange: { min: 80, max: 100 } });
+    expect(v.items[2]).toMatchObject({ rarity: "UNIQUE", name: "Headhunter" });
+    const ids = guideData().passiveIds;
+    // daze_7 is in both weapon sets: a normal passive. criticals13 is weapon set 2 only.
+    expect(v.passives).toContain(ids.daze_7);
+    expect(v.weaponSet1).toBeUndefined();
+    expect(v.weaponSet2).toEqual([ids.criticals13]);
+    expect(v.skills[0]!.gems.map((g) => g.ref)).toEqual(["Metadata/Items/Gem/SkillGemIceShot", "Metadata/Items/Gems/SupportGemFork"]);
+  });
+
+  it("refuses files that aren't Build Planner files", () => {
+    expect(() => parseBuildFile("not json", "x.build")).toThrowError(/isn't a Build Planner file/);
+    expect(() => parseBuildFile('{"hello":1}', "x.build")).toThrowError(/no gear, passives or skills/);
+  });
+
+  it("turns a guide into a PoB (PoE2) build with one loadout per file", () => {
+    const guide = guideFromBuildFiles([parseBuildFile(buildFile("Early"), "e.build"), parseBuildFile(buildFile("Endgame"), "g.build")]);
+    expect(guide.name).toBe("Test Deadeye");
+    const xml = guideToPobXml(guide);
+    expect(xml).toMatch(/^<\?xml[^]*<PathOfBuilding2>/);
+    expect(xml).toContain('ascendancyInternalId="Ranger1"');
+    expect(xml).toContain('<Item id="3" poessentialUnique="1">');
+    expect(xml).toContain('gemId="Metadata/Items/Gem/SkillGemIceShot" skillId="IceShotPlayer" nameSpec="Ice Shot"');
+    // Ring implicits come from the base.
+    expect(xml).toMatch(/Gold Ring\nItem Level: 82\nImplicits: 1\n\(6-15\)% increased Rarity of Items found/);
+  });
+
+  it("imports Build Planner files as a guide whose loadouts are the files", async () => {
+    const res = await importBuildFiles([
+      { name: "e.build", text: buildFile("Early") },
+      { name: "g.build", text: buildFile("Endgame", { mods: ["1. +90 to maximum Life"] }) },
+    ]);
+    expect(res.source).toEqual({ kind: "buildFile", files: ["e.build", "g.build"] });
+    expect(res.build.loadouts.map((l) => l.name)).toEqual(["Early", "Endgame"]);
+    const end = getLoadout(res.build, res.build.loadouts[1]!.key);
+    const helmet = equippedItems(res.build, end).find((e) => e.slot === "Helmet");
+    expect(helmet?.item.raw).toContain("+90 to maximum Life");
+    const belt = equippedItems(res.build, end).find((e) => e.slot === "Belt");
+    expect(belt?.item.raw).toMatch(/Rarity: UNIQUE\nHeadhunter\nHeavy Belt/);
+  });
+
+  it("finds embedded page JSON, braces inside strings included", () => {
+    const html = '<script>window.__X__ = {"a":"}{","b":{"c":[1,2]}};</script>';
+    expect(embeddedJson(html, "window.__X__")).toEqual({ a: "}{", b: { c: [1, 2] } });
+    expect(embeddedJson("<p>nothing</p>", "window.__X__")).toBeUndefined();
+  });
+
+  it("reads a Mobalytics guide page", () => {
+    const state = {
+      x: {
+        userGeneratedDocumentBySlug: {
+          data: {
+            data: {
+              name: "Sample Deadeye",
+              author: { name: "Someone" },
+              buildVariants: {
+                values: [
+                  {
+                    id: "v1",
+                    equipment: {
+                      mainHand: { set1: { commonItem: { name: "Warmonger Bow", isUnique: false, explicitDescriptions: [{ description: "Adds 20 to 40 Physical Damage" }] } } },
+                      belt: { uniqueItem: { name: "Headhunter", isUnique: true } },
+                    },
+                    skillGems: { gems: [{ activeSkill: { gemSlug: "iceshotplayer", name: "Ice Shot" }, subSkills: [{ gemSlug: "supportforkplayer" }] }] },
+                    passiveTree: {
+                      mainTree: { selectedSlugs: [`node-${guideData().passiveIds.evasion11}`] },
+                      ascendancyTree: { selectedSlugs: Object.entries(guideData().ascendancyNodes).filter(([, a]) => a === "Ranger1").slice(0, 2).map(([n]) => `node-${n}`) },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    };
+    const html = `<button data-key="v1" role="tab"><div>Endgame</div></button><script>window.__PRELOADED_STATE__=${JSON.stringify(state)};</script>`;
+    const res = mobalyticsFromHtml(html, "https://mobalytics.gg/poe-2/builds/sample");
+    expect(res.kind).toBe("guide");
+    if (res.kind !== "guide") return;
+    expect(res.guide).toMatchObject({ name: "Sample Deadeye", author: "Someone", ascendancy: "Ranger1", source: "Mobalytics" });
+    const v = res.guide.variants[0]!;
+    expect(v.title).toBe("Endgame");
+    expect(v.items).toEqual([
+      expect.objectContaining({ slot: "Weapon 1", rarity: "RARE", base: "Warmonger Bow", explicits: ["Adds 20 to 40 Physical Damage"] }),
+      expect.objectContaining({ slot: "Belt", rarity: "UNIQUE", name: "Headhunter" }),
+    ]);
+    expect(guideToPobXml(res.guide)).toContain('nameSpec="Fork"');
+  });
+
+  it("uses a Mobalytics guide's own PoB code when it has one", () => {
+    const state = { userGeneratedDocumentBySlug: { data: { data: { name: "Has PoB", pobCode: "eNqrVg", buildVariants: { values: [] } } } } };
+    const res = mobalyticsFromHtml(`<script>window.__PRELOADED_STATE__=${JSON.stringify(state)}</script>`, "https://mobalytics.gg/poe-2/builds/x");
+    expect(res).toEqual({ kind: "code", code: "eNqrVg", name: "Has PoB" });
+  });
+
+  it("formats Maxroll mod ids with their values", () => {
+    expect(formatMod("+(10-19) to maximum Life", [15])).toBe("+15 to maximum Life");
+    expect(formatMod("Adds (1-2) to (3-4) Fire Damage", [2, 4])).toBe("Adds 2 to 4 Fire Damage");
+  });
+
+  it("reads a Maxroll planner page", () => {
+    const life = Object.entries(guideData().modTexts).find(([, t]) => /^\+\(\d+-\d+\) to maximum Life$/.test(t))![0];
+    const ringPath = Object.entries(guideData().baseIds).find(([, n]) => n === "Gold Ring")![0];
+    const planner = {
+      planner: {
+        ascendancy: "Ranger1",
+        passives: { variants: [{ name: "Endgame", history: [guideData().passiveIds.evasion11, { id: guideData().passiveIds.criticals13, set: 2 }] }] },
+        equipment: { variants: [{ name: "Endgame", items: { Ring: 1, Belt: 2 } }] },
+        skills: { steps: [{ name: "Endgame", skills: [{ gems: [{ id: "Metadata/Items/Gems/SkillGemIceShot", level: 19 }] }] }] },
+      },
+      items: {
+        "1": { name: "Doom Loop", rarity: "rare", base: ringPath, ilvl: 81, mods: { implicit: {}, explicit: { [life]: { base_maximum_life: 55 } }, enchant: {} } },
+        "2": { name: "Headhunter", rarity: "unique", base: "Metadata/Items/Belts/Whatever" },
+      },
+    };
+    const ctx = { state: { loaderData: { "poe2-planner-by-id": { profile: { name: "Maxroll Deadeye", data: JSON.stringify(planner) } } } } };
+    const g = maxrollFromPlannerHtml(`<script>window.__remixContext = ${JSON.stringify(ctx)};</script>`, "https://maxroll.gg/poe2/planner/abc");
+    expect(g).toMatchObject({ name: "Maxroll Deadeye", ascendancy: "Ranger1", source: "Maxroll" });
+    const v = g.variants[0]!;
+    expect(v.weaponSet2).toEqual([guideData().passiveIds.criticals13]);
+    expect(v.items[0]).toMatchObject({ slot: "Ring 1", base: "Gold Ring", name: "Doom Loop", explicits: ["+55 to maximum Life"], itemLevel: 81 });
+    expect(v.items[1]).toMatchObject({ slot: "Belt", rarity: "UNIQUE", name: "Headhunter" });
+    expect(v.skills[0]!.gems[0]).toEqual({ ref: "Metadata/Items/Gems/SkillGemIceShot", level: 19 });
+  });
+
+  it("imports a Maxroll guide link through its planner", async () => {
+    const planner = {
+      planner: {
+        ascendancy: "Ranger1",
+        passives: { variants: [{ name: "Endgame", history: [guideData().passiveIds.evasion11] }] },
+        equipment: { variants: [{ name: "Endgame", items: { Belt: 2 } }] },
+        skills: { steps: [] },
+      },
+      items: { "2": { name: "Headhunter", rarity: "unique" } },
+    };
+    const ctx = { state: { loaderData: { "poe2-planner-by-id": { profile: { name: "Planner", data: JSON.stringify(planner) } } } } };
+    const pages: Record<string, string> = {
+      "https://maxroll.gg/poe2/build-guides/test-guide": '<a href="https://maxroll.gg/poe2/planner/xy12">Planner</a>',
+      "https://maxroll.gg/poe2/planner/xy12": `<script>window.__remixContext = ${JSON.stringify(ctx)};</script>`,
+    };
+    const fetched: string[] = [];
+    const fakeFetch = (async (url: string) => {
+      fetched.push(url);
+      const body = pages[url];
+      return new Response(body ?? "", { status: body ? 200 : 404 });
+    }) as typeof fetch;
+    const res = await importBuild("https://maxroll.gg/poe2/build-guides/test-guide", { fetch: fakeFetch });
+    expect(fetched).toEqual(["https://maxroll.gg/poe2/build-guides/test-guide", "https://maxroll.gg/poe2/planner/xy12"]);
+    expect(res.source).toEqual({ kind: "guide", site: "Maxroll", url: "https://maxroll.gg/poe2/build-guides/test-guide" });
+    expect(res.build.meta.ascendClassName).toBe("Deadeye");
+  });
+
+  it("guide links are PoE2 only", async () => {
+    setGame("poe1");
+    try {
+      await expect(importBuild("https://mobalytics.gg/poe-2/builds/x", { fetch: (async () => new Response("")) as typeof fetch })).rejects.toThrowError(/Path of Exile 2/);
+    } finally {
+      setGame("poe2");
+    }
+  });
+});

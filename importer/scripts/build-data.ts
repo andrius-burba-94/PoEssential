@@ -1,19 +1,34 @@
 /**
- * Builds the compact stat data the app ships with, from RePoE's PoE1 export
- * (https://repoe-fork.github.io/). Run once per league:
- *   npx tsx scripts/build-data.ts            (downloads missing RePoE files into data/repoe/)
- *   npx tsx scripts/build-data.ts --refresh  (downloads them again)
- * Output: data/generated/{stats,mods,bases,item-classes}.json
+ * Builds the compact stat data the app ships with, from RePoE's exports
+ * (https://repoe-fork.github.io/ for PoE1, https://repoe-fork.github.io/poe2/ for PoE2).
+ * Run once per league:
+ *   npx tsx scripts/build-data.ts                    PoE1 (downloads missing RePoE files into data/repoe/)
+ *   npx tsx scripts/build-data.ts --game poe2        PoE2 (data/repoe-poe2/)
+ *   ... --refresh                                    downloads them again
+ * Output: data/generated/ (PoE1) or data/generated-poe2/ (PoE2): {stats,mods,bases,item-classes}.json
  *
  * The app never downloads game data at runtime, and never calls the trade site's API.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+const gameArg = process.argv[process.argv.indexOf("--game") + 1];
+const GAME: "poe1" | "poe2" = process.argv.includes("--game") && gameArg === "poe2" ? "poe2" : "poe1";
+if (process.argv.includes("--game") && gameArg !== "poe1" && gameArg !== "poe2") throw new Error("--game must be poe1 or poe2");
+const POE2 = GAME === "poe2";
+
 const ROOT = join(import.meta.dirname, "..");
-const RAW = join(ROOT, "data", "repoe");
-const OUT = join(ROOT, "data", "generated");
-const FILES = ["stat_translations", "mods", "base_items", "item_classes", "crafting_bench_options"] as const;
+const RAW = join(ROOT, "data", POE2 ? "repoe-poe2" : "repoe");
+const OUT = join(ROOT, "data", POE2 ? "generated-poe2" : "generated");
+/** PoE2 has no crafting bench. */
+const FILES = POE2
+  ? (["stat_translations", "mods", "base_items", "item_classes"] as const)
+  : (["stat_translations", "mods", "base_items", "item_classes", "crafting_bench_options"] as const);
+/** Where each file is published. PoE2's item stat texts are stat_translations/stat_descriptions. */
+const sourceUrl = (f: string) =>
+  POE2
+    ? `https://repoe-fork.github.io/poe2/${f === "stat_translations" ? "stat_translations/stat_descriptions" : f}.min.json`
+    : `https://repoe-fork.github.io/${f}.min.json`;
 
 /** Game text links: "[PlayerItemRarity|Item Rarity]" -> "Item Rarity", "[Poison]" -> "Poison". */
 const stripMarkup = (s: string) => s.replace(/\[([^\]|]+)\|([^\]]+)\]/g, "$2").replace(/\[([^\]|]+)\]/g, "$1");
@@ -23,7 +38,7 @@ async function ensureRaw(refresh: boolean): Promise<void> {
   for (const f of FILES) {
     const path = join(RAW, `${f}.min.json`);
     if (existsSync(path) && !refresh) continue;
-    const url = `https://repoe-fork.github.io/${f}.min.json`;
+    const url = sourceUrl(f);
     console.log(`Downloading ${url}`);
     const res = await fetch(url, { headers: { "User-Agent": "PoEBuildChecker/0.1.0 (data build)" } });
     if (!res.ok) throw new Error(`${url}: ${res.status}`);
@@ -96,7 +111,7 @@ function main(): void {
   // Stat ids that real item mods use, to prefer item stats when texts collide.
   const itemStatIds = new Set<string>();
   for (const m of Object.values(mods)) {
-    if (["item", "crafted", "flask", "jewel", "abyss_jewel", "affliction_jewel"].includes(m.domain)) {
+    if (["item", "crafted", "flask", "jewel", "abyss_jewel", "affliction_jewel", "desecrated"].includes(m.domain)) {
       for (const s of m.stats) itemStatIds.add(s.id);
     }
   }
@@ -135,7 +150,7 @@ function main(): void {
   }
 
   // Bench crafts: mod id -> item classes it can be crafted on.
-  const bench = load<{ actions: { add_explicit_mod?: string }; item_classes: string[] }[]>("crafting_bench_options");
+  const bench = POE2 ? [] : load<{ actions: { add_explicit_mod?: string }; item_classes: string[] }[]>("crafting_bench_options");
   const benchClasses = new Map<string, Set<string>>();
   for (const opt of bench) {
     const modId = opt.actions.add_explicit_mod;
@@ -151,11 +166,15 @@ function main(): void {
     const affix = m.generation_type === "prefix" ? "p" : m.generation_type === "suffix" ? "s" : null;
     if (!affix) continue;
     const bc = benchClasses.get(id);
-    const crafted = m.domain === "crafted" || !!bc;
-    if (!crafted && !["item", "flask", "jewel", "abyss_jewel"].includes(m.domain)) continue;
+    // PoE2 has no bench: its few "crafted" mods come from other sources, so they're kept as
+    // special-only affixes (like essences), never offered as bench crafts.
+    const crafted = POE2 ? false : m.domain === "crafted" || !!bc;
+    // PoE2 desecrated mods (revealed with Abyssal bones) are normal prefixes/suffixes on the item.
+    const special = m.is_essence_only || (POE2 && (m.domain === "desecrated" || m.domain === "crafted"));
+    if (!crafted && !["item", "flask", "jewel", "abyss_jewel", ...(POE2 ? ["desecrated", "crafted"] : [])].includes(m.domain)) continue;
     if (/^Hellscape/.test(id)) continue; // scourge-style rolls, not normal affixes
     const spawns = m.spawn_weights.filter((w) => w.weight > 0);
-    if (!crafted && spawns.length === 0 && !m.is_essence_only) continue;
+    if (!crafted && spawns.length === 0 && !special) continue;
     if (m.stats.length === 0) continue;
     outMods.push({
       id,
@@ -168,7 +187,7 @@ function main(): void {
       sw: m.spawn_weights.map((w) => [w.tag, w.weight]),
       ...(crafted ? { c: 1 } : {}),
       ...(bc ? { bc: [...bc] } : {}),
-      ...(m.is_essence_only ? { e: 1 } : {}),
+      ...(special ? { e: 1 } : {}),
       ...(m.name ? { n: m.name } : {}),
     });
   }
@@ -205,7 +224,7 @@ function main(): void {
     writeFileSync(join(OUT, name), text);
     console.log(`${name.padEnd(20)} ${(text.length / 1024).toFixed(0).padStart(6)} KB`);
   };
-  const meta = { source: "https://repoe-fork.github.io/ (PoE1)", built: new Date().toISOString().slice(0, 10) };
+  const meta = { source: POE2 ? "https://repoe-fork.github.io/poe2/ (PoE2)" : "https://repoe-fork.github.io/ (PoE1)", game: GAME, built: new Date().toISOString().slice(0, 10) };
   write("stats.json", { meta, stats });
   write("mods.json", { meta, mods: outMods });
   write("bases.json", { meta, bases: outBases });

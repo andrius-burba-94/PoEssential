@@ -1,6 +1,6 @@
 # PoE build importer
 
-Imports Path of Building (PoE1) builds for the build item checker:
+Imports Path of Building builds (PoE1, and PoE2 after `setGame("poe2")`) for the build item checker:
 - share codes, build-site links and `.xml` files
 - builds with several loadouts, using PoB's own rules
 - items, tree specs, gem groups, config sets and PoB's saved stats
@@ -83,6 +83,7 @@ fits, best first:
 
 | Module | What it does |
 |---|---|
+| `scripts/build-guide-data.ts` | PoE2 only, after `build-data.ts --game poe2`: `data/generated-poe2/guide-data.json` for guide imports (passive string ids -> PoB ids from GGG's tree export; classes, gems and unique bases from the newest approved Path of Building (PoE2); RePoE mod texts, base metadata paths and implicits). Run when a league or approved PoB version changes. |
 | `scripts/build-data.ts` | Builds `data/generated/*.json` from RePoE (stat texts with trade ids, about 5,600 affixes with tiers, spawn tags and bench crafts, bases, item classes). Run once per league: `npm run data -- --refresh`. Strips the game's `[Link\|Text]` markup. |
 | `src/stats/normalize.ts` | Matches mod text to stats. Tells local from global stats by item class ("+# to Armour" on a body armour vs a belt), finds bases of magic items, resolves PoB `(min-max)` rolls and Ctrl+Alt+C ranges, and reads "reduced" as negative. Unknown lines fall back to `text:` keys. |
 | `src/stats/pseudo.ts` | Totals: life (including Str/2), mana, elemental, all and per-element resistances, and attributes. |

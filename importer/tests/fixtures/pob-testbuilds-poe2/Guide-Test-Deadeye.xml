@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+<Build level="90" targetVersion="0_1" className="Ranger" ascendClassName="Deadeye" mainSocketGroup="1" viewMode="ITEMS">
+</Build>
+<Skills activeSkillSet="1" sortGemsByDPS="true" defaultGemLevel="normalMaximum" defaultGemQuality="0">
+<SkillSet id="1" title="Early">
+<Skill enabled="true" label="Ice Shot" mainActiveSkill="1" mainActiveSkillCalcs="1">
+<Gem gemId="Metadata/Items/Gem/SkillGemIceShot" skillId="IceShotPlayer" nameSpec="Ice Shot" level="20" quality="0" enabled="true"/>
+<Gem gemId="Metadata/Items/Gems/SupportGemFork" skillId="SupportForkPlayer" nameSpec="Fork" level="20" quality="0" enabled="true"/>
+</Skill>
+</SkillSet>
+<SkillSet id="2" title="Endgame">
+<Skill enabled="true" label="Ice Shot" mainActiveSkill="1" mainActiveSkillCalcs="1">
+<Gem gemId="Metadata/Items/Gem/SkillGemIceShot" skillId="IceShotPlayer" nameSpec="Ice Shot" level="20" quality="0" enabled="true"/>
+<Gem gemId="Metadata/Items/Gems/SupportGemFork" skillId="SupportForkPlayer" nameSpec="Fork" level="20" quality="0" enabled="true"/>
+</Skill>
+</SkillSet>
+</Skills>
+<Tree activeSpec="1">
+<Spec title="Early" treeVersion="0_5" classInternalId="2" ascendancyInternalId="Ranger1" secondaryAscendClassId="0" nodes="" masteryEffects="">
+
+<Sockets></Sockets>
+<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes=""/></Overrides>
+</Spec>
+<Spec title="Endgame" treeVersion="0_5" classInternalId="2" ascendancyInternalId="Ranger1" secondaryAscendClassId="0" nodes="" masteryEffects="">
+
+<Sockets></Sockets>
+<Overrides><AttributeOverride strNodes="" dexNodes="" intNodes=""/></Overrides>
+</Spec>
+</Tree>
+<Items activeItemSet="1">
+<Item id="1">
+Rarity: RARE
+Warmonger Bow
+Warmonger Bow
+Item Level: 82
+Implicits: 0
+Adds 30 to 55 Physical Damage
+25% increased Attack Speed
+</Item>
+<Item id="2" poessentialUnique="1">
+Rarity: UNIQUE
+Cadiro's Gambit
+Primed Quiver
+Item Level: 82
+Implicits: 0
+</Item>
+<Item id="3">
+Rarity: RARE
+Ancestral Tiara
+Ancestral Tiara
+Item Level: 82
+Implicits: 0
++42 to maximum Life
++41% to Fire Resistance
+</Item>
+<Item id="4">
+Rarity: RARE
+Slipstrike Vest
+Slipstrike Vest
+Item Level: 82
+Implicits: 0
++36% to Cold Resistance
++203 to Evasion Rating
+</Item>
+<Item id="5" poessentialUnique="1">
+Rarity: UNIQUE
+Headhunter
+Heavy Belt
+Item Level: 82
+Implicits: 0
+</Item>
+<Item id="6">
+Rarity: RARE
+Gold Ring
+Gold Ring
+Item Level: 82
+Implicits: 1
+(6-15)% increased Rarity of Items found
++40 to maximum Life
++15% to all Elemental Resistances
+</Item>
+<Item id="7">
+Rarity: RARE
+Gold Amulet
+Gold Amulet
+Item Level: 82
+Implicits: 1
+(12-20)% increased Rarity of Items found
++47 to Spirit
++3 to Level of all Projectile Skills
+</Item>
+<Item id="8">
+Rarity: RARE
+Warmonger Bow
+Warmonger Bow
+Item Level: 82
+Implicits: 0
+Adds 30 to 55 Physical Damage
+25% increased Attack Speed
+</Item>
+<Item id="9" poessentialUnique="1">
+Rarity: UNIQUE
+Cadiro's Gambit
+Primed Quiver
+Item Level: 82
+Implicits: 0
+</Item>
+<Item id="10">
+Rarity: RARE
+Ancestral Tiara
+Ancestral Tiara
+Item Level: 82
+Implicits: 0
++42 to maximum Life
++41% to Fire Resistance
+</Item>
+<Item id="11">
+Rarity: RARE
+Slipstrike Vest
+Slipstrike Vest
+Item Level: 82
+Implicits: 0
++36% to Cold Resistance
++203 to Evasion Rating
+</Item>
+<Item id="12" poessentialUnique="1">
+Rarity: UNIQUE
+Headhunter
+Heavy Belt
+Item Level: 82
+Implicits: 0
+</Item>
+<Item id="13">
+Rarity: RARE
+Gold Ring
+Gold Ring
+Item Level: 82
+Implicits: 1
+(6-15)% increased Rarity of Items found
++20% to Chaos Resistance
++15% to all Elemental Resistances
+</Item>
+<Item id="14">
+Rarity: RARE
+Gold Amulet
+Gold Amulet
+Item Level: 82
+Implicits: 1
+(12-20)% increased Rarity of Items found
++47 to Spirit
++3 to Level of all Projectile Skills
+</Item>
+<ItemSet id="1" title="Early" useSecondWeaponSet="false">
+<Slot name="Weapon 1" itemId="1"/>
+<Slot name="Weapon 2" itemId="2"/>
+<Slot name="Helmet" itemId="3"/>
+<Slot name="Body Armour" itemId="4"/>
+<Slot name="Belt" itemId="5"/>
+<Slot name="Ring 1" itemId="6"/>
+<Slot name="Amulet" itemId="7"/>
+</ItemSet>
+<ItemSet id="2" title="Endgame" useSecondWeaponSet="false">
+<Slot name="Weapon 1" itemId="8"/>
+<Slot name="Weapon 2" itemId="9"/>
+<Slot name="Helmet" itemId="10"/>
+<Slot name="Body Armour" itemId="11"/>
+<Slot name="Belt" itemId="12"/>
+<Slot name="Ring 1" itemId="13"/>
+<Slot name="Amulet" itemId="14"/>
+</ItemSet>
+</Items>
+<Notes>Guide Test Deadeye
+by PoEssential tests
+Imported by PoEssential from Build Planner file.</Notes>
+<Config/>
+</PathOfBuilding2>

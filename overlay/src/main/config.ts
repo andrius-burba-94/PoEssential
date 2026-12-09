@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { game } from "./game.js";
 import { paths } from "./paths.js";
 
 /**
@@ -31,4 +32,15 @@ export function appConfig(): AppConfig {
     ...(url ? { engineListUrl: url } : repo ? { engineListUrl: `https://github.com/${repo}/releases/download/pob-engines/pob-engines.json` } : {}),
   };
   return cached;
+}
+
+/**
+ * The signed online list of approved PoB versions for the current game. PoE2's Path of Building
+ * is a separate program with its own versions: its list sits next to PoE1's, as
+ * "pob-engines-poe2.json".
+ */
+export function engineListUrl(): string | undefined {
+  const url = appConfig().engineListUrl;
+  if (!url || game().id === "poe1") return url;
+  return url.replace(/(\.json)?$/, (ext) => `-poe2${ext || ""}`);
 }

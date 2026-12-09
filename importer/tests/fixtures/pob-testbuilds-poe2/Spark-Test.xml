@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="80" targetVersion="0_1" mainSocketGroup="1" viewMode="ITEMS">
+	</Build>
+	<Skills activeSkillSet="1" defaultGemLevel="normalMaximum" defaultGemQuality="0">
+		<SkillSet id="1">
+			<Skill enabled="true" mainActiveSkill="1" mainActiveSkillCalcs="1" label="Spark">
+				<Gem gemId="Metadata/Items/Gems/SkillGemSpark" skillId="SparkPlayer" nameSpec="Spark" level="20" quality="0" enabled="true"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Items activeItemSet="1">
+		<Item id="1">
+Rarity: RARE
+Test Shell
+Soldier Cuirass
+Item Level: 80
+Implicits: 0
++80 to maximum Life
++30% to Fire Resistance
++25% to Cold Resistance
+		</Item>
+		<Item id="2">
+Rarity: RARE
+Test Loop
+Ruby Ring
+Item Level: 80
+Implicits: 1
++25% to Fire Resistance
++40 to maximum Life
++20% to Lightning Resistance
+		</Item>
+		<ItemSet id="1" useSecondWeaponSet="false">
+			<Slot name="Body Armour" itemId="1"/>
+			<Slot name="Ring 1" itemId="2"/>
+		</ItemSet>
+	</Items>
+	<Config>
+	</Config>
+</PathOfBuilding2>

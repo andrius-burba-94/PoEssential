@@ -36,8 +36,12 @@ export interface Settings {
   activeCharacterId?: string;
   /** Path of Building install folder, if not in the default place. */
   pobDir?: string;
+  /** What PoB compares items against: "auto" (character if any, else the guide build), or a fixed choice. */
+  pobCompare?: "auto" | "character" | "guide";
   /** Calculations: PoEssential's own, auto-updated PoB copy ("managed", default) or the player's install. */
   pobEngine?: "managed" | "install";
+  /** Loot filter generator options and the last file written. */
+  lootFilter?: { folder?: string; base?: string; fromGuide?: boolean; fromCharacter?: boolean; tiers?: 0 | 1 | 2; lastFile?: string; lastAt?: string };
   /** When the installer's choices file that was last applied was written (see applyInstallerChoices). */
   installerChoicesAt?: number;
   /** The guide before the last import, so an import can be undone. */
@@ -52,7 +56,12 @@ export interface Settings {
   targetEdits?: Record<string, Record<string, SlotTarget | null>>;
   /** The start screen was answered (or skipped). */
   setupDone?: boolean;
+  /** How many tiers below the guide's roll still count as a match (default 2). */
+  tierSlack?: 0 | 1 | 2;
 }
+
+/** A tier or two below the guide's roll is a fine item for most players. */
+export const DEFAULT_TIER_SLACK = 2;
 
 export const DEFAULT_SETTINGS: Settings = { hotkey: "Ctrl+D" };
 
@@ -148,6 +157,23 @@ export function validateSettings(raw: unknown): Settings {
   const pobDir = localFolder(r.pobDir);
   if (pobDir) s.pobDir = pobDir;
   if (r.pobEngine === "managed" || r.pobEngine === "install") s.pobEngine = r.pobEngine;
+  if (r.pobCompare === "auto" || r.pobCompare === "character" || r.pobCompare === "guide") s.pobCompare = r.pobCompare;
+  if (isObj(r.lootFilter)) {
+    const l = r.lootFilter;
+    const lf: NonNullable<Settings["lootFilter"]> = {};
+    const folder = localFolder(l.folder);
+    if (folder) lf.folder = folder;
+    const base = str(l.base, 200);
+    if (base && !/[\\/:*?"<>|]/.test(base)) lf.base = base;
+    if (typeof l.fromGuide === "boolean") lf.fromGuide = l.fromGuide;
+    if (typeof l.fromCharacter === "boolean") lf.fromCharacter = l.fromCharacter;
+    if (l.tiers === 0 || l.tiers === 1 || l.tiers === 2) lf.tiers = l.tiers;
+    const lastFile = str(l.lastFile, 1000);
+    if (lastFile) lf.lastFile = lastFile;
+    const lastAt = str(l.lastAt, 40);
+    if (lastAt) lf.lastAt = lastAt;
+    s.lootFilter = lf;
+  }
   if (typeof r.installerChoicesAt === "number" && Number.isFinite(r.installerChoicesAt)) s.installerChoicesAt = r.installerChoicesAt;
   if (isObj(r.previousGuide)) {
     const pg = validGuide(r.previousGuide.guide);
@@ -174,6 +200,7 @@ export function validateSettings(raw: unknown): Settings {
     if (Object.keys(edits).length) s.targetEdits = edits;
   }
   if (r.setupDone === true) s.setupDone = true;
+  if (r.tierSlack === 0 || r.tierSlack === 1 || r.tierSlack === 2) s.tierSlack = r.tierSlack;
   return s;
 }
 

@@ -2,3 +2,4 @@ node_modules/
 dist/
 # Raw RePoE downloads (re-created by scripts/build-data.ts); data/generated is committed.
 data/repoe/
+data/repoe-poe2/

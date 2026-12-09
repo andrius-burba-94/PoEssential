@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { game } from "../game.js";
 import type { EngineEntry } from "./engineList.js";
 
 /**
@@ -13,8 +14,9 @@ import type { EngineEntry } from "./engineList.js";
  * needs one.
  */
 
-export const POB_REPO = "PathOfBuildingCommunity/PathOfBuilding";
-const RAW = `https://raw.githubusercontent.com/${POB_REPO}`;
+/** Path of Building's repository for the game PoEssential runs for (PoE1 or PoE2). */
+export const pobRepo = (): string => game().pobRepo;
+const raw = () => `https://raw.githubusercontent.com/${pobRepo()}`;
 
 export interface ManifestFile {
   /** Path inside the install folder, forward slashes. */
@@ -69,7 +71,7 @@ export function parseManifest(xml: string): Manifest {
 export function sourceUrl(tag: string, f: ManifestFile): string {
   const prefix = f.part === "runtime" ? "runtime/" : f.part === "program" || f.part === "tree" ? "src/" : "";
   const path = `${prefix}${f.name}`.split("/").map(encodeURIComponent).join("/");
-  return `${RAW}/${encodeURIComponent(tag)}/${path}`;
+  return `${raw()}/${encodeURIComponent(tag)}/${path}`;
 }
 
 /** treeVersionList from GameVersions.lua, oldest first. */
@@ -243,7 +245,7 @@ export async function installEngine(o: InstallOptions): Promise<string> {
   if (existing && existing.manifestSha256 === o.entry.manifestSha256) return dir;
 
   // 1. PoB's manifest for the tag, pinned by the approved list.
-  const manifestBytes = await fetchBytes(`${RAW}/${encodeURIComponent(o.entry.tag)}/manifest.xml`, fetchFn, 4 * 1024 * 1024);
+  const manifestBytes = await fetchBytes(`${raw()}/${encodeURIComponent(o.entry.tag)}/manifest.xml`, fetchFn, 4 * 1024 * 1024);
   if (sha256(manifestBytes) !== o.entry.manifestSha256) {
     throw new Error(`PoB ${o.entry.pob}'s file list doesn't match the approved one; not installing it.`);
   }

@@ -5,9 +5,12 @@ export type Rarity = "NORMAL" | "MAGIC" | "RARE" | "UNIQUE" | "RELIC" | "GEM" | 
 export interface ModLine {
   /** The mod text with PoB's {brace} modifiers removed. */
   text: string;
-  section: "implicit" | "explicit" | "enchant";
+  /** "rune": a PoE2 augment (rune or soul core) in one of the item's sockets, not an affix. */
+  section: "implicit" | "explicit" | "enchant" | "rune";
   crafted?: boolean;
   fractured?: boolean;
+  /** PoE2: a desecrated affix (revealed with an Abyssal bone). */
+  desecrated?: boolean;
   /** Roll position 0..1 from {range:x}. */
   range?: number;
   /** Variant ids this line belongs to (uniques with variants). Absent = all variants. */
@@ -19,6 +22,8 @@ export interface ModLine {
   affix?: "prefix" | "suffix";
   tier?: number;
   affixName?: string;
+  /** Lines under the same advanced-copy header belong to one affix (hybrid mods have two). */
+  affixGroup?: number;
 }
 
 export interface ParsedItem {
@@ -29,7 +34,7 @@ export interface ParsedItem {
   itemClass?: string;
   itemLevel?: number;
   quality?: number;
-  /** Socket string as written, e.g. "R-G-B B". */
+  /** Socket string as written, e.g. "R-G-B B" (PoE1) or "S S" (PoE2 augment sockets). */
   sockets?: string;
   requirements: { level?: number; str?: number; dex?: number; int?: number };
   mods: ModLine[];

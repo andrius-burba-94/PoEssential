@@ -10,6 +10,7 @@
  */
 import { createRequire } from "node:module";
 import { basename } from "node:path";
+import { game } from "./game.js";
 
 const require = createRequire(import.meta.url);
 
@@ -120,13 +121,16 @@ export function foregroundWindow(): ForegroundInfo | null {
   return { title: titleBuf.toString("utf16le", 0, len * 2), exe, pid };
 }
 
-/** PoE1 client names: standalone, Steam, Epic, Kakao (32/64-bit). PoE2 is excluded by its title. */
+/** Client names of both games: standalone, Steam, Epic, Kakao (32/64-bit). */
 const POE_EXE = /^PathOfExile(_x64)?(Steam|EGS|_KG)?(_x64)?\.exe$/i;
 
-export function isPoe(info: ForegroundInfo | null): boolean {
+/**
+ * Whether the window in front is the game PoEssential runs for. Both games use the same exe
+ * names on some clients, so the window title decides: "Path of Exile" or "Path of Exile 2".
+ */
+export function isPoe(info: ForegroundInfo | null, title: RegExp = game().windowTitle): boolean {
   if (!info) return false;
-  // PoE2 shares exe names on some clients; its window title says "Path of Exile 2".
-  return POE_EXE.test(basename(info.exe)) && /^Path of Exile$/i.test(info.title.trim());
+  return POE_EXE.test(basename(info.exe)) && title.test(info.title.trim());
 }
 
 /** File name of the foreground program, for diagnostics (no window titles). */

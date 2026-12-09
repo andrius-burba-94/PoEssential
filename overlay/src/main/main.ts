@@ -1,15 +1,18 @@
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Character } from "./character.js";
 import { Diagnostics } from "./diag.js";
 import { decideHover, initialHover } from "./hover.js";
-import { parseItemText, setGameDataDir, slotCatalog } from "@poe-build-checker/importer";
+import { parseItemText, setGame as setImporterGame, setGameDataDir, slotCatalog } from "@poe-build-checker/importer";
+import { game, gameAtLaunch, GAMES, isGameId, setGame, writeGameChoice, type GameId } from "./game.js";
 import { paths } from "./paths.js";
 import { applyInstallerChoices, HIDDEN_ARG, installUpdate, migrateSourceSettings, setStartup, shellState, startUpdates } from "./appShell.js";
 import { runEngineCheck } from "./engineCheck.js";
+import { LootFilters } from "./lootFilterFiles.js";
+import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
 import { GuideState, guideFacts, type OverlayPayload } from "./guide.js";
 import { SettingsStore, validSelection } from "./store.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
@@ -19,7 +22,6 @@ import { clipboardSequence, exeName, foregroundWindow, helperStatus, isPoe, send
 const RENDERER = paths.renderer();
 const PRELOAD = paths.preload();
 const PRELOAD_OVERLAY = paths.preloadOverlay();
-setGameDataDir(paths.gameData());
 const DISCLAIMER = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.";
 const APP_NAME = "PoEssential";
 const OVERLAY_WIDTH = 460;
@@ -31,7 +33,9 @@ const HINT_SHOWS = 8;
 // installed app ignores them, unless a developer sets POESSENTIAL_DEV_FLAGS=1 to test a
 // packaged build (see RELEASING.md). --engine-check only ever runs from source (CI).
 const TEST_FLAGS = !app.isPackaged || process.env.POESSENTIAL_DEV_FLAGS === "1";
-const argv = TEST_FLAGS ? process.argv : process.argv.filter((a) => a === "--hidden");
+/** Which game to start with (shortcuts, "Switch game" in the tray). Allowed in the installed app. */
+const GAME_ARG = ((i) => (i >= 0 && isGameId(process.argv[i + 1]) ? process.argv[i + 1] : undefined))(process.argv.indexOf("--game"));
+const argv = TEST_FLAGS ? process.argv : [...process.argv.filter((a) => a === "--hidden"), ...(GAME_ARG ? ["--game", GAME_ARG] : [])];
 const arg = (name: string) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
@@ -47,6 +51,7 @@ let store: SettingsStore;
 let guide: GuideState;
 let diag: Diagnostics;
 let character: Character;
+let lootFilters: LootFilters;
 let overlaySeq = 0;
 let tray: Tray | null = null;
 let overlay: BrowserWindow | null = null;
@@ -118,7 +123,7 @@ function openSettings(view?: "start" | "targets"): void {
     height: 840,
     minWidth: 760,
     minHeight: 560,
-    title: `${APP_NAME} · Settings`,
+    title: `${APP_NAME} · ${game().short} · Settings`,
     icon: trayIcon(),
     backgroundColor: "#0b0a09",
     autoHideMenuBar: true,
@@ -140,7 +145,14 @@ function openSettings(view?: "start" | "targets"): void {
 function fullState() {
   diag.state.hotkey = store.get().hotkey;
   diag.state.poeActive = poeActive;
-  return { ...guide.settingsState(store.get().hotkey, poeActive, lastError), diag: diag.state, character: character.state(), shell: shellState() };
+  const g = game();
+  return {
+    ...guide.settingsState(store.get().hotkey, poeActive, lastError),
+    diag: diag.state,
+    character: character.state(),
+    shell: shellState(),
+    game: { id: g.id, name: g.name, short: g.short, pob: g.pobName, filterFolder: g.filterFolderName, other: otherGame().name },
+  };
 }
 
 function pushSettingsState(): void {
@@ -361,6 +373,12 @@ async function onHotkey(): Promise<void> {
       showOverlay({ kind: "message", title: "No item copied", message: "Hover an item in game, then press the hotkey.", hotkey });
       return;
     }
+    // Developers only: keep each copied item to check parsing against real ones.
+    if (TEST_FLAGS && process.env.POESSENTIAL_SAVE_ITEMS === "1") {
+      const dir = join(paths.gameUserData(), "items-seen");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `${Date.now()}.txt`), text);
+    }
     const first = text.split(/\r?\n/).slice(0, 3).join(" / ");
     const payload = guide.check(text, hotkey);
     diag.press(`item copied (${first}) -> ${payload.kind === "result" ? payload.results.map((r) => `${r.slot}: ${r.verdict.label}`).join(", ") : payload.title}`);
@@ -506,13 +524,14 @@ function watchForeground(): void {
 function updateTray(): void {
   if (!tray) return;
   const g = guide.settingsState(store.get().hotkey, poeActive).guide;
-  tray.setToolTip(`${APP_NAME}\n${g ? `${g.title} · ${g.current.label}` : "No guide imported"}\n${poeActive ? `Active: press ${store.get().hotkey} on an item` : "Waiting for Path of Exile"}`);
+  tray.setToolTip(`${APP_NAME} · ${game().short}\n${g ? `${g.title} · ${g.current.label}` : "No guide imported"}\n${poeActive ? `Active: press ${store.get().hotkey} on an item` : `Waiting for ${game().name}`}`);
   const loadoutItems: Electron.MenuItemConstructorOptions[] = (g?.loadouts ?? []).map((l) => ({
     label: l.label,
     type: "radio",
     checked: g?.selection.kind === "loadout" && g.selection.key === l.key,
     click: () => {
       guide.select({ kind: "loadout", key: l.key });
+      character.targetChanged();
       updateTray();
       pushSettingsState();
     },
@@ -526,8 +545,8 @@ function updateTray(): void {
   }));
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: APP_NAME, enabled: false },
-      { label: poeActive ? `Active: ${store.get().hotkey} on an item` : "Waiting for Path of Exile…", enabled: false },
+      { label: `${APP_NAME} · ${game().name}`, enabled: false },
+      { label: poeActive ? `Active: ${store.get().hotkey} on an item` : `Waiting for ${game().name}…`, enabled: false },
       { type: "separator" },
       { label: "Settings…", click: () => openSettings() },
       { label: "Item targets…", click: () => openSettings("targets") },
@@ -535,6 +554,9 @@ function updateTray(): void {
       { label: "Loadout", submenu: loadoutItems.length ? loadoutItems : [{ label: "Import a guide first", enabled: false }] },
       { label: "Character", submenu: characterItems.length ? characterItems : [{ label: "Add one in Settings", enabled: false }] },
       { label: "Check item in clipboard", click: () => void checkClipboard() },
+      { type: "separator" },
+      { label: `Switch to ${otherGame().name}`, click: () => switchGame(otherGame().id) },
+      { label: "Ask which game at start", type: "checkbox", checked: !rememberGame, click: (mi) => setRememberGame(!mi.checked) },
       { type: "separator" },
       { label: DISCLAIMER, enabled: false },
       { label: "Quit", click: () => app.quit() },
@@ -560,21 +582,49 @@ function registerIpc(): void {
     try {
       await guide.importGuide(String(input ?? ""));
       lastError = undefined;
+      character.targetChanged();
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
     }
     updateTray();
     return fullState();
   });
+  // ---- Loot filter
+  handleSettings("filter:state", () => lootFilters.state());
+  handleSettings("filter:options", (opts: unknown) => {
+    lootFilters.setOptions(opts);
+    return lootFilters.state();
+  });
+  handleSettings("filter:write", () => {
+    lootFilters.write();
+    return lootFilters.state();
+  });
+  handleSettings("filter:open-folder", async () => {
+    const folder = lootFilters.folder();
+    if (existsSync(folder)) await shell.openPath(folder);
+    return lootFilters.state();
+  });
+  handleSettings("filter:locate", async () => {
+    const opts: Electron.OpenDialogOptions = { title: `Find ${game().name}'s folder (Documents\\My Games\\${game().filterFolderName})`, properties: ["openDirectory"], defaultPath: lootFilters.folder() };
+    const res = settings && !settings.isDestroyed() ? await dialog.showOpenDialog(settings, opts) : await dialog.showOpenDialog(opts);
+    if (!res.canceled && res.filePaths[0]) lootFilters.setFolder(res.filePaths[0]);
+    return lootFilters.state();
+  });
+  handleSettings("settings:compare-with", (v: unknown) => {
+    character.setCompareWith(v === "guide" ? "guide" : v === "character" ? "character" : "auto");
+    return fullState();
+  });
   handleSettings("settings:select", (raw: unknown) => {
     const selection = validSelection(raw);
     if (!selection) return fullState();
     guide.select(selection);
+    character.targetChanged();
     updateTray();
     return fullState();
   });
   handleSettings("settings:level", (level: number | null) => {
     guide.setLevel(typeof level === "number" && level > 0 ? Math.min(100, Math.round(level)) : undefined);
+    character.targetChanged();
     updateTray();
     return fullState();
   });
@@ -651,6 +701,7 @@ function registerIpc(): void {
   });
   handleSettings("settings:guide-undo", () => {
     lastError = guide.undoImport() ? undefined : "There's no earlier guide to go back to.";
+    character.targetChanged();
     updateTray();
     return fullState();
   });
@@ -658,6 +709,7 @@ function registerIpc(): void {
   handleSettings("settings:level-from-character", () => {
     const level = character.state().active?.level;
     const notice = level ? guide.matchLevel(level) : "Your character's level isn't known yet.";
+    character.targetChanged();
     updateTray();
     return { ...fullState(), notice };
   });
@@ -689,6 +741,34 @@ function registerIpc(): void {
   handleSettings("targets:copy-guide", () => {
     guide.copyGuideToCustom();
     return targetsChanged();
+  });
+  // ---- PoE2 Build Planner folder
+  handleSettings("guide:planner", () => plannerState());
+  handleSettings("guide:planner-import", async (key: unknown) => {
+    try {
+      const k = String(key ?? "").slice(0, 600);
+      const g = plannerState().guides.find((x) => x.key === k);
+      await guide.importGuideFiles(plannerFiles(k), g?.name ?? "Build Planner");
+      lastError = undefined;
+      character.targetChanged();
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+    updateTray();
+    return fullState();
+  });
+  handleSettings("guide:planner-open", async () => {
+    const folder = plannerFolder();
+    if (existsSync(folder)) await shell.openPath(folder);
+    return plannerState();
+  });
+  handleSettings("settings:tier-slack", (v: unknown) => {
+    guide.setTierSlack(v === 0 || v === 1 || v === 2 ? v : 2);
+    return fullState();
+  });
+  handleSettings("settings:switch-game", () => {
+    switchGame(otherGame().id);
+    return fullState();
   });
   handleSettings("setup:done", () => {
     guide.setupDone();
@@ -736,6 +816,13 @@ async function selfTest(): Promise<void> {
   const log: unknown[] = [];
   const guideArg = arg("--guide");
   if (guideArg) await guide.importGuide(readFileSync(guideArg, "utf8"));
+  // --guide-planner: the newest guide in the game's Build Planner folder (read only).
+  if (argv.includes("--guide-planner")) {
+    const p = plannerState();
+    const g = p.guides[0];
+    if (g) await guide.importGuideFiles(plannerFiles(g.key), g.name);
+    log.push({ planner: g ? { name: g.name, variants: g.variants } : "no .build files", folder: p.folder });
+  }
   const characterArg = arg("--character");
   if (characterArg) {
     const t = Date.now();
@@ -743,7 +830,8 @@ async function selfTest(): Promise<void> {
     log.push({ characterLoadMs: Date.now() - t, engine: character.state().engine });
   }
   const loadoutArg = arg("--loadout");
-  if (loadoutArg) guide.select({ kind: "loadout", key: loadoutArg });
+  // A loadout key, or just its name ("Live Gear"): Chromium won't start with "title:…" arguments.
+  if (loadoutArg) guide.select({ kind: "loadout", key: loadoutArg.includes(":") ? loadoutArg : `title:${loadoutArg}` });
   // "My own list" mode, started from the guide's gear, with one slot changed.
   if (argv.includes("--custom-list")) {
     guide.copyGuideToCustom();
@@ -819,6 +907,16 @@ async function selfTest(): Promise<void> {
     writeFileSync(out, (await settings!.webContents.capturePage()).toPNG());
     log.push({ shot: out });
   }
+  // The game chooser shown at start.
+  void chooseGame(game().id);
+  await new Promise((r) => setTimeout(r, 900));
+  const chooser = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith("chooser.html"));
+  if (chooser) {
+    const cOut = join(shots, "chooser.png");
+    writeFileSync(cOut, (await chooser.webContents.capturePage()).toPNG());
+    log.push({ shot: cOut });
+    chooser.close();
+  }
   console.log(JSON.stringify({ selfTest: "ok", results: log }, null, 2));
   // --hold keeps the last overlay and the settings window open (for design reviews / DevTools).
   if (argv.includes("--hold")) {
@@ -829,6 +927,84 @@ async function selfTest(): Promise<void> {
     return;
   }
   app.exit(0);
+}
+
+// ---- The game: picked at start, switched by restarting (see game.ts).
+
+/** "Don't ask again" in the chooser (the tray's "Ask which game at start" is its opposite). */
+let rememberGame = false;
+
+function readRemember(): boolean {
+  try {
+    return (JSON.parse(readFileSync(join(app.getPath("userData"), "game.json"), "utf8")) as { remember?: unknown }).remember === true;
+  } catch {
+    return false;
+  }
+}
+
+function setRememberGame(remember: boolean): void {
+  rememberGame = remember;
+  writeGameChoice(app.getPath("userData"), { last: game().id, remember });
+  updateTray();
+}
+
+const otherGame = () => GAMES[game().id === "poe1" ? "poe2" : "poe1"];
+
+/** Sets the game for the whole app (importer data, build sites, PoB) before anything loads. */
+function startGame(id: GameId): void {
+  setGame(id);
+  setImporterGame(id);
+  setGameDataDir(paths.gameData());
+}
+
+/** Restarts PoEssential for the other game (everything game-specific is loaded at start). */
+function switchGame(id: GameId): void {
+  writeGameChoice(app.getPath("userData"), { last: id, remember: rememberGame });
+  diag?.log("game-switch", { from: game().id, to: id });
+  const keep = process.argv.slice(1).filter((a, i, all) => a !== "--game" && all[i - 1] !== "--game" && a !== HIDDEN_ARG);
+  app.relaunch({ args: [...keep, "--game", id] });
+  app.exit(0);
+}
+
+/** Shows the game chooser and waits for a pick; undefined when it's closed without one. */
+function chooseGame(last: GameId): Promise<GameId | undefined> {
+  return new Promise((resolve) => {
+    let done = false;
+    const win = new BrowserWindow({
+      width: 600,
+      height: 420,
+      resizable: false,
+      maximizable: false,
+      minimizable: false,
+      title: APP_NAME,
+      icon: trayIcon(),
+      backgroundColor: "#0b0a09",
+      autoHideMenuBar: true,
+      show: true,
+      webPreferences: { preload: paths.preloadChooser(), contextIsolation: true, sandbox: true },
+    });
+    win.setMenu(null);
+    const cleanup = () => {
+      ipcMain.removeHandler("chooser:info");
+      ipcMain.removeHandler("chooser:choose");
+    };
+    const fromChooser = (e: IpcMainInvokeEvent) => fromPage(e, win, "chooser.html");
+    ipcMain.handle("chooser:info", (e) => (fromChooser(e) ? { last } : undefined));
+    ipcMain.handle("chooser:choose", (e, picked: unknown, remember: unknown) => {
+      if (!fromChooser(e) || !isGameId(picked) || done) return false;
+      done = true;
+      rememberGame = remember === true;
+      cleanup();
+      win.close();
+      resolve(picked);
+      return true;
+    });
+    win.on("closed", () => {
+      cleanup();
+      if (!done) resolve(undefined);
+    });
+    void win.loadFile(join(RENDERER, "chooser.html"));
+  });
 }
 
 // ---- Window safety: our pages never navigate, open windows or ask for permissions.
@@ -843,16 +1019,26 @@ app.on("web-contents-created", (_e, contents) => {
 app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
-  const migrated = !SELF_TEST && !ENGINE_CHECK && migrateSourceSettings();
-  store = new SettingsStore(app.getPath("userData"));
+  // Which game: the --game argument, the remembered choice, or the chooser.
+  const launch = gameAtLaunch(arg("--game"), argv.includes(HIDDEN_ARG) || SELF_TEST || ENGINE_CHECK, app.getPath("userData"));
+  rememberGame = readRemember();
+  const picked: GameId | undefined = launch.game ?? (await chooseGame(launch.last));
+  if (!picked) {
+    app.quit();
+    return;
+  }
+  startGame(picked);
+  if (!SELF_TEST && !ENGINE_CHECK) writeGameChoice(app.getPath("userData"), { last: picked, remember: rememberGame });
+  const migrated = !SELF_TEST && !ENGINE_CHECK && game().id === "poe1" && migrateSourceSettings();
+  store = new SettingsStore(paths.gameUserData());
   lastError = store.problem;
-  diag = new Diagnostics(join(app.getPath("userData"), "overlay.log"), store.get().hotkey);
+  diag = new Diagnostics(join(paths.gameUserData(), "overlay.log"), store.get().hotkey);
   if (store.problem) diag.log("settings-unreadable", store.problem);
   if (migrated) diag.log("settings-migrated", "from the run-from-source app");
   const helper = helperStatus();
   diag.state.helperLoaded = helper.loaded;
   diag.state.helperError = helper.error;
-  diag.log("start", { version: app.getVersion(), electron: process.versions.electron, packaged: app.isPackaged, helper });
+  diag.log("start", { version: app.getVersion(), electron: process.versions.electron, packaged: app.isPackaged, helper, game: game().id });
   if (ENGINE_CHECK) {
     app.exit(await runEngineCheck(argv, (e, d) => diag.log(e, d)));
     return;
@@ -872,6 +1058,17 @@ app.whenReady().then(async () => {
     { autoPick: !SELF_TEST || argv.includes("--auto-character"), ...(enginesDir ? { enginesDir } : {}) },
   );
   guide = new GuideState(store);
+  // With no character added (or by choice), Path of Building uses the guide build.
+  character.setGuideSource(() => guide.pobTarget());
+  character.targetChanged();
+  // Self-tests write filters to a scratch folder, never to the player's PoE folder.
+  const testFilterFolder = SELF_TEST ? arg("--filter-folder") : undefined;
+  if (testFilterFolder) store.update({ lootFilter: { ...(store.get().lootFilter ?? {}), folder: testFilterFolder } });
+  lootFilters = new LootFilters(store, () => {
+    const g = guide.filterSources();
+    const c = character.filterSources();
+    return { guide: g?.sources, character: c?.sources, guideLabel: g?.label, characterLabel: c?.label };
+  });
   registerIpc();
   if (SELF_TEST) {
     if (argv.includes("--managed-engine")) {
@@ -901,7 +1098,13 @@ app.whenReady().then(async () => {
   if (nothingSetUp && !argv.includes(HIDDEN_ARG)) openSettings(s0.setupDone ? undefined : "start");
 });
 
-app.on("second-instance", () => openSettings());
+// Started again: with a different --game (e.g. the other game's shortcut), switch to it.
+app.on("second-instance", (_e, args) => {
+  const i = args.indexOf("--game");
+  const wanted = i >= 0 ? args[i + 1] : undefined;
+  if (store && isGameId(wanted) && wanted !== game().id) switchGame(wanted);
+  else if (store) openSettings();
+});
 // Keep running in the tray when windows close.
 app.on("window-all-closed", () => undefined);
 app.on("will-quit", () => {

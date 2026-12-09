@@ -33,9 +33,11 @@ export interface ItemContext {
 }
 
 const LOCAL_CATEGORIES = new Set(["Weapon", "Armour", "Shield", "Quiver", "Flask", "Jewel", "AbyssJewel"]);
-export const ONE_HAND = new Set(["Claw", "Dagger", "Rune Dagger", "One Hand Sword", "Thrusting One Hand Sword", "One Hand Axe", "One Hand Mace", "Sceptre", "Wand"]);
-export const TWO_HAND = new Set(["Bow", "Staff", "Warstaff", "Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "FishingRod"]);
-const ARMOUR = new Set(["Helmet", "Body Armour", "Gloves", "Boots", "Shield"]);
+// Both games' classes (each game's data only has its own): PoE2 adds spears, flails, crossbows,
+// talismans, bucklers and foci.
+export const ONE_HAND = new Set(["Claw", "Dagger", "Rune Dagger", "One Hand Sword", "Thrusting One Hand Sword", "One Hand Axe", "One Hand Mace", "Sceptre", "Wand", "Spear", "Flail"]);
+export const TWO_HAND = new Set(["Bow", "Staff", "Warstaff", "Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "FishingRod", "Crossbow", "Talisman"]);
+const ARMOUR = new Set(["Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Buckler", "Focus"]);
 
 /** Which broad category an item class belongs to (for local vs global stats). */
 export function classCategory(itemClass?: string): string | undefined {

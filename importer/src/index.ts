@@ -1,9 +1,14 @@
 export { decodeBuildCode, encodeBuildCode } from "./codec.js";
+export { currentGame, dataFolderName, setGame, type GameId } from "./game.js";
+export { guideFromBuildFiles, guideKey, MAX_BUILD_FILE_CHARS, parseBuildFile, type BuildFile } from "./guides/buildFile.js";
+export { guideToPobXml } from "./guides/toPob.js";
+export type { GuideBuild, GuideItem, GuideVariant } from "./guides/model.js";
 export { BuildImportError, type BuildImportErrorCode, type ImportWarning } from "./errors.js";
 export {
   DEFAULT_USER_AGENT,
   detectInputKind,
   importBuild,
+  importBuildFiles,
   importBuildFromText,
   type BuildSource,
   type ImportOptions,
@@ -24,12 +29,13 @@ export {
   checkAgainstTargets,
   checkItem,
   slotsForItemClass,
+  type CheckOptions,
   type CheckResult,
   type CheckRow,
   type SlotCheck,
   type VerdictLevel,
 } from "./check/checkItem.js";
-export { classesForSlot, EDITOR_SLOTS, slotCatalog, type CatalogStat, type SlotCatalog } from "./check/catalog.js";
+export { classesForSlot, EDITOR_SLOTS, editorSlots, POE2_EDITOR_SLOTS, slotCatalog, type CatalogStat, type SlotCatalog } from "./check/catalog.js";
 export { baseRolls, type BaseRoll } from "./stats/baseRoll.js";
 export { FRIENDLY, statName, type StatName } from "./stats/names.js";
 export {
@@ -45,11 +51,12 @@ export {
 } from "./check/targets.js";
 export { craftableAs, identifyAffix, summarizeAffixes, type AffixInfo, type AffixSummary } from "./stats/affixes.js";
 export { gameData, setGameDataDir } from "./stats/data.js";
+export { tierAllowance, tierLadder } from "./stats/tiers.js";
 export { itemContext, normalizeItem, normalizeMod, resolveRanges, type NormalizedItem, type NormalizedMod } from "./stats/normalize.js";
 export { PSEUDO_STATS, pseudoValue, statValue } from "./stats/pseudo.js";
 export type * from "./model.js";
 export { parseBuildXml } from "./parseBuild.js";
-export { BUILD_SITES, resolveBuildSite, type BuildSite } from "./sites.js";
+export { BUILD_SITES, buildSites, POE2_BUILD_SITES, resolveBuildSite, type BuildSite } from "./sites.js";
 export {
   BASE_SLOTS,
   equippedItems,

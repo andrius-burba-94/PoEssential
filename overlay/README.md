@@ -1,6 +1,6 @@
 # PoE Build Checker: overlay
 
-Hover an item in Path of Exile 1, press **Ctrl+D**, and a PoE-styled panel shows how the item
+Hover an item in Path of Exile 1 or 2, press **Ctrl+D**, and a PoE-styled panel shows how the item
 compares with your guide's item for that slot. It uses `../importer` for guides, stats and the
 matcher.
 
@@ -73,7 +73,8 @@ Files:
 
 | | |
 |---|---|
-| Hotkey | Registered only while PoE (`PathOfExile*.exe` with the window title "Path of Exile") is the active window. This is checked about three times a second by reading the foreground window's title and process name. PoE2 is excluded. |
+| Hotkey | Registered only while the chosen game (`PathOfExile*.exe` with the window title "Path of Exile", or "Path of Exile 2" for PoE2) is the active window. This is checked about three times a second by reading the foreground window's title and process name. The other game is ignored: both use the same exe names. |
+| Game | Picked at start in a small chooser (or `--game poe1` / `--game poe2`, or the remembered choice in `%APPDATA%\PoEssential\game.json`). Switching restarts the app. PoE1's settings, log and PoB engine stay in `%APPDATA%\PoEssential`; PoE2's are in its `poe2` subfolder. Tests and `--engine-check` take `--game poe2` too (PoE2 builds in `importer/tests/fixtures/pob-testbuilds-poe2`, items in `importer/examples/items-poe2`). |
 | Item copy | One press sends exactly one **Ctrl+Alt+C** to the game (advanced copy: tiers and affix names), reads the clipboard once, and then puts back what you had copied before. Nothing is automated or repeated, and the game's memory and files are never touched. |
 | Overlay | Frameless, transparent, always on top, click-through and never focused, so the game keeps keyboard and mouse. It appears next to the cursor. |
 | Data | Settings and the imported guide (its XML) are saved in `%APPDATA%\@poe-build-checker\overlay\settings.json`. No GGG API calls are made yet; character import comes in a later step. |

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compareVersions, mergeLists, validList, verifySignedList, type EngineEntry, type EngineList } from "./engineList.js";
-import { engineDir, ensureTrees, installEngine, POB_REPO, type EngineInfo, type FetchFn } from "./managed.js";
+import { engineDir, ensureTrees, installEngine, pobRepo, type EngineInfo, type FetchFn } from "./managed.js";
 
 /** What Settings shows about the managed engine. */
 export interface ManagedState {
@@ -173,7 +173,7 @@ export class EngineManager {
   /** The newest PoB release, to say when one is out but not approved yet. */
   private async newestRelease(): Promise<string | undefined> {
     try {
-      const res = await (this.o.fetch ?? fetch)(`https://api.github.com/repos/${POB_REPO}/releases/latest`, {
+      const res = await (this.o.fetch ?? fetch)(`https://api.github.com/repos/${pobRepo()}/releases/latest`, {
         headers: { Accept: "application/vnd.github+json", "User-Agent": "PoEssential" },
       });
       if (!res.ok) return undefined;
