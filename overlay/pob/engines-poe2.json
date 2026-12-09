@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "updatedAt": "2026-12-09T00:00:00Z",
+  "engines": [
+    {
+      "pob": "0.24.0",
+      "tag": "v0.24.0",
+      "manifestSha256": "26b90935bb28779ff61df755e928e1798aeebe5f48e57c7c7c84ee5047f6f48c",
+      "approvedAt": "2026-12-09T00:00:00Z"
+    },
+    {
+      "pob": "0.23.1",
+      "tag": "v0.23.1",
+      "manifestSha256": "81fc7b0f38a755f05a1c01057be6ab9d4f7ef42f3bf04686498293d041843e98",
+      "approvedAt": "2026-12-07T00:00:00Z"
+    }
+  ]
+}

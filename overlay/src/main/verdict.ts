@@ -62,6 +62,7 @@ function shortWarning(text: string): string {
   if (/can't have sockets|can have at most/.test(text)) return "can't hold your gem links";
   if (/^Not enough (\w+)/.test(text)) return `not enough ${/^Not enough (\w+)/.exec(text)![1]!.toLowerCase()}`;
   if (/Suppression/.test(text)) return "suppression below 100%";
+  if (/Not enough Spirit/.test(text)) return "not enough Spirit";
   return "check the warnings";
 }
 

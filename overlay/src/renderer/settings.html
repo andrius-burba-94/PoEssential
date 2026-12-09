@@ -13,11 +13,13 @@
   <header class="top">
     <h1><span id="brand-mark"></span>PoEssential</h1>
     <p class="tagline">Checks items against your guide and your character, in game.</p>
+    <p class="game-line"><span id="game-name">Path of Exile</span> <button id="game-switch" class="btn ghost" type="button">Switch game</button></p>
   </header>
 
   <nav class="tabs" aria-label="Sections">
     <button id="tab-setup" class="tab" type="button" aria-current="page">Setup</button>
     <button id="tab-targets" class="tab" type="button">Item targets</button>
+    <button id="tab-filter" class="tab" type="button">Loot filter</button>
     <button id="tab-start" class="btn ghost tab-start" type="button">Start screen</button>
   </nav>
 
@@ -38,6 +40,13 @@
         <div class="inline">
           <input id="start-guide-input" type="text" placeholder="Guide link or PoB code" autocomplete="off" spellcheck="false" aria-label="Guide link or PoB code">
           <button id="start-guide-go" class="btn primary" type="button">Import</button>
+        </div>
+        <div class="planner" data-planner hidden>
+          <label for="start-planner-select" class="field-label">Or from the game's Build Planner folder</label>
+          <div class="inline">
+            <select id="start-planner-select" aria-label="Build Planner guides"></select>
+            <button id="start-planner-go" class="btn" type="button">Import</button>
+          </div>
         </div>
         <p id="start-guide-status" class="status" role="status"></p>
       </article>
@@ -61,6 +70,49 @@
       </article>
     </div>
     <div class="start-foot"><button id="start-skip" class="btn ghost" type="button">Skip for now</button></div>
+  </section>
+
+  <!-- Loot filter: highlight the build's bases and uniques on top of a normal filter -->
+  <section id="view-filter" class="filter-view" aria-labelledby="filter-h" hidden>
+    <h2 id="filter-h">Loot filter</h2>
+    <p class="hint">Makes a filter that highlights the bases and uniques your build uses, on top of a normal filter that handles everything else. Build items get a cyan border, beam and minimap icon.</p>
+    <div class="filter-cols">
+      <div class="col">
+        <section class="panel" aria-labelledby="filter-from-h">
+          <h3 id="filter-from-h" class="panel-h">Highlight items from</h3>
+          <label class="check"><input id="filter-guide" type="checkbox"><span id="filter-guide-label">The guide's gear</span></label>
+          <label class="check"><input id="filter-char" type="checkbox"><span id="filter-char-label">My character's gear</span></label>
+          <label for="filter-tiers" class="field-label gap-top">Also highlight similar bases</label>
+          <div id="filter-tiers" class="seg small" role="radiogroup" aria-label="Also highlight similar bases">
+            <button class="seg-btn" type="button" role="radio" data-tiers="0">No</button>
+            <button class="seg-btn" type="button" role="radio" data-tiers="1">1 tier above and below</button>
+            <button class="seg-btn" type="button" role="radio" data-tiers="2">2 tiers</button>
+          </div>
+          <p class="hint">Same item type and defence, a level step up or down: e.g. Vaal Regalia next to Widowsilk Robe and Arcane Vestment. Rings, amulets and belts only use the exact base.</p>
+        </section>
+        <section class="panel" aria-labelledby="filter-base-h">
+          <h3 id="filter-base-h" class="panel-h">On top of</h3>
+          <select id="filter-base" aria-labelledby="filter-base-h"></select>
+          <p class="hint">Your own filters are listed from <span class="game-name">Path of Exile</span>'s folder. Filters synced from the website can't be used here; download yours from FilterBlade, or use NeverSink's (included, MIT licence).</p>
+          <div class="pob-line">
+            <p id="filter-folder" class="hint"></p>
+            <button id="filter-locate" class="btn ghost" type="button">Change folder…</button>
+          </div>
+        </section>
+      </div>
+      <div class="col">
+        <section class="panel" aria-labelledby="filter-preview-h">
+          <h3 id="filter-preview-h" class="panel-h">What gets highlighted</h3>
+          <div id="filter-preview" class="filter-preview"></div>
+          <div class="inline gap-top">
+            <button id="filter-write" class="btn primary" type="button">Create loot filter</button>
+            <button id="filter-open" class="btn ghost" type="button">Open filter folder</button>
+          </div>
+          <p id="filter-status" class="status" role="status"></p>
+          <p class="hint">In game: Options › Game › Item Filter › <strong>PoEssential</strong>. After you change your build, create it again here and press Reload next to the filter list.</p>
+        </section>
+      </div>
+    </div>
   </section>
 
   <!-- Item targets: the slot editor -->
@@ -98,7 +150,15 @@
           <input id="guide-input" type="text" placeholder="Guide link or PoB code" autocomplete="off" spellcheck="false" aria-describedby="guide-hint">
           <button id="import" class="btn primary" type="button">Import</button>
         </div>
-        <p id="guide-hint" class="hint">Links from pobb.in, pob.codes, poe.ninja, Maxroll, pastebin, rentry or poedb, or a code copied from Path of Building.</p>
+        <p id="guide-hint" class="hint">Links from <span id="guide-sites">pobb.in, pob.codes, poe.ninja, Maxroll, pastebin, rentry or poedb</span>, or a code copied from <span class="game-pob">Path of Building</span>.</p>
+        <div class="planner" data-planner hidden>
+          <label for="planner-select" class="field-label">Or from the game's Build Planner folder</label>
+          <div class="inline">
+            <select id="planner-select" aria-label="Build Planner guides" aria-describedby="planner-hint"></select>
+            <button id="planner-go" class="btn" type="button">Import</button>
+          </div>
+          <p id="planner-hint" class="hint">Guide sites' "Download Build File" saves .build files there. Files of one guide become its loadouts. <button id="planner-open" class="btn ghost inline-btn" type="button">Open folder</button></p>
+        </div>
         <p id="import-status" class="status" role="status"></p>
       </section>
 
@@ -110,6 +170,13 @@
           <button id="match-level" class="btn" type="button" hidden></button>
         </div>
         <p id="loadout-status" class="status" role="status"></p>
+        <label for="tier-slack" class="field-label">A stat counts as a match when it's</label>
+        <select id="tier-slack" aria-describedby="tier-slack-hint">
+          <option value="0">at least the guide's roll</option>
+          <option value="1">up to 1 tier below the guide's</option>
+          <option value="2">up to 2 tiers below the guide's</option>
+        </select>
+        <p id="tier-slack-hint" class="hint">Tiers are the game's own for that base. Totals (like all resistances together) allow about 12% less per tier.</p>
         <details id="sets-details">
           <summary>Pick tree, items and skills myself</summary>
           <div class="sets">
@@ -131,6 +198,14 @@
       <section class="panel" aria-labelledby="char-h">
         <h2 id="char-h">Your character</h2>
         <p class="hint">Path of Building works out what each item does to your DPS, life and defences.</p>
+        <div id="compare-row" class="compare-row" hidden>
+          <span id="compare-label" class="field-label">Compare items with</span>
+          <div class="seg small" role="radiogroup" aria-labelledby="compare-label">
+            <button id="cmp-character" class="seg-btn" type="button" role="radio">My character</button>
+            <button id="cmp-guide" class="seg-btn" type="button" role="radio">The guide build</button>
+          </div>
+        </div>
+        <p id="compare-note" class="hint" hidden></p>
         <div id="char-list" class="list" role="radiogroup" aria-labelledby="char-h"></div>
         <p id="class-note" class="note-line" hidden></p>
         <div class="pob-line">
@@ -174,7 +249,7 @@
           <button id="record-hotkey" class="btn" type="button">Change…</button>
         </div>
         <p id="hotkey-problem" class="status bad" role="alert"></p>
-        <p class="hint">Hover an item in game and press it. It only works while Path of Exile is the active window.</p>
+        <p class="hint">Hover an item in game and press it. It only works while <span class="game-name">Path of Exile</span> is the active window.</p>
       </section>
 
       <section class="panel" aria-labelledby="gear-h">
@@ -215,8 +290,8 @@
         <ul class="plain">
           <li>The hotkey sends one advanced copy (Ctrl+Alt+C) to the game, the same as pressing it yourself, and reads the item text from the clipboard. Your clipboard is put back after.</li>
           <li>Nothing reads the game's memory or files. Path of Building runs on your PC; builds you add are only read, never changed.</li>
-          <li>The numbers come from Path of Building Community itself. PoEssential downloads it from PoB's official GitHub releases, checks every file, and switches to a new version only after it has been tested with PoEssential.</li>
-          <li>The overlay needs Path of Exile in windowed fullscreen.</li>
+          <li>The numbers come from <span class="game-pob">Path of Building Community</span> itself. PoEssential downloads it from PoB's official GitHub releases, checks every file, and switches to a new version only after it has been tested with PoEssential.</li>
+          <li>The overlay needs <span class="game-name">Path of Exile</span> in windowed fullscreen.</li>
         </ul>
       </details>
     </div>

@@ -3,8 +3,9 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { game } from "./game.js";
 import { PobEngine } from "./pob/engine.js";
-import { ensureTrees, installEngine, POB_REPO } from "./pob/managed.js";
+import { ensureTrees, installEngine, pobRepo } from "./pob/managed.js";
 import type { EngineEntry } from "./pob/engineList.js";
 
 /**
@@ -23,20 +24,22 @@ export async function runEngineCheck(argv: string[], log: (event: string, detail
     return v && !v.startsWith("--") ? v : undefined;
   };
   const repoRoot = join(app.getAppPath(), "..");
-  const fixtures = opt("--fixtures") ?? join(repoRoot, "importer", "tests", "fixtures", "pob-testbuilds");
-  const itemsDir = opt("--items") ?? join(repoRoot, "importer", "examples", "items");
+  // Each game's builds and items (run with --game poe2 for PoE2's Path of Building).
+  const poe2 = game().id === "poe2";
+  const fixtures = opt("--fixtures") ?? join(repoRoot, "importer", "tests", "fixtures", poe2 ? "pob-testbuilds-poe2" : "pob-testbuilds");
+  const itemsDir = opt("--items") ?? join(repoRoot, "importer", "examples", poe2 ? "items-poe2" : "items");
   const out = opt("--out");
   const checks: { name: string; ok: boolean; detail?: unknown }[] = [];
-  const result: Record<string, unknown> = { checks };
+  const result: Record<string, unknown> = { checks, game: game().id };
   let engine: PobEngine | undefined;
   try {
     let tag = opt("--engine-check");
     if (!tag) {
-      const res = await fetch(`https://api.github.com/repos/${POB_REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "PoEssential CI" } });
+      const res = await fetch(`https://api.github.com/repos/${pobRepo()}/releases/latest`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "PoEssential CI" } });
       tag = ((await res.json()) as { tag_name?: string }).tag_name;
     }
     if (!tag || !/^v?\d+(\.\d+)+$/.test(tag)) throw new Error(`No usable PoB release tag (${tag}).`);
-    const manifest = Buffer.from(await (await fetch(`https://raw.githubusercontent.com/${POB_REPO}/${tag}/manifest.xml`)).arrayBuffer());
+    const manifest = Buffer.from(await (await fetch(`https://raw.githubusercontent.com/${pobRepo()}/${tag}/manifest.xml`)).arrayBuffer());
     const entry: EngineEntry = {
       pob: tag.replace(/^v/, ""),
       tag,
@@ -63,12 +66,23 @@ export async function runEngineCheck(argv: string[], log: (event: string, detail
         const dps = Math.max(s.FullDPS ?? 0, s.CombinedDPS ?? 0, s.TotalDPS ?? 0, s.TotalDot ?? 0, s.MinionCombinedDPS ?? 0);
         const ok = loaded.ok && (s.Life ?? 0) > 0 && dps > 0;
         checks.push({ name: `load ${name}`, ok, detail: { life: s.Life, dps: Math.round(dps), ehp: Math.round(s.TotalEHP ?? 0) } });
+        // --describe: what PoB loaded, for every loadout (tree spec n with item/skill set n).
+        if (argv.includes("--describe")) {
+          const specs = [...xml.matchAll(/<Spec\s/g)].length || 1;
+          for (let n = 1; n <= specs; n++) {
+            const l = specs > 1 ? await engine.loadCharacter(xml, `${name}#${n}`, name, [n, n, n, 1]) : loaded;
+            const st = l.stats ?? {};
+            checks.push({ name: `describe ${name} #${n}`, ok: true, detail: { life: st.Life, es: st.EnergyShield, dps: Math.round(Math.max(st.FullDPS ?? 0, st.CombinedDPS ?? 0, st.TotalDPS ?? 0)), mainSkill: l.mainSkill, ...(await engine.describe()) } });
+          }
+        }
         let compared = 0;
+        let firstError: string | undefined;
         for (const item of items) {
           const cmp = await engine.compare(item.text);
           if (cmp.ok && cmp.results.length) compared++;
+          else firstError ??= cmp.error ?? `no slot for ${item.name}`;
         }
-        checks.push({ name: `compare items with ${name}`, ok: compared > 0, detail: { compared, of: items.length } });
+        checks.push({ name: `compare items with ${name}`, ok: compared > 0, detail: { compared, of: items.length, ...(firstError ? { firstError } : {}) } });
       } catch (err) {
         checks.push({ name: `load ${name}`, ok: false, detail: err instanceof Error ? err.message : String(err) });
       }

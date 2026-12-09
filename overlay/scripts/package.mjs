@@ -70,7 +70,11 @@ await electronBuild({
     extraResources: [
       { from: "pob", to: "pob", filter: ["bridge.lua", "_SimpleGraphic.def.lua"] },
       { from: "pob/engines.json", to: "engines.json" },
+      { from: "pob/engines-poe2.json", to: "engines-poe2.json" },
+      { from: "resources/filters", to: "filters" },
+      { from: "resources/filters-poe2", to: "filters-poe2" },
       { from: "../importer/data/generated", to: "data", filter: ["*.json"] },
+      { from: "../importer/data/generated-poe2", to: "data-poe2", filter: ["*.json"] },
       { from: "build/app-config.json", to: "app-config.json" },
       { from: "../importer/NOTICE.md", to: "NOTICE-data.md" },
     ],

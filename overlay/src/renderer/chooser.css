@@ -1,0 +1,20 @@
+/* The game chooser shown at start: two big choices in PoE's frame style. */
+body { background: var(--void); min-height: 100vh; display: grid; place-items: center; }
+.chooser { width: 100%; max-width: 560px; padding: 26px 28px 18px; display: flex; flex-direction: column; gap: 14px; }
+h1 { margin: 0; display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 700; font-size: 28px; color: var(--chrome); }
+.icon.brand { width: 20px; height: 20px; color: var(--frame-hi); }
+.question { margin: 0; font-family: var(--display); font-size: 21px; color: var(--text); }
+.games { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.game {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 18px 16px; text-align: left;
+  background: var(--panel); border: 1px solid var(--frame); border-radius: var(--radius); color: var(--text); font: inherit; cursor: pointer;
+}
+.game:hover, .game:focus-visible { border-color: var(--frame-hi); background: var(--panel-3); outline: none; }
+.game.last { border-color: var(--select-line); background: var(--select); }
+.game-name { font-family: var(--display); font-weight: 700; font-size: 20px; color: #f6e7c1; }
+.game-note { font-size: 14px; color: var(--note); }
+.game.last .game-note::after { content: " · last used"; color: var(--chrome); }
+.check { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 15px; color: var(--text); cursor: pointer; }
+.check input { width: 18px; height: 18px; margin: 0; accent-color: var(--chrome); cursor: pointer; }
+.hint { margin: 0; font-size: 14px; color: var(--dim); }
+.foot { margin-top: 6px; font-size: 12px; color: var(--dim); }

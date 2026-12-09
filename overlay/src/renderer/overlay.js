@@ -109,6 +109,8 @@ function guideSection(p) {
       const label = el("span", "row-label", name);
       label.title = req.label;
       const meta = [r.tier ? `T${r.tier}` : "", r.affix || "", req.priority === "nice" && !req.range ? "nice to have" : ""].filter(Boolean).join(" ");
+      // Below the guide's roll, but within the tiers the player allows.
+      if (r.near) li.title = `Below the guide's ${fmt(req.min)}${statLabel(req).unit}, but within ${r.near.tiers} tier${r.near.tiers === 1 ? "" : "s"} of it${r.near.guideTier ? ` (the guide's roll is tier ${r.near.guideTier})` : ""}.`;
       const mid = el("div", "row-main", label, meta ? el("span", "row-meta", meta) : null);
       // Unique rolls: how close to the best roll, coloured.
       if (r.rollQuality !== undefined) mid.append(" ", rollSpan(r.rollQuality, "Roll quality (0% worst, 100% best)"));
@@ -116,7 +118,8 @@ function guideSection(p) {
       li.append(mid);
       const want = req.range ? `${fmt(req.range.min)}–${fmt(req.range.max)}${unit}` : req.min !== undefined ? `${fmt(req.min)}${unit}+` : "";
       const have = r.value !== undefined ? `${fmt(r.value)}${unit}` : "none";
-      li.append(el("span", `row-val ${k.cls}`, want ? `${have} · need ${want}` : have));
+      const val = r.near ? `${have} · guide ${fmt(req.min)}${unit}, ok` : want ? `${have} · need ${want}` : have;
+      li.append(el("span", `row-val ${k.cls}`, val));
       list.append(li);
     }
     s.append(list);
@@ -144,8 +147,12 @@ function guideNoteSection(p) {
 function characterSection(pob) {
   const s = el("section", "sec col-char");
   const imp = pob.impact;
-  const right = imp?.replacing ? `replaces ${imp.replacing}` : pob.character || "";
-  s.append(el("h2", "sec-head", el("span", "", "Your character"), right ? el("span", "sec-meta", right) : null));
+  const right = imp?.replacing ? `replaces ${imp.replacing}` : pob.comparing === "guide" ? "" : pob.character || "";
+  // Whose numbers: the player's character, or the guide build when there's no character.
+  const who = pob.comparing === "guide" ? "Guide build" : "Your character";
+  const title = el("span", "", who, pob.mainSkill ? el("span", "sec-skill", ` · ${pob.mainSkill}`) : null);
+  if (pob.mainSkill) title.title = `DPS is for ${pob.mainSkill}, the build's main skill in Path of Building`;
+  s.append(el("h2", "sec-head", title, right ? el("span", "sec-meta", right) : null));
 
   if (pob.state === "loading") {
     const sk = el("div", "skeleton");

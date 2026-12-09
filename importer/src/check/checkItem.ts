@@ -1,3 +1,4 @@
+import { currentGame } from "../game.js";
 import { parseItemText } from "../item.js";
 import type { Loadout, ParsedItem, PobBuild } from "../model.js";
 import { craftableAs, identifyAffix, summarizeAffixes, type AffixInfo, type AffixSummary } from "../stats/affixes.js";
@@ -5,6 +6,7 @@ import { gameData, type GameData } from "../stats/data.js";
 import { isOneHand, isTwoHand, normalizeItem, statDefByKey, type NormalizedItem, type NormalizedMod } from "../stats/normalize.js";
 import { PSEUDO_STATS, isPseudoKey, statValue } from "../stats/pseudo.js";
 import { baseRolls, type BaseRoll } from "../stats/baseRoll.js";
+import { PSEUDO_SHARE_PER_TIER, tierAllowance } from "../stats/tiers.js";
 import { effectiveTargets, named, targetSetFromLoadout, type SlotTarget, type StatRequirement, type TargetOptions } from "./targets.js";
 
 export type RowStatus = "match" | "partial" | "missing";
@@ -20,6 +22,13 @@ export interface CheckRow {
   craftable?: "prefix" | "suffix";
   /** For unique rolls: 0 = worst, 1 = best. */
   rollQuality?: number;
+  /** Below the guide's value but within the allowed tiers, so it counts as a match. */
+  near?: { min: number; guideTier?: number; tiers: number };
+}
+
+export interface CheckOptions {
+  /** How many tiers below the guide's roll still count as a match (0 = the guide's value or better). */
+  tierSlack?: number;
 }
 
 export type VerdictLevel = "strong" | "usable" | "weak" | "unique" | "other-item";
@@ -46,7 +55,7 @@ export interface CheckResult {
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-export function checkItem(itemOrText: ParsedItem | string, target: SlotTarget, data: GameData = gameData()): CheckResult {
+export function checkItem(itemOrText: ParsedItem | string, target: SlotTarget, data: GameData = gameData(), options: CheckOptions = {}): CheckResult {
   const item = typeof itemOrText === "string" ? parseItemText(itemOrText) : itemOrText;
   const n = normalizeItem(item, data);
   const isUnique = item.rarity === "UNIQUE" || item.rarity === "RELIC";
@@ -76,7 +85,8 @@ export function checkItem(itemOrText: ParsedItem | string, target: SlotTarget, d
   const used = new Set<NormalizedMod>();
   // Bench crafts only make sense on rare/magic items that aren't corrupted.
   const craftHints = !target.unique && !isUnique && !item.corrupted;
-  const rows: CheckRow[] = target.stats.map((req) => evaluate(req.name ? req : named(req), n, infos, used, data, craftHints));
+  const slack = Math.max(0, Math.min(3, Math.round(options.tierSlack ?? 0)));
+  const rows: CheckRow[] = target.stats.map((req) => evaluate(req.name ? req : named(req), n, infos, used, data, craftHints, slack));
 
   const extras = n.mods
     .filter((m) => m.source.section === "explicit" && !used.has(m))
@@ -130,6 +140,8 @@ export function checkItem(itemOrText: ParsedItem | string, target: SlotTarget, d
     return r.craftable === "prefix" ? affixes.openPrefixes > 0 : affixes.openSuffixes > 0;
   });
   const parts = [matched === 0 ? "None match" : matched === rows.length ? "All match" : `${matched} match`];
+  const near = rows.filter((r) => r.near).length;
+  if (near) parts[0] += ` (${near} within ${slack} tier${slack === 1 ? "" : "s"} of the guide)`;
   if (partial) parts.push(`${partial} low roll${partial > 1 ? "s" : ""}`);
   if (missing.length) parts.push(`${missing.length} missing`);
   let detail = `${parts.join(", ")}.`;
@@ -153,6 +165,7 @@ function evaluate(
   used: Set<NormalizedMod>,
   data: GameData,
   craftHints: boolean,
+  slack = 0,
 ): CheckRow {
   const value = statValue(req.key, n.mods);
   // Which lines supplied the value (for tiers and the "not in guide" list).
@@ -169,11 +182,27 @@ function evaluate(
   }
 
   let status: RowStatus = "match";
-  if (req.min !== undefined && value < req.min) status = "partial";
+  let near: CheckRow["near"];
+  const explicitLine = lines.find((l) => l.source.section === "explicit");
+  if (req.min !== undefined && value < req.min) {
+    status = "partial";
+    // A tier or two below the guide's roll can still be good enough (the player's choice).
+    if (slack > 0 && req.max === undefined && !req.range) {
+      const guide = req.guideValue ?? req.min;
+      const allow = pseudo
+        ? { min: req.min * Math.max(0, 1 - PSEUDO_SHARE_PER_TIER * slack) }
+        : explicitLine
+          ? tierAllowance(req.key, guide, explicitLine, n.ctx, slack, data)
+          : undefined;
+      if (allow && value >= allow.min - 1e-9) {
+        status = "match";
+        near = { min: allow.min, ...("guideTier" in allow && allow.guideTier ? { guideTier: allow.guideTier } : {}), tiers: slack };
+      }
+    }
+  }
   if (req.max !== undefined && value > req.max) status = "partial";
 
-  const row: CheckRow = { requirement: req, status, value };
-  const explicitLine = lines.find((l) => l.source.section === "explicit");
+  const row: CheckRow = { requirement: req, status, value, ...(near ? { near } : {}) };
   const info = explicitLine ? infos.get(explicitLine) : undefined;
   if (info?.tier) {
     row.tier = info.tier;
@@ -199,6 +228,8 @@ const SLOT_BY_CLASS: Record<string, string[]> = {
   Boots: ["Boots"],
   Shield: ["Weapon 2", "Weapon 2 Swap"],
   Quiver: ["Weapon 2", "Weapon 2 Swap"],
+  Buckler: ["Weapon 2", "Weapon 2 Swap"],
+  Focus: ["Weapon 2", "Weapon 2 Swap"],
 };
 
 export function slotsForItemClass(itemClass: string | undefined, available: string[]): string[] {
@@ -206,6 +237,8 @@ export function slotsForItemClass(itemClass: string | undefined, available: stri
   if (SLOT_BY_CLASS[itemClass]) return SLOT_BY_CLASS[itemClass]!.filter((s) => available.includes(s));
   if (isOneHand(itemClass)) return ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"].filter((s) => available.includes(s));
   if (isTwoHand(itemClass)) return ["Weapon 1", "Weapon 1 Swap"].filter((s) => available.includes(s));
+  // PoE2 charms have the class "UtilityFlask" but go in the charm slots.
+  if (itemClass === "UtilityFlask" && available.some((s) => /^Charm \d$/.test(s))) return available.filter((s) => /^Charm \d$/.test(s));
   if (/Flask$/.test(itemClass)) return available.filter((s) => /^Flask \d$/.test(s));
   if (itemClass === "Jewel") return available.filter((s) => /^Jewel \d+$/.test(s));
   if (itemClass === "AbyssJewel") return available.filter((s) => /Abyssal Socket|^Jewel \d+$/.test(s));
@@ -219,7 +252,7 @@ function compatible(candidateClass: string | undefined, guideBase: string | unde
   if (candidateClass === guideClass) return true;
   if (isOneHand(candidateClass) && isOneHand(guideClass)) return true;
   if (isTwoHand(candidateClass) && isTwoHand(guideClass)) return true;
-  if (/Flask$/.test(candidateClass) && /Flask$/.test(guideClass)) return true;
+  if (/Flask$/.test(candidateClass) && /Flask$/.test(guideClass)) return currentGame() !== "poe2" || (candidateClass === "UtilityFlask") === (guideClass === "UtilityFlask");
   return false;
 }
 
@@ -235,13 +268,14 @@ export function checkAgainstTargets(
   itemOrText: ParsedItem | string,
   targets: Record<string, SlotTarget>,
   data: GameData = gameData(),
+  options: CheckOptions = {},
 ): SlotCheck {
   const item = typeof itemOrText === "string" ? parseItemText(itemOrText) : itemOrText;
   const n = normalizeItem(item, data);
   const slots = slotsForItemClass(n.ctx.itemClass, Object.keys(targets)).filter((s) =>
     compatible(n.ctx.itemClass, targets[s]!.guideItem?.baseType, data),
   );
-  const results = slots.map((s) => checkItem(item, targets[s]!, data)).sort((a, b) => b.score - a.score);
+  const results = slots.map((s) => checkItem(item, targets[s]!, data, options)).sort((a, b) => b.score - a.score);
   return { best: results[0], results, itemClass: n.ctx.itemClass };
 }
 
@@ -250,8 +284,8 @@ export function checkAgainstLoadout(
   build: PobBuild,
   loadout: Loadout,
   itemOrText: ParsedItem | string,
-  options: TargetOptions = {},
+  options: TargetOptions & CheckOptions = {},
 ): SlotCheck {
   const set = targetSetFromLoadout(build, loadout, options);
-  return checkAgainstTargets(itemOrText, effectiveTargets(set));
+  return checkAgainstTargets(itemOrText, effectiveTargets(set), gameData(), options);
 }

@@ -116,7 +116,8 @@ export function summarizeAffixes(
       unknown++;
       continue;
     }
-    const id = info.modId && info.hybrid ? info.modId : `${mod.key}:${mod.text}`;
+    // One affix: the lines under one advanced-copy header, or a known hybrid mod.
+    const id = mod.source.affixGroup !== undefined ? `group:${mod.source.affixGroup}` : info.modId && info.hybrid ? info.modId : `${mod.key}:${mod.text}`;
     if (seen.has(id)) continue;
     seen.add(id);
     if (info.affix === "prefix") prefixes++;

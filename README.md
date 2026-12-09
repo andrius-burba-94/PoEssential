@@ -1,6 +1,6 @@
 # PoEssential
 
-**The PoEssential companion for every exile.** Hover any item in Path of Exile 1, press a key,
+**The PoEssential companion for every exile.** Hover any item in Path of Exile 1 or 2, press a key,
 and see how it compares with your build guide, plus what it would do to your own character's
 DPS, life and EHP.
 
@@ -10,7 +10,21 @@ DPS, life and EHP.
   for resistance caps, requirements and socket links.
 - **Guides with several loadouts** (leveling → endgame) follow PoB's own rules, imported from
   pobb.in, poe.ninja, Maxroll, pastebin, a PoB code or an `.xml` file.
+- **PoE2 guides without a PoB export:** the game's own Build Planner files (`.build`, listed
+  straight from `DocumentsMy GamesPath of Exile 2BuildPlanner`; files of one guide become its
+  loadouts), and Mobalytics or Maxroll guide links. These are rebuilt as a Path of Building
+  (PoE2) build: gear (uniques filled in from PoB's own list), passives and skills, so PoB's
+  numbers work for them too. A guide's own PoB code is used when it has one.
 - **Characters** come from your saved Path of Building builds and stay in sync when you re-save.
+  Without a character, Path of Building calculates against the guide build itself, and the
+  panel names the main skill the DPS is for.
+- **Loot filter for your build:** highlights the bases and uniques your guide or character uses
+  (and similar bases a tier or two away) on top of your own filter or NeverSink's (included,
+  MIT), using PoE's `Import`. PoE2 has no reliable `Import`, so there the file holds a copy of the
+  base filter (make it again after the base filter changes).
+- **Path of Exile 1 and 2:** pick the game when PoEssential starts (or tick "Don't ask again"),
+  and switch any time from the tray icon or Settings. Each game has its own game data, Path of
+  Building (Community for PoE1, the PoE2 edition for PoE2), guides, characters and settings.
 - **A PoE-styled overlay** that follows GGG's third-party rules: one action per key press, no
   memory reading.
 
@@ -20,7 +34,7 @@ DPS, life and EHP.
 
 | Folder | What's in it |
 |---|---|
-| [`importer/`](importer/) | TypeScript library: PoB build import (codes, links, XML, loadouts), item parsing, stat matching with bundled RePoE data, guide targets, and the `pob-import` / `pob-check` CLIs. 85 tests. |
+| [`importer/`](importer/) | TypeScript library: PoB build import (codes, links, XML, loadouts), item parsing, stat matching with bundled RePoE data (`data/generated` for PoE1, `data/generated-poe2` for PoE2), guide targets, and the `pob-import` / `pob-check` CLIs. |
 | [`overlay/`](overlay/) | Electron tray app: hotkey, PoE-styled overlay, settings window, the Windows installer, and headless Path of Building (its own auto-updated copy, or the player's install). |
 | [`poe1-build-item-checker-notes.md`](poe1-build-item-checker-notes.md) | Research, requirements and the plan, with what's done. |
 
@@ -55,6 +69,10 @@ character level and in-game highlighting (stash regex / filter rules).
 
 - Ports logic from, and runs, [Path of Building Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding)
   (MIT). See `importer/NOTICE.md`.
-- Game data from [RePoE](https://github.com/repoe-fork/repoe). Check its licence before
+- Game data from [RePoE](https://github.com/repoe-fork/repoe) (PoE1 and PoE2 exports). Check its licence before
   distributing.
+- Loot filter bases: NeverSink's filters for PoE1 and for PoE2 (MIT).
+- PoE2 passive tree ids from GGG's [poe2-skilltree-export](https://github.com/grindinggear/poe2-skilltree-export).
+- Reading Mobalytics and Maxroll guide pages follows [guide2pob](https://github.com/maxrenke/guide2pob) (MIT).
+  Those pages aren't a public API: when the sites change them, the import says so until it's updated.
 - Path of Exile is a trademark of Grinding Gear Games.

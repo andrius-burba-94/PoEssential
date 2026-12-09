@@ -1,4 +1,5 @@
 import { BuildImportError, type ImportWarning } from "./errors.js";
+import { currentGame } from "./game.js";
 import { parseItemText } from "./item.js";
 import { resolveLoadouts } from "./loadouts.js";
 import type {
@@ -17,10 +18,15 @@ import { boolAttr, child, childrenNamed, intAttr, parseXml, type XmlElement } fr
 /** Parses PoB build XML (as decoded from a share code or saved by PoB) into a PobBuild. */
 export function parseBuildXml(xml: string): PobBuild {
   const root = parseXml(xml);
-  if (root.name === "PathOfBuilding2") {
-    throw new BuildImportError("NOT_A_BUILD", "This is a Path of Exile 2 build. This tool supports PoE1 builds.");
+  // PoE1's Path of Building saves <PathOfBuilding>, PoE2's saves <PathOfBuilding2>.
+  const poe2 = currentGame() === "poe2";
+  if (root.name === "PathOfBuilding2" && !poe2) {
+    throw new BuildImportError("NOT_A_BUILD", "This is a Path of Exile 2 build. Switch PoEssential to Path of Exile 2 (tray icon > Switch to Path of Exile 2) to use it.");
   }
-  if (root.name !== "PathOfBuilding") {
+  if (root.name === "PathOfBuilding" && poe2) {
+    throw new BuildImportError("NOT_A_BUILD", "This is a Path of Exile 1 build. Switch PoEssential to Path of Exile (tray icon > Switch to Path of Exile) to use it.");
+  }
+  if (root.name !== "PathOfBuilding" && root.name !== "PathOfBuilding2") {
     throw new BuildImportError("NOT_A_BUILD", `This XML isn't a Path of Building build (root element <${root.name}>).`);
   }
   const warnings: ImportWarning[] = [];

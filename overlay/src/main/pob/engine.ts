@@ -1,6 +1,7 @@
 import { utilityProcess, type UtilityProcess } from "electron";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { game, pobGameOf } from "../game.js";
 import { paths } from "../paths.js";
 import { localFolder } from "../store.js";
 import { isNetworkDrive } from "../win32.js";
@@ -12,6 +13,8 @@ export interface PobCompare {
   ok: boolean;
   error?: string;
   item?: string;
+  /** The skill PoB calculates DPS for, e.g. "Cyclone". */
+  mainSkill?: string;
   base: PobStats;
   results: {
     slot: string;
@@ -27,6 +30,7 @@ export interface PobLoad {
   className?: string;
   ascendancy?: string;
   level?: number;
+  mainSkill?: string;
   stats?: PobStats;
 }
 
@@ -42,15 +46,10 @@ export function isPobFolder(dir: string): boolean {
   return existsSync(join(dir, "lua51.dll")) && existsSync(join(dir, "Launch.lua")) && existsSync(join(dir, "Modules", "Main.lua"));
 }
 
-/** Finds a PoB Community install (the folder with lua51.dll and Launch.lua). */
+/** Finds a Path of Building install for the current game (the folder with lua51.dll and Launch.lua). */
 export function findPobInstall(preferred?: string): { dir: string; version?: string } | undefined {
-  const candidates = [
-    preferred,
-    process.env.APPDATA && join(process.env.APPDATA, "Path of Building Community"),
-    process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "Programs", "Path of Building Community"),
-    "C:\\Program Files\\Path of Building Community",
-    "C:\\Program Files (x86)\\Path of Building Community",
-  ].filter((d): d is string => !!d);
+  // PoE1 and PoE2 each have their own Path of Building.
+  const candidates = [preferred, ...game().pobInstallDirs()].filter((d): d is string => !!d);
   for (const raw of candidates) {
     // The folder decides which lua51.dll is loaded: local drives only (no UNC paths, no
     // network shares mapped to a letter, including redirected AppData folders).
@@ -58,11 +57,16 @@ export function findPobInstall(preferred?: string): { dir: string; version?: str
     if (!dir || isNetworkDrive(dir)) continue;
     if (isPobFolder(dir)) {
       let version: string | undefined;
+      let manifest = "";
       try {
-        version = /<Version[^>]*number="([^"]+)"/.exec(readFileSync(join(dir, "manifest.xml"), "utf8"))?.[1];
+        manifest = readFileSync(join(dir, "manifest.xml"), "utf8");
+        version = /<Version[^>]*number="([^"]+)"/.exec(manifest)?.[1];
       } catch {
         /* no manifest */
       }
+      // The other game's Path of Building can't read this game's builds or items.
+      const forGame = pobGameOf(manifest);
+      if (forGame && forGame !== game().id) continue;
       return { dir, version };
     }
   }
@@ -183,9 +187,13 @@ export class PobEngine {
     try {
       // The managed engine fetches any older passive tree version the build uses first.
       await this.prepareBuild?.(xml);
-      const res = await this.request<PobLoad>("bridge.load", [xml], 120_000);
+      let res = await this.request<PobLoad>("bridge.load", [xml], 120_000);
       if (!res.ok) throw new Error(res.error ?? "The build didn't load.");
-      if (sets?.length) await this.request("bridge.setSets", sets, 60_000);
+      // A guide loadout: switch to its tree, items, skills and config (like picking it in PoB).
+      if (sets?.length) {
+        const after = await this.request<{ ok: boolean; mainSkill?: string; stats?: PobStats }>("bridge.setSets", sets, 60_000);
+        res = { ...res, ...(after.mainSkill ? { mainSkill: after.mainSkill } : {}), ...(after.stats ? { stats: after.stats } : {}) };
+      }
       this.loadedHash = hash;
       this.setStatus({ state: "ready", character: label });
       this.log("pob-character-loaded", { label, level: res.level, ascendancy: res.ascendancy });
@@ -194,6 +202,11 @@ export class PobEngine {
       this.setStatus({ state: "error", reason: err instanceof Error ? err.message : String(err) });
       throw err;
     }
+  }
+
+  /** What the loaded build has: items, skills, passives (checks and troubleshooting). */
+  async describe(): Promise<Record<string, unknown>> {
+    return this.request("bridge.describe", [], 30_000);
   }
 
   /** Starts PoB and checks it answers (used to test a freshly downloaded engine). */

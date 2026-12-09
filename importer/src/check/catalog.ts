@@ -1,3 +1,4 @@
+import { currentGame, onGameChange } from "../game.js";
 import { gameData, type GameData, type ModDef, type StatDef } from "../stats/data.js";
 import { statName } from "../stats/names.js";
 import { ONE_HAND, TWO_HAND } from "../stats/normalize.js";
@@ -40,18 +41,28 @@ const FLASKS = ["LifeFlask", "ManaFlask", "HybridFlask", "UtilityFlask"];
 /** Item class ids that fit a slot. */
 export function classesForSlot(slot: string): string[] {
   const s = slot.replace(/ Swap$/, "");
+  const poe2 = currentGame() === "poe2";
   if (/^Ring \d$/.test(s)) return ["Ring"];
   if (/Abyssal Socket/.test(s)) return ["AbyssJewel"];
   if (/^Jewel/.test(s)) return ["Jewel", "AbyssJewel"];
-  if (/^Flask \d$/.test(s)) return FLASKS;
+  // PoE2: two flask slots (life, mana) and three charm slots (class "UtilityFlask").
+  if (/^Flask \d$/.test(s)) return poe2 ? ["LifeFlask", "ManaFlask"] : FLASKS;
+  if (/^Charm \d$/.test(s)) return poe2 ? ["UtilityFlask"] : [];
   if (s === "Weapon 1") return [...ONE_HAND, ...TWO_HAND].filter((c) => c !== "FishingRod");
-  if (s === "Weapon 2") return [...ONE_HAND, "Shield", "Quiver"];
+  if (s === "Weapon 2") return [...ONE_HAND, "Shield", "Quiver", "Buckler", "Focus"];
   if (["Amulet", "Belt", "Helmet", "Body Armour", "Gloves", "Boots"].includes(s)) return [s];
   return [];
 }
 
-/** The slots the editor offers, in PoB order. */
+/** The slots the editor offers, in PoB order (PoE1). */
 export const EDITOR_SLOTS = ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt", "Flask 1", "Flask 2", "Flask 3", "Flask 4", "Flask 5"];
+/** PoE2's: two flasks and three charms. */
+export const POE2_EDITOR_SLOTS = ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt", "Flask 1", "Flask 2", "Charm 1", "Charm 2", "Charm 3"];
+
+/** The editor's slots for the current game. */
+export function editorSlots(): string[] {
+  return currentGame() === "poe2" ? POE2_EDITOR_SLOTS : EDITOR_SLOTS;
+}
 
 const DOMAIN_FOR_CLASS = (c: string) => (FLASKS.includes(c) ? "flask" : c === "Jewel" ? "jewel" : c === "AbyssJewel" ? "abyss_jewel" : "item");
 
@@ -62,6 +73,10 @@ function spawns(mod: ModDef, tags: Set<string>): boolean {
 }
 
 let statIndex: Map<string, StatDef[]> | undefined;
+onGameChange(() => {
+  statIndex = undefined;
+  cache.clear();
+});
 function statsForId(id: string, data: GameData): StatDef[] {
   if (!statIndex) {
     statIndex = new Map();

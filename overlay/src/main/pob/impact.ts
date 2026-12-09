@@ -1,3 +1,4 @@
+import { game } from "../game.js";
 import type { PobCompare, PobStats } from "./engine.js";
 
 /**
@@ -199,6 +200,8 @@ export function impactFor(base: PobStats, result: PobCompare["results"][number],
     if (!add("EnergyShield", "Energy Shield", base.EnergyShield ?? 0, after.EnergyShield ?? 0, "abs")) unchanged.push("Energy Shield");
   }
   if (changed(base.Mana, after.Mana)) add("Mana", "Mana", base.Mana ?? 0, after.Mana ?? 0, "abs");
+  // PoE2: Spirit pays for persistent skills and minions.
+  if (changed(base.Spirit, after.Spirit)) add("Spirit", "Spirit", base.Spirit ?? 0, after.Spirit ?? 0, "abs");
   if (!add("TotalEHP", "EHP", base.TotalEHP ?? 0, after.TotalEHP ?? 0, "pct")) unchanged.push("EHP");
 
   const resistances: ResChange[] = ELEMENTS.flatMap(([name, key]) => {
@@ -208,13 +211,16 @@ export function impactFor(base: PobStats, result: PobCompare["results"][number],
   });
   if (!resistances.length) unchanged.push("Resistances");
 
-  if ((base.EffectiveSpellSuppressionChance ?? 0) > 0 || (after.EffectiveSpellSuppressionChance ?? 0) > 0) {
+  // Spell Suppression is PoE1 only (PoE2's PoB still reports a legacy value).
+  const poe1 = game().poe1Mechanics;
+  if (poe1 && ((base.EffectiveSpellSuppressionChance ?? 0) > 0 || (after.EffectiveSpellSuppressionChance ?? 0) > 0)) {
     if (!add("Suppression", "Spell Suppression", base.EffectiveSpellSuppressionChance ?? 0, after.EffectiveSpellSuppressionChance ?? 0, "abs", "%")) unchanged.push("Suppression");
   }
   if (changed(base.EffectiveBlockChance, after.EffectiveBlockChance)) add("Block", "Block", base.EffectiveBlockChance ?? 0, after.EffectiveBlockChance ?? 0, "abs", "%");
   if (changed(base.EffectiveSpellBlockChance, after.EffectiveSpellBlockChance)) add("SpellBlock", "Spell Block", base.EffectiveSpellBlockChance ?? 0, after.EffectiveSpellBlockChance ?? 0, "abs", "%");
   if (changed(base.Armour, after.Armour)) add("Armour", "Armour", base.Armour ?? 0, after.Armour ?? 0, "abs");
   if (changed(base.Evasion, after.Evasion)) add("Evasion", "Evasion", base.Evasion ?? 0, after.Evasion ?? 0, "abs");
+  if (changed(base.DeflectChance, after.DeflectChance)) add("Deflect", "Deflect Chance", base.DeflectChance ?? 0, after.DeflectChance ?? 0, "abs", "%");
   if (changed(base.EffectiveMovementSpeedMod, after.EffectiveMovementSpeedMod)) {
     const b = Math.round(((base.EffectiveMovementSpeedMod ?? 1) - 1) * 100);
     const a = Math.round(((after.EffectiveMovementSpeedMod ?? 1) - 1) * 100);
@@ -239,7 +245,10 @@ export function impactFor(base: PobStats, result: PobCompare["results"][number],
   }
   const supB = base.EffectiveSpellSuppressionChance ?? 0;
   const supA = after.EffectiveSpellSuppressionChance ?? 0;
-  if (supB >= 100 && supA < 100) warnings.push({ text: `Spell Suppression drops below 100%: ${supA}%.`, bad: true });
+  if (poe1 && supB >= 100 && supA < 100) warnings.push({ text: `Spell Suppression drops below 100%: ${supA}%.`, bad: true });
+  if ((after.SpiritUnreserved ?? 0) < 0 && (base.SpiritUnreserved ?? 0) >= 0) {
+    warnings.push({ text: `Not enough Spirit: your reservations would need ${compact(-(after.SpiritUnreserved ?? 0))} more, so a persistent skill or minion turns off.`, bad: true });
+  }
   if ((after.LifeUnreserved ?? 1) <= 0 && (base.LifeUnreserved ?? 1) > 0) warnings.push({ text: "Your unreserved Life would drop below 1.", bad: true });
   if ((after.ManaUnreserved ?? 0) < 0 && (base.ManaUnreserved ?? 0) >= 0) warnings.push({ text: "Your mana reservation would go over 100%.", bad: true });
 

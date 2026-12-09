@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { currentGame, dataFolderName, onGameChange } from "../game.js";
 
 /** Shapes of data/generated/*.json (built by scripts/build-data.ts from RePoE). */
 export interface StatVariant {
@@ -65,15 +66,27 @@ export interface GameData {
 let cached: GameData | undefined;
 let dataDir: string | undefined;
 
-/** Where data/generated is, when it isn't next to this package (e.g. in an installed app). */
+/**
+ * Where the current game's data is, when it isn't next to this package (e.g. in an installed
+ * app). Set it after setGame: each game has its own folder.
+ */
 export function setGameDataDir(dir: string | undefined): void {
   dataDir = dir;
   cached = undefined;
 }
 
+/** The data folder set with setGameDataDir (installed app), or undefined for this package's own. */
+export function gameDataDirOverride(): string | undefined {
+  return dataDir;
+}
+
+onGameChange(() => {
+  cached = undefined;
+});
+
 const read = <T>(file: string): T =>
   JSON.parse(
-    readFileSync(dataDir ? join(dataDir, file) : new URL(`../../data/generated/${file}`, import.meta.url), "utf8"),
+    readFileSync(dataDir ? join(dataDir, file) : new URL(`../../data/${dataFolderName(currentGame())}/${file}`, import.meta.url), "utf8"),
   ) as T;
 
 /** Loads the bundled game data once (about 4 MB of JSON). */

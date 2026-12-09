@@ -1,0 +1,135 @@
+import { BuildImportError } from "../errors.js";
+import { findClass, findGem, guideData } from "./data.js";
+import type { GuideBuild, GuideItem, GuideVariant } from "./model.js";
+
+/**
+ * Turns a guide (any source) into Path of Building (PoE2) build XML, so everything downstream
+ * (loadouts, item targets, the PoB engine) treats it like any other PoB build. Each variant is
+ * one tree spec, item set and skill set with the same title: PoB pairs them into a loadout.
+ *
+ * Uniques are written with their name and base only and marked with poessentialUnique="1":
+ * the PoB bridge fills in their mods from PoB's own unique list when it loads the build.
+ */
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** Guide text comes from web pages: no control characters, one line, bounded. */
+const line = (s: string, max = 300) => s.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max);
+
+/** PoB item text for a guide item. */
+export function itemText(item: GuideItem): string {
+  const d = guideData();
+  const unique = item.rarity === "UNIQUE";
+  const base = line(item.base ?? (unique && item.name ? d.uniqueBases[item.name] : undefined) ?? item.name ?? "Item");
+  const name = line(item.name ?? base);
+  const lines = [`Rarity: ${item.rarity}`, name];
+  if (item.rarity !== "NORMAL" && item.rarity !== "MAGIC") lines.push(base);
+  else lines[1] = base;
+  lines.push(`Item Level: ${item.itemLevel ?? 82}`);
+  if (item.sockets) lines.push(`Sockets: ${Array.from({ length: Math.min(item.sockets, 6) }, () => "S").join(" ")}`);
+  if (unique) {
+    // Mods come from PoB's unique list (see the bridge); none here.
+    lines.push("Implicits: 0");
+    return lines.join("\n");
+  }
+  const enchants = (item.enchants ?? []).map((e) => `{enchant}${line(e)}`);
+  // Guides usually list explicit mods only: the base's own implicits come from game data.
+  const implicits = (item.implicits ?? d.implicits[base] ?? []).map((m) => line(m));
+  lines.push(`Implicits: ${enchants.length + implicits.length}`, ...enchants, ...implicits, ...item.explicits.map((m) => line(m)));
+  return lines.join("\n");
+}
+
+function classInfo(g: GuideBuild) {
+  const c = findClass(g.ascendancy, g.className);
+  if (!c) throw new BuildImportError("NOT_A_BUILD", `This guide's class (${g.ascendancy ?? g.className ?? "none"}) isn't one PoEssential knows. The game data may be out of date.`);
+  return c;
+}
+
+/** PoB (PoE2) build XML for a guide; variants stay in the guide's order. */
+export function guideToPobXml(g: GuideBuild): string {
+  if (!g.variants.length) throw new BuildImportError("NOT_A_BUILD", "That guide has no gear, skills or passives PoEssential can use.");
+  const d = guideData();
+  const cls = classInfo(g);
+  const jewelSlots = new Set(d.jewelSlots);
+  const attributeNodes = new Set(d.attributeNodes);
+  const main = d.mainAttribute[cls.className] ?? "str";
+  const items: string[] = [];
+  const specs: string[] = [];
+  const itemSets: string[] = [];
+  const skillSets: string[] = [];
+  let itemId = 0;
+  // Titles must be unique: PoB pairs sets by title.
+  const seen = new Map<string, number>();
+  const titleOf = (v: GuideVariant) => {
+    const base = line(v.title, 80) || "Default";
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return n === 1 ? base : `${base} (${n})`;
+  };
+
+  g.variants.forEach((v, i) => {
+    const title = titleOf(v);
+    // Items.
+    const slots: string[] = [];
+    for (const it of v.items) {
+      itemId++;
+      const mark = it.rarity === "UNIQUE" ? ' poessentialUnique="1"' : "";
+      items.push(`<Item id="${itemId}"${mark}>\n${esc(itemText(it))}\n</Item>`);
+      slots.push(`<Slot name="${esc(it.slot)}" itemId="${itemId}"/>`);
+    }
+    // Jewels in tree sockets; allocated sockets without one still need an entry (PoB2 requires it).
+    const sockets: string[] = [];
+    const filled = new Set<number>();
+    for (const j of v.jewels ?? []) {
+      itemId++;
+      items.push(`<Item id="${itemId}">\n${esc(itemText(j.item))}\n</Item>`);
+      sockets.push(`<Socket nodeId="${j.node}" itemId="${itemId}"/>`);
+      filled.add(j.node);
+    }
+    const nodes = [...new Set([...v.passives, ...(v.weaponSet1 ?? []), ...(v.weaponSet2 ?? [])])];
+    for (const n of nodes) if (jewelSlots.has(n) && !filled.has(n)) sockets.push(`<Socket nodeId="${n}" itemId="0"/>`);
+    itemSets.push(`<ItemSet id="${i + 1}" title="${esc(title)}" useSecondWeaponSet="false">\n${slots.join("\n")}\n</ItemSet>`);
+
+    const weaponSets = ([1, 2] as const)
+      .map((n) => ({ n, list: n === 1 ? v.weaponSet1 : v.weaponSet2 }))
+      .filter((w) => w.list?.length)
+      .map((w) => `<WeaponSet${w.n} nodes="${w.list!.join(",")}"/>`);
+    // Attribute passives the guide doesn't assign go to the class's main attribute.
+    const a = v.attributes ?? { str: [], dex: [], int: [], [main]: nodes.filter((n) => attributeNodes.has(n)) };
+    specs.push(
+      `<Spec title="${esc(title)}" treeVersion="${d.treeVersion}" classInternalId="${cls.integerId}" ascendancyInternalId="${esc(cls.ascendancy?.internalId ?? "")}" secondaryAscendClassId="0" nodes="${nodes.join(",")}" masteryEffects="">\n` +
+        `${weaponSets.join("\n")}\n<Sockets>${sockets.join("")}</Sockets>\n` +
+        `<Overrides><AttributeOverride strNodes="${a.str.join(",")}" dexNodes="${a.dex.join(",")}" intNodes="${a.int.join(",")}"/></Overrides>\n</Spec>`,
+    );
+
+    // Skills.
+    const skills = v.skills
+      .filter((s) => s.gems.length)
+      .map((s) => {
+        const gems = s.gems.map((gem) => {
+          const known = findGem(gem.ref);
+          const attrs = known
+            ? `gemId="${esc(known.gameId)}" skillId="${esc(known.skillId)}" nameSpec="${esc(known.name)}"`
+            : `nameSpec="${esc(line(gem.ref, 100))}"`;
+          return `<Gem ${attrs} level="${gem.level ?? 20}" quality="${gem.quality ?? 0}" enabled="true"/>`;
+        });
+        const label = s.label ?? findGem(s.gems[0]!.ref)?.name ?? "";
+        return `<Skill enabled="${s.enabled === false ? "false" : "true"}" label="${esc(line(label, 100))}" mainActiveSkill="1" mainActiveSkillCalcs="1">\n${gems.join("\n")}\n</Skill>`;
+      });
+    skillSets.push(`<SkillSet id="${i + 1}" title="${esc(title)}">\n${skills.join("\n")}\n</SkillSet>`);
+  });
+
+  const level = Math.max(1, Math.min(100, Math.round(g.variants.at(-1)?.level ?? 90)));
+  const notes = [g.name, g.author ? `by ${g.author}` : "", g.link ?? "", `Imported by PoEssential from ${g.source}.`, g.notes ?? ""].filter(Boolean).join("\n");
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    "<PathOfBuilding2>",
+    `<Build level="${level}" targetVersion="0_1" className="${esc(cls.className)}" ascendClassName="${esc(cls.ascendancy?.name ?? "None")}" mainSocketGroup="1" viewMode="ITEMS">`,
+    "</Build>",
+    `<Skills activeSkillSet="1" sortGemsByDPS="true" defaultGemLevel="normalMaximum" defaultGemQuality="0">\n${skillSets.join("\n")}\n</Skills>`,
+    `<Tree activeSpec="1">\n${specs.join("\n")}\n</Tree>`,
+    `<Items activeItemSet="1">\n${items.join("\n")}\n${itemSets.join("\n")}\n</Items>`,
+    `<Notes>${esc(notes.slice(0, 20_000))}</Notes>`,
+    "<Config/>",
+    "</PathOfBuilding2>",
+  ].join("\n");
+}
