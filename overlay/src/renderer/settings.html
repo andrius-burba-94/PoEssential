@@ -2,305 +2,381 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'">
 <title>PoEssential · Settings</title>
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="settings.css">
 </head>
-<body>
-<div class="page">
-  <header class="top">
-    <h1><span id="brand-mark"></span>PoEssential</h1>
-    <p class="tagline">Checks items against your guide and your character, in game.</p>
-    <p class="game-line"><span id="game-name">Path of Exile</span> <button id="game-switch" class="btn ghost" type="button">Switch game</button></p>
+<body class="stone-bg">
+<div class="app">
+  <header class="appbar">
+    <div class="brand"><span id="brand-mark"></span><span class="brand-name">PoEssential</span></div>
+    <nav class="tabs" aria-label="Sections">
+      <button id="tab-setup" class="tab" type="button" aria-current="page">Home</button>
+      <button id="tab-targets" class="tab" type="button">Item targets</button>
+      <button id="tab-filter" class="tab" type="button">Loot filter</button>
+    </nav>
+    <div class="appbar-end">
+      <span id="game-name" class="game-badge">Path of Exile</span>
+      <button id="open-settings" class="btn square" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog"></button>
+    </div>
   </header>
 
-  <nav class="tabs" aria-label="Sections">
-    <button id="tab-setup" class="tab" type="button" aria-current="page">Setup</button>
-    <button id="tab-targets" class="tab" type="button">Item targets</button>
-    <button id="tab-filter" class="tab" type="button">Loot filter</button>
-    <button id="tab-start" class="btn ghost tab-start" type="button">Start screen</button>
-  </nav>
-
-  <div id="toast" class="toast" role="status" hidden>
-    <span id="toast-text"></span>
-    <button id="toast-undo" class="btn ghost" type="button">Undo</button>
-  </div>
-
-  <!-- Start screen: what the app can do -->
-  <section id="view-start" class="start" aria-labelledby="start-h" hidden>
-    <h2 id="start-h" class="start-title">What do you want PoEssential to do?</h2>
-    <p class="hint">Pick one to start. You can use all three together and change this any time.</p>
-    <div class="start-cards">
-      <article class="start-card">
-        <span id="start-icon-guide" class="start-icon"></span>
-        <h3>Follow a build guide</h3>
-        <p>Import a guide. Every item you check is compared with the guide's gear for that slot.</p>
-        <div class="inline">
-          <input id="start-guide-input" type="text" placeholder="Guide link or PoB code" autocomplete="off" spellcheck="false" aria-label="Guide link or PoB code">
-          <button id="start-guide-go" class="btn primary" type="button">Import</button>
-        </div>
-        <div class="planner" data-planner hidden>
-          <label for="start-planner-select" class="field-label">Or from the game's Build Planner folder</label>
+  <main class="main">
+    <!-- Start screen: what the app can do -->
+    <section id="view-start" class="view start" aria-labelledby="start-h" hidden>
+      <h2 id="start-h" class="start-title">What do you want PoEssential to do?</h2>
+      <p class="hint">Pick one to start. You can use all three together and change this any time.</p>
+      <div class="start-cards">
+        <article class="start-card plate">
+          <span id="start-icon-guide" class="start-icon"></span>
+          <h3>Follow a build guide</h3>
+          <p>Import a guide. Every item you check is compared with the guide's gear for that slot.</p>
           <div class="inline">
-            <select id="start-planner-select" aria-label="Build Planner guides"></select>
-            <button id="start-planner-go" class="btn" type="button">Import</button>
+            <input id="start-guide-input" type="text" placeholder="Guide link or PoB code" autocomplete="off" spellcheck="false" aria-label="Guide link or PoB code">
+            <button id="start-guide-go" class="btn primary" type="button">Import</button>
           </div>
-        </div>
-        <p id="start-guide-status" class="status" role="status"></p>
-      </article>
-      <article class="start-card">
-        <span id="start-icon-char" class="start-icon"></span>
-        <h3>Check upgrades for my character</h3>
-        <p>Add your build from Path of Building. See what each item does to your DPS, life and defences.</p>
-        <div class="inline">
-          <select id="start-char-builds" aria-label="Your Path of Building builds"></select>
-          <button id="start-char-go" class="btn primary" type="button">Add</button>
-        </div>
-        <button id="start-char-open" class="btn ghost start-link" type="button">Open a PoB file instead…</button>
-        <p id="start-char-status" class="status" role="status"></p>
-      </article>
-      <article class="start-card">
-        <span id="start-icon-list" class="start-icon"></span>
-        <h3>Make my own item list</h3>
-        <p>Pick the stats you want on each slot, like a shopping list. No guide needed.</p>
-        <button id="start-custom-go" class="btn primary" type="button">Start my list</button>
-        <button id="start-custom-copy" class="btn ghost start-link" type="button" hidden>Start from the guide's gear</button>
-      </article>
-    </div>
-    <div class="start-foot"><button id="start-skip" class="btn ghost" type="button">Skip for now</button></div>
-  </section>
-
-  <!-- Loot filter: highlight the build's bases and uniques on top of a normal filter -->
-  <section id="view-filter" class="filter-view" aria-labelledby="filter-h" hidden>
-    <h2 id="filter-h">Loot filter</h2>
-    <p class="hint">Makes a filter that highlights the bases and uniques your build uses, on top of a normal filter that handles everything else. Build items get a cyan border, beam and minimap icon.</p>
-    <div class="filter-cols">
-      <div class="col">
-        <section class="panel" aria-labelledby="filter-from-h">
-          <h3 id="filter-from-h" class="panel-h">Highlight items from</h3>
-          <label class="check"><input id="filter-guide" type="checkbox"><span id="filter-guide-label">The guide's gear</span></label>
-          <label class="check"><input id="filter-char" type="checkbox"><span id="filter-char-label">My character's gear</span></label>
-          <label for="filter-tiers" class="field-label gap-top">Also highlight similar bases</label>
-          <div id="filter-tiers" class="seg small" role="radiogroup" aria-label="Also highlight similar bases">
-            <button class="seg-btn" type="button" role="radio" data-tiers="0">No</button>
-            <button class="seg-btn" type="button" role="radio" data-tiers="1">1 tier above and below</button>
-            <button class="seg-btn" type="button" role="radio" data-tiers="2">2 tiers</button>
+          <div class="planner" data-planner hidden>
+            <label for="start-planner-select" class="sub-title">Or from the game's Build Planner folder</label>
+            <div class="inline">
+              <select id="start-planner-select" aria-label="Build Planner guides"></select>
+              <button id="start-planner-go" class="btn" type="button">Import</button>
+            </div>
           </div>
-          <p class="hint">Same item type and defence, a level step up or down: e.g. Vaal Regalia next to Widowsilk Robe and Arcane Vestment. Rings, amulets and belts only use the exact base.</p>
-        </section>
-        <section class="panel" aria-labelledby="filter-base-h">
-          <h3 id="filter-base-h" class="panel-h">On top of</h3>
-          <select id="filter-base" aria-labelledby="filter-base-h"></select>
-          <p class="hint">Your own filters are listed from <span class="game-name">Path of Exile</span>'s folder. Filters synced from the website can't be used here; download yours from FilterBlade, or use NeverSink's (included, MIT licence).</p>
-          <div class="pob-line">
-            <p id="filter-folder" class="hint"></p>
-            <button id="filter-locate" class="btn ghost" type="button">Change folder…</button>
-          </div>
-        </section>
-      </div>
-      <div class="col">
-        <section class="panel" aria-labelledby="filter-preview-h">
-          <h3 id="filter-preview-h" class="panel-h">What gets highlighted</h3>
-          <div id="filter-preview" class="filter-preview"></div>
-          <div class="inline gap-top">
-            <button id="filter-write" class="btn primary" type="button">Create loot filter</button>
-            <button id="filter-open" class="btn ghost" type="button">Open filter folder</button>
-          </div>
-          <p id="filter-status" class="status" role="status"></p>
-          <p class="hint">In game: Options › Game › Item Filter › <strong>PoEssential</strong>. After you change your build, create it again here and press Reload next to the filter list.</p>
-        </section>
-      </div>
-    </div>
-  </section>
-
-  <!-- Item targets: the slot editor -->
-  <section id="view-targets" class="targets-view" aria-labelledby="targets-h" hidden>
-    <div class="targets-top">
-      <div>
-        <h2 id="targets-h">Item targets</h2>
-        <p id="targets-sub" class="hint">What each slot is checked against.</p>
-      </div>
-      <div class="seg" role="radiogroup" aria-label="Check items against">
-        <button id="mode-guide" class="seg-btn" type="button" role="radio">Guide's gear</button>
-        <button id="mode-custom" class="seg-btn" type="button" role="radio">My own list</button>
-      </div>
-    </div>
-    <div class="targets">
-      <div id="slot-list" class="slot-list" role="listbox" aria-label="Slots"></div>
-      <div id="slot-editor" class="panel slot-editor" aria-live="polite"></div>
-    </div>
-  </section>
-
-  <div id="view-setup">
-  <ul id="ready" class="ready" aria-label="Setup status"></ul>
-
-  <div class="cols">
-    <div class="col">
-      <!-- 1. Guide -->
-      <section class="panel" aria-labelledby="guide-h">
-        <h2 id="guide-h">Guide</h2>
-        <div id="guide-card" class="card" hidden>
-          <div id="guide-title" class="card-title"></div>
-          <div id="guide-meta" class="hint"></div>
-        </div>
-        <label for="guide-input" class="field-label" id="guide-input-label">Import a guide</label>
-        <div class="inline">
-          <input id="guide-input" type="text" placeholder="Guide link or PoB code" autocomplete="off" spellcheck="false" aria-describedby="guide-hint">
-          <button id="import" class="btn primary" type="button">Import</button>
-        </div>
-        <p id="guide-hint" class="hint">Links from <span id="guide-sites">pobb.in, pob.codes, poe.ninja, Maxroll, pastebin, rentry or poedb</span>, or a code copied from <span class="game-pob">Path of Building</span>.</p>
-        <div class="planner" data-planner hidden>
-          <label for="planner-select" class="field-label">Or from the game's Build Planner folder</label>
+          <p id="start-guide-status" class="status" role="status"></p>
+        </article>
+        <article class="start-card plate">
+          <span id="start-icon-char" class="start-icon"></span>
+          <h3>Check upgrades for my character</h3>
+          <p>Add your build from Path of Building. See what each item does to your DPS, life and defences.</p>
           <div class="inline">
-            <select id="planner-select" aria-label="Build Planner guides" aria-describedby="planner-hint"></select>
-            <button id="planner-go" class="btn" type="button">Import</button>
+            <select id="start-char-builds" aria-label="Your Path of Building builds"></select>
+            <button id="start-char-go" class="btn primary" type="button">Add</button>
           </div>
-          <p id="planner-hint" class="hint">Guide sites' "Download Build File" saves .build files there. Files of one guide become its loadouts. <button id="planner-open" class="btn ghost inline-btn" type="button">Open folder</button></p>
+          <button id="start-char-open" class="btn ghost start-link" type="button">Open a PoB file instead…</button>
+          <p id="start-char-status" class="status" role="status"></p>
+        </article>
+        <article class="start-card plate">
+          <span id="start-icon-list" class="start-icon"></span>
+          <h3>Make my own item list</h3>
+          <p>Pick the stats you want on each slot, like a shopping list. No guide needed.</p>
+          <button id="start-custom-go" class="btn primary start-solo" type="button">Start my list</button>
+          <button id="start-custom-copy" class="btn ghost start-link" type="button" hidden>Start from the guide's gear</button>
+        </article>
+      </div>
+      <div class="start-foot"><button id="start-skip" class="btn ghost" type="button">Skip for now</button></div>
+    </section>
+
+    <!-- Loot filter: highlight the build's bases and uniques on top of a normal filter -->
+    <section id="view-filter" class="view filter-view" aria-labelledby="filter-h" hidden>
+      <div class="view-head">
+        <h2 id="filter-h">Loot filter</h2>
+        <p class="hint">Highlights the bases and uniques your build uses, on top of a normal filter that handles everything else. Build items get a cyan border, beam and minimap icon.</p>
+      </div>
+      <div class="filter-cols">
+        <div class="col">
+          <section class="panel plate" aria-labelledby="filter-from-h">
+            <h3 id="filter-from-h" class="panel-h">Highlight items from</h3>
+            <label class="check"><input id="filter-guide" type="checkbox"><span id="filter-guide-label">The guide's gear</span></label>
+            <label class="check"><input id="filter-char" type="checkbox"><span id="filter-char-label">My character's gear</span></label>
+            <label for="filter-tiers" class="sub-title gap-top">Also highlight similar bases</label>
+            <div id="filter-tiers" class="seg small" role="radiogroup" aria-label="Also highlight similar bases">
+              <button class="seg-btn" type="button" role="radio" data-tiers="0">No</button>
+              <button class="seg-btn" type="button" role="radio" data-tiers="1">1 tier above and below</button>
+              <button class="seg-btn" type="button" role="radio" data-tiers="2">2 tiers</button>
+            </div>
+            <p class="hint">Same item type and defence, a level step up or down: e.g. Vaal Regalia next to Widowsilk Robe and Arcane Vestment. Rings, amulets and belts only use the exact base.</p>
+          </section>
+          <section class="panel plate" aria-labelledby="filter-base-h">
+            <h3 id="filter-base-h" class="panel-h">On top of</h3>
+            <select id="filter-base" aria-labelledby="filter-base-h"></select>
+            <p class="hint">Your own filters are listed from <span class="game-name">Path of Exile</span>'s folder. Filters synced from the website can't be used here; download yours from FilterBlade, or use NeverSink's (included, MIT licence).</p>
+            <div class="pob-line">
+              <p id="filter-folder" class="hint"></p>
+              <button id="filter-locate" class="btn ghost" type="button">Change folder…</button>
+            </div>
+          </section>
         </div>
-        <p id="import-status" class="status" role="status"></p>
+        <div class="col">
+          <section class="panel plate" aria-labelledby="filter-preview-h">
+            <h3 id="filter-preview-h" class="panel-h">What gets highlighted</h3>
+            <div id="filter-preview" class="filter-preview"></div>
+            <div class="inline gap-top">
+              <button id="filter-write" class="btn primary" type="button">Create loot filter</button>
+              <button id="filter-open" class="btn ghost" type="button">Open filter folder</button>
+            </div>
+            <p id="filter-status" class="status" role="status"></p>
+            <p class="hint">In game: Options › Game › Item Filter › <strong>PoEssential</strong>. After you change your build, create it again here and press Reload next to the filter list.</p>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- Item targets: the slot editor -->
+    <section id="view-targets" class="view targets-view" aria-labelledby="targets-h" hidden>
+      <div class="targets-top">
+        <div>
+          <h2 id="targets-h">Item targets</h2>
+          <p id="targets-sub" class="hint">What each slot is checked against.</p>
+        </div>
+        <div class="seg" role="radiogroup" aria-label="Check items against">
+          <button id="mode-guide" class="seg-btn" type="button" role="radio">Guide's gear</button>
+          <button id="mode-custom" class="seg-btn" type="button" role="radio">My own list</button>
+        </div>
+      </div>
+      <div class="targets">
+        <div id="slot-list" class="slot-list" role="listbox" aria-label="Slots"></div>
+        <div id="slot-editor" class="panel plate slot-editor" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Home: readiness at a glance, then guide | gear | character -->
+    <div id="view-setup" class="view home">
+      <ul id="ready" class="ready plate" aria-label="Setup status"></ul>
+
+      <div class="home-grid">
+        <!-- Guide -->
+        <section class="pane plate pane-guide" aria-labelledby="guide-h">
+          <header class="pane-head"><h2 id="guide-h">Guide</h2></header>
+          <div class="pane-body">
+            <div id="guide-card" class="guide-card" hidden>
+              <div id="guide-title" class="guide-title"></div>
+              <div id="guide-meta" class="meta"></div>
+            </div>
+            <div id="loadout-block" class="block grow" hidden>
+              <div class="sub-head">
+                <span id="loadout-h" class="sub-title">Compare against</span>
+                <button id="sets-open" class="btn ghost" type="button" aria-haspopup="dialog">Choose sets…</button>
+              </div>
+              <div id="loadouts" class="list scroll" role="radiogroup" aria-labelledby="loadout-h"></div>
+              <button id="match-level" class="btn wide" type="button" hidden></button>
+              <p id="loadout-status" class="status" role="status"></p>
+            </div>
+            <div class="block import-block">
+              <label for="guide-input" class="sub-title" id="guide-input-label">Import a guide</label>
+              <div class="inline">
+                <input id="guide-input" type="text" placeholder="Guide link or PoB code" autocomplete="off" spellcheck="false" aria-describedby="guide-hint">
+                <button id="import" class="btn primary" type="button">Import</button>
+              </div>
+              <p id="guide-hint" class="hint">From <span id="guide-sites">pobb.in, pob.codes, poe.ninja, Maxroll, pastebin, rentry or poedb</span>, or a <span class="game-pob">Path of Building</span> code.</p>
+              <div class="planner" data-planner hidden>
+                <label for="planner-select" class="sub-title">Or from the Build Planner folder</label>
+                <div class="inline">
+                  <select id="planner-select" aria-label="Build Planner guides" title="Guide sites' “Download Build File” saves .build files there. Files of one guide become its loadouts."></select>
+                  <button id="planner-go" class="btn" type="button">Import</button>
+                  <button id="planner-open" class="btn square" type="button" aria-label="Open the Build Planner folder" title="Open the Build Planner folder"></button>
+                </div>
+              </div>
+              <p id="import-status" class="status" role="status"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Gear: the guide's items in their slots, gems under the flasks -->
+        <section class="pane plate pane-gear" aria-labelledby="gear-h">
+          <header class="pane-head">
+            <h2 id="gear-h">Guide gear</h2>
+            <span id="gear-loadout" class="pane-meta"></span>
+            <button id="notes-btn" class="notes-btn" type="button" hidden aria-describedby="gear-tip"></button>
+            <button id="edit-targets" class="btn ghost" type="button">Edit item targets</button>
+          </header>
+          <div class="pane-body gear-body">
+            <div class="doll-wrap">
+              <div id="doll" class="doll" aria-label="Guide items by slot"></div>
+              <div id="flasks" class="flasks" aria-label="Flasks"></div>
+              <p id="gear-empty" class="gear-empty" hidden></p>
+            </div>
+            <div id="gems-block" class="gems-block">
+              <div class="sub-head"><span class="sub-title">Skill gems</span><div id="extras" class="extras" hidden></div></div>
+              <ul id="gems" class="gems"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- Character -->
+        <section class="pane plate pane-char" aria-labelledby="char-h">
+          <header class="pane-head"><h2 id="char-h">Your character</h2></header>
+          <div class="pane-body">
+            <div id="char-list" class="list scroll" role="radiogroup" aria-labelledby="char-h"></div>
+            <p id="class-note" class="note-line" hidden></p>
+            <div id="compare-row" class="block compare-row" hidden>
+              <span id="compare-label" class="sub-title">DPS and defence numbers are for</span>
+              <div class="seg small fill" role="radiogroup" aria-labelledby="compare-label">
+                <button id="cmp-character" class="seg-btn" type="button" role="radio">My character</button>
+                <button id="cmp-guide" class="seg-btn" type="button" role="radio">The guide build</button>
+              </div>
+              <p id="compare-note" class="hint" hidden></p>
+            </div>
+            <div class="pob-line">
+              <p id="pob-status" class="status"></p>
+              <button id="pob-locate" class="btn" type="button" hidden>Locate Path of Building…</button>
+            </div>
+            <div class="block add-block">
+              <label for="char-builds" class="sub-title">Add from Path of Building</label>
+              <div class="inline">
+                <select id="char-builds" title="Builds saved in Path of Building. They stay in sync: save in PoB and PoEssential picks it up."></select>
+                <button id="char-use-build" class="btn primary" type="button">Add</button>
+              </div>
+              <div class="inline more-ways">
+                <button id="char-open" class="btn ghost" type="button">Open a PoB file…</button>
+                <button id="char-code-toggle" class="btn ghost" type="button" aria-expanded="false" aria-controls="char-code">Paste a PoB code…</button>
+              </div>
+              <div id="char-code" class="inline" hidden>
+                <input id="char-input" type="text" placeholder="PoB code or link" autocomplete="off" spellcheck="false" aria-label="PoB code or link for a character">
+                <button id="char-import" class="btn" type="button">Import</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <span>This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</span>
+    <span id="foot-version" class="foot-version"></span>
+  </footer>
+</div>
+
+<div id="toast" class="toast plate" role="status" hidden>
+  <span id="toast-text"></span>
+  <button id="toast-undo" class="btn" type="button">Undo</button>
+</div>
+
+<!-- Settings: everything that isn't needed every day -->
+<dialog id="settings-dialog" class="modal plate" aria-labelledby="settings-h">
+  <header class="modal-head">
+    <h2 id="settings-h">Settings</h2>
+    <button id="settings-close" class="btn square" type="button" aria-label="Close settings" title="Close (Esc)"></button>
+  </header>
+  <div class="modal-body">
+    <nav class="modal-nav" role="tablist" aria-label="Settings sections" aria-orientation="vertical">
+      <button class="modal-tab" type="button" role="tab" data-pane="general" id="mt-general" aria-controls="pane-general">General</button>
+      <button class="modal-tab" type="button" role="tab" data-pane="matching" id="mt-matching" aria-controls="pane-matching">Item matching</button>
+      <button class="modal-tab" type="button" role="tab" data-pane="pob" id="mt-pob" aria-controls="pane-pob">Path of Building</button>
+      <button class="modal-tab" type="button" role="tab" data-pane="trouble" id="mt-trouble" aria-controls="pane-trouble">Troubleshooting</button>
+      <button class="modal-tab" type="button" role="tab" data-pane="about" id="mt-about" aria-controls="pane-about">How it works</button>
+    </nav>
+    <div class="modal-panes">
+      <section id="pane-general" class="modal-pane" role="tabpanel" aria-labelledby="mt-general">
+        <div class="setting">
+          <div class="setting-text">
+            <h3 id="hotkey-h">Hotkey</h3>
+            <p class="hint">Hover an item in game and press it. It only works while <span class="game-name">Path of Exile</span> is the active window.</p>
+          </div>
+          <div class="setting-ctl">
+            <span id="hotkey-display" class="hotkey-box" aria-labelledby="hotkey-h" aria-live="polite"></span>
+            <button id="record-hotkey" class="btn" type="button">Change…</button>
+          </div>
+          <p id="hotkey-problem" class="status bad" role="alert"></p>
+        </div>
+        <div class="setting">
+          <div class="setting-text">
+            <h3>Game</h3>
+            <p class="hint">Each game keeps its own guides, characters and settings. Switching restarts PoEssential.</p>
+          </div>
+          <div class="setting-ctl"><button id="game-switch" class="btn" type="button">Switch game</button></div>
+        </div>
+        <div class="setting">
+          <div class="setting-text">
+            <h3>Start with Windows</h3>
+            <p class="hint">Starts quietly in the tray.</p>
+            <p id="startup-hint" class="hint" hidden>Available in the installed app.</p>
+          </div>
+          <div class="setting-ctl"><label class="check"><input id="startup" type="checkbox"><span>On</span></label></div>
+        </div>
+        <div class="setting">
+          <div class="setting-text">
+            <h3>Updates</h3>
+            <p id="update-line" class="status"></p>
+          </div>
+          <div class="setting-ctl"><button id="update-install" class="btn primary" type="button" hidden>Restart to update</button></div>
+        </div>
       </section>
 
-      <!-- 2. Loadout -->
-      <section class="panel" id="loadout-block" aria-labelledby="loadout-h" hidden>
-        <h2 id="loadout-h">Gear to compare against</h2>
-        <div id="loadouts" class="list" role="radiogroup" aria-labelledby="loadout-h"></div>
-        <div class="inline">
-          <button id="match-level" class="btn" type="button" hidden></button>
+      <section id="pane-matching" class="modal-pane" role="tabpanel" aria-labelledby="mt-matching" hidden>
+        <div class="setting stack">
+          <div class="setting-text">
+            <h3><label for="tier-slack">A stat counts as a match when it's</label></h3>
+          </div>
+          <select id="tier-slack" aria-describedby="tier-slack-hint">
+            <option value="0">at least the guide's roll</option>
+            <option value="1">up to 1 tier below the guide's</option>
+            <option value="2">up to 2 tiers below the guide's</option>
+          </select>
+          <p id="tier-slack-hint" class="hint">Tiers are the game's own for that base. Totals (like all resistances together) allow about 12% less per tier.</p>
         </div>
-        <p id="loadout-status" class="status" role="status"></p>
-        <label for="tier-slack" class="field-label">A stat counts as a match when it's</label>
-        <select id="tier-slack" aria-describedby="tier-slack-hint">
-          <option value="0">at least the guide's roll</option>
-          <option value="1">up to 1 tier below the guide's</option>
-          <option value="2">up to 2 tiers below the guide's</option>
-        </select>
-        <p id="tier-slack-hint" class="hint">Tiers are the game's own for that base. Totals (like all resistances together) allow about 12% less per tier.</p>
-        <details id="sets-details">
-          <summary>Pick tree, items and skills myself</summary>
-          <div class="sets">
-            <label>Passive tree <select id="set-tree"></select></label>
-            <label>Item set <select id="set-items"></select></label>
-            <label>Skill set <select id="set-skills"></select></label>
-            <label>Config <select id="set-config"></select></label>
-            <button id="apply-sets" class="btn" type="button">Use these sets</button>
-          </div>
-          <div class="inline level">
-            <label for="level">Or pick by level</label>
-            <input id="level" type="number" min="1" max="100" placeholder="60">
-            <button id="apply-level" class="btn" type="button">Pick</button>
-          </div>
-        </details>
       </section>
 
-      <!-- 3. Character -->
-      <section class="panel" aria-labelledby="char-h">
-        <h2 id="char-h">Your character</h2>
-        <p class="hint">Path of Building works out what each item does to your DPS, life and defences.</p>
-        <div id="compare-row" class="compare-row" hidden>
-          <span id="compare-label" class="field-label">Compare items with</span>
-          <div class="seg small" role="radiogroup" aria-labelledby="compare-label">
-            <button id="cmp-character" class="seg-btn" type="button" role="radio">My character</button>
-            <button id="cmp-guide" class="seg-btn" type="button" role="radio">The guide build</button>
+      <section id="pane-pob" class="modal-pane" role="tabpanel" aria-labelledby="mt-pob" hidden>
+        <div class="setting stack">
+          <div class="setting-text">
+            <h3>Which Path of Building does the numbers</h3>
+            <p id="engine-line" class="hint"></p>
+            <p id="engine-note" class="note-line" role="status" hidden></p>
           </div>
-        </div>
-        <p id="compare-note" class="hint" hidden></p>
-        <div id="char-list" class="list" role="radiogroup" aria-labelledby="char-h"></div>
-        <p id="class-note" class="note-line" hidden></p>
-        <div class="pob-line">
-          <p id="pob-status" class="status"></p>
-          <button id="pob-locate" class="btn ghost" type="button" hidden>Locate Path of Building…</button>
-        </div>
-        <div class="engine">
-          <p id="engine-line" class="hint"></p>
-          <p id="engine-note" class="note-line" role="status" hidden></p>
-          <label class="check">
-            <input id="engine-own" type="checkbox">
-            <span>Use my own Path of Building install instead</span>
-          </label>
+          <label class="check"><input id="engine-own" type="checkbox"><span>Use my own Path of Building install instead</span></label>
           <p id="engine-own-hint" class="hint">For PoB's beta branch or a modified copy. Its numbers are only as current as your PoB: it updates when you open it.</p>
         </div>
-        <label for="char-builds" class="field-label">Add from Path of Building <span class="dim">(stays in sync)</span></label>
-        <div class="inline">
-          <select id="char-builds"></select>
-          <button id="char-use-build" class="btn" type="button">Add</button>
-        </div>
-        <details>
-          <summary>Other ways to add one</summary>
-          <div class="inline gap-top">
-            <button id="char-open" class="btn" type="button">Open a PoB file…</button>
-            <span class="hint">any .xml build, from any folder</span>
+        <div class="setting stack">
+          <div class="setting-text">
+            <h3>Keeping a character current</h3>
+            <p class="hint">Re-import it in Path of Building (Import/Export → Import character) and save. PoEssential picks up the change on the next item.</p>
           </div>
-          <div class="inline gap-top">
-            <input id="char-input" type="text" placeholder="PoB code or link" autocomplete="off" spellcheck="false" aria-label="PoB code or link for a character">
-            <button id="char-import" class="btn" type="button">Import</button>
-          </div>
-          <p class="hint gap-top">To keep a character current, re-import it in Path of Building (Import/Export → Import character) and save. PoEssential picks up the change on the next item.</p>
-        </details>
-      </section>
-    </div>
-
-    <div class="col">
-      <section class="panel" aria-labelledby="hotkey-h">
-        <h2 id="hotkey-h">Hotkey</h2>
-        <div class="inline">
-          <span id="hotkey-display" class="hotkey-box" aria-labelledby="hotkey-h" aria-live="polite"></span>
-          <button id="record-hotkey" class="btn" type="button">Change…</button>
-        </div>
-        <p id="hotkey-problem" class="status bad" role="alert"></p>
-        <p class="hint">Hover an item in game and press it. It only works while <span class="game-name">Path of Exile</span> is the active window.</p>
-      </section>
-
-      <section class="panel" aria-labelledby="gear-h">
-        <div class="h-row">
-          <h2 id="gear-h">Guide gear</h2>
-          <button id="edit-targets" class="btn ghost" type="button">Edit item targets</button>
-        </div>
-        <p id="targets-summary" class="hint"></p>
-        <div id="gear" class="gear"><p class="hint">Import a guide to see its items.</p></div>
-        <ul id="warnings" class="warn-list"></ul>
-      </section>
-
-      <section class="panel" aria-labelledby="app-h">
-        <h2 id="app-h">App</h2>
-        <label class="check">
-          <input id="startup" type="checkbox">
-          <span>Start with Windows <span class="dim">(quietly, in the tray)</span></span>
-        </label>
-        <p id="startup-hint" class="hint" hidden>Available in the installed app.</p>
-        <div class="pob-line">
-          <p id="update-line" class="status"></p>
-          <button id="update-install" class="btn" type="button" hidden>Restart to update</button>
         </div>
       </section>
 
-      <details class="panel">
-        <summary class="h2-summary">Troubleshooting</summary>
+      <section id="pane-trouble" class="modal-pane" role="tabpanel" aria-labelledby="mt-trouble" hidden>
         <p id="poe-status" class="status"></p>
         <dl id="diag" class="diag"></dl>
         <div class="inline gap-top">
           <button id="check-clipboard" class="btn" type="button">Check the item in my clipboard</button>
         </div>
         <p class="hint gap-top">If the hotkey does nothing: switch to the game, press it once over an item, come back and read "Last press". To test without the game, copy an item's text and use the button.</p>
-      </details>
+      </section>
 
-      <details class="panel">
-        <summary class="h2-summary">How it works</summary>
+      <section id="pane-about" class="modal-pane" role="tabpanel" aria-labelledby="mt-about" hidden>
         <ul class="plain">
           <li>The hotkey sends one advanced copy (Ctrl+Alt+C) to the game, the same as pressing it yourself, and reads the item text from the clipboard. Your clipboard is put back after.</li>
           <li>Nothing reads the game's memory or files. Path of Building runs on your PC; builds you add are only read, never changed.</li>
           <li>The numbers come from <span class="game-pob">Path of Building Community</span> itself. PoEssential downloads it from PoB's official GitHub releases, checks every file, and switches to a new version only after it has been tested with PoEssential.</li>
           <li>The overlay needs <span class="game-name">Path of Exile</span> in windowed fullscreen.</li>
         </ul>
-      </details>
+        <div class="inline gap-top">
+          <button id="tab-start" class="btn" type="button">Show the start screen</button>
+        </div>
+      </section>
     </div>
   </div>
+</dialog>
 
+<!-- Pick a guide's tree, items and skills by hand -->
+<dialog id="sets-dialog" class="modal small plate" aria-labelledby="sets-h">
+  <header class="modal-head">
+    <h2 id="sets-h">Choose sets</h2>
+    <button id="sets-close" class="btn square" type="button" aria-label="Close" title="Close (Esc)"></button>
+  </header>
+  <div class="modal-pad">
+    <p class="hint">Pick the guide's tree, items and skills yourself, or the sets for a level.</p>
+    <div class="sets">
+      <label>Passive tree <select id="set-tree"></select></label>
+      <label>Item set <select id="set-items"></select></label>
+      <label>Skill set <select id="set-skills"></select></label>
+      <label>Config <select id="set-config"></select></label>
+    </div>
+    <div class="inline sets-actions">
+      <button id="apply-sets" class="btn primary" type="button">Use these sets</button>
+    </div>
+    <div class="inline level">
+      <label for="level">Or pick by level</label>
+      <input id="level" type="number" min="1" max="100" placeholder="60">
+      <button id="apply-level" class="btn" type="button">Pick</button>
+    </div>
   </div>
+</dialog>
 
-  <footer class="foot">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</footer>
-</div>
 <script type="module" src="settings.js"></script>
 <script type="module" src="targets.js"></script>
 </body>

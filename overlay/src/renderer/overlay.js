@@ -1,5 +1,8 @@
-// The PoEssential panel: one frame, one verdict (keep / craft / maybe / skip), then the guide
-// match and what Path of Building says the item does to your character.
+// The PoEssential panel, read top to bottom in the order a player needs it:
+//   1. the item and the verdict (keep / craft / maybe / skip) with its one-line reason,
+//   2. the three numbers that matter most (DPS, life or ES, EHP) if equipped,
+//   3. the guide check: which wanted stats it has, with values,
+//   4. everything else Path of Building says, only when it changes something.
 // Item text comes from the game/clipboard, so everything is inserted with textContent.
 import { fmt, rarityClass, rollSpan, statLabel } from "./format.js";
 import { svg } from "./icons.js";
@@ -14,27 +17,29 @@ function el(tag, cls, ...children) {
 }
 
 const ROW = {
-  match: { icon: "check", cls: "ok", label: "Matches" },
+  match: { icon: "check", cls: "ok", label: "Has it" },
   partial: { icon: "below", cls: "warn", label: "Below the target" },
   missing: { icon: "cross", cls: "bad", label: "Missing" },
 };
 const RES_CLASS = { Fire: "fire", Cold: "cold", Lightning: "lightning", Chaos: "chaos" };
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : word.endsWith("x") ? "es" : "s"}`;
+const dirClass = (d) => (d > 0 ? "ok" : d < 0 ? "bad" : "dim");
 
-// ---- Head: what you copied, and which guide gear it's judged against
+// ---- Head: the item, the slot it was judged for, and its basic facts
 function head(p) {
   const h = el("header", "head");
-  h.append(svg("diamond", "icon sm chrome"));
-  const name = p.item ? el("span", `item-name ${rarityClass(p.item.rarity)}`, p.item.name) : el("span", "item-name", "Item");
-  h.append(name);
   const best = p.kind === "result" ? p.results?.[0] : undefined;
   const slot = best?.slot ?? p.pob?.impact?.slot;
-  const where = [slot, p.noGuide ? "your character" : p.loadout].filter(Boolean).join(" · ");
-  if (where) h.append(el("span", "where", where));
+  const line = el("div", "head-line", svg("diamond", "icon sm chrome"));
+  line.append(p.item ? el("span", `item-name ${rarityClass(p.item.rarity)}`, p.item.name) : el("span", "item-name", "Item"));
+  if (slot) line.append(el("span", "where", slot));
+  h.append(line);
+  const f = facts(p);
+  if (f) h.append(f);
   return h;
 }
 
-/** Item level, quality, sockets and status (corrupted, influences…) under the head. */
+/** Item level, quality, sockets and status (corrupted, influences…), small, under the name. */
 function facts(p) {
   const it = p.item;
   if (!it) return null;
@@ -43,167 +48,220 @@ function facts(p) {
     if (line.childNodes.length) line.append(el("span", "sep", "·"));
     line.append(node);
   };
-  if (it.itemLevel !== undefined) add(`Item level ${it.itemLevel}`);
-  if (it.quality) add(`Quality ${it.quality}%`);
-  if (it.sockets) add(`Sockets ${it.sockets}`);
+  if (it.baseType && it.baseType !== it.name) add(it.baseType);
+  if (it.itemLevel !== undefined) add(`ilvl ${it.itemLevel}`);
+  if (it.quality) add(`${it.quality}% quality`);
+  if (it.sockets) add(`sockets ${it.sockets}`);
   for (const f of it.flags ?? []) add(el("span", /Corrupted|Mirrored/.test(f) ? "bad" : /Unidentified/.test(f) ? "warn" : "note", f));
   return line.childNodes.length ? line : null;
 }
 
-// ---- The verdict: the one thing to read in a second
-function verdictBlock(v) {
+// ---- The verdict: the one thing to read in a second, with the headline numbers beside it
+function verdictBlock(p) {
+  const v = p.verdict;
   const b = el("section", `verdict ${v.tone}`);
   b.setAttribute("aria-live", "polite");
-  b.append(svg(v.action, `icon xl ${v.tone}`));
-  const words = el("div", "verdict-words", el("div", "verdict-title", v.title), el("div", "verdict-reason", v.reason));
-  b.append(words);
+  const top = el("div", "verdict-top", el("span", "verdict-mark", svg(v.action, `icon xl ${v.tone}`)), el("div", "verdict-words", el("div", "verdict-title", v.title), el("div", "verdict-reason", v.reason)));
+  b.append(top);
+  const t = tiles(p.pob);
+  if (t) b.append(t);
   return b;
 }
 
+/** Which PoB rows become the big tiles: the headline DPS, then life or ES, then EHP. */
+function tileRows(imp) {
+  const rows = imp.rows;
+  const pick = [];
+  const take = (r) => r && !pick.includes(r) && pick.push(r);
+  take(rows[0]); // headline DPS when it changes (rows come headline first)
+  take(rows.find((r) => r.key === "Life") ?? rows.find((r) => r.key === "EnergyShield"));
+  take(rows.find((r) => r.key === "TotalEHP"));
+  for (const r of rows) if (pick.length < 3) take(r);
+  return pick.slice(0, 3);
+}
+
+/** Whose numbers, for which skill, against which item: one quiet line under the tiles. */
+function tilesCaption(pob) {
+  if (pob.state === "loading") return el("p", "tiles-cap", pob.message || "Calculating with Path of Building…");
+  const imp = pob.impact;
+  const who = pob.comparing === "guide" ? "The guide build" : "Your character";
+  const cap = el("p", "tiles-cap", who);
+  if (pob.mainSkill) {
+    const sk = el("span", "", ` (${pob.mainSkill})`);
+    sk.title = `DPS is for ${pob.mainSkill}, the build's main skill in Path of Building`;
+    cap.append(sk);
+  }
+  cap.append(el("span", "sep", "·"), imp?.replacing ? `instead of ${imp.replacing}` : "in an empty slot");
+  return cap;
+}
+
+function tiles(pob) {
+  if (!pob) return null;
+  if (pob.state === "loading") {
+    const sk = el("div", "tiles n3");
+    sk.setAttribute("aria-label", pob.message || "Calculating with Path of Building");
+    for (let i = 0; i < 3; i++) sk.append(el("div", "tile sk-tile", el("span", "sk sk-a"), el("span", "sk sk-b")));
+    return el("div", "tiles-wrap", sk, tilesCaption(pob));
+  }
+  const imp = pob.impact;
+  if (pob.state !== "ready" || !imp) return null;
+  const rows = tileRows(imp);
+  const grid = rows.length
+    ? el(
+        "div",
+        `tiles n${rows.length}`,
+        ...rows.map((r) => {
+          const t = el("div", `tile ${dirClass(r.dir)}`, el("span", "tile-label", r.label), el("span", "tile-value", svg(r.dir > 0 ? "up" : "below", "icon sm", r.dir > 0 ? "better" : "worse"), r.delta), el("span", "tile-sub", `${r.before} → ${r.after}`));
+          t.title = `${r.label}: ${r.before} → ${r.after} (${r.delta})`;
+          return t;
+        }),
+      )
+    : el("div", "tiles n1", el("div", "tile dim", el("span", "tile-label", "If you equip it"), el("span", "tile-value", "No change to DPS, life or defences")));
+  return el("div", "tiles-wrap", grid, tilesCaption(pob));
+}
+
 // ---- Guide: which of the guide's stats the item has
+function matchPips(matched, total) {
+  const box = el("span", "pips");
+  box.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < Math.min(total, 10); i++) box.append(el("span", `pip${i < matched ? " on" : ""}`));
+  return box;
+}
+
 function guideSection(p) {
   const best = p.results[0];
   const s = el("section", "sec col-guide");
   const t = best.target;
-  const count = t.unique
-    ? best.uniqueMatch
-      ? "same unique"
-      : "different item"
-    : `${best.matched} of ${best.total}`;
   const custom = t.source === "custom";
-  s.append(el("h2", "sec-head", el("span", "", custom ? "Your targets" : "Guide"), el("span", "sec-meta", count)));
+  const count = t.unique ? (best.uniqueMatch ? "same unique" : "different item") : `${best.matched} of ${best.total} stats`;
+  const title = custom ? "Your targets" : "Guide";
+  s.append(el("h2", "sec-head", el("span", "sec-title", title), p.loadout && !custom && !p.noGuide ? el("span", "sec-sub", p.loadout) : null, el("span", "sec-meta", t.unique ? null : matchPips(best.matched, best.total), count)));
 
+  const notes = [];
   if (t.guideItem && (t.unique || best.verdict.level === "other-item")) {
     const g = t.guideItem;
-    s.append(el("p", "line", "Guide item: ", el("span", rarityClass(g.rarity), g.baseType && g.baseType !== g.name ? `${g.name}, ${g.baseType}` : g.name)));
+    notes.push(el("p", "line", el("span", "dim", "Guide uses "), el("span", rarityClass(g.rarity), g.baseType && g.baseType !== g.name ? `${g.name}, ${g.baseType}` : g.name)));
   } else if (t.unique && custom) {
-    s.append(el("p", "line", "Wanted: ", el("span", "unique", t.unique)));
+    notes.push(el("p", "line", el("span", "dim", "Wanted: "), el("span", "unique", t.unique)));
   }
-  if (best.base === "different" && t.baseTypes?.length) {
-    s.append(el("p", "line note", `Different base from ${custom ? "your" : "the guide's"} ${t.baseTypes.join(" / ")}.`));
-  }
-  if (!best.itemLevelOk && t.minItemLevel) {
-    s.append(el("p", "line warn", `Item level ${best.item.itemLevel ?? "?"}; you asked for ${t.minItemLevel}+.`));
-  }
-  // How high the base defences rolled, against the guide's item when it has the same base.
-  if (best.baseRolls?.length) {
-    const guideRolls = best.base !== "different" ? t.guideItem?.baseRolls ?? [] : [];
-    const line = el("p", "line note", el("span", "dim", "Base roll: "));
-    best.baseRolls.forEach((r, i) => {
-      if (i) line.append(", ");
-      line.append(`${r.label} `, rollSpan(r.pct, "How high the base defence rolled (0% worst, 100% best)"));
-      const g = guideRolls.find((x) => x.kind === r.kind);
-      if (g) line.append(el("span", "dim", " · guide "), rollSpan(g.pct));
-    });
-    s.append(line);
-  }
+  if (best.base === "different" && t.baseTypes?.length) notes.push(el("p", "line note", `Different base from ${custom ? "your" : "the guide's"} ${t.baseTypes.join(" / ")}.`));
+  if (!best.itemLevelOk && t.minItemLevel) notes.push(el("p", "line warn", `Item level ${best.item.itemLevel ?? "?"}: ${t.minItemLevel}+ wanted.`));
+  s.append(...notes);
 
   if (best.rows.length) {
     const list = el("ul", "rows");
     for (const r of best.rows) {
       const k = ROW[r.status];
       const req = r.requirement;
+      const { name, unit } = statLabel(req);
       const li = el("li", `row ${r.status}`);
       li.append(svg(k.icon, `icon ${k.cls}`, k.label));
-      const { name, unit } = statLabel(req);
       const label = el("span", "row-label", name);
       label.title = req.label;
-      const meta = [r.tier ? `T${r.tier}` : "", r.affix || "", req.priority === "nice" && !req.range ? "nice to have" : ""].filter(Boolean).join(" ");
-      // Below the guide's roll, but within the tiers the player allows.
-      if (r.near) li.title = `Below the guide's ${fmt(req.min)}${statLabel(req).unit}, but within ${r.near.tiers} tier${r.near.tiers === 1 ? "" : "s"} of it${r.near.guideTier ? ` (the guide's roll is tier ${r.near.guideTier})` : ""}.`;
-      const mid = el("div", "row-main", label, meta ? el("span", "row-meta", meta) : null);
+      const mid = el("div", "row-main", label);
+      if (r.tier) mid.append(el("span", "badge", `T${r.tier}`));
+      if (req.priority === "nice" && !req.range) mid.append(el("span", "badge soft", "optional"));
       // Unique rolls: how close to the best roll, coloured.
-      if (r.rollQuality !== undefined) mid.append(" ", rollSpan(r.rollQuality, "Roll quality (0% worst, 100% best)"));
-      if (r.status === "missing" && r.craftable) mid.append(el("div", "row-sub", `Bench-craftable (${r.craftable})`));
+      if (r.rollQuality !== undefined) mid.append(rollSpan(r.rollQuality, "Roll quality (0% worst, 100% best)"));
+      if (r.status === "missing" && r.craftable) mid.append(el("div", "row-sub", svg("craft", "icon sm"), `Bench craft: ${r.craftable}`));
       li.append(mid);
+      // What it has, then what's wanted.
       const want = req.range ? `${fmt(req.range.min)}–${fmt(req.range.max)}${unit}` : req.min !== undefined ? `${fmt(req.min)}${unit}+` : "";
-      const have = r.value !== undefined ? `${fmt(r.value)}${unit}` : "none";
-      const val = r.near ? `${have} · guide ${fmt(req.min)}${unit}, ok` : want ? `${have} · need ${want}` : have;
-      li.append(el("span", `row-val ${k.cls}`, val));
+      const have = r.value !== undefined ? `${fmt(r.value)}${unit}` : "—";
+      const val = el("span", "row-val", el("span", `have ${k.cls}`, have), want ? el("span", "need", ` / ${want}`) : null);
+      // Below the guide's roll, but within the tiers the player allows.
+      if (r.near) {
+        li.title = `Below the guide's ${fmt(req.min)}${unit}, but within ${r.near.tiers} tier${r.near.tiers === 1 ? "" : "s"} of it${r.near.guideTier ? ` (the guide's roll is tier ${r.near.guideTier})` : ""}.`;
+        val.append(svg("check", "icon sm ok near-ok", "within the tiers you allow"));
+      }
+      li.append(val);
       list.append(li);
     }
     s.append(list);
   }
 
-  if (best.extras?.length) {
-    s.append(el("p", "line note", el("span", "dim", "Also on it: "), best.extras.map((e) => e.text).join(", ")));
-  }
+  // Details for crafters, in one quiet block.
+  const more = el("div", "more");
   const a = best.affixes;
   if (a && (a.maxPrefixes || a.maxSuffixes)) {
     const open = [a.openPrefixes ? plural(a.openPrefixes, "prefix") : "", a.openSuffixes ? plural(a.openSuffixes, "suffix") : ""].filter(Boolean).join(", ");
-    s.append(el("p", "line note", el("span", "dim", "Open: "), open || "no open affixes"));
+    more.append(el("p", "line", el("span", "dim", "Open affixes: "), open || "none"));
   }
+  if (best.baseRolls?.length) {
+    const guideRolls = best.base !== "different" ? (t.guideItem?.baseRolls ?? []) : [];
+    const line = el("p", "line", el("span", "dim", "Base roll: "));
+    best.baseRolls.forEach((r, i) => {
+      if (i) line.append(", ");
+      line.append(`${r.label} `, rollSpan(r.pct, "How high the base defence rolled (0% worst, 100% best)"));
+      const g = guideRolls.find((x) => x.kind === r.kind);
+      if (g) line.append(el("span", "dim", " (guide "), rollSpan(g.pct), el("span", "dim", ")"));
+    });
+    more.append(line);
+  }
+  if (best.extras?.length) {
+    const line = el("p", "line clamp", el("span", "dim", "Also on it: "), best.extras.map((e) => e.text).join(" · "));
+    line.title = best.extras.map((e) => e.text).join("\n");
+    more.append(line);
+  }
+  if (more.childNodes.length) s.append(more);
   return s;
 }
 
 function guideNoteSection(p) {
   const s = el("section", "sec col-guide");
-  s.append(el("h2", "sec-head", el("span", "", "Guide"), el("span", "sec-meta", p.guideNote ? "no slot" : "none")));
+  s.append(el("h2", "sec-head", el("span", "sec-title", "Guide"), el("span", "sec-meta", p.guideNote ? "no slot" : "none")));
   s.append(el("p", "line note", p.guideNote || "No guide imported. Judging by your character alone."));
   return s;
 }
 
-// ---- Your character: what PoB says changes if you equip it
+// ---- Your character: the rest of what PoB says, only when there's something to say
 function characterSection(pob) {
   const s = el("section", "sec col-char");
   const imp = pob.impact;
-  const right = imp?.replacing ? `replaces ${imp.replacing}` : pob.comparing === "guide" ? "" : pob.character || "";
-  // Whose numbers: the player's character, or the guide build when there's no character.
   const who = pob.comparing === "guide" ? "Guide build" : "Your character";
-  const title = el("span", "", who, pob.mainSkill ? el("span", "sec-skill", ` · ${pob.mainSkill}`) : null);
-  if (pob.mainSkill) title.title = `DPS is for ${pob.mainSkill}, the build's main skill in Path of Building`;
-  s.append(el("h2", "sec-head", title, right ? el("span", "sec-meta", right) : null));
-
-  if (pob.state === "loading") {
-    const sk = el("div", "skeleton");
-    sk.setAttribute("aria-label", pob.message || "Calculating with Path of Building");
-    // Roughly the height of a typical answer (4 stat rows, resistances, a warning), so the
-    // panel barely grows when the numbers arrive.
-    for (let i = 0; i < 4; i++) sk.append(el("div", "sk-row", el("span", "sk sk-a"), el("span", "sk sk-b"), el("span", "sk sk-c")));
-    sk.append(el("div", "sk-chips", el("span", "sk sk-chip"), el("span", "sk sk-chip")));
-    s.append(sk, el("p", "line dim", pob.message || "Calculating with Path of Building…"), el("p", "line sk-gap"));
-    return s;
-  }
+  if (pob.state === "loading") return null; // the tiles show the wait
   if (pob.state !== "ready" || !imp) {
+    s.append(el("h2", "sec-head", el("span", "sec-title", who)));
     const cls = pob.state === "error" ? "warn" : "note";
     s.append(el("p", `line msg ${cls}`, svg(pob.state === "error" ? "warn" : "info", `icon ${cls}`), el("span", "", pob.message || "Path of Building isn't available.")));
     return s;
   }
+  s.append(el("h2", "sec-head", el("span", "sec-title", "Also changes")));
+  const before = s.childNodes.length;
 
-  if (imp.rows.length) {
-    const t = el("table", "impact");
-    const body = el("tbody");
-    for (const r of imp.rows) {
-      const cls = r.dir > 0 ? "ok" : r.dir < 0 ? "bad" : "dim";
-      body.append(el("tr", "", el("th", "", r.label), el("td", "num", r.before === r.after ? r.after : `${r.before} → ${r.after}`), el("td", `num delta ${cls}`, r.delta)));
-    }
-    t.append(body);
-    s.append(t);
-  } else {
-    s.append(el("p", "line note", "No change to DPS, life or defences."));
-  }
-
-  if (imp.resistances?.length) {
-    const chips = el("div", "chips");
-    for (const r of imp.resistances) {
-      const c = el("span", `chip ${RES_CLASS[r.name] || ""}`);
-      c.append(el("span", "chip-name", r.name), el("span", "num", `${r.before}% → ${r.after}%`), svg(r.dir > 0 ? "up" : "below", `icon sm ${r.dir > 0 ? "ok" : "bad"}`, r.dir > 0 ? "up" : "down"));
-      chips.append(c);
-    }
-    s.append(chips);
-  }
-  if (imp.unchanged?.length) s.append(el("p", "line dim", `Unchanged: ${imp.unchanged.join(", ")}`));
-
-  const warnings = imp.warnings.filter((w) => w.bad || imp.warnings.length === 1 || !/requirements still met/.test(w.text));
+  // Problems first: they decide the call.
+  const warnings = imp.warnings.filter((w) => !(w.bad === false && !w.fix && !w.info && /requirements still met/.test(w.text)));
+  warnings.sort((a, b) => Number(b.bad) - Number(a.bad));
   if (warnings.length) {
     const list = el("ul", "warnings");
     for (const w of warnings) {
       const icon = w.bad ? svg("warn", "icon warn", "Problem") : w.fix ? svg("craft", "icon warn", "Craftable") : w.info ? svg("info", "icon dim") : svg("check", "icon ok");
-      list.append(el("li", w.bad ? "warn" : w.fix ? "fix" : "note", icon, el("span", "", w.text)));
+      list.append(el("li", w.bad ? "bad" : w.fix ? "fix" : "note", icon, el("span", "", w.text)));
     }
     s.append(list);
   }
-  return s;
+
+  const shown = new Set(tileRows(imp));
+  const rest = imp.rows.filter((r) => !shown.has(r));
+  if (rest.length) {
+    const t = el("table", "impact");
+    const body = el("tbody");
+    for (const r of rest) body.append(el("tr", "", el("th", "", r.label), el("td", "num from", r.before === r.after ? r.after : `${r.before} → ${r.after}`), el("td", `num delta ${dirClass(r.dir)}`, r.delta)));
+    t.append(body);
+    s.append(t);
+  }
+  if (imp.resistances?.length) {
+    const chips = el("div", "chips");
+    for (const r of imp.resistances) {
+      const c = el("span", `chip ${RES_CLASS[r.name] || ""}`);
+      c.title = `${r.name} resistance ${r.before}% → ${r.after}%`;
+      c.append(el("span", "chip-name", r.name), el("span", "num", `${r.after}%`), svg(r.dir > 0 ? "up" : "below", `icon sm ${r.dir > 0 ? "ok" : "bad"}`, r.dir > 0 ? "up" : "down"));
+      chips.append(c);
+    }
+    s.append(chips);
+  }
+  // Nothing beyond the tiles: no section.
+  return s.childNodes.length > before ? s : null;
 }
 
 // ---- Other slots the item also fits (guide and PoB together, one line each)
@@ -212,26 +270,27 @@ function otherSlots(p) {
   for (const r of p.results?.slice(1) ?? []) bySlot.set(r.slot, [r.target.unique ? r.verdict.label : `guide ${r.matched} of ${r.total}`]);
   for (const o of p.pob?.others ?? []) bySlot.set(o.slot, [...(bySlot.get(o.slot) ?? []), o.summary]);
   if (!bySlot.size) return null;
-  const s = el("section", "sec others");
-  for (const [slot, parts] of bySlot) s.append(el("p", "line note", el("span", "dim", `${slot}: `), parts.filter(Boolean).join(" · ")));
+  const s = el("section", "sec others", el("h2", "sec-head", el("span", "sec-title", "Also fits")));
+  for (const [slot, parts] of bySlot) s.append(el("p", "line", el("span", "other-slot", slot), parts.filter(Boolean).join(" · ")));
   return s;
 }
 
 function hint(p) {
   const kbd = (k) => el("span", "kbd", k);
-  return el("footer", "hint", "Hover to keep open", el("span", "sep", "·"), kbd("Esc"), " closes", el("span", "sep", "·"), kbd(p.hotkey), " on another item");
+  return el("footer", "hint", kbd("Esc"), " closes", el("span", "sep", "·"), kbd(p.hotkey), " on another item", el("span", "sep", "·"), "hover keeps it open");
 }
 
 function renderResult(p) {
   const frame = el("article", "frame panel");
-  frame.append(head(p), el("hr", "rule"));
-  if (p.verdict) frame.append(verdictBlock(p.verdict));
-  const f = facts(p);
-  if (f) frame.append(f);
-  if (p.item?.flags?.includes("Unidentified")) frame.append(el("p", "facts warn", "Unidentified: identify it to see all its stats."));
+  frame.append(head(p));
+  if (p.verdict) frame.append(verdictBlock(p));
+  if (p.item?.flags?.includes("Unidentified")) frame.append(el("p", "notice warn", svg("info", "icon sm"), "Unidentified: identify it to see all its stats."));
   frame.append(p.results.length ? guideSection(p) : guideNoteSection(p));
-  if (p.pob) frame.append(characterSection(p.pob));
-  else if (p.showHint) frame.append(el("section", "sec col-char", el("p", "line dim", "Add your Path of Building character in Settings to see DPS and life changes too.")));
+  if (p.pob) {
+    const c = characterSection(p.pob);
+    if (c) frame.append(c);
+  }
+  else if (p.showHint) frame.append(el("section", "sec col-char", el("p", "line dim", "Add your Path of Building character in PoEssential to see DPS and life changes too.")));
   const others = otherSlots(p);
   if (others) frame.append(others);
   if (p.showHint) frame.append(hint(p));
@@ -240,7 +299,7 @@ function renderResult(p) {
 
 function renderMessage(p) {
   const frame = el("article", "frame panel");
-  frame.append(el("header", "head", svg("diamond", "icon sm chrome"), el("span", "item-name", p.title)), el("hr", "rule"));
+  frame.append(el("header", "head", el("div", "head-line", svg("diamond", "icon sm chrome"), el("span", "item-name", p.title))));
   frame.append(el("p", "message", p.message));
   frame.append(el("footer", "hint", el("span", "kbd", "Esc"), " or move the mouse away to close"));
   return frame;

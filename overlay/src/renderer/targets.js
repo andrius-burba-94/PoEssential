@@ -30,13 +30,15 @@ let query = "";
 
 const STATUS = { guide: "Guide", edited: "Edited", removed: "Not checked", custom: "Yours", empty: "Not set" };
 
-async function load() {
+/** Loads the editor; `slot` (from a click on the gear view) picks that slot when it exists. */
+async function load(slot) {
   state = await api.targets();
+  if (slot && state.slots.some((s) => s.slot === slot)) selected = slot;
   if (!selected || !state.slots.some((s) => s.slot === selected)) selected = (state.slots.find((s) => s.target) ?? state.slots[0])?.slot;
   renderTop();
   await selectSlot(selected);
 }
-document.addEventListener("view:targets", () => void load());
+document.addEventListener("view:targets", (e) => void load(e.detail?.slot));
 
 // ---- Mode and explanation
 function renderTop() {
