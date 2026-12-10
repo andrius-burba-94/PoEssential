@@ -174,6 +174,7 @@ function showView(view, slot) {
   hideGearTip();
   if (view === "targets") document.dispatchEvent(new CustomEvent("view:targets", { detail: slot ? { slot } : undefined }));
   if (view === "filter") void loadFilter();
+  if (view === "setup") fitGems();
   document.querySelector(".main").scrollTop = 0;
 }
 $("tab-setup").addEventListener("click", () => showView("setup"));
@@ -645,6 +646,7 @@ function slotCell(name, area, glyph, size, s) {
   if (s.target) cell.append(el("span", "gslot-meta", targetWords(s.target)));
   if (s.target?.edited) cell.classList.add("edited");
   cell.setAttribute("aria-label", `${name}: ${s.item}`);
+  if (!s.target) cell.title = s.item; // long magic names get cut; the full name on hover
   if (s.target) wireSlot(cell, s);
   return cell;
 }
@@ -695,16 +697,34 @@ function renderGear(g, state) {
 
   // Everything without a place on the doll: tree jewels, weapon swap, abyss sockets…
   const extras = (g?.slots ?? []).filter((s) => !placed.has(s.slot));
-  $("extras").hidden = !extras.length;
-  $("extras").replaceChildren(
-    ...(extras.length ? [el("span", "", "Also:")] : []),
-    ...extras.map((s) => {
-      const chip = el("span", `extra ${rarityClass(s.rarity)}`, `${slotLabel(s.slot)}: ${splitName(s)[0]}`);
-      chip.dataset.slot = s.slot;
-      if (s.target) wireSlot(chip, s);
-      return chip;
-    }),
-  );
+  // Tree jewels fold into one chip (builds can have a dozen); other extras (weapon swap…) stay.
+  const jewels = extras.filter((s) => /^Jewel \d+$/.test(s.slot));
+  const others = extras.filter((s) => !jewels.includes(s));
+  const chips = others.map((s) => {
+    const chip = el("span", `extra ${rarityClass(s.rarity)}`, `${slotLabel(s.slot)}: ${splitName(s)[0]}`);
+    chip.dataset.slot = s.slot;
+    if (s.target) wireSlot(chip, s);
+    return chip;
+  });
+  if (jewels.length === 1) {
+    const s = jewels[0];
+    const chip = el("span", `extra ${rarityClass(s.rarity)}`, `Tree jewel: ${splitName(s)[0]}`);
+    chip.dataset.slot = s.slot;
+    if (s.target) wireSlot(chip, s);
+    chips.push(chip);
+  } else if (jewels.length) {
+    const chip = el("button", "extra jewels", svg("jewel", "icon sm"), `${jewels.length} tree jewels`);
+    chip.type = "button";
+    chip.setAttribute("aria-describedby", "gear-tip");
+    const open = () => placeTip(chip, [el("p", "tip-head", el("span", "", "Tree jewels"), el("span", "tip-slot", `${jewels.length}`)), el("ul", "tip-list", ...jewels.map((s) => el("li", rarityClass(s.rarity), s.item)))]);
+    chip.addEventListener("mouseenter", open);
+    chip.addEventListener("focus", open);
+    chip.addEventListener("mouseleave", hideGearTip);
+    chip.addEventListener("blur", hideGearTip);
+    chips.push(chip);
+  }
+  $("extras").hidden = !chips.length;
+  $("extras").replaceChildren(...(chips.length ? [el("span", "", "Also:")] : []), ...chips);
 
   const t = state.targets;
   const custom = t.mode === "custom";
@@ -740,34 +760,73 @@ function renderGems(g) {
     $("gems").replaceChildren(el("li", "gems-empty", "No gems in this skill set."));
     return;
   }
-  $("gems").replaceChildren(
-    ...groups.map((grp, i) => {
-      const links = el("span", "links");
-      grp.gems.slice(0, 6).forEach((gem, n) => {
-        if (n) links.append(el("span", "link"));
-        links.append(el("span", `socket ${gem.support ? "support" : "active"}`));
-      });
-      const li = el("li", `gem-group${grp.gems.every((x) => !x.enabled) ? " off" : ""}`, links, el("span", "gem-label", grp.label));
-      li.tabIndex = 0;
-      li.setAttribute("aria-label", `${grp.label}: ${grp.gems.map((x) => x.name).join(", ")}${grp.slot ? `, in ${grp.slot}` : ""}`);
-      const open = () => {
-        tipGems = i;
-        showGemTip(li, grp);
-        if (grp.slot) document.querySelector(`.gslot[data-slot="${CSS.escape(grp.slot)}"]`)?.classList.add("linked");
-      };
-      const close = () => {
-        tipGems = null;
-        hideGearTip();
-        for (const c of document.querySelectorAll(".gslot.linked")) c.classList.remove("linked");
-      };
-      li.addEventListener("mouseenter", open);
-      li.addEventListener("focus", open);
-      li.addEventListener("mouseleave", close);
-      li.addEventListener("blur", close);
-      return li;
-    }),
-  );
+  const chips = groups.map((grp, i) => {
+    const links = el("span", "links");
+    grp.gems.slice(0, 6).forEach((gem, n) => {
+      if (n) links.append(el("span", "link"));
+      links.append(el("span", `socket ${gem.support ? "support" : "active"}`));
+    });
+    // Name the group by its skill gems: PoB labels are free text ("Get these gems from library").
+    const li = el("li", `gem-group${grp.gems.every((x) => !x.enabled) ? " off" : ""}`, links, el("span", "gem-label", gemGroupName(grp)));
+    li.tabIndex = 0;
+    li.setAttribute("aria-label", `${grp.label}: ${grp.gems.map((x) => x.name).join(", ")}${grp.slot ? `, in ${grp.slot}` : ""}`);
+    const open = () => {
+      tipGems = i;
+      showGemTip(li, grp);
+      if (grp.slot) document.querySelector(`.gslot[data-slot="${CSS.escape(grp.slot)}"]`)?.classList.add("linked");
+    };
+    const close = () => {
+      tipGems = null;
+      hideGearTip();
+      for (const c of document.querySelectorAll(".gslot.linked")) c.classList.remove("linked");
+    };
+    li.addEventListener("mouseenter", open);
+    li.addEventListener("focus", open);
+    li.addEventListener("mouseleave", close);
+    li.addEventListener("blur", close);
+    return li;
+  });
+  // Whatever doesn't fit in two rows folds into "+N more", so the gear view keeps its size.
+  const more = el("li", "gem-group more");
+  more.tabIndex = 0;
+  more.setAttribute("aria-describedby", "gear-tip");
+  const openMore = () => {
+    const rest = groups.filter((_, i) => chips[i].hidden);
+    placeTip(more, [el("p", "tip-head", el("span", "", "More gem groups")), el("ul", "tip-list", ...rest.map((grp) => el("li", "", gemGroupName(grp), el("span", "dim", ` · ${grp.gems.length} gem${grp.gems.length === 1 ? "" : "s"}`))))]);
+  };
+  more.addEventListener("mouseenter", openMore);
+  more.addEventListener("focus", openMore);
+  more.addEventListener("mouseleave", hideGearTip);
+  more.addEventListener("blur", hideGearTip);
+  $("gems").replaceChildren(...chips, more);
+  fitGems();
 }
+
+const gemGroupName = (grp) => grp.gems.filter((x) => !x.support).map((x) => x.name).join(", ") || grp.label;
+
+/** Shows as many gem groups as fit in two rows; the "+N more" chip holds the rest. */
+function fitGems() {
+  const list = $("gems");
+  const chips = [...list.querySelectorAll(".gem-group:not(.more)")];
+  const more = list.querySelector(".gem-group.more");
+  if (!more || !chips.length || list.offsetParent === null) return;
+  const twoRows = () => {
+    const tops = new Set([...list.children].filter((c) => !c.hidden).map((c) => c.offsetTop));
+    return tops.size <= 2;
+  };
+  let shown = chips.length;
+  const apply = () => {
+    chips.forEach((c, i) => (c.hidden = i >= shown));
+    more.hidden = shown === chips.length;
+    more.textContent = `+${chips.length - shown} more`;
+  };
+  apply();
+  while (!twoRows() && shown > 1) {
+    shown--;
+    apply();
+  }
+}
+window.addEventListener("resize", () => fitGems());
 
 // ---- Hover cards: what a slot is checked against, and a gem group's gems
 /** The slot whose card is open (kept across re-renders), and the gem group's index. */
@@ -838,7 +897,7 @@ function showSlotTip(anchor, s) {
   list("Must have", t.must);
   list(t.niceAtLeast ? `Nice to have (at least ${t.niceAtLeast})` : "Nice to have", t.nice);
   if (!t.unique && !t.must.length && !t.nice.length) parts.push(el("p", "tip-line dim", "Any item of this base counts."));
-  parts.push(el("p", "tip-foot", `${t.edited ? "Your edited targets" : "From the guide"} · click to change them`));
+  parts.push(el("p", "tip-foot", t.reference ? "The guide's targets, for reference: items are checked against your own list · click to edit your list" : `${t.edited ? "Your edited targets" : "From the guide"} · click to change them`));
   placeTip(anchor, parts);
 }
 

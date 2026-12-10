@@ -1,6 +1,11 @@
 /* The game chooser shown at start: two big choices on a PoE plate. */
-body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 16px; }
-.chooser { width: 100%; max-width: 560px; padding: 24px 26px 16px; display: flex; flex-direction: column; gap: 14px; }
+/* The window has no Windows title bar: the plate fills it, its top row is the drag area and the
+   close button sits over the top-right corner. */
+html, body { height: 100%; overflow: hidden; }
+body { margin: 0; }
+.chooser { box-sizing: border-box; width: 100%; height: 100%; padding: 14px 26px 14px; display: flex; flex-direction: column; justify-content: center; gap: 14px; border: 0; -webkit-app-region: drag; }
+.chooser button, .chooser label { -webkit-app-region: no-drag; }
+.chooser h1 { padding-right: 50px; user-select: none; }
 h1 { margin: 0; display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 700; font-size: 28px; color: var(--chrome); letter-spacing: 0.02em; text-shadow: 0 1px 0 #000, 0 2px 6px rgb(0 0 0 / 0.6); }
 .icon.brand { width: 20px; height: 20px; color: var(--frame-hi); }
 .question { margin: 0; font-family: var(--display); font-size: 21px; color: var(--text); }

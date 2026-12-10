@@ -24,6 +24,12 @@ const PRELOAD = paths.preload();
 const PRELOAD_OVERLAY = paths.preloadOverlay();
 const DISCLAIMER = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.";
 const APP_NAME = "PoEssential";
+
+/** Windows without the system title bar; the page draws its own top (see settings.css). */
+const WINDOW_CHROME = {
+  titleBarStyle: "hidden" as const,
+  titleBarOverlay: { color: "#00000000", symbolColor: "#c9ab6c", height: 40 },
+};
 const OVERLAY_WIDTH = 460;
 /** Key hints show in the overlay footer for the first few uses only. */
 const HINT_SHOWS = 8;
@@ -129,6 +135,10 @@ function openSettings(view?: "start" | "targets"): void {
     icon: trayIcon(),
     backgroundColor: "#0b0a09",
     autoHideMenuBar: true,
+    // No Windows title bar: the page's own bar is the top of the window (it's the drag area),
+    // with the window buttons drawn over its right end in the app's colours.
+    ...WINDOW_CHROME,
+    titleBarOverlay: { ...WINDOW_CHROME.titleBarOverlay, height: 58 },
     show: true,
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true },
   });
@@ -973,8 +983,10 @@ function chooseGame(last: GameId): Promise<GameId | undefined> {
   return new Promise((resolve) => {
     let done = false;
     const win = new BrowserWindow({
+      // The page's size: the chooser fits it without scrolling.
       width: 600,
-      height: 420,
+      height: 430,
+      useContentSize: true,
       resizable: false,
       maximizable: false,
       minimizable: false,
@@ -982,6 +994,7 @@ function chooseGame(last: GameId): Promise<GameId | undefined> {
       icon: trayIcon(),
       backgroundColor: "#0b0a09",
       autoHideMenuBar: true,
+      ...WINDOW_CHROME,
       show: true,
       webPreferences: { preload: paths.preloadChooser(), contextIsolation: true, sandbox: true },
     });

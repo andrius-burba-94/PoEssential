@@ -31,3 +31,28 @@ test("hover card summary of a slot's targets", () => {
     edited: false,
   });
 });
+
+test("own-list mode still shows the guide's targets on the gear view, marked as reference", async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const { SettingsStore } = await import("./store.js");
+  const { GuideState } = await import("./guide.js");
+  const dir = mkdtempSync(join(tmpdir(), "poess-guide-"));
+  try {
+    const guide = new GuideState(new SettingsStore(dir));
+    const fixture = fileURLToPath(new URL("../../../importer/tests/fixtures/pob-testbuilds/Generals-Perforate-Zerker.xml", import.meta.url));
+    await guide.importGuide(readFileSync(fixture, "utf8"));
+    const withTargets = (s: ReturnType<typeof guide.settingsState>) => (s.guide?.slots ?? []).filter((x) => x.target);
+    const inGuideMode = withTargets(guide.settingsState("Ctrl+D", false));
+    assert.ok(inGuideMode.length > 0);
+    assert.ok(inGuideMode.every((x) => !x.target!.reference));
+    guide.setMode("custom");
+    const inOwnMode = withTargets(guide.settingsState("Ctrl+D", false));
+    assert.equal(inOwnMode.length, inGuideMode.length);
+    assert.ok(inOwnMode.every((x) => x.target!.reference === true));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

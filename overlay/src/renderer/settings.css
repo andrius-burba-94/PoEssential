@@ -19,14 +19,17 @@ body { overflow: hidden; }
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 18px;
-  padding: 0 var(--gutter);
+  /* It is also the window's title bar: the Windows buttons sit over its right end
+     (titlebar-area-* are set by Electron's window controls overlay; 0 in a browser). */
+  padding: 0 calc(var(--gutter) + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)) 0 var(--gutter);
   height: 58px;
-  background: linear-gradient(180deg, rgb(20 16 12 / 0.96), rgb(10 9 7 / 0.92));
-  border-bottom: 1px solid #3a2f20;
-  box-shadow: 0 1px 0 rgb(201 171 108 / 0.12), 0 8px 18px -10px rgb(0 0 0 / 0.9);
+  background: transparent;
   position: relative;
   z-index: 2;
+  -webkit-app-region: drag;
+  user-select: none;
 }
+.appbar button, .appbar .game-badge { -webkit-app-region: no-drag; }
 .appbar::after {
   content: "";
   position: absolute;
@@ -35,7 +38,7 @@ body { overflow: hidden; }
   bottom: -1px;
   height: 1px;
   background: linear-gradient(90deg, transparent, #7a6640 18%, #c2a467 50%, #7a6640 82%, transparent);
-  opacity: 0.55;
+  opacity: 0.3;
 }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-name { font-family: var(--display); font-weight: 700; font-size: 25px; color: var(--chrome); letter-spacing: 0.02em; text-shadow: 0 1px 0 #000, 0 2px 6px rgb(0 0 0 / 0.6); }
@@ -91,8 +94,8 @@ body { overflow: hidden; }
   align-items: center;
   gap: 16px;
   padding: 7px var(--gutter);
-  background: rgb(8 7 6 / 0.92);
-  border-top: 1px solid #2b251c;
+  background: linear-gradient(180deg, transparent, rgb(0 0 0 / 0.35));
+  border-top: 1px solid rgb(201 171 108 / 0.12);
   font-size: 13px;
   color: var(--dim);
 }
@@ -680,3 +683,10 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 .gems-block .sub-head { flex-wrap: wrap; }
 .gems-block .sub-title { white-space: nowrap; }
 .view > .hint, .view-head .hint, .targets-top .hint { color: var(--note); }
+@media (max-width: 999px), (max-height: 619px) { .foot { background: rgb(8 7 6 / 0.94); } }
+.extra.jewels { display: inline-flex; align-items: center; gap: 6px; color: var(--note); font: inherit; font-size: 13px; cursor: help; }
+.extra.jewels .icon { color: var(--chrome); }
+.extra.jewels:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
+.gem-group.more { color: var(--chrome); cursor: help; }
+.gem-label { max-width: 240px; }
+.gem-group[hidden] { display: none; }
