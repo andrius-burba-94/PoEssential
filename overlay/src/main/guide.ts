@@ -55,6 +55,36 @@ export function guideFacts(r: CheckResult | undefined): GuideFacts | undefined {
  */
 export const cleanLabel = (s: string) => s.slice(0, 300).replace(/\{[\w,]+\}/g, " ").replace(/\s+/g, " ").trim();
 
+/** One gem group of the guide's skill set, as the settings window draws it. */
+export interface SkillGroupView {
+  label: string;
+  slot?: string;
+  gems: { name: string; support: boolean; level?: number; quality?: number; enabled: boolean }[];
+}
+
+const isSupportGem = (g: { skillId?: string; gemId?: string }) => /^Support/i.test(g.skillId ?? "") || /SupportGem|\/Support/i.test(g.gemId ?? "");
+
+/** Gem groups of the loadout's skill set (enabled, not granted by items; at most 12, in PoB's order). */
+export function skillGroups(b: PobBuild, l: Loadout): SkillGroupView[] {
+  const set = b.skillSets.find((s) => s.id === l.skillSetId) ?? b.skillSets[0];
+  return (set?.skills ?? [])
+    .filter((s) => s.enabled && !s.source && s.gems.some((g) => g.nameSpec))
+    .map((s) => {
+      const gems = s.gems
+        .filter((g) => g.nameSpec)
+        .map((g) => ({
+          name: cleanLabel(g.nameSpec).slice(0, 80),
+          support: isSupportGem(g),
+          ...(g.level ? { level: g.level } : {}),
+          ...(g.quality ? { quality: g.quality } : {}),
+          enabled: g.enabled,
+        }));
+      const main = gems.find((g) => !g.support) ?? gems[0]!;
+      return { label: cleanLabel(s.label ?? "").slice(0, 80) || main.name, ...(s.slot ? { slot: s.slot } : {}), gems };
+    })
+    .slice(0, 12);
+}
+
 /**
  * How a guide item is listed in Settings. Uniques by name ("Goldrim, Leather Cap"); rares and
  * magic items by base, since their names are random or PoB's placeholder "New Item".
@@ -123,6 +153,8 @@ export interface SettingsState {
     selection: Selection;
     current: { key: string; label: string; treeSpecIndex: number; itemSetId: number; skillSetId: number; configSetId: number };
     slots: { slot: string; item: string; rarity: string; target?: TargetSummary }[];
+    /** The loadout's gem groups, drawn under the flasks in the gear view. */
+    skills: SkillGroupView[];
     warnings: string[];
   };
   lastError?: string;
@@ -430,6 +462,7 @@ export class GuideState {
           rarity: item.parsed?.rarity ?? "?",
           ...(this.targets[slot] ? { target: targetSummary(this.targets[slot]!, this.mode() === "custom" || slot in this.edits()) } : {}),
         })),
+        skills: skillGroups(b, l),
         warnings: b.warnings.map((w) => w.message),
       },
     };

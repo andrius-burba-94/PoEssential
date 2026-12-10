@@ -17,18 +17,72 @@ $("brand-mark").append(svg("diamond", "icon brand"));
 $("start-icon-guide").append(svg("book", "icon start-svg"));
 $("start-icon-char").append(svg("person", "icon start-svg"));
 $("start-icon-list").append(svg("list", "icon start-svg"));
+$("open-settings").append(svg("cog", "icon"));
+$("planner-open").append(svg("folder", "icon"));
+$("settings-close").append(svg("remove", "icon"));
+$("sets-close").append(svg("remove", "icon"));
+
+// ---- Settings dialog: everything that isn't needed every day, in five sections.
+const settingsDialog = $("settings-dialog");
+const modalTabs = [...settingsDialog.querySelectorAll(".modal-tab")];
+function showPane(name) {
+  for (const t of modalTabs) {
+    const on = t.dataset.pane === name;
+    t.setAttribute("aria-selected", String(on));
+    t.tabIndex = on ? 0 : -1;
+    $(`pane-${t.dataset.pane}`).hidden = !on;
+  }
+}
+function openSettings(pane = "general") {
+  showPane(pane);
+  if (!settingsDialog.open) settingsDialog.showModal();
+  settingsDialog.querySelector(`.modal-tab[data-pane="${pane}"]`)?.focus();
+}
+for (const t of modalTabs) t.addEventListener("click", () => showPane(t.dataset.pane));
+settingsDialog.querySelector(".modal-nav").addEventListener("keydown", (e) => {
+  const i = modalTabs.indexOf(document.activeElement);
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+  if (i < 0 || !step) return;
+  e.preventDefault();
+  const next = modalTabs[(i + step + modalTabs.length) % modalTabs.length];
+  next.focus();
+  showPane(next.dataset.pane);
+});
+$("open-settings").addEventListener("click", () => openSettings());
+$("settings-close").addEventListener("click", () => settingsDialog.close());
+// Esc closes the dialog, except while a new hotkey is being recorded (Esc cancels that).
+settingsDialog.addEventListener("cancel", (e) => {
+  if (recording) e.preventDefault();
+});
+// A click on the backdrop (outside the dialog box) closes it.
+for (const d of [settingsDialog, $("sets-dialog")]) {
+  d.addEventListener("click", (e) => {
+    if (e.target !== d) return;
+    const r = d.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
+  });
+}
+$("sets-open").addEventListener("click", () => $("sets-dialog").showModal());
+$("sets-close").addEventListener("click", () => $("sets-dialog").close());
+$("char-code-toggle").addEventListener("click", () => {
+  const box = $("char-code");
+  box.hidden = !box.hidden;
+  $("char-code-toggle").setAttribute("aria-expanded", String(!box.hidden));
+  if (!box.hidden) $("char-input").focus();
+});
 
 // ---- The game (PoE1 or PoE2): picked at start, switched from here or the tray (restarts the app).
 let gameInfo = { id: "poe1", name: "Path of Exile", short: "PoE1", pob: "Path of Building Community", filterFolder: "Path of Exile", other: "Path of Exile 2" };
 const SITES = {
   poe1: "pobb.in, pob.codes, poe.ninja, Maxroll, pastebin, rentry or poedb",
-  poe2: "pobb.in, poe.ninja, poe2db, pastebin or rentry, Mobalytics and Maxroll guide pages",
+  poe2: "pobb.in, poe.ninja, poe2db, Mobalytics, Maxroll, pastebin or rentry",
 };
 function renderGame(g) {
   if (!g) return;
   gameInfo = g;
   $("game-name").textContent = g.name;
   $("game-switch").textContent = `Switch to ${g.other}`;
+  document.documentElement.dataset.game = g.id;
   for (const e of document.querySelectorAll(".game-name")) e.textContent = g.name;
   for (const e of document.querySelectorAll(".game-pob")) e.textContent = g.pob;
   $("guide-sites").textContent = SITES[g.id] ?? SITES.poe1;
@@ -108,7 +162,8 @@ $("game-switch").addEventListener("click", () => {
 // ---- Views: Setup, Item targets, Start screen
 const VIEWS = { setup: "view-setup", targets: "view-targets", filter: "view-filter", start: "view-start" };
 let currentView = "setup";
-function showView(view) {
+/** Shows a view; `slot` opens the Item targets editor on that slot. */
+function showView(view, slot) {
   if (!VIEWS[view]) return;
   currentView = view;
   for (const [name, id] of Object.entries(VIEWS)) $(id).hidden = name !== view;
@@ -116,14 +171,18 @@ function showView(view) {
     if (view === v) $(tab).setAttribute("aria-current", "page");
     else $(tab).removeAttribute("aria-current");
   }
-  if (view === "targets") document.dispatchEvent(new CustomEvent("view:targets"));
+  hideGearTip();
+  if (view === "targets") document.dispatchEvent(new CustomEvent("view:targets", { detail: slot ? { slot } : undefined }));
   if (view === "filter") void loadFilter();
-  window.scrollTo(0, 0);
+  document.querySelector(".main").scrollTop = 0;
 }
 $("tab-setup").addEventListener("click", () => showView("setup"));
 $("tab-targets").addEventListener("click", () => showView("targets"));
 $("tab-filter").addEventListener("click", () => showView("filter"));
-$("tab-start").addEventListener("click", () => showView("start"));
+$("tab-start").addEventListener("click", () => {
+  settingsDialog.close();
+  showView("start");
+});
 $("edit-targets").addEventListener("click", () => showView("targets"));
 api.onView(showView);
 document.addEventListener("view:setup", () => showView("setup"));
@@ -208,7 +267,7 @@ function renderStart(state) {
 
 function renderTargetsSummary(state) {
   const t = state.targets;
-  $("targets-summary").textContent =
+  $("edit-targets").title =
     t.mode === "custom"
       ? `Items are checked against your own list (${t.customCount} slot${t.customCount === 1 ? "" : "s"}). The guide's gear below is for reference.`
       : t.editedCount
@@ -248,7 +307,9 @@ function radio(on, label, sub, onClick) {
   b.type = "button";
   b.setAttribute("role", "radio");
   b.setAttribute("aria-checked", on ? "true" : "false");
-  b.append(el("span", "choice-mark", on ? svg("check", "icon sm") : null), el("span", "choice-label", label));
+  const text = el("span", "choice-label", label);
+  text.title = label;
+  b.append(el("span", "choice-mark"), text);
   if (sub) b.append(el("span", "choice-sub", sub));
   b.addEventListener("click", onClick);
   return b;
@@ -277,36 +338,47 @@ function renderReady(state) {
   const e = c?.engine;
   const pobOk = !!c?.pobDir && e?.state !== "error";
   const t = state.targets;
+  const pobBad = c?.engine?.state === "error" || (!c?.pobDir && (c?.engineSource === "install" || c?.managed?.state === "error"));
+  // [label, value, state ("ok" | "todo" | "bad"), settings pane opened on click]
   const items = [
-    ...(t.mode === "custom"
-      ? [["Targets", `your own list, ${t.customCount} slot${t.customCount === 1 ? "" : "s"}`, t.customCount > 0]]
-      : [
-          ["Guide", g ? g.title : "not imported", !!g],
-          ["Gear", g ? `${g.current.label}${t.editedCount ? ` (${t.editedCount} edited)` : ""}` : "pick after importing", !!g],
-        ]),
-    ["Character", c?.active ? c.active.label.replace(/^PoB (XML|code) · /, "") : "not added", !!c?.active],
+    t.mode === "custom"
+      ? ["Targets", `Your own list · ${t.customCount} slot${t.customCount === 1 ? "" : "s"}`, t.customCount > 0 ? "ok" : "todo"]
+      : ["Guide", g ? `${g.title}${t.editedCount ? ` · ${t.editedCount} edited` : ""}` : "Not imported yet", g ? "ok" : "todo"],
+    ["Character", c?.active ? c.active.label.replace(/^PoB (XML|code) · /, "") : "Not added yet", c?.active ? "ok" : "todo"],
     [
       "Path of Building",
       !c?.pobDir
         ? c?.engineSource === "install"
-          ? "not found"
+          ? "Not found"
           : c?.managed?.state === "downloading"
-            ? `setting up ${Math.round((c.managed.progress ?? 0) * 100)}%`
+            ? `Setting up · ${Math.round((c.managed.progress ?? 0) * 100)}%`
             : c?.managed?.state === "error"
-              ? "couldn't set up"
-              : "setting up"
+              ? "Couldn't set up"
+              : "Setting up…"
         : e?.state === "error"
-          ? "error"
+          ? "Couldn't start"
           : e?.state === "ready"
-            ? `ready${c.pobVersion ? ` (${c.pobVersion})` : ""}`
-            : "starting",
-      pobOk,
+            ? `Ready${c.pobVersion ? ` · ${c.pobVersion}` : ""}`
+            : "Starting…",
+      pobOk ? "ok" : pobBad ? "bad" : "todo",
+      "pob",
     ],
-    ["Hotkey", state.hotkey, !state.diag?.hotkeyError],
-    ["Game", state.poeActive ? "active" : "waiting", state.poeActive],
+    ["Hotkey", state.hotkey, state.diag?.hotkeyError ? "bad" : "ok", "general"],
+    ["Game", state.poeActive ? `${gameInfo.short} is active` : `Waiting for ${gameInfo.short}`, state.poeActive ? "ok" : "todo", "trouble"],
   ];
+  const ICON = { ok: ["check", "ok"], todo: ["info", "dim"], bad: ["warn", "bad"] };
   $("ready").replaceChildren(
-    ...items.map(([k, v, ok]) => el("li", ok ? "is-ok" : "is-todo", svg(ok ? "check" : "info", `icon sm ${ok ? "ok" : "dim"}`), el("span", "ready-k", k), el("span", "ready-v", v))),
+    ...items.map(([k, v, st, pane]) => {
+      const [icon, cls] = ICON[st];
+      const cell = el(pane ? "button" : "div", "ready-cell", el("span", "ready-mark", svg(icon, `icon ${cls}`)), el("span", "ready-k", k), el("span", "ready-v", v));
+      cell.title = `${k}: ${v}`;
+      if (pane) {
+        cell.type = "button";
+        cell.title += " · open settings";
+        cell.addEventListener("click", () => openSettings(pane));
+      }
+      return el("li", `is-${st}`, cell);
+    }),
   );
 }
 
@@ -346,7 +418,7 @@ function renderCharacter(c, g) {
           const row = el("div", "char-row");
           const sub = [ch.source, ch.synced ? "kept in sync" : `imported ${new Date(ch.importedAt).toLocaleDateString()}`, ch.auto ? "picked automatically" : ""].filter(Boolean).join(" · ");
           const pick = radio(ch.id === c.activeId, ch.label, sub, async () => render(await api.selectCharacter(ch.id)));
-          const remove = el("button", "icon-btn", svg("remove", "icon"));
+          const remove = el("button", "btn square danger", svg("remove", "icon"));
           remove.type = "button";
           remove.setAttribute("aria-label", `Remove ${ch.label}`);
           remove.title = "Remove";
@@ -383,7 +455,7 @@ function renderCharacter(c, g) {
           ? m.message || "Path of Building couldn't be set up. It retries later."
           : "Setting up Path of Building…"
     : e.state === "ready"
-      ? `${pob} is ready.`
+      ? ""
       : e.state === "starting"
         ? `${pob} is starting (a few seconds)…`
         : e.state === "loading"
@@ -472,25 +544,41 @@ function renderShell(sh) {
               : `PoEssential ${sh.version}${sh.packaged ? "" : " (run from source)"}`;
   line.className = `status ${u.state === "ready" ? "ok" : ""}`;
   $("update-install").hidden = u.state !== "ready";
+  $("foot-version").textContent = u.state === "ready" ? `PoEssential ${u.version} is ready · restart in Settings` : `PoEssential ${sh.version}`;
+}
+
+// ---- Guide pane and the gear view
+/** Where a guide came from, short: the site for links, "PoB code" otherwise. */
+function sourceLabel(src) {
+  try {
+    const u = new URL(src);
+    return u.hostname.replace(/^www\./, "");
+  } catch {
+    return src.length > 40 ? `${src.slice(0, 37)}…` : src;
+  }
 }
 
 function renderGuide(g, state) {
   $("guide-card").hidden = !g;
   $("loadout-block").hidden = !g;
   $("guide-input-label").textContent = g ? "Import a different guide" : "Import a guide";
-  if (!g) {
-    $("gear").replaceChildren(el("p", "hint", "Import a guide to see its items."));
-    $("warnings").replaceChildren();
-    return;
-  }
+  // Where guides can come from: spelled out until the first import, then on hover.
+  $("guide-hint").hidden = !!g;
+  $("guide-input").title = $("guide-hint").textContent;
+  renderGear(g, state);
+  if (!g) return;
   $("guide-title").textContent = g.title;
-  $("guide-meta").textContent = `From ${g.source} · ${new Date(g.importedAt).toLocaleDateString()} · ${g.loadouts.length} loadout${g.loadouts.length === 1 ? "" : "s"}`;
+  $("guide-title").title = g.title;
+  const who = g.ascendancy || g.className;
+  $("guide-meta").textContent = [who, sourceLabel(g.source), new Date(g.importedAt).toLocaleDateString(), `${g.loadouts.length} loadout${g.loadouts.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+  $("guide-meta").title = g.source;
 
   const list = $("loadouts");
   const radios = g.loadouts.map((l) => radio(g.selection.kind === "loadout" && g.selection.key === l.key, l.label, lv(l), async () => render(await api.select({ kind: "loadout", key: l.key }))));
   if (g.selection.kind === "sets") radios.push(radio(true, g.current.label, "picked sets", () => undefined));
   list.replaceChildren(...radios);
   radioGroup(list);
+  list.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: "nearest" });
 
   const level = state.character?.active?.level;
   const hasLevels = g.loadouts.some((l) => l.levelRange);
@@ -501,49 +589,201 @@ function renderGuide(g, state) {
   fillSelect($("set-items"), g.sets.items, g.current.itemSetId);
   fillSelect($("set-skills"), g.sets.skills, g.current.skillSetId);
   fillSelect($("set-config"), g.sets.configs, g.current.configSetId);
-  if (g.loadouts.every((l) => l.kind === "fallback")) $("sets-details").open = true;
+  // Guides without named loadouts are picked by sets: make that the obvious action.
+  $("sets-open").textContent = g.loadouts.every((l) => l.kind === "fallback") ? "Pick tree, items and skills…" : "Choose sets…";
   if (state.level) $("level").value = String(state.level);
-
-  $("gear-h").textContent = `Guide gear · ${g.current.label}`;
-  // Status updates rebuild this list often; a card that's open stays open on the new row.
-  const focusedSlot = document.activeElement?.closest?.(".gear-row")?.dataset.slot;
-  let reopen = null;
-  $("gear").replaceChildren(
-    ...(g.slots.length
-      ? g.slots.map((s) => {
-          const row = el("div", "gear-row", el("span", "slot", slotLabel(s.slot)), el("span", `name ${rarityClass(s.rarity)}`, s.item));
-          row.dataset.slot = s.slot;
-          if (s.target) {
-            row.classList.add("has-tip");
-            row.tabIndex = 0;
-            row.setAttribute("aria-describedby", "gear-tip");
-            const open = () => {
-              tipSlot = s.slot;
-              showGearTip(row, s);
-            };
-            const close = () => {
-              tipSlot = null;
-              hideGearTip();
-            };
-            row.addEventListener("mouseenter", open);
-            row.addEventListener("focus", open);
-            row.addEventListener("mouseleave", close);
-            row.addEventListener("blur", close);
-            if (tipSlot === s.slot) reopen = () => showGearTip(row, s);
-          }
-          return row;
-        })
-      : [el("p", "hint", "This item set has no items.")]),
-  );
-  if (focusedSlot) $("gear").querySelector(`.gear-row[data-slot="${CSS.escape(focusedSlot)}"]`)?.focus();
-  if (reopen) reopen();
-  else hideGearTip();
-  $("warnings").replaceChildren(...g.warnings.map((w) => el("li", "", svg("warn", "icon sm warn"), el("span", "", w))));
 }
 
-// ---- Hover card on a guide item: what items for that slot are checked against
-/** The slot whose card is open (kept across re-renders). */
+/** The paper doll: [slot, grid area, glyph]. Rings and the amulet are one unit tall. */
+const DOLL = [
+  ["Weapon 1", "w1", "weapon"],
+  ["Helmet", "hl", "helmet"],
+  ["Weapon 2", "w2", "weapon"],
+  ["Amulet", "am", "amulet", "compact"],
+  ["Ring 1", "r1", "ring", "compact"],
+  ["Body Armour", "bd", "body"],
+  ["Ring 2", "r2", "ring", "compact"],
+  ["Gloves", "gl", "gloves"],
+  ["Belt", "bt", "belt", "compact"],
+  ["Boots", "bo", "boots"],
+];
+const FLASKS = {
+  poe1: ["Flask 1", "Flask 2", "Flask 3", "Flask 4", "Flask 5"],
+  poe2: ["Flask 1", "Flask 2", "Charm 1", "Charm 2", "Charm 3"],
+};
+const SHORT = { "Weapon 1": "Main hand", "Weapon 2": "Off hand", "Body Armour": "Body" };
+
+/** "Goldrim, Leather Cap" -> ["Goldrim", "Leather Cap"]; rares are listed by base only. */
+function splitName(s) {
+  if (s.rarity !== "UNIQUE" && s.rarity !== "RELIC") return [s.item, ""];
+  const i = s.item.indexOf(", ");
+  return i > 0 ? [s.item.slice(0, i), s.item.slice(i + 2)] : [s.item, ""];
+}
+
+/** What a slot is checked against, in a few words ("3 must · 2 nice"). */
+function targetWords(t) {
+  if (!t) return "";
+  if (t.unique) return "this unique";
+  const parts = [t.must.length ? `${t.must.length} must` : "", t.nice.length ? `${t.nice.length} nice` : ""].filter(Boolean);
+  return parts.length ? parts.join(" · ") : "any of this base";
+}
+
+function slotCell(name, area, glyph, size, s) {
+  const cell = el("div", `gslot ${size ?? ""}`);
+  if (area) cell.style.gridArea = area;
+  cell.dataset.slot = name;
+  cell.append(svg(glyph, "gslot-glyph"), el("span", "gslot-name", SHORT[name] ?? name));
+  if (!s) {
+    cell.classList.add("empty");
+    cell.setAttribute("aria-label", `${name}: empty`);
+    return cell;
+  }
+  const [item, base] = splitName(s);
+  cell.classList.add("filled", rarityClass(s.rarity));
+  cell.append(el("span", `gslot-item ${rarityClass(s.rarity)}`, item));
+  if (base) cell.append(el("span", "gslot-base", base));
+  if (s.target) cell.append(el("span", "gslot-meta", targetWords(s.target)));
+  if (s.target?.edited) cell.classList.add("edited");
+  cell.setAttribute("aria-label", `${name}: ${s.item}`);
+  if (s.target) wireSlot(cell, s);
+  return cell;
+}
+
+/** Hover or focus shows what the slot is checked against; click or Enter edits it. */
+function wireSlot(cell, s) {
+  cell.classList.add("has-tip");
+  cell.tabIndex = 0;
+  cell.setAttribute("role", "button");
+  cell.setAttribute("aria-describedby", "gear-tip");
+  const open = () => {
+    tipSlot = s.slot;
+    showSlotTip(cell, s);
+  };
+  const close = () => {
+    tipSlot = null;
+    hideGearTip();
+  };
+  cell.addEventListener("mouseenter", open);
+  cell.addEventListener("focus", open);
+  cell.addEventListener("mouseleave", close);
+  cell.addEventListener("blur", close);
+  cell.addEventListener("click", () => showView("targets", s.slot));
+  cell.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      showView("targets", s.slot);
+    }
+  });
+}
+
+function renderGear(g, state) {
+  const bySlot = new Map((g?.slots ?? []).map((s) => [s.slot, s]));
+  const focused = document.activeElement?.closest?.(".gslot")?.dataset.slot;
+  const placed = new Set();
+  const cells = DOLL.map(([name, area, glyph, size]) => {
+    placed.add(name);
+    return slotCell(name, area, glyph, size, bySlot.get(name));
+  });
+  $("doll").replaceChildren(...cells);
+  const flaskSlots = FLASKS[gameInfo.id] ?? FLASKS.poe1;
+  $("flasks").replaceChildren(
+    ...flaskSlots.map((name) => {
+      placed.add(name);
+      return slotCell(name, null, name.startsWith("Charm") ? "charm" : "flask", "mini", bySlot.get(name));
+    }),
+  );
+
+  // Everything without a place on the doll: tree jewels, weapon swap, abyss sockets…
+  const extras = (g?.slots ?? []).filter((s) => !placed.has(s.slot));
+  $("extras").hidden = !extras.length;
+  $("extras").replaceChildren(
+    ...(extras.length ? [el("span", "", "Also:")] : []),
+    ...extras.map((s) => {
+      const chip = el("span", `extra ${rarityClass(s.rarity)}`, `${slotLabel(s.slot)}: ${splitName(s)[0]}`);
+      chip.dataset.slot = s.slot;
+      if (s.target) wireSlot(chip, s);
+      return chip;
+    }),
+  );
+
+  const t = state.targets;
+  const custom = t.mode === "custom";
+  $("gear-h").textContent = "Guide gear";
+  $("gear-loadout").textContent = g ? (custom ? `${g.current.label} · for reference` : g.current.label) : "";
+  $("edit-targets").textContent = custom ? "Edit my list" : "Edit item targets";
+  const empty = $("gear-empty");
+  empty.hidden = !!g?.slots.length;
+  empty.textContent = custom
+    ? g
+      ? "This gear has no items. Your own list is what items are checked against."
+      : "Your own list is what items are checked against. Import a guide to see its gear here too."
+    : g
+      ? "This item set has no items."
+      : "Import a guide to see its gear here.";
+
+  renderGems(g);
+  importNotes = g?.warnings ?? [];
+  $("notes-btn").hidden = !importNotes.length;
+  $("notes-btn").replaceChildren(svg("warn", "icon sm"), `${importNotes.length} import note${importNotes.length === 1 ? "" : "s"}`);
+
+  if (focused) document.querySelector(`.gslot[data-slot="${CSS.escape(focused)}"], .extra[data-slot="${CSS.escape(focused)}"]`)?.focus();
+  const reopen = tipSlot && bySlot.get(tipSlot)?.target ? document.querySelector(`[data-slot="${CSS.escape(tipSlot)}"].has-tip`) : null;
+  if (reopen) showSlotTip(reopen, bySlot.get(tipSlot));
+  else if (!tipGems) hideGearTip();
+}
+
+/** Gem groups as linked sockets: gold for skills, silver for supports. */
+function renderGems(g) {
+  const groups = g?.skills ?? [];
+  $("gems-block").hidden = !g;
+  if (!groups.length) {
+    $("gems").replaceChildren(el("li", "gems-empty", "No gems in this skill set."));
+    return;
+  }
+  $("gems").replaceChildren(
+    ...groups.map((grp, i) => {
+      const links = el("span", "links");
+      grp.gems.slice(0, 6).forEach((gem, n) => {
+        if (n) links.append(el("span", "link"));
+        links.append(el("span", `socket ${gem.support ? "support" : "active"}`));
+      });
+      const li = el("li", `gem-group${grp.gems.every((x) => !x.enabled) ? " off" : ""}`, links, el("span", "gem-label", grp.label));
+      li.tabIndex = 0;
+      li.setAttribute("aria-label", `${grp.label}: ${grp.gems.map((x) => x.name).join(", ")}${grp.slot ? `, in ${grp.slot}` : ""}`);
+      const open = () => {
+        tipGems = i;
+        showGemTip(li, grp);
+        if (grp.slot) document.querySelector(`.gslot[data-slot="${CSS.escape(grp.slot)}"]`)?.classList.add("linked");
+      };
+      const close = () => {
+        tipGems = null;
+        hideGearTip();
+        for (const c of document.querySelectorAll(".gslot.linked")) c.classList.remove("linked");
+      };
+      li.addEventListener("mouseenter", open);
+      li.addEventListener("focus", open);
+      li.addEventListener("mouseleave", close);
+      li.addEventListener("blur", close);
+      return li;
+    }),
+  );
+}
+
+// ---- Hover cards: what a slot is checked against, and a gem group's gems
+/** The slot whose card is open (kept across re-renders), and the gem group's index. */
 let tipSlot = null;
+let tipGems = null;
+/** Notes from the guide import, shown on the "N import notes" button. */
+let importNotes = [];
+{
+  const b = $("notes-btn");
+  const open = () => placeTip(b, [el("p", "tip-head", el("span", "", "Notes from the import")), el("ul", "tip-list", ...importNotes.map((x) => el("li", "", x)))]);
+  b.addEventListener("mouseenter", open);
+  b.addEventListener("focus", open);
+  b.addEventListener("click", open);
+  b.addEventListener("mouseleave", hideGearTip);
+  b.addEventListener("blur", hideGearTip);
+}
 
 /** PoB names passive-tree jewel sockets by node id ("Jewel 61666"). */
 const slotLabel = (slot) => (/^Jewel \d+$/.test(slot) ? "Tree jewel" : slot);
@@ -565,9 +805,27 @@ function hideGearTip() {
   if (tip) tip.hidden = true;
 }
 
-function showGearTip(row, s) {
-  const t = s.target;
+/** Shows the card next to an element: beside it when there's room, else below or above. */
+function placeTip(anchor, parts) {
   const tip = gearTip();
+  tip.replaceChildren(...parts);
+  tip.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  const w = tip.offsetWidth;
+  const h = tip.offsetHeight;
+  let left = r.right + 8;
+  if (left + w > window.innerWidth - 8) left = r.left - 8 - w;
+  let top = Math.min(Math.max(8, r.top), window.innerHeight - h - 8);
+  if (left < 8) {
+    left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    top = r.bottom + 6 + h > window.innerHeight - 8 ? Math.max(8, r.top - 6 - h) : r.bottom + 6;
+  }
+  tip.style.left = `${Math.round(left)}px`;
+  tip.style.top = `${Math.round(top)}px`;
+}
+
+function showSlotTip(anchor, s) {
+  const t = s.target;
   const parts = [el("p", "tip-head", el("span", `name ${rarityClass(s.rarity)}`, s.item), el("span", "tip-slot", slotLabel(s.slot)))];
   if (t.unique) parts.push(el("p", "tip-line", "Wanted: ", el("strong", "", t.unique), " (unique)"));
   if (t.bases?.length) parts.push(el("p", "tip-line", `Base${t.bases.length > 1 ? "s" : ""}: ${t.bases.join(", ")}`));
@@ -580,17 +838,24 @@ function showGearTip(row, s) {
   list("Must have", t.must);
   list(t.niceAtLeast ? `Nice to have (at least ${t.niceAtLeast})` : "Nice to have", t.nice);
   if (!t.unique && !t.must.length && !t.nice.length) parts.push(el("p", "tip-line dim", "Any item of this base counts."));
-  parts.push(el("p", "tip-foot", t.edited ? "Your edited targets · change them in Item targets" : "From the guide · change them in Item targets"));
-  tip.replaceChildren(...parts);
-  tip.hidden = false;
-  // Below the row, right-aligned with it; above it if there's no room below.
-  const r = row.getBoundingClientRect();
-  const w = tip.offsetWidth;
-  const h = tip.offsetHeight;
-  const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
-  const top = r.bottom + 6 + h > window.innerHeight - 8 ? Math.max(8, r.top - 6 - h) : r.bottom + 6;
-  tip.style.left = `${Math.round(left)}px`;
-  tip.style.top = `${Math.round(top)}px`;
+  parts.push(el("p", "tip-foot", `${t.edited ? "Your edited targets" : "From the guide"} · click to change them`));
+  placeTip(anchor, parts);
+}
+
+function showGemTip(anchor, grp) {
+  const parts = [el("p", "tip-head", el("span", "", grp.label), grp.slot ? el("span", "tip-slot", grp.slot) : null)];
+  parts.push(
+    el(
+      "ul",
+      "tip-list",
+      ...grp.gems.map((gem) => {
+        const extra = [gem.level ? `level ${gem.level}` : "", gem.quality ? `${gem.quality}% quality` : "", gem.enabled ? "" : "off"].filter(Boolean).join(", ");
+        return el("li", gem.support ? "support" : "", gem.name, extra ? el("span", "dim", ` · ${extra}`) : null);
+      }),
+    ),
+  );
+  if (grp.gems.length > 6) parts.push(el("p", "tip-foot", `${grp.gems.length} gems: more than one item's links.`));
+  placeTip(anchor, parts);
 }
 
 function fillSelect(select, options, selected) {
@@ -676,10 +941,14 @@ $("match-level").addEventListener("click", async () => render(await api.levelFro
 $("apply-sets").addEventListener("click", async () => {
   const num = (id) => Number($(id).value);
   render(await api.select({ kind: "sets", choice: { treeSpecIndex: num("set-tree"), itemSetId: num("set-items"), skillSetId: num("set-skills"), configSetId: num("set-config") } }));
+  $("sets-dialog").close();
 });
 $("apply-level").addEventListener("click", async () => {
   const v = Number($("level").value);
-  if (v > 0) render(await api.setLevel(v));
+  if (v > 0) {
+    render(await api.setLevel(v));
+    $("sets-dialog").close();
+  }
 });
 $("level").addEventListener("keydown", (e) => {
   if (e.key === "Enter") $("apply-level").click();

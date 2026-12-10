@@ -1,0 +1,138 @@
+// Mock window.poeSettings for the design preview (scripts/serve-renderer.mjs).
+// ?game=poe1|poe2  ?empty=1 (nothing set up)  ?custom=1 (own list)  ?nochar=1  ?pob=error
+(() => {
+  const q = new URLSearchParams(location.search);
+  const poe2 = q.get("game") !== "poe1";
+  const empty = q.has("empty");
+  const target = (must, nice, extra = {}) => ({ must, nice, niceAtLeast: nice.length ? 1 : 0, edited: false, ...extra });
+  const slots = poe2
+    ? [
+        { slot: "Weapon 1", item: "Dualstring Bow", rarity: "RARE", target: target(["Physical Damage 120%+", "Added Cold Damage 20–40", "Attack Speed 10%+"], ["Projectile Skills +3"], { bases: ["Dualstring Bow"] }) },
+        { slot: "Weapon 2", item: "Fletching Quiver", rarity: "MAGIC", target: target(["Projectile Speed 20%+"], []) },
+        { slot: "Helmet", item: "Feathered Tiara", rarity: "RARE", target: target(["Maximum Life 80+"], ["Cold Resistance 30%+", "Lightning Resistance 30%+"]) },
+        { slot: "Body Armour", item: "The Covenant, Altar Robe", rarity: "UNIQUE", target: target([], [], { unique: "The Covenant" }) },
+        { slot: "Gloves", item: "Gauze Wraps", rarity: "RARE", target: target(["Maximum Life 60+", "Attack Speed 8%+"], ["Fire Resistance 25%+"]) },
+        { slot: "Boots", item: "Leatherbound Boots", rarity: "RARE", target: target(["Movement Speed 30%+", "Maximum Life 70+"], ["Chaos Resistance 15%+"]) },
+        { slot: "Amulet", item: "Lapis Amulet", rarity: "RARE", target: target(["+1 to Level of all Projectile Skills"], ["Dexterity 20+"]) },
+        { slot: "Ring 1", item: "Sapphire Ring", rarity: "RARE", target: target(["Cold Resistance 30%+"], ["Mana 50+"]) },
+        { slot: "Ring 2", item: "Doedre's Damning, Iron Ring", rarity: "UNIQUE", target: target([], [], { unique: "Doedre's Damning" }) },
+        { slot: "Belt", item: "Heavy Belt", rarity: "RARE", target: target(["Maximum Life 70+"], ["Armour 100+"]) },
+        { slot: "Flask 1", item: "Ultimate Life Flask", rarity: "MAGIC", target: target([], ["Recovery Rate 20%+"]) },
+        { slot: "Flask 2", item: "Ultimate Mana Flask", rarity: "MAGIC", target: target([], []) },
+        { slot: "Charm 1", item: "Thawing Charm", rarity: "MAGIC", target: target([], []) },
+        { slot: "Charm 2", item: "Stone Charm", rarity: "NORMAL", target: target([], []) },
+        { slot: "Jewel 61666", item: "Emerald", rarity: "RARE", target: target(["Projectile Damage 10%+"], []) },
+        { slot: "Jewel 21984", item: "Sapphire", rarity: "RARE", target: target([], []) },
+      ]
+    : [
+        { slot: "Weapon 1", item: "Spine Bow", rarity: "RARE", target: target(["Physical Damage 170%+", "Attack Speed 14%+", "+2 to Level of Socketed Bow Gems"], ["Critical Strike Chance 25%+"], { bases: ["Spine Bow", "Thicket Bow"] }) },
+        { slot: "Weapon 2", item: "Rigwald's Quills, Ornate Quiver", rarity: "UNIQUE", target: target([], [], { unique: "Rigwald's Quills" }) },
+        { slot: "Helmet", item: "Lion Pelt", rarity: "RARE", target: target(["Maximum Life 80+"], ["Elemental Resistance 60%+"]) },
+        { slot: "Body Armour", item: "Assassin's Garb", rarity: "RARE", target: target(["Maximum Life 100+"], ["Elemental Resistance 60%+"]) },
+        { slot: "Gloves", item: "Slink Gloves", rarity: "RARE", target: target(["Maximum Life 60+"], ["Attack Speed 8%+"]) },
+        { slot: "Boots", item: "Two-Toned Boots", rarity: "RARE", target: target(["Movement Speed 30%+", "Maximum Life 70+"], []) },
+        { slot: "Amulet", item: "Astramentis, Onyx Amulet", rarity: "UNIQUE", target: target([], [], { unique: "Astramentis" }) },
+        { slot: "Ring 1", item: "Vermillion Ring", rarity: "RARE", target: target(["Maximum Life 50+"], []) },
+        { slot: "Ring 2", item: "Two-Stone Ring", rarity: "RARE", target: target(["Maximum Life 50+"], []) },
+        { slot: "Belt", item: "Stygian Vise", rarity: "RARE", target: target(["Maximum Life 80+"], []) },
+        { slot: "Flask 1", item: "Divine Life Flask", rarity: "MAGIC", target: target([], []) },
+        { slot: "Flask 2", item: "Quicksilver Flask", rarity: "MAGIC", target: target([], []) },
+        { slot: "Flask 3", item: "Granite Flask", rarity: "MAGIC", target: target([], []) },
+        { slot: "Flask 4", item: "Jade Flask", rarity: "MAGIC", target: target([], []) },
+        { slot: "Flask 5", item: "Silver Flask", rarity: "MAGIC", target: target([], []) },
+        { slot: "Jewel 61666", item: "Watcher's Eye, Prismatic Jewel", rarity: "UNIQUE", target: target([], [], { unique: "Watcher's Eye" }) },
+      ];
+  const gem = (name, support = true, level = 20, quality = 0) => ({ name, support, level, quality, enabled: true });
+  const skills = poe2
+    ? [
+        { label: "Ice Shot", slot: "Weapon 1", gems: [gem("Ice Shot", false), gem("Fork"), gem("Pierce"), gem("Cold Infusion"), gem("Primal Armament")] },
+        { label: "Frost Bomb", slot: "Helmet", gems: [gem("Frost Bomb", false), gem("Magnified Area"), gem("Concentrated Area")] },
+        { label: "Escape Shot", slot: "Gloves", gems: [gem("Escape Shot", false), gem("Chill"), gem("Fortress")] },
+        { label: "Herald of Ice", slot: "Body Armour", gems: [gem("Herald of Ice", false), gem("Cold Exposure")] },
+        { label: "Wind Dancer", gems: [gem("Wind Dancer", false)] },
+        { label: "Sniper's Mark", slot: "Boots", gems: [gem("Sniper's Mark", false), gem("Mark for Death")] },
+      ]
+    : [
+        { label: "Tornado Shot", slot: "Body Armour", gems: [gem("Tornado Shot", false, 21, 20), gem("Greater Volley"), gem("Mirage Archer"), gem("Elemental Damage with Attacks"), gem("Inspiration"), gem("Trinity")] },
+        { label: "Blink Arrow", slot: "Boots", gems: [gem("Blink Arrow", false), gem("Second Wind"), gem("Faster Attacks")] },
+        { label: "Auras", slot: "Helmet", gems: [gem("Grace", false), gem("Precision", false), gem("Enlighten")] },
+      ];
+  const loadouts = poe2
+    ? [
+        { key: "1", label: "Campaign Act 1–2", kind: "loadout", levelRange: { min: 1, max: 30 } },
+        { key: "2", label: "Campaign Act 3–4", kind: "loadout", levelRange: { min: 30, max: 55 } },
+        { key: "3", label: "Early maps", kind: "loadout", levelRange: { min: 55, max: 80 } },
+        { key: "4", label: "Endgame (budget)", kind: "loadout", levelRange: { min: 80 } },
+        { key: "5", label: "Endgame (mirror tier)", kind: "loadout" },
+        { key: "6", label: "Boss swap", kind: "loadout" },
+      ]
+    : [
+        { key: "1", label: "Leveling", kind: "loadout", levelRange: { min: 1, max: 70 } },
+        { key: "2", label: "Early maps", kind: "loadout", levelRange: { min: 70, max: 90 } },
+        { key: "3", label: "Endgame", kind: "loadout", levelRange: { min: 90 } },
+      ];
+  const guide = empty
+    ? undefined
+    : {
+        title: poe2 ? "[1.0] Fubgun Ice Shot Deadeye (Fubgun)" : "Tornado Shot Deadeye — League Starter to Endgame",
+        className: poe2 ? "Ranger" : "Ranger",
+        ascendancy: "Deadeye",
+        source: poe2 ? "https://mobalytics.gg/poe-2/builds/ice-shot-deadeye" : "https://pobb.in/abc123",
+        importedAt: "2026-12-09T18:00:00Z",
+        loadouts,
+        canUndo: true,
+        sets: { trees: [{ id: 1, title: "Endgame" }], items: [{ id: 1, title: "Endgame" }], skills: [{ id: 1, title: "Main" }], configs: [{ id: 1, title: "Default" }] },
+        selection: { kind: "loadout", key: "3" },
+        current: { key: "3", label: loadouts[2].label, treeSpecIndex: 1, itemSetId: 1, skillSetId: 1, configSetId: 1 },
+        slots,
+        skills,
+        warnings: ["2 items use bases PoEssential doesn't know yet; their stats are still checked.", "The guide's tree has 2 cluster jewels that aren't shown here."],
+      };
+  const custom = q.has("custom");
+  const nochar = q.has("nochar") || empty;
+  const pobErr = q.get("pob") === "error";
+  const character = {
+    builds: [
+      { name: "Monkuozas", file: "a.xml", modified: "2026-12-09T10:00:00Z" },
+      { name: "Leaguestart Ice Shot", file: "b.xml", modified: "2026-12-01T10:00:00Z" },
+    ],
+    characters: nochar ? [] : [{ id: "c1", label: "Monkuozas · Martial Artist · Lv 86", source: "Monkuozas.xml", synced: true, importedAt: "2026-12-09T10:00:00Z", auto: true }],
+    activeId: "c1",
+    active: nochar ? undefined : { label: "Monkuozas · Martial Artist · Lv 86", className: "Monk", ascendancy: "Martial Artist", level: 86 },
+    pobDir: pobErr ? undefined : "C:/pob",
+    pobVersion: "0.24.0",
+    engine: { state: pobErr ? "error" : "ready", reason: "" },
+    managed: { state: pobErr ? "error" : "ready", version: "0.24.0", message: pobErr ? "Download failed. Retrying in 10 minutes." : "" },
+    engineSource: "managed",
+    comparing: { kind: nochar ? "guide" : "character", mainSkill: "Ice Shot" },
+    buildsDir: "C:/Users/you/Documents/Path of Building (PoE2)/Builds",
+  };
+  const state = {
+    hotkey: "Ctrl+D",
+    poeActive: q.has("active"),
+    targets: { mode: custom ? "custom" : "guide", customCount: custom ? 4 : 0, editedCount: 0 },
+    setupDone: true,
+    tierSlack: 1,
+    guide,
+    character,
+    shell: { startup: { enabled: false, available: true }, update: { state: "idle" }, version: "0.2.0", packaged: true },
+    diag: { helperLoaded: true, foregroundExe: "Code.exe", poeActive: false, hotkeyRegistered: false, lastPress: null, logFile: "C:/Users/you/AppData/Roaming/PoEssential/poe2/log.txt" },
+    game: poe2
+      ? { id: "poe2", name: "Path of Exile 2", short: "PoE2", pob: "Path of Building (PoE2)", filterFolder: "Path of Exile 2", other: "Path of Exile" }
+      : { id: "poe1", name: "Path of Exile", short: "PoE1", pob: "Path of Building Community", filterFolder: "Path of Exile", other: "Path of Exile 2" },
+  };
+  const same = async () => state;
+  const editorSlots = slots.slice(0, 15).map((s) => ({ slot: s.slot, status: "guide", target: { baseTypes: [], stats: [], niceAtLeast: 0 }, guideItem: s.item }));
+  window.poeSettings = new Proxy(
+    {
+      get: same,
+      onState: () => {},
+      onView: () => {},
+      plannerList: async () => ({ available: poe2, folder: "C:/Users/you/Documents/My Games/Path of Exile 2/BuildPlanner", guides: [{ key: "k", name: "[1.0] Fubgun Ice Shot Deadeye", author: "Fubgun", variants: ["a", "b", "c", "d", "e", "f"], files: [1, 2, 3, 4, 5, 6], modified: 1 }] }),
+      targets: async () => ({ mode: state.targets.mode, guideAvailable: !!guide, loadoutLabel: guide?.current.label, customCount: 0, slots: editorSlots }),
+      catalog: async () => ({ stats: [], bases: [] }),
+      filterState: async () => ({ options: { fromGuide: true, fromCharacter: false, tiers: 1, base: "neversink-2" }, bundled: [{ id: "neversink-2", label: "NeverSink 2 – Semi-strict" }], files: [], folderLooksRight: true, folder: "C:/Users/you/Documents/My Games/Path of Exile 2", plan: { uniques: [{ name: "The Covenant", base: "Altar Robe" }], exact: ["Dualstring Bow", "Feathered Tiara"], similar: ["Recurve Bow"], unknown: [] }, sourceLabel: "the guide's gear" }),
+    },
+    { get: (t, k) => t[k] ?? same },
+  );
+})();

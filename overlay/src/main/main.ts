@@ -118,9 +118,11 @@ function openSettings(view?: "start" | "targets"): void {
     return;
   }
   pendingView = view;
+  // Wide enough for guide | gear | character side by side, without outgrowing the screen.
+  const work = screen.getPrimaryDisplay().workAreaSize;
   settings = new BrowserWindow({
-    width: 980,
-    height: 840,
+    width: Math.min(1320, work.width - 40),
+    height: Math.min(880, work.height - 40),
     minWidth: 760,
     minHeight: 560,
     title: `${APP_NAME} · ${game().short} · Settings`,

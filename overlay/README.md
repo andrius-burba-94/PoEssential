@@ -84,6 +84,10 @@ Files:
 
 - `npm run build`: compiles `src/main` (TypeScript) into `dist/main`. The renderer
   (`src/renderer`) is plain HTML, CSS and JS.
+- **Design preview.** `npm run preview` serves `src/renderer` with mock data (`preview/`) at
+  http://localhost:5178: `settings.html` (`?game=poe1`, `?empty=1`, `?custom=1`, `?nochar=1`,
+  `?pob=error`), `overlay.html?case=keep|skip|unique|loading|nopob|message` and `chooser.html`.
+  Use it to check layouts at any window size; it isn't part of the app.
 - **Self-test.** It sends no keys and doesn't touch your saved settings. It imports a guide,
   checks the items, saves screenshots of the overlay and the settings window, then exits. Use
   absolute paths:
