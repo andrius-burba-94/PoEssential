@@ -16,7 +16,7 @@ import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
 import { GuideState, guideFacts, type OverlayPayload } from "./guide.js";
 import { SettingsStore, validSelection } from "./store.js";
-import { ART_SCHEME, ART_SOURCES, ItemArt } from "./itemArt.js";
+import { ART_HOSTS, ART_SCHEME, ART_SOURCES, ItemArt } from "./itemArt.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
 import type { PobSection } from "./character.js";
 import { clipboardSequence, exeName, foregroundWindow, helperStatus, isPoe, sendAdvancedCopy, writePrivateText } from "./win32.js";
@@ -174,7 +174,7 @@ function fullState() {
     diag: diag.state,
     character: character.state(),
     shell: shellState(),
-    itemArt: { available: !!ART_SOURCES[g.id], enabled: store.get().itemArt !== false },
+    itemArt: { available: !!ART_SOURCES[g.id], enabled: store.get().itemArt !== false, host: ART_HOSTS[g.id] },
     game: { id: g.id, name: g.name, short: g.short, pob: g.pobName, filterFolder: g.filterFolderName, other: otherGame().name },
   };
 }
@@ -1130,10 +1130,10 @@ app.whenReady().then(async () => {
     enabled: () => store.get().itemArt !== false,
   });
   protocol.handle(ART_SCHEME, async (req) => {
-    const r = itemArt ? await itemArt.handle(req.url) : { status: 404 };
+    const r: { status: number; body?: Buffer; type?: string } = itemArt ? await itemArt.handle(req.url) : { status: 404 };
     return new Response(r.status === 200 && r.body ? new Uint8Array(r.body) : null, {
       status: r.status,
-      headers: { "Content-Type": "image/png", "Cache-Control": "max-age=86400", "X-Content-Type-Options": "nosniff" },
+      headers: { "Content-Type": r.type ?? "image/png", "Cache-Control": "max-age=86400", "X-Content-Type-Options": "nosniff" },
     });
   });
   diag = new Diagnostics(join(paths.gameUserData(), "overlay.log"), store.get().hotkey);

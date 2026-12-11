@@ -269,6 +269,7 @@
       <button class="modal-tab" type="button" role="tab" data-pane="pob" id="mt-pob" aria-controls="pane-pob">Path of Building</button>
       <button class="modal-tab" type="button" role="tab" data-pane="trouble" id="mt-trouble" aria-controls="pane-trouble">Troubleshooting</button>
       <button class="modal-tab" type="button" role="tab" data-pane="about" id="mt-about" aria-controls="pane-about">How it works</button>
+      <button class="modal-tab" type="button" role="tab" data-pane="credits" id="mt-credits" aria-controls="pane-credits">About</button>
     </nav>
     <div class="modal-panes">
       <section id="pane-general" class="modal-pane" role="tabpanel" aria-labelledby="mt-general">
@@ -360,12 +361,39 @@
           <li>The hotkey sends one advanced copy (Ctrl+Alt+C) to the game, the same as pressing it yourself, and reads the item text from the clipboard. Your clipboard is put back after.</li>
           <li>Nothing reads the game's memory or files. Path of Building runs on your PC; builds you add are only read, never changed.</li>
           <li>The numbers come from <span class="game-pob">Path of Building Community</span> itself. PoEssential downloads it from PoB's official GitHub releases, checks every file, and switches to a new version only after it has been tested with PoEssential.</li>
-          <li>Item pictures are downloaded once from Grinding Gear Games' image server and kept on your PC; none are shipped with PoEssential. You can turn them off in General.</li>
+          <li>Item pictures are downloaded once (PoE1's from Grinding Gear Games' image server, PoE2's from poe2db.tw) and kept on your PC; none are shipped with PoEssential. You can turn them off in General.</li>
           <li>The overlay needs <span class="game-name">Path of Exile</span> in windowed fullscreen.</li>
         </ul>
         <div class="inline gap-top">
           <button id="tab-start" class="btn" type="button">Show the start screen</button>
         </div>
+      </section>
+
+      <section id="pane-credits" class="modal-pane about" role="tabpanel" aria-labelledby="mt-credits" hidden>
+        <div class="about-head">
+          <h3><span id="about-mark"></span>PoEssential <span id="about-version" class="about-version"></span></h3>
+          <p class="hint">Checks Path of Exile items against your build guide and your own character while you play. Free and open source (MIT License).</p>
+        </div>
+        <dl class="about-facts">
+          <dt>Source code</dt>
+          <dd><a href="https://github.com/andrius-burba-94/PoEssential" target="_blank" rel="noreferrer">github.com/andrius-burba-94/PoEssential</a></dd>
+          <dt>Made by</dt>
+          <dd><a href="https://github.com/andrius-burba-94" target="_blank" rel="noreferrer">andrius-burba-94</a></dd>
+          <dt>Problems, ideas</dt>
+          <dd><a href="https://github.com/andrius-burba-94/PoEssential/issues" target="_blank" rel="noreferrer">Open an issue on GitHub</a></dd>
+          <dt>Versions</dt>
+          <dd><a href="https://github.com/andrius-burba-94/PoEssential/releases" target="_blank" rel="noreferrer">Release notes</a></dd>
+        </dl>
+        <h4 class="about-sub">Built on</h4>
+        <ul class="about-credits">
+          <li><a href="https://github.com/PathOfBuildingCommunity/PathOfBuilding" target="_blank" rel="noreferrer">Path of Building Community</a> and its <a href="https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2" target="_blank" rel="noreferrer">PoE2 edition</a>: every damage and defence number (MIT)</li>
+          <li><a href="https://github.com/repoe-fork/repoe" target="_blank" rel="noreferrer">RePoE</a>: item bases, mods and stats from the game files (MIT)</li>
+          <li><a href="https://github.com/grindinggear/poe2-skilltree-export" target="_blank" rel="noreferrer">Grinding Gear Games' PoE2 passive tree export</a></li>
+          <li>Item pictures from Grinding Gear Games' image server (PoE1) and <a href="https://poe2db.tw" target="_blank" rel="noreferrer">poe2db.tw</a> (PoE2)</li>
+          <li><a href="https://github.com/NeverSinkDev/NeverSink-Filter" target="_blank" rel="noreferrer">NeverSink's loot filters</a> (MIT)</li>
+          <li>Alegreya Sans fonts by Huerta Tipográfica (SIL Open Font License), and Electron</li>
+        </ul>
+        <p class="hint">Full licence texts: THIRD-PARTY-NOTICES.md in the install folder's resources. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
       </section>
     </div>
   </div>

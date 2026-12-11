@@ -89,3 +89,29 @@ test("item pictures: off, or no source for the game, means no network at all", a
     }
   }
 });
+
+test("item pictures: PoE2's come from poe2db as WebP and are served as WebP", async () => {
+  const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBPVP8 "), Buffer.alloc(32)]);
+  const dir = mkdtempSync(join(tmpdir(), "poess-art-"));
+  const calls: string[] = [];
+  const art = new ItemArt({
+    cacheDir: dir,
+    source: ART_SOURCES.poe2,
+    fetch: async (url) => {
+      calls.push(url);
+      return { status: 200, arrayBuffer: async () => WEBP.buffer.slice(WEBP.byteOffset, WEBP.byteOffset + WEBP.length) as ArrayBuffer };
+    },
+    userAgent: "PoEssential/test",
+    enabled: () => true,
+    known: () => new Set(["Quivers/Basetypes/QuiverVolant"]),
+  });
+  try {
+    const a = await art.handle("poess-art://item/Quivers/Basetypes/QuiverVolant");
+    assert.equal(a.status, 200);
+    assert.equal(a.type, "image/webp");
+    assert.deepEqual(calls, ["https://cdn.poe2db.tw/image/Art/2DItems/Quivers/Basetypes/QuiverVolant.webp"]);
+    assert.equal((await art.handle("poess-art://item/Quivers/Basetypes/QuiverVolant")).type, "image/webp", "from the cache too");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
