@@ -1,5 +1,5 @@
 import { BuildImportError } from "../errors.js";
-import { findClass, findGem, guideData, nameFromSlug } from "./data.js";
+import { findClass, findGem, gemSlug, guideData, isGemSlug, nameFromSlug } from "./data.js";
 import type { GuideBuild, GuideItem, GuideVariant } from "./model.js";
 
 /**
@@ -134,4 +134,34 @@ export function guideToPobXml(g: GuideBuild): string {
     "<Config/>",
     "</PathOfBuilding2>",
   ].join("\n");
+}
+
+/**
+ * Guides are converted once, when imported, and saved as PoB XML. Before 0.6.2 Mobalytics' new gem
+ * slugs ("brutality-ii") went into that XML as the gem's name, with no gem id, so Path of Building
+ * didn't know the gem and the app showed the slug. This rewrites those gems (and skill labels) the
+ * way an import does now; anything else is returned unchanged. Only PoEssential's own guide XML is
+ * touched: Path of Building writes a gemId on known gems and never lower-case slug names.
+ */
+export function repairGuideXml(xml: string): string {
+  if (!xml.startsWith('<?xml') || !xml.includes("<PathOfBuilding2>") || !xml.includes("Imported by PoEssential from")) return xml;
+  const attr = (attrs: string, name: string) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs)?.[1];
+  // Skill labels kept the page's own names ("Ruzhan's Trap"), which a slug alone can't spell.
+  const named = new Map<string, string>();
+  for (const m of xml.matchAll(/<Skill [^<>]*?label="([^"]*)"/g)) if (m[1] && !isGemSlug(m[1])) named.set(gemSlug(m[1]), m[1]);
+  const nameOf = (slug: string) => named.get(slug) ?? nameFromSlug(slug);
+  const gems = xml.replace(/<Gem ([^<>]*)\/>/g, (whole, attrs: string) => {
+    const nameSpec = attr(attrs, "nameSpec");
+    if (attr(attrs, "gemId") !== undefined || !nameSpec || !isGemSlug(nameSpec)) return whole;
+    const known = findGem(nameSpec);
+    const named = known
+      ? `gemId="${esc(known.gameId)}" skillId="${esc(known.skillId)}" nameSpec="${esc(known.name)}"`
+      : `nameSpec="${nameOf(nameSpec)}"`;
+    return `<Gem ${attrs.replace(`nameSpec="${nameSpec}"`, named)}/>`;
+  });
+  return gems.replace(/<Skill ([^<>]*)>/g, (whole, attrs: string) => {
+    const label = attr(attrs, "label");
+    if (!label || !isGemSlug(label)) return whole;
+    return `<Skill ${attrs.replace(`label="${label}"`, `label="${findGem(label) ? esc(findGem(label)!.name) : nameOf(label)}"`)}>`;
+  });
 }

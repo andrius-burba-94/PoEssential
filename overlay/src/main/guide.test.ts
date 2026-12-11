@@ -56,3 +56,42 @@ test("own-list mode still shows the guide's targets on the gear view, marked as 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a guide saved before 0.6.2 gets its gem names and pictures at start, keeping its identity", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { guideToPobXml, setGame } = await import("@poe-build-checker/importer");
+  const { SettingsStore } = await import("./store.js");
+  const { GuideState } = await import("./guide.js");
+  setGame("poe2");
+  const dir = mkdtempSync(join(tmpdir(), "poess-guide-"));
+  try {
+    const fresh = guideToPobXml({
+      name: "Shadow starter",
+      source: "Mobalytics",
+      className: "Shadow",
+      ascendancy: "Shadow2",
+      variants: [{ title: "lvl 52+", passives: [], items: [], skills: [{ label: "Freezing Trap", gems: [{ ref: "freezing-trap" }, { ref: "brutality-ii" }, { ref: "conceal" }] }] }],
+    });
+    // What 0.6.1 saved: the slugs as names, no gem ids.
+    const old = fresh
+      .replace(/<Gem [^>]*nameSpec="Brutality II"/, '<Gem nameSpec="brutality-ii"')
+      .replace('nameSpec="Freezing Trap"', 'nameSpec="freezing-trap"')
+      .replace('nameSpec="Conceal"', 'nameSpec="conceal"');
+    assert.notEqual(old, fresh);
+    const store = new SettingsStore(dir);
+    store.update({ guide: { input: "https://mobalytics.gg/poe-2/builds/x", sourceLabel: "Mobalytics guide", xml: old, hash: "saved-hash", importedAt: "2026-12-11T14:20:04.339Z" } });
+
+    const guide = new GuideState(store);
+    const saved = store.get().guide!;
+    assert.equal(saved.hash, "saved-hash"); // gear edits are kept under it
+    assert.match(saved.xml, /gemId="[^"]+" skillId="[^"]+" nameSpec="Brutality II"/);
+    const gems = guide.settingsState("Ctrl+D", false).guide!.skills[0]!.gems;
+    assert.deepEqual(gems.map((g) => g.name), ["Freezing Trap", "Brutality II", "Conceal"]);
+    assert.ok(gems.every((g) => g.art), "every gem has a picture");
+  } finally {
+    setGame("poe1");
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

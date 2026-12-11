@@ -67,6 +67,25 @@ for (const x of bases) {
   // Path of Building names support gems without the word ("Added Fire Damage").
   if (/Support/.test(x.item_class) && / Support$/.test(x.name)) b[x.name.replace(/ Support$/, "")] ??= p;
 }
+// PoE2 1.0 gems that RePoE's PoE2 export (still 0.5.5.10) doesn't have yet. Paths as poe2db.tw,
+// which reads the 1.0 game files, shows them on each gem's page (e.g. poe2db.tw/us/Freezing_Trap).
+// They replace RePoE's entry: Shroud was an unreleased gem with other art before 1.0.
+// Drop an entry once RePoE has the gem with the same path.
+const POE2_1_0_GEMS: Record<string, string> = {
+  "Cluster Trap": "Gems/New/ShadowClusterTrapSkillGem",
+  Conceal: "Gems/New/NewSupport/GainDarknessStealthSupportGem",
+  "Concussive Trap": "Gems/New/ShadowConcussiveTrapSkillGem",
+  Detonate: "Gems/New/ShadowMachinationsSkillGem",
+  "Electrocution Trap": "Gems/New/ShadowParalysisTrapSkillGem",
+  "Ethereal Knives": "Gems/New/ShadowEtherealKnivesSkillGem",
+  "Freezing Trap": "Gems/New/ShadowFreezingTrapSkillGem",
+  "Null Trap": "Gems/New/ShadowNullTrapSkillGem",
+  "Scrap Collector": "Gems/New/ShadowPartsScavengerSkillGem",
+  Shroud: "Gems/New/ShadowSmokeBombSkillGem",
+  "Viper Strike": "Gems/New/ShadowVirulentStrikeSkillGem",
+};
+if (POE2) for (const [name, p] of Object.entries(POE2_1_0_GEMS)) b[name] = p;
+
 const u: Record<string, string> = {};
 for (const x of uniques) {
   if (x.is_alternate_art) continue;
