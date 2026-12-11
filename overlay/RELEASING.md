@@ -105,10 +105,10 @@ Run the check locally: `npm run engine-check -- v2.70.0` (or without a tag for P
 
 Nothing here is needed to build installers for yourself. For other players:
 
-1. **A public releases repo**, for example `<you>/poessential-releases` (empty; it only holds
-   releases). This repo can stay private.
+1. **A public releases repo**, here `andrius-burba-94/PoEssential` (code: `andrius-burba-94/poessential-development`). It only holds
+   releases; the code repo can stay private.
 2. In this repo's GitHub settings:
-   - variable `RELEASES_REPO` = `<you>/poessential-releases`
+   - variable `RELEASES_REPO` = `andrius-burba-94/PoEssential`
    - secret `RELEASES_TOKEN` = a fine-grained token with *Contents: read and write* on the
      releases repo only
    - secret `ENGINE_SIGNING_KEY` = the contents of `keys/engine-signing-key.pem` (the private

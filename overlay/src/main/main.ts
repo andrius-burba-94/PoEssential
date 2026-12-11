@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +15,7 @@ import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
 import { GuideState, guideFacts, type OverlayPayload } from "./guide.js";
 import { SettingsStore, validSelection } from "./store.js";
+import { ART_SCHEME, ART_SOURCES, ItemArt } from "./itemArt.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
 import type { PobSection } from "./character.js";
 import { clipboardSequence, exeName, foregroundWindow, helperStatus, isPoe, sendAdvancedCopy, writePrivateText } from "./win32.js";
@@ -24,6 +25,10 @@ const PRELOAD = paths.preload();
 const PRELOAD_OVERLAY = paths.preloadOverlay();
 const DISCLAIMER = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.";
 const APP_NAME = "PoEssential";
+
+// Item pictures load from poess-art:// (see itemArt.ts). Schemes must be registered before "ready".
+protocol.registerSchemesAsPrivileged([{ scheme: ART_SCHEME, privileges: { standard: true, secure: true } }]);
+let itemArt: ItemArt | undefined;
 
 /** Windows without the system title bar; the page draws its own top (see settings.css). */
 const WINDOW_CHROME = {
@@ -163,6 +168,7 @@ function fullState() {
     diag: diag.state,
     character: character.state(),
     shell: shellState(),
+    itemArt: { available: !!ART_SOURCES[g.id], enabled: store.get().itemArt !== false },
     game: { id: g.id, name: g.name, short: g.short, pob: g.pobName, filterFolder: g.filterFolderName, other: otherGame().name },
   };
 }
@@ -774,6 +780,10 @@ function registerIpc(): void {
     if (existsSync(folder)) await shell.openPath(folder);
     return plannerState();
   });
+  handleSettings("settings:item-art", (v: unknown) => {
+    store.update({ itemArt: v === true });
+    return fullState();
+  });
   handleSettings("settings:tier-slack", (v: unknown) => {
     guide.setTierSlack(v === 0 || v === 1 || v === 2 ? v : 2);
     return fullState();
@@ -1047,6 +1057,20 @@ app.whenReady().then(async () => {
   const migrated = !SELF_TEST && !ENGINE_CHECK && game().id === "poe1" && migrateSourceSettings();
   store = new SettingsStore(paths.gameUserData());
   lastError = store.problem;
+  itemArt = new ItemArt({
+    cacheDir: join(paths.gameUserData(), "item-art"),
+    source: ART_SOURCES[game().id],
+    fetch: (url, init) => net.fetch(url, init),
+    userAgent: `PoEssential/${app.getVersion()}`,
+    enabled: () => store.get().itemArt !== false,
+  });
+  protocol.handle(ART_SCHEME, async (req) => {
+    const r = itemArt ? await itemArt.handle(req.url) : { status: 404 };
+    return new Response(r.status === 200 && r.body ? new Uint8Array(r.body) : null, {
+      status: r.status,
+      headers: { "Content-Type": "image/png", "Cache-Control": "max-age=86400", "X-Content-Type-Options": "nosniff" },
+    });
+  });
   diag = new Diagnostics(join(paths.gameUserData(), "overlay.log"), store.get().hotkey);
   if (store.problem) diag.log("settings-unreadable", store.problem);
   if (migrated) diag.log("settings-migrated", "from the run-from-source app");

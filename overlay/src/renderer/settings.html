@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' poess-art:">
 <title>PoEssential · Settings</title>
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="theme.css">
@@ -292,6 +292,13 @@
         </div>
         <div class="setting">
           <div class="setting-text">
+            <h3>Item pictures</h3>
+            <p id="item-art-hint" class="hint">Each picture is downloaded once from Grinding Gear Games' image server and kept on this PC.</p>
+          </div>
+          <div class="setting-ctl"><label class="check"><input id="item-art" type="checkbox"><span>On</span></label></div>
+        </div>
+        <div class="setting">
+          <div class="setting-text">
             <h3>Start with Windows</h3>
             <p class="hint">Starts quietly in the tray.</p>
             <p id="startup-hint" class="hint" hidden>Available in the installed app.</p>
@@ -353,6 +360,7 @@
           <li>The hotkey sends one advanced copy (Ctrl+Alt+C) to the game, the same as pressing it yourself, and reads the item text from the clipboard. Your clipboard is put back after.</li>
           <li>Nothing reads the game's memory or files. Path of Building runs on your PC; builds you add are only read, never changed.</li>
           <li>The numbers come from <span class="game-pob">Path of Building Community</span> itself. PoEssential downloads it from PoB's official GitHub releases, checks every file, and switches to a new version only after it has been tested with PoEssential.</li>
+          <li>Item pictures are downloaded once from Grinding Gear Games' image server and kept on your PC; none are shipped with PoEssential. You can turn them off in General.</li>
           <li>The overlay needs <span class="game-name">Path of Exile</span> in windowed fullscreen.</li>
         </ul>
         <div class="inline gap-top">

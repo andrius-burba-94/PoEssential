@@ -3,6 +3,8 @@ import {
   checkAgainstTargets,
   effectiveTargets,
   equippedItems,
+  gemArtPath,
+  itemArtPath,
   getLoadout,
   importBuild,
   importBuildFiles,
@@ -59,7 +61,7 @@ export const cleanLabel = (s: string) => s.slice(0, 300).replace(/\{[\w,]+\}/g, 
 export interface SkillGroupView {
   label: string;
   slot?: string;
-  gems: { name: string; support: boolean; level?: number; quality?: number; enabled: boolean }[];
+  gems: { name: string; support: boolean; level?: number; quality?: number; enabled: boolean; art?: string }[];
 }
 
 const isSupportGem = (g: { skillId?: string; gemId?: string }) => /^Support/i.test(g.skillId ?? "") || /SupportGem|\/Support/i.test(g.gemId ?? "");
@@ -78,6 +80,7 @@ export function skillGroups(b: PobBuild, l: Loadout): SkillGroupView[] {
           ...(g.level ? { level: g.level } : {}),
           ...(g.quality ? { quality: g.quality } : {}),
           enabled: g.enabled,
+          ...(gemArtPath(cleanLabel(g.nameSpec)) ? { art: gemArtPath(cleanLabel(g.nameSpec)) } : {}),
         }));
       const main = gems.find((g) => !g.support) ?? gems[0]!;
       return { label: cleanLabel(s.label ?? "").slice(0, 80) || main.name, ...(s.slot ? { slot: s.slot } : {}), gems };
@@ -154,7 +157,8 @@ export interface SettingsState {
     };
     selection: Selection;
     current: { key: string; label: string; treeSpecIndex: number; itemSetId: number; skillSetId: number; configSetId: number };
-    slots: { slot: string; item: string; rarity: string; target?: TargetSummary }[];
+    /** `art`: the item's picture path (see itemArt.ts), when the game data knows it. */
+    slots: { slot: string; item: string; rarity: string; art?: string; target?: TargetSummary }[];
     /** The loadout's gem groups, drawn under the flasks in the gear view. */
     skills: SkillGroupView[];
     warnings: string[];
@@ -467,6 +471,7 @@ export class GuideState {
           slot,
           item: item.parsed ? gearName(item.parsed) : "(unreadable)",
           rarity: item.parsed?.rarity ?? "?",
+          ...(item.parsed && itemArtPath(item.parsed) ? { art: itemArtPath(item.parsed) } : {}),
           ...(guideSet[slot] ? { target: { ...targetSummary(guideSet[slot]!, slot in edits), ...(custom ? { reference: true } : {}) } } : {}),
         })),
         skills: skillGroups(b, l),

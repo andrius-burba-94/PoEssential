@@ -58,6 +58,8 @@ export interface Settings {
   setupDone?: boolean;
   /** How many tiers below the guide's roll still count as a match (default 2). */
   tierSlack?: 0 | 1 | 2;
+  /** Item pictures in the settings window (downloaded once and cached). Default on. */
+  itemArt?: boolean;
 }
 
 /** A tier or two below the guide's roll is a fine item for most players. */
@@ -201,6 +203,7 @@ export function validateSettings(raw: unknown): Settings {
   }
   if (r.setupDone === true) s.setupDone = true;
   if (r.tierSlack === 0 || r.tierSlack === 1 || r.tierSlack === 2) s.tierSlack = r.tierSlack;
+  if (r.itemArt === false) s.itemArt = false;
   return s;
 }
 

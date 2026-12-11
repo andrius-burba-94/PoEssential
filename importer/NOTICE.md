@@ -75,4 +75,8 @@ Games and are used in accordance with GGG's terms of use.
 
 ## Path of Exile
 
+`data/*/art.json` only lists which game picture each item uses (from RePoE, above). The pictures
+themselves belong to Grinding Gear Games: none are shipped; the app downloads them from GGG's
+public image server on the player's PC.
+
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

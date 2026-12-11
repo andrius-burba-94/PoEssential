@@ -713,3 +713,50 @@ button.gslot.more .gslot-item { color: var(--chrome); }
   .pane-guide .pane-body { gap: 10px; }
   .skills-list { min-height: 72px; }
 }
+
+/* ---- Item pictures (poess-art://): over the outline icon, which shows when there's none */
+.gslot-name, .gslot-item, .gslot-base, .gslot-meta { z-index: 1; }
+.gslot-art {
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  top: 58%;
+  transform: translate(-50%, -50%);
+  max-width: 80%;
+  max-height: 68%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  filter: drop-shadow(0 6px 8px rgb(0 0 0 / 0.85));
+  transition: opacity 0.25s ease-out;
+}
+.gslot.has-art .gslot-art { opacity: 1; }
+.gslot.has-art .gslot-glyph { display: none; }
+/* Small slots: the picture on the right, the name keeps the left. */
+.gslot.compact .gslot-art, .gslot.mini .gslot-art, .gslot.jewel .gslot-art {
+  left: auto;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: 44%;
+  max-height: calc(100% - 10px);
+}
+/* Rings, amulet, belt, flasks: the name runs over the picture (with a dark outline) rather than
+   being squeezed into a narrow column. */
+.gslot.compact.has-art .gslot-item, .gslot.mini.has-art .gslot-item, .gslot.compact.has-art .gslot-name, .gslot.mini.has-art .gslot-name, .gslot.mini.has-art .gslot-base {
+  text-shadow: 0 1px 0 #000, 0 0 3px #000, 0 0 6px #000;
+}
+.gslot.jewel.has-art { padding-right: 38px; }
+.gslot.jewel .gslot-art { max-height: 34px; max-width: 34px; }
+/* Gems: their own picture in place of the socket diamond. */
+.gem { grid-template-columns: 18px minmax(0, 1fr) auto; }
+.gem-art { width: 18px; height: 18px; object-fit: contain; justify-self: center; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.8)); }
+@media (prefers-reduced-motion: reduce) { .gslot-art { transition: none; } }
+
+/* Layered pictures (flasks, some gems): the three layers stacked in one box. */
+.art-stack { display: block; }
+.art-stack .art-layer { position: absolute; inset: 0; background-repeat: no-repeat; background-size: 300% 100%; }
+.gslot-art.art-stack { height: 68%; max-height: none; max-width: none; }
+.gslot.mini .gslot-art.art-stack, .gslot.compact .gslot-art.art-stack { height: calc(100% - 10px); }
+.gem-art.art-stack { position: relative; width: 18px; height: 18px; }
