@@ -18,8 +18,29 @@ const MOCKS = {
   "tree.html": ["mock-tree.js"],
 };
 
+/** Item pictures for the preview: the app's poess-art:// paths, fetched from the games' image servers. */
+const artCache = new Map();
+async function art(path, res) {
+  if (!/^[A-Za-z0-9_\-/ ']+$/.test(path) || path.includes("..")) return void res.writeHead(400).end();
+  let hit = artCache.get(path);
+  if (!hit) {
+    const enc = path.split("/").map(encodeURIComponent).join("/");
+    for (const url of [`https://cdn.poe2db.tw/image/Art/2DItems/${enc}.webp`, `https://web.poecdn.com/image/Art/2DItems/${enc}.png`]) {
+      const r = await fetch(url).catch(() => undefined);
+      if (r?.ok) {
+        hit = { type: r.headers.get("content-type") ?? "image/png", body: Buffer.from(await r.arrayBuffer()) };
+        artCache.set(path, hit);
+        break;
+      }
+    }
+  }
+  if (!hit) return void res.writeHead(404).end();
+  res.writeHead(200, { "content-type": hit.type, "cache-control": "max-age=3600" }).end(hit.body);
+}
+
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
+  if (path.startsWith("/art/")) return art(path.slice(5), res);
   const prefix = path.startsWith("/preview/") ? "/preview/" : "/";
   const root = roots[prefix];
   const file = normalize(join(root, path.slice(prefix.length) || "settings.html"));
@@ -27,6 +48,8 @@ const server = createServer(async (req, res) => {
   try {
     let body = await readFile(file);
     const name = file.split(/[\\/]/).pop();
+    // The app's private picture scheme becomes the preview's /art/ proxy.
+    if (name === "settings.js") body = Buffer.from(body.toString("utf8").replace("poess-art://item/", "/art/"));
     if (MOCKS[name]) body = Buffer.from(body.toString("utf8").replace("</head>", `${MOCKS[name].map((m) => `<script src="/preview/${m}"></script>`).join("\n")}\n</head>`));
     res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }).end(body);
   } catch {

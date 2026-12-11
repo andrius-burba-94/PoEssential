@@ -315,11 +315,6 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
   position: relative;
   min-width: 0;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 1px;
-  padding: 6px 8px;
   overflow: hidden;
   background: radial-gradient(ellipse at 50% 55%, rgb(40 33 24 / 0.6), rgb(6 5 4 / 0.92) 75%), #080706;
   border: 1px solid #3a3023;
@@ -353,8 +348,6 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 .gslot-base { position: relative; font-size: 12px; color: var(--note); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gslot-meta { position: relative; margin-top: auto; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gslot.compact .gslot-item { -webkit-line-clamp: 2; font-size: 12.5px; line-height: 1.1; }
-.gslot.compact { container-type: size; }
-@container (max-height: 46px) { .gslot-name { display: none; } }
 .gslot.compact .gslot-base, .gslot.compact .gslot-meta { display: none; }
 .gslot.mini .gslot-item { -webkit-line-clamp: 2; }
 .gslot.mini .gslot-meta { display: none; }
@@ -381,7 +374,6 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 .gslot.linked::after { border-color: rgb(255 230 170 / 0.35); }
 .gslot.linked .gslot-name { color: #f6e7c1; }
 .gslot.linked .gslot-glyph { opacity: 0.5; stroke: #e8c983; }
-.gslot.linked .gslot-art { filter: drop-shadow(0 0 8px rgb(242 196 110 / 0.45)) drop-shadow(0 6px 8px rgb(0 0 0 / 0.85)) brightness(1.15); }
 
 .gear-empty {
   position: absolute;
@@ -735,10 +727,7 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 /* ---- Jewels socketed in the passive tree: a row of small slots under the flasks */
 .jewels { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 6px; }
 .jewels[hidden] { display: none; }
-.gslot.jewel { padding: 5px 8px; }
-.gslot.jewel .gslot-item { -webkit-line-clamp: 1; font-size: 13px; }
 .gslot.jewel .gslot-base, .gslot.jewel .gslot-meta { display: none; }
-.gslot.jewel .gslot-glyph { width: 26px; height: 26px; right: 16px; transform: translate(50%, 50%); }
 button.gslot.more { font: inherit; text-align: left; color: var(--note); cursor: help; }
 button.gslot.more:hover, button.gslot.more:focus-visible { border-color: #a88d4a; outline: none; }
 button.gslot.more .gslot-item { color: var(--chrome); }
@@ -750,16 +739,19 @@ button.gslot.more .gslot-item { color: var(--chrome); }
   .skills-list { min-height: 72px; }
 }
 
-/* ---- Item pictures (poess-art://): over the outline icon, which shows when there's none */
-.gslot-name, .gslot-item, .gslot-base, .gslot-meta { z-index: 1; }
+/* ---- Gear slots: the picture and the words in separate boxes, never on top of each other.
+   .gslot-frame holds the picture (or the outline icon when there's none); .gslot-text the slot
+   name, item, base and targets. The gear layout below places the two boxes. */
+.gslot-frame { position: relative; display: block; min-width: 0; min-height: 0; }
+.gslot-text { position: relative; display: flex; flex-direction: column; gap: 1px; min-width: 0; min-height: 0; }
 .gslot-art {
   position: absolute;
-  z-index: 0;
-  left: 50%;
-  top: 58%;
-  transform: translate(-50%, -50%);
-  max-width: 80%;
-  max-height: 68%;
+  inset: 0;
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
   object-fit: contain;
   pointer-events: none;
   user-select: none;
@@ -767,24 +759,10 @@ button.gslot.more .gslot-item { color: var(--chrome); }
   filter: drop-shadow(0 6px 8px rgb(0 0 0 / 0.85));
   transition: opacity 0.25s ease-out;
 }
+img.gslot-art { width: 100%; height: 100%; }
 .gslot.has-art .gslot-art { opacity: 1; }
 .gslot.has-art .gslot-glyph { display: none; }
-/* Small slots: the picture on the right, the name keeps the left. */
-.gslot.compact .gslot-art, .gslot.mini .gslot-art, .gslot.jewel .gslot-art {
-  left: auto;
-  right: 5px;
-  top: 50%;
-  transform: translateY(-50%);
-  max-width: 44%;
-  max-height: calc(100% - 10px);
-}
-/* Rings, amulet, belt, flasks: the name runs over the picture (with a dark outline) rather than
-   being squeezed into a narrow column. */
-.gslot.compact.has-art .gslot-item, .gslot.mini.has-art .gslot-item, .gslot.compact.has-art .gslot-name, .gslot.mini.has-art .gslot-name, .gslot.mini.has-art .gslot-base {
-  text-shadow: 0 1px 0 #000, 0 0 3px #000, 0 0 6px #000;
-}
-.gslot.jewel.has-art { padding-right: 38px; }
-.gslot.jewel .gslot-art { max-height: 34px; max-width: 34px; }
+.gslot.linked .gslot-art { filter: drop-shadow(0 0 8px rgb(242 196 110 / 0.45)) drop-shadow(0 6px 8px rgb(0 0 0 / 0.85)) brightness(1.15); }
 /* Gems: their own picture in place of the socket diamond. */
 .gem { grid-template-columns: 18px minmax(0, 1fr) auto; }
 .gem-art { width: 18px; height: 18px; object-fit: contain; justify-self: center; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.8)); }
@@ -794,6 +772,78 @@ button.gslot.more .gslot-item { color: var(--chrome); }
 /* Layered pictures (flasks, some gems): the three layers stacked in one box. */
 .art-stack { display: block; }
 .art-stack .art-layer { position: absolute; inset: 0; background-repeat: no-repeat; background-size: 300% 100%; }
-.gslot-art.art-stack { height: 68%; max-height: none; max-width: none; }
-.gslot.mini .gslot-art.art-stack, .gslot.compact .gslot-art.art-stack { height: calc(100% - 10px); }
+.gslot-art.art-stack { height: 100%; width: auto; max-height: 100%; }
 .gem-art.art-stack { position: relative; width: 18px; height: 18px; }
+
+/* ---- Gear layout: the doll fills the gear pane, and each slot keeps its words above (or, in
+   wide small slots, beside) the picture, never on it.
+   One row unit (--u) follows the pane's height (container query units); the doll's width follows
+   from it, capped by the pane's width. Checked at the window's first size (1320×880), maximized
+   (1920×1032, 2048×1152), portrait 1200×1920 and down to 1000×700: nothing scrolls. */
+@media (min-width: 1000px) and (min-height: 620px) {
+  .gear-body { container: gear / size; overflow: hidden; }
+  .gear-body .doll-wrap {
+    --rows: 8.1;
+    --fixed: 54px;
+    --u: clamp(40px, calc((100cqh - var(--fixed)) / var(--rows)), 118px);
+    --unit: var(--u);
+    width: min(100%, calc(var(--u) * 11));
+    max-width: none;
+    margin: 0 auto;
+  }
+  .gear-body .doll-wrap:has(#jewels[hidden]) { --rows: 7.35; --fixed: 46px; }
+}
+.doll { grid-template-rows: repeat(6, var(--u, var(--unit))); }
+.flasks { grid-auto-rows: calc(var(--u, var(--unit)) * 1.35); }
+.jewels { grid-auto-rows: max(40px, calc(var(--u, var(--unit)) * 0.75)); }
+.gslot .gslot-glyph { width: min(60%, calc(var(--u, var(--unit)) * 1.1)); height: min(60%, calc(var(--u, var(--unit)) * 1.1)); }
+
+/* Big slots: slot name, item, base (uniques), then the picture, then the targets. */
+.gslot { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; gap: 1px; padding: 6px 8px; }
+.gslot-text { display: contents; }
+.gslot-name { grid-row: 1; }
+.gslot-item { grid-row: 2; -webkit-line-clamp: 2; }
+.gslot-base { grid-row: 3; }
+.gslot-frame { grid-row: 4; margin-top: 4px; }
+.gslot-meta { grid-row: 5; margin-top: 3px; }
+/* Rings, amulet, belt, jewels: short and wide, so the picture sits left of the words. */
+.gslot.compact, .gslot.jewel { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); column-gap: 8px; align-content: center; }
+:is(.gslot.compact, .gslot.jewel) .gslot-frame { grid-row: 1 / -1; grid-column: 1; height: 100%; aspect-ratio: 1; margin: 0; }
+:is(.gslot.compact, .gslot.jewel) :is(.gslot-name, .gslot-item, .gslot-base) { grid-column: 2; }
+:is(.gslot.compact, .gslot.jewel) .gslot-meta { display: none; }
+/* Flasks and charms: name and item on top, the picture fills the rest. */
+.gslot.mini { grid-template-rows: auto auto minmax(0, 1fr); padding: 5px 6px; }
+.gslot.mini .gslot-item { font-size: 12.5px; line-height: 1.1; }
+.gslot.mini .gslot-frame { grid-row: 3; margin-top: 2px; }
+.gslot.mini :is(.gslot-base, .gslot-meta) { display: none; }
+/* Jewels: a small picture and the name, whole words only (a long name gets an ellipsis). */
+.gslot.jewel { grid-template-rows: minmax(0, 1fr); align-items: center; padding: 4px 6px; column-gap: 6px; }
+.gslot.jewel .gslot-name { display: none; }
+.gslot.jewel .gslot-frame { height: 76%; align-self: center; }
+.gslot.jewel .gslot-item { grid-row: 1; grid-column: 2; align-self: center; -webkit-line-clamp: 2; overflow-wrap: normal; word-break: normal; font-size: 12px; }
+.gslot.jewel .gslot-glyph { right: 50%; transform: translate(50%, 50%); width: 70%; height: 70%; }
+
+/* A narrower pane (the window's first size): the rings and the amulet are too narrow for a picture
+   beside the name, so the name goes on top and the picture under it. */
+@container gear (max-width: 940px) {
+  .gslot.compact { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); align-content: stretch; padding: 4px 6px; }
+  .gslot.compact :is(.gslot-name, .gslot-base) { display: none; }
+  .gslot.compact .gslot-item { grid-column: 1; grid-row: 1; -webkit-line-clamp: 2; font-size: 12.5px; line-height: 1.1; }
+  .gslot.compact .gslot-frame { grid-column: 1; grid-row: 2; height: auto; aspect-ratio: auto; margin-top: 2px; }
+}
+/* A short pane (windows under ~800px tall): one-line names in the small slots keep room for the picture. */
+@container gear (max-height: 560px) {
+  .gslot.compact .gslot-item { -webkit-line-clamp: 1; font-size: 12px; }
+  .gslot.mini .gslot-name { display: none; }
+}
+/* The belt: a wide, short slot with a wide picture. "Belt" and the item share one line, and the
+   picture gets the whole width under them (beside the words it was squeezed into a square). */
+.gslot.compact.wide { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 8px; align-content: stretch; align-items: baseline; }
+.gslot.compact.wide .gslot-name { grid-row: 1; grid-column: 1; display: block; }
+.gslot.compact.wide .gslot-item { grid-row: 1; grid-column: 2; -webkit-line-clamp: 1; }
+.gslot.compact.wide .gslot-base { display: none; }
+.gslot.compact.wide .gslot-frame { grid-row: 2; grid-column: 1 / -1; height: auto; aspect-ratio: auto; margin-top: 3px; align-self: stretch; }
+@container gear (max-width: 940px) {
+  .gslot.compact.wide .gslot-name { display: none; }
+  .gslot.compact.wide .gslot-item { grid-column: 1 / -1; }
+}
