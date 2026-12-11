@@ -99,11 +99,18 @@ function parseSlot(el: XmlElement): PobSlot | null {
   return slot;
 }
 
+/** PoB-PoE2 0.25+ writes weaponSet="1|2|3" (PoE2 1.0's third set); older PoB useSecondWeaponSet="true". */
+function weaponSetAttrs(el: XmlElement): Pick<PobItemSet, "weaponSet" | "useSecondWeaponSet"> {
+  const n = intAttr(el, "weaponSet");
+  const weaponSet = n === 1 || n === 2 || n === 3 ? n : boolAttr(el, "useSecondWeaponSet", false) ? 2 : 1;
+  return { weaponSet, useSecondWeaponSet: weaponSet === 2 };
+}
+
 function parseItems(itemsEl: XmlElement | undefined, warnings: ImportWarning[]) {
   const items: Record<number, PobItem> = {};
   const itemSets: PobItemSet[] = [];
   if (!itemsEl) {
-    itemSets.push({ id: 1, title: "Default", useSecondWeaponSet: false, slots: {} });
+    itemSets.push({ id: 1, title: "Default", weaponSet: 1, useSecondWeaponSet: false, slots: {} });
     return { items, itemSets, activeItemSetId: 1 };
   }
 
@@ -145,7 +152,7 @@ function parseItems(itemsEl: XmlElement | undefined, warnings: ImportWarning[]) 
       itemSets.push({
         id,
         title: el.attrs.title || "Default",
-        useSecondWeaponSet: boolAttr(el, "useSecondWeaponSet", false),
+        ...weaponSetAttrs(el),
         slots,
       });
     }
@@ -159,7 +166,7 @@ function parseItems(itemsEl: XmlElement | undefined, warnings: ImportWarning[]) 
     itemSets.push({
       id: 1,
       title: "Default",
-      useSecondWeaponSet: boolAttr(itemsEl, "useSecondWeaponSet", false),
+      ...weaponSetAttrs(itemsEl),
       slots,
     });
   }

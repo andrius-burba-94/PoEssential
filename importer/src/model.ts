@@ -79,6 +79,12 @@ export interface PobSlot {
 export interface PobItemSet {
   id: number;
   title: string;
+  /**
+   * The weapon set the item set shows: 1, 2 (weapon swap) or 3 (PoE2 1.0's third weapon set,
+   * "Weapon 1 Set 3"). PoB-PoE2 0.25+ saves it as weaponSet="N"; older PoB as useSecondWeaponSet.
+   */
+  weaponSet: 1 | 2 | 3;
+  /** weaponSet === 2. */
   useSecondWeaponSet: boolean;
   /** Only filled slots (itemId > 0), keyed by PoB slot name. */
   slots: Record<string, PobSlot>;
