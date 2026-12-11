@@ -104,6 +104,8 @@ export interface TargetSummary {
   nice: string[];
   niceAtLeast: number;
   edited: boolean;
+  /** Shown for reference only: the player checks items against their own list. */
+  reference?: boolean;
 }
 
 export function targetSummary(t: SlotTarget, edited: boolean): TargetSummary {
@@ -437,6 +439,11 @@ export class GuideState {
     const g = s.guide;
     if (!b || !g || !this.loadout) return base;
     const l = this.loadout;
+    // The gear view always shows the guide's items, so its hover cards show the guide's targets
+    // (with the player's edits). In "my own list" mode they're marked as reference only.
+    const edits = this.edits();
+    const guideSet = applyEdits(this.guideTargets, edits);
+    const custom = this.mode() === "custom";
     return {
       ...base,
       guide: {
@@ -460,7 +467,7 @@ export class GuideState {
           slot,
           item: item.parsed ? gearName(item.parsed) : "(unreadable)",
           rarity: item.parsed?.rarity ?? "?",
-          ...(this.targets[slot] ? { target: targetSummary(this.targets[slot]!, this.mode() === "custom" || slot in this.edits()) } : {}),
+          ...(guideSet[slot] ? { target: { ...targetSummary(guideSet[slot]!, slot in edits), ...(custom ? { reference: true } : {}) } } : {}),
         })),
         skills: skillGroups(b, l),
         warnings: b.warnings.map((w) => w.message),

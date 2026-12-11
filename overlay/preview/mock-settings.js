@@ -71,6 +71,11 @@
         { key: "2", label: "Early maps", kind: "loadout", levelRange: { min: 70, max: 90 } },
         { key: "3", label: "Endgame", kind: "loadout", levelRange: { min: 90 } },
       ];
+  // ?many=1: a heavy build (a dozen tree jewels and gem groups)
+  if (q.has("many")) {
+    for (let i = 0; i < 12; i++) slots.push({ slot: `Jewel ${1000 + i}`, item: i % 4 === 0 ? "Watcher's Eye, Prismatic Jewel" : i % 3 ? "Crimson Jewel" : "Large Cluster Jewel", rarity: i % 4 === 0 ? "UNIQUE" : "RARE", target: target(["Maximum Life 7%+"], []) });
+    for (let i = 0; i < 6; i++) skills.push({ label: `Group ${i}`, slot: ["Helmet", "Gloves", "Boots", "Weapon 2", undefined, "Amulet"][i], gems: [gem(["Blade Flurry", "Precision", "Dash", "Berserk", "Blood and Sand", "Vaal Ancestral Warchief"][i], false, 21, 20), gem("Faster Attacks"), gem("Brutality"), gem("Ruthless", true, 20, 0)] });
+  }
   const guide = empty
     ? undefined
     : {

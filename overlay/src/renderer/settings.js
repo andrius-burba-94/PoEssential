@@ -21,6 +21,7 @@ $("open-settings").append(svg("cog", "icon"));
 $("planner-open").append(svg("folder", "icon"));
 $("settings-close").append(svg("remove", "icon"));
 $("sets-close").append(svg("remove", "icon"));
+$("skills-close").append(svg("remove", "icon"));
 
 // ---- Settings dialog: everything that isn't needed every day, in five sections.
 const settingsDialog = $("settings-dialog");
@@ -64,6 +65,15 @@ for (const d of [settingsDialog, $("sets-dialog")]) {
 }
 $("sets-open").addEventListener("click", () => $("sets-dialog").showModal());
 $("sets-close").addEventListener("click", () => $("sets-dialog").close());
+/** The player opened "Import a different guide…" (kept open across re-renders until an import). */
+let importOpened = false;
+$("import-toggle").addEventListener("click", () => {
+  const open = $("import-body").hidden;
+  importOpened = open;
+  $("import-body").hidden = !open;
+  $("import-toggle").setAttribute("aria-expanded", String(open));
+  if (open) $("guide-input").focus();
+});
 $("char-code-toggle").addEventListener("click", () => {
   const box = $("char-code");
   box.hidden = !box.hidden;
@@ -142,6 +152,7 @@ async function importPlanner(selectId, buttonId, statusId, place) {
     else {
       render(state);
       toast(`Imported ${state.guide?.title ?? "the guide"}.`, state.guide?.canUndo ? () => api.undoGuide() : null);
+      collapseImport();
     }
   } finally {
     $(buttonId).disabled = false;
@@ -564,6 +575,11 @@ function renderGuide(g, state) {
   $("guide-input-label").textContent = g ? "Import a different guide" : "Import a guide";
   // Where guides can come from: spelled out until the first import, then on hover.
   $("guide-hint").hidden = !!g;
+  // With a guide loaded, importing another is one click away instead of always open.
+  $("import-toggle").hidden = !g;
+  if (!g) $("import-body").hidden = false;
+  else if (!importOpened) $("import-body").hidden = true;
+  $("import-toggle").setAttribute("aria-expanded", String(!$("import-body").hidden));
   $("guide-input").title = $("guide-hint").textContent;
   renderGear(g, state);
   if (!g) return;
@@ -628,11 +644,11 @@ function targetWords(t) {
   return parts.length ? parts.join(" · ") : "any of this base";
 }
 
-function slotCell(name, area, glyph, size, s) {
+function slotCell(name, area, glyph, size, s, label) {
   const cell = el("div", `gslot ${size ?? ""}`);
   if (area) cell.style.gridArea = area;
   cell.dataset.slot = name;
-  cell.append(svg(glyph, "gslot-glyph"), el("span", "gslot-name", SHORT[name] ?? name));
+  cell.append(svg(glyph, "gslot-glyph"), el("span", "gslot-name", label ?? SHORT[name] ?? name));
   if (!s) {
     cell.classList.add("empty");
     cell.setAttribute("aria-label", `${name}: empty`);
@@ -645,6 +661,7 @@ function slotCell(name, area, glyph, size, s) {
   if (s.target) cell.append(el("span", "gslot-meta", targetWords(s.target)));
   if (s.target?.edited) cell.classList.add("edited");
   cell.setAttribute("aria-label", `${name}: ${s.item}`);
+  if (!s.target) cell.title = s.item; // long magic names get cut; the full name on hover
   if (s.target) wireSlot(cell, s);
   return cell;
 }
@@ -693,18 +710,37 @@ function renderGear(g, state) {
     }),
   );
 
-  // Everything without a place on the doll: tree jewels, weapon swap, abyss sockets…
+  // The passive tree's jewels: one row under the flasks (two at most), the rest in "+N more".
+  const jewels = (g?.slots ?? []).filter((s) => /^Jewel \d+$/.test(s.slot));
+  for (const s of jewels) placed.add(s.slot);
+  const JEWEL_CELLS = 10;
+  const shownJewels = jewels.length > JEWEL_CELLS ? jewels.slice(0, JEWEL_CELLS - 1) : jewels;
+  const jewelCells = shownJewels.map((s) => slotCell(s.slot, null, "jewel", "jewel", s, "Jewel"));
+  if (shownJewels.length < jewels.length) {
+    const rest = jewels.slice(shownJewels.length);
+    const more = el("button", "gslot jewel more", svg("jewel", "gslot-glyph"), el("span", "gslot-name", "More jewels"), el("span", "gslot-item", `+${rest.length}`));
+    more.type = "button";
+    more.setAttribute("aria-describedby", "gear-tip");
+    const open = () => placeTip(more, [el("p", "tip-head", el("span", "", "More jewels"), el("span", "tip-slot", `${rest.length}`)), el("ul", "tip-list", ...rest.map((s) => el("li", rarityClass(s.rarity), s.item)))]);
+    more.addEventListener("mouseenter", open);
+    more.addEventListener("focus", open);
+    more.addEventListener("mouseleave", hideGearTip);
+    more.addEventListener("blur", hideGearTip);
+    jewelCells.push(more);
+  }
+  $("jewels").hidden = !jewelCells.length;
+  $("jewels").replaceChildren(...jewelCells);
+
+  // Anything else without a place (weapon swap, abyss sockets…): a short line of chips.
   const extras = (g?.slots ?? []).filter((s) => !placed.has(s.slot));
-  $("extras").hidden = !extras.length;
-  $("extras").replaceChildren(
-    ...(extras.length ? [el("span", "", "Also:")] : []),
-    ...extras.map((s) => {
-      const chip = el("span", `extra ${rarityClass(s.rarity)}`, `${slotLabel(s.slot)}: ${splitName(s)[0]}`);
-      chip.dataset.slot = s.slot;
-      if (s.target) wireSlot(chip, s);
-      return chip;
-    }),
-  );
+  const chips = extras.map((s) => {
+    const chip = el("span", `extra ${rarityClass(s.rarity)}`, `${slotLabel(s.slot)}: ${splitName(s)[0]}`);
+    chip.dataset.slot = s.slot;
+    if (s.target) wireSlot(chip, s);
+    return chip;
+  });
+  $("extras").hidden = !chips.length;
+  $("extras").replaceChildren(...(chips.length ? [el("span", "", "Also:")] : []), ...chips);
 
   const t = state.targets;
   const custom = t.mode === "custom";
@@ -721,7 +757,7 @@ function renderGear(g, state) {
       ? "This item set has no items."
       : "Import a guide to see its gear here.";
 
-  renderGems(g);
+  renderSkills(g, state);
   importNotes = g?.warnings ?? [];
   $("notes-btn").hidden = !importNotes.length;
   $("notes-btn").replaceChildren(svg("warn", "icon sm"), `${importNotes.length} import note${importNotes.length === 1 ? "" : "s"}`);
@@ -729,50 +765,85 @@ function renderGear(g, state) {
   if (focused) document.querySelector(`.gslot[data-slot="${CSS.escape(focused)}"], .extra[data-slot="${CSS.escape(focused)}"]`)?.focus();
   const reopen = tipSlot && bySlot.get(tipSlot)?.target ? document.querySelector(`[data-slot="${CSS.escape(tipSlot)}"].has-tip`) : null;
   if (reopen) showSlotTip(reopen, bySlot.get(tipSlot));
-  else if (!tipGems) hideGearTip();
+  else hideGearTip();
 }
 
-/** Gem groups as linked sockets: gold for skills, silver for supports. */
-function renderGems(g) {
-  const groups = g?.skills ?? [];
-  $("gems-block").hidden = !g;
-  if (!groups.length) {
-    $("gems").replaceChildren(el("li", "gems-empty", "No gems in this skill set."));
-    return;
+// ---- Skill gems: the loadout's gem groups as cards, skill gem first, supports under it
+const gemGroupName = (grp) => grp.gems.filter((x) => !x.support).map((x) => x.name).join(", ") || grp.label;
+
+/** One gem group: where it's socketed, then its gems with level / quality. */
+function skillCard(grp, mainSkill) {
+  const main = !!mainSkill && grp.gems.some((x) => !x.support && x.name === mainSkill);
+  const card = el("article", `skill-card${main ? " main" : ""}${grp.gems.every((x) => !x.enabled) ? " off" : ""}`);
+  const head = el("div", "skill-head", el("span", "skill-where", grp.slot ? (SHORT[grp.slot] ?? grp.slot) : "No item slot"));
+  if (main) head.append(el("span", "skill-main", "Main skill"));
+  card.append(head);
+  const list = el("ul", "skill-gems");
+  for (const gem of grp.gems) {
+    const lq = [gem.level ? String(gem.level) : "", gem.quality ? String(gem.quality) : ""];
+    const li = el("li", `gem ${gem.support ? "support" : "active"}${gem.enabled ? "" : " off"}`, el("span", `socket ${gem.support ? "support" : "active"}`), el("span", "gem-name", gem.name));
+    if (lq[0] || lq[1]) {
+      const v = el("span", "gem-lq", lq[1] ? `${lq[0] || "–"} / ${lq[1]}` : lq[0]);
+      v.title = [gem.level ? `Level ${gem.level}` : "", gem.quality ? `${gem.quality}% quality` : ""].filter(Boolean).join(" · ");
+      li.append(v);
+    }
+    if (!gem.enabled) li.title = "Turned off in the guide";
+    list.append(li);
   }
-  $("gems").replaceChildren(
-    ...groups.map((grp, i) => {
-      const links = el("span", "links");
-      grp.gems.slice(0, 6).forEach((gem, n) => {
-        if (n) links.append(el("span", "link"));
-        links.append(el("span", `socket ${gem.support ? "support" : "active"}`));
-      });
-      const li = el("li", `gem-group${grp.gems.every((x) => !x.enabled) ? " off" : ""}`, links, el("span", "gem-label", grp.label));
-      li.tabIndex = 0;
-      li.setAttribute("aria-label", `${grp.label}: ${grp.gems.map((x) => x.name).join(", ")}${grp.slot ? `, in ${grp.slot}` : ""}`);
-      const open = () => {
-        tipGems = i;
-        showGemTip(li, grp);
-        if (grp.slot) document.querySelector(`.gslot[data-slot="${CSS.escape(grp.slot)}"]`)?.classList.add("linked");
-      };
-      const close = () => {
-        tipGems = null;
-        hideGearTip();
-        for (const c of document.querySelectorAll(".gslot.linked")) c.classList.remove("linked");
-      };
-      li.addEventListener("mouseenter", open);
-      li.addEventListener("focus", open);
-      li.addEventListener("mouseleave", close);
-      li.addEventListener("blur", close);
-      return li;
-    }),
-  );
+  card.append(list);
+  // Hovering a group lights up the item slot it's socketed in.
+  if (grp.slot) {
+    const light = (on) => document.querySelector(`.gslot[data-slot="${CSS.escape(grp.slot)}"]`)?.classList.toggle("linked", on);
+    card.addEventListener("mouseenter", () => light(true));
+    card.addEventListener("mouseleave", () => light(false));
+  }
+  return card;
+}
+
+let skillsCollapsed = false;
+try {
+  skillsCollapsed = localStorage.getItem("skills-collapsed") === "1";
+} catch {
+  /* storage unavailable: start open */
+}
+function applySkillsCollapsed() {
+  $("skills-toggle").setAttribute("aria-expanded", String(!skillsCollapsed));
+  $("skills-list").hidden = skillsCollapsed;
+  $("skills-block").classList.toggle("collapsed", skillsCollapsed);
+}
+$("skills-toggle").addEventListener("click", () => {
+  skillsCollapsed = !skillsCollapsed;
+  try {
+    localStorage.setItem("skills-collapsed", skillsCollapsed ? "1" : "0");
+  } catch {
+    /* fine: it just isn't remembered */
+  }
+  applySkillsCollapsed();
+});
+$("skills-expand").addEventListener("click", () => $("skills-dialog").showModal());
+$("skills-close").addEventListener("click", () => $("skills-dialog").close());
+$("skills-dialog").addEventListener("click", (e) => {
+  const d = $("skills-dialog");
+  if (e.target !== d) return;
+  const r = d.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
+});
+
+function renderSkills(g, state) {
+  const groups = g?.skills ?? [];
+  const mainSkill = state.character?.comparing?.mainSkill;
+  $("skills-block").hidden = !g;
+  $("skills-count").textContent = groups.length ? `${groups.length} group${groups.length === 1 ? "" : "s"}` : "";
+  $("skills-expand").hidden = !groups.length;
+  $("skills-list").replaceChildren(...(groups.length ? groups.map((grp) => skillCard(grp, mainSkill)) : [el("p", "hint", "No gems in this skill set.")]));
+  $("skills-grid").replaceChildren(...groups.map((grp) => skillCard(grp, mainSkill)));
+  $("skills-dialog-meta").textContent = g ? `${g.current.label} · ${groups.length} group${groups.length === 1 ? "" : "s"}` : "";
+  applySkillsCollapsed();
 }
 
 // ---- Hover cards: what a slot is checked against, and a gem group's gems
-/** The slot whose card is open (kept across re-renders), and the gem group's index. */
+/** The slot whose card is open (kept across re-renders). */
 let tipSlot = null;
-let tipGems = null;
 /** Notes from the guide import, shown on the "N import notes" button. */
 let importNotes = [];
 {
@@ -838,25 +909,10 @@ function showSlotTip(anchor, s) {
   list("Must have", t.must);
   list(t.niceAtLeast ? `Nice to have (at least ${t.niceAtLeast})` : "Nice to have", t.nice);
   if (!t.unique && !t.must.length && !t.nice.length) parts.push(el("p", "tip-line dim", "Any item of this base counts."));
-  parts.push(el("p", "tip-foot", `${t.edited ? "Your edited targets" : "From the guide"} · click to change them`));
+  parts.push(el("p", "tip-foot", t.reference ? "The guide's targets, for reference: items are checked against your own list · click to edit your list" : `${t.edited ? "Your edited targets" : "From the guide"} · click to change them`));
   placeTip(anchor, parts);
 }
 
-function showGemTip(anchor, grp) {
-  const parts = [el("p", "tip-head", el("span", "", grp.label), grp.slot ? el("span", "tip-slot", grp.slot) : null)];
-  parts.push(
-    el(
-      "ul",
-      "tip-list",
-      ...grp.gems.map((gem) => {
-        const extra = [gem.level ? `level ${gem.level}` : "", gem.quality ? `${gem.quality}% quality` : "", gem.enabled ? "" : "off"].filter(Boolean).join(", ");
-        return el("li", gem.support ? "support" : "", gem.name, extra ? el("span", "dim", ` · ${extra}`) : null);
-      }),
-    ),
-  );
-  if (grp.gems.length > 6) parts.push(el("p", "tip-foot", `${grp.gems.length} gems: more than one item's links.`));
-  placeTip(anchor, parts);
-}
 
 function fillSelect(select, options, selected) {
   select.replaceChildren(
@@ -927,6 +983,7 @@ $("import").addEventListener("click", async () => {
       $("guide-input").value = "";
       $("import-status").textContent = "";
       toast(`Imported ${state.guide?.title ?? "the guide"}.`, state.guide?.canUndo ? () => api.undoGuide() : null);
+      collapseImport();
     }
   } finally {
     $("import").disabled = false;
@@ -1154,3 +1211,10 @@ $("update-install").addEventListener("click", () => void api.installUpdate());
 
 api.onState(render);
 api.get().then(render);
+
+/** After a successful import the form folds away again. */
+function collapseImport() {
+  importOpened = false;
+  $("import-body").hidden = true;
+  $("import-toggle").setAttribute("aria-expanded", "false");
+}
