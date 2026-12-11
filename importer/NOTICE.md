@@ -13,15 +13,65 @@ Parts of this package port logic from Path of Building Community
 The XML files in `tests/fixtures/pob-testbuilds/` are copied unchanged from that repository's
 `spec/TestBuilds/3.13/`.
 
-Path of Building Community is released under the MIT License. Copy the full licence text and
-copyright line from https://github.com/PathOfBuildingCommunity/PathOfBuilding/blob/dev/LICENSE.md
-into this file before you distribute the package.
+Path of Building Community's licence
+(https://github.com/PathOfBuildingCommunity/PathOfBuilding/blob/dev/LICENSE.md):
+
+```
+Copyright (c) 2016 David Gowor
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+PoEssential doesn't ship Path of Building itself: it downloads PoB's own releases from PoB's
+GitHub repository on the player's PC (see `overlay/RELEASING.md`).
 
 ## RePoE
 
-`data/generated/*.json` is built from RePoE's PoE1 export (https://repoe-fork.github.io/,
-https://github.com/repoe-fork/repoe), which is extracted from Path of Exile's game files. Check
-RePoE's licence before you distribute the data, and credit it.
+`data/generated/*.json` and `data/generated-poe2/*.json` are built from RePoE's exports
+(https://repoe-fork.github.io/ for PoE1, https://repoe-fork.github.io/poe2/ for PoE2;
+https://github.com/repoe-fork/repoe), which are extracted from the games' files. RePoE's code
+is released under the MIT License:
+
+```
+Copyright (c) 2016 brather1ng
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+As RePoE's licence notes, the contents of its generated data files are owned by Grinding Gear
+Games and are used in accordance with GGG's terms of use.
 
 ## Path of Exile
 
