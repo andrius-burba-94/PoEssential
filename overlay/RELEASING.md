@@ -45,7 +45,9 @@ $env:POESSENTIAL_DEV_FLAGS = "1"
 1. Bump `version` in `overlay/package.json`.
 2. Tag and push: `git tag v0.2.0` then `git push origin v0.2.0`.
 3. `.github/workflows/release.yml` tests, builds the installer and keeps it as a workflow
-   artifact. With the releases repo set up (below), it also publishes it there, and installed
+   artifact. With the releases repo set up (below), its "Publish to the releases repo" step
+   creates the GitHub release there and uploads the installer, blockmap and `latest.yml` in one
+   go (a re-run replaces the files), and installed
    apps update themselves (they download in the background and install on restart, or when the
    player clicks "Restart to update" in Settings → App).
 
@@ -114,7 +116,8 @@ Nothing here is needed to build installers for yourself. For other players:
      Keep a copy in your password manager)
 3. Optional: Settings → Environments → `engine-list` → add yourself as a required reviewer.
 4. Build or tag a release. Apps built with `RELEASES_REPO` set check that repo for app updates
-   and for the signed list (release `pob-engines`, asset `pob-engines.json`).
+   and for the signed list (release `pob-engines`, asset `pob-engines.json`). That release is a
+   pre-release, so it never becomes the repo's "Latest" (which the update check follows).
 
 If the signing key is ever lost, make a new pair (see `scripts/sign-engine-list.mjs`), put the
 new public key in `src/main/pob/engineList.ts` and release an app update; until then, apps use

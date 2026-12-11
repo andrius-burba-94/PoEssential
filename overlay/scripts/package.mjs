@@ -10,7 +10,8 @@
 //   POESSENTIAL_RELEASES_REPO    public "owner/repo" for installers: enables app updates and the
 //                                signed online list of approved PoB versions
 //   POESSENTIAL_ENGINE_LIST_URL  overrides where that list is downloaded from
-//   POESSENTIAL_PUBLISH=1        upload the installer to the releases repo (needs GH_TOKEN)
+//   (Uploading to the releases repo is the release workflow's job: electron-builder's own
+//   upload creates the GitHub release from two files at once and races itself.)
 //   --dir                        unpacked app only (release/win-unpacked), no installer
 import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -59,7 +60,9 @@ console.log(`» electron-builder${releasesRepo ? ` (updates from ${releasesRepo}
 const [owner, repo] = releasesRepo ? releasesRepo.split("/") : [];
 await electronBuild({
   targets: Platform.WINDOWS.createTarget(dirOnly ? "dir" : "nsis", 1 /* x64 */),
-  publish: process.env.POESSENTIAL_PUBLISH === "1" ? "always" : "never",
+  // Build only. With a releases repo set, latest.yml (read by installed apps) is still written
+  // to release/; .github/workflows/release.yml uploads it with the installer in one step.
+  publish: "never",
   config: {
     appId: "com.poessential.app",
     productName: "PoEssential",
