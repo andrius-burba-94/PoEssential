@@ -14,8 +14,16 @@ export function statName(template: string): StatName {
   const t = template.replace(/ \((Local|Global)\)$/, "").trim();
   const added = /^Adds # to # (.+)$/i.exec(t);
   if (added) return { name: cap(`Added ${added[1]}`), unit: "" };
-  const lead = /^([+-]?)#(%?)\s+(?:to\s+)?(.+)$/i.exec(t);
-  if (lead) return { name: cap(lead[3]!.replace(/^total to /i, "total ")), unit: lead[2] === "%" ? "%" : "" };
+  // "+#% to X" -> X. The prefix and an optional "to" are cut off separately (one regex for all of it
+  // backtracks badly on long runs of spaces).
+  const lead = /^([+-]?)#(%?)\s+/.exec(t);
+  if (lead) {
+    let rest = t.slice(lead[0].length);
+    const to = /^to\s+/i.exec(rest);
+    if (to && rest.length > to[0].length) rest = rest.slice(to[0].length);
+    // (The old pattern left multi-line templates as they were; so does this.)
+    if (rest && !rest.includes("\n")) return { name: cap(rest.replace(/^total to /i, "total ")), unit: lead[2] === "%" ? "%" : "" };
+  }
   return { name: cap(t), unit: /#%/.test(t) ? "%" : "" };
 }
 

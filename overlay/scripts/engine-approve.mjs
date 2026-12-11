@@ -24,7 +24,10 @@ const res = await fetch(`https://raw.githubusercontent.com/PathOfBuildingCommuni
 if (!res.ok) throw new Error(`Couldn't download PoB ${tag}'s manifest: ${res.status}`);
 const manifest = Buffer.from(await res.arrayBuffer());
 const manifestSha256 = createHash("sha256").update(manifest).digest("hex");
-if (!new RegExp(`<Version\\b[^>]*\\bnumber="${version.replace(/\./g, "\\.")}"`).test(manifest.toString("utf8"))) {
+// Every regex character in the version is escaped (the tag check above already allows only
+// digits and dots; this keeps it safe if that check ever changes).
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+if (!new RegExp(`<Version\\b[^>]*\\bnumber="${escapeRegex(version)}"`).test(manifest.toString("utf8"))) {
   throw new Error(`PoB ${tag}'s manifest doesn't say version ${version}.`);
 }
 if (result.entry?.manifestSha256 !== manifestSha256 || result.entry?.tag !== tag) {

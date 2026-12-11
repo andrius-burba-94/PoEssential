@@ -118,7 +118,8 @@ export function resolveBuildSite(url: string): ResolvedSite | null {
   let u = url.trim();
   if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
   // Drop query strings and fragments: ids never live there.
-  u = u.replace(/[?#].*$/, "");
+  const cut = u.search(/[?#]/);
+  if (cut >= 0) u = u.slice(0, cut);
   for (const site of buildSites()) {
     const m = site.match.exec(u);
     if (m?.[1]) return { site, id: m[1], rawUrl: site.rawUrl(m[1]) };
