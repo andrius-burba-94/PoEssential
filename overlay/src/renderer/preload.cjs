@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld("poeSettings", {
   setupDone: () => ipcRenderer.invoke("setup:done"),
   switchGame: () => ipcRenderer.invoke("settings:switch-game"),
   setTierSlack: (v) => ipcRenderer.invoke("settings:tier-slack", v),
+  setItemArt: (on) => ipcRenderer.invoke("settings:item-art", on === true),
   plannerList: () => ipcRenderer.invoke("guide:planner"),
   plannerImport: (key) => ipcRenderer.invoke("guide:planner-import", key),
   plannerOpen: () => ipcRenderer.invoke("guide:planner-open"),

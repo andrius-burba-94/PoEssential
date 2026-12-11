@@ -656,6 +656,7 @@ function slotCell(name, area, glyph, size, s, label) {
   }
   const [item, base] = splitName(s);
   cell.classList.add("filled", rarityClass(s.rarity));
+  if (s.art) addArt(cell, s.art);
   cell.append(el("span", `gslot-item ${rarityClass(s.rarity)}`, item));
   if (base) cell.append(el("span", "gslot-base", base));
   if (s.target) cell.append(el("span", "gslot-meta", targetWords(s.target)));
@@ -664,6 +665,60 @@ function slotCell(name, area, glyph, size, s, label) {
   if (!s.target) cell.title = s.item; // long magic names get cut; the full name on hover
   if (s.target) wireSlot(cell, s);
   return cell;
+}
+
+// ---- Item pictures (poess-art://, downloaded once by the app and cached; see itemArt.ts)
+/** Whether pictures are shown: the game has a picture source and the player hasn't turned them off. */
+let artOn = false;
+/** Pictures that loaded once, with their size: re-renders (state updates are frequent) show them straight away. */
+const artLoaded = new Map();
+
+/**
+ * Some pictures are three layers side by side, to be stacked: flasks (glass, front ornament,
+ * liquid) and some gems (symbol, -, crystal). Returns the layers' order, bottom to top.
+ */
+function stripLayers(path, w, h) {
+  if (path.startsWith("Flasks/") && w * 2 === h * 3) return [0, 2, 1];
+  if (path.startsWith("Gems/") && w === h * 3) return [2, 1, 0];
+  return null;
+}
+/** The picture as an element: the <img> itself, or its layers stacked. */
+function artElement(img, path, size, cls) {
+  const order = stripLayers(path, size.w, size.h);
+  if (!order) return img;
+  const box = el("span", `${cls} art-stack`);
+  box.style.aspectRatio = `${size.w / 3} / ${size.h}`;
+  for (const i of order) {
+    const layer = el("span", "art-layer");
+    layer.style.backgroundImage = `url("${img.src}")`;
+    layer.style.backgroundPosition = `${i * 50}% 0`;
+    box.append(layer);
+  }
+  return box;
+}
+const artUrl = (path) => `poess-art://item/${path.split("/").map(encodeURIComponent).join("/")}`;
+/** The picture over the outline icon; the icon stays if the picture can't be loaded. */
+function addArt(cell, path) {
+  if (!artOn) return;
+  const img = el("img", "gslot-art");
+  img.alt = "";
+  img.decoding = "async";
+  img.draggable = false;
+  img.src = artUrl(path);
+  const known = artLoaded.get(path);
+  if (known) {
+    cell.append(artElement(img, path, known, "gslot-art"));
+    cell.classList.add("has-art");
+    return;
+  }
+  img.addEventListener("load", () => {
+    const size = { w: img.naturalWidth, h: img.naturalHeight };
+    artLoaded.set(path, size);
+    img.replaceWith(artElement(img, path, size, "gslot-art"));
+    cell.classList.add("has-art");
+  });
+  img.addEventListener("error", () => img.remove());
+  cell.append(img);
 }
 
 /** Hover or focus shows what the slot is checked against; click or Enter edits it. */
@@ -781,7 +836,25 @@ function skillCard(grp, mainSkill) {
   const list = el("ul", "skill-gems");
   for (const gem of grp.gems) {
     const lq = [gem.level ? String(gem.level) : "", gem.quality ? String(gem.quality) : ""];
-    const li = el("li", `gem ${gem.support ? "support" : "active"}${gem.enabled ? "" : " off"}`, el("span", `socket ${gem.support ? "support" : "active"}`), el("span", "gem-name", gem.name));
+    const icon = el("span", `socket ${gem.support ? "support" : "active"}`);
+    const li = el("li", `gem ${gem.support ? "support" : "active"}${gem.enabled ? "" : " off"}`, icon, el("span", "gem-name", gem.name));
+    // The gem's own picture replaces the socket when it loads.
+    if (artOn && gem.art) {
+      const img = el("img", "gem-art");
+      img.alt = "";
+      img.decoding = "async";
+      img.src = artUrl(gem.art);
+      const known = artLoaded.get(gem.art);
+      if (known) icon.replaceWith(artElement(img, gem.art, known, "gem-art"));
+      else {
+        img.addEventListener("load", () => {
+          const size = { w: img.naturalWidth, h: img.naturalHeight };
+          artLoaded.set(gem.art, size);
+          if (icon.isConnected) icon.replaceWith(artElement(img, gem.art, size, "gem-art"));
+        });
+        img.addEventListener("error", () => img.remove());
+      }
+    }
     if (lq[0] || lq[1]) {
       const v = el("span", "gem-lq", lq[1] ? `${lq[0] || "–"} / ${lq[1]}` : lq[0]);
       v.title = [gem.level ? `Level ${gem.level}` : "", gem.quality ? `${gem.quality}% quality` : ""].filter(Boolean).join(" · ");
@@ -931,6 +1004,7 @@ let errorPlace = "guide";
 let firstRender = true;
 
 function render(state) {
+  artOn = !!(state.itemArt?.available && state.itemArt?.enabled);
   renderStart(state);
   renderTargetsSummary(state);
   if (firstRender) {
@@ -953,6 +1027,7 @@ function render(state) {
   $("hotkey-problem").textContent = state.hotkeyProblem || "";
   renderDiag(state.diag, state);
   renderShell(state.shell);
+  renderArtSetting(state.itemArt);
   $("poe-status").textContent = state.poeActive ? `${gameInfo.name} is active. Hover an item and press ${state.hotkey}.` : `Waiting for ${gameInfo.name} (it must be the active window).`;
   $("poe-status").className = `status ${state.poeActive ? "ok" : ""}`;
   // Errors show next to whatever caused them (guide import or character).
@@ -1204,6 +1279,7 @@ $("cmp-guide").addEventListener("click", async () => render(await api.setCompare
 $("engine-own").addEventListener("change", async (e) => {
   render(await api.setEngineSource(e.target.checked ? "install" : "managed"));
 });
+$("item-art").addEventListener("change", async (e) => render(await api.setItemArt(e.target.checked)));
 $("startup").addEventListener("change", async (e) => {
   render(await api.setStartup(e.target.checked));
 });
@@ -1217,4 +1293,14 @@ function collapseImport() {
   importOpened = false;
   $("import-body").hidden = true;
   $("import-toggle").setAttribute("aria-expanded", "false");
+}
+
+/** Settings → General → Item pictures. */
+function renderArtSetting(a) {
+  if (!a) return;
+  $("item-art").checked = a.enabled && a.available;
+  $("item-art").disabled = !a.available;
+  $("item-art-hint").textContent = a.available
+    ? "Each picture is downloaded once from Grinding Gear Games' image server and kept on this PC."
+    : `Not available for ${gameInfo.name} yet: its item pictures aren't on Grinding Gear Games' public image server.`;
 }

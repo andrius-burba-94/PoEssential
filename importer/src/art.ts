@@ -1,0 +1,65 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { currentGame, dataFolderName, onGameChange } from "./game.js";
+import { gameDataDirOverride } from "./stats/data.js";
+
+/**
+ * Which game picture an item or gem uses: a path under Art/2DItems/ without the extension
+ * ("Rings/Ring6"), from data/generated(-poe2)/art.json (scripts/build-art.ts). The app turns it
+ * into a picture it downloads once and caches; this package never downloads anything.
+ */
+interface ArtIndex {
+  b: Record<string, string>;
+  u: Record<string, string>;
+}
+
+let cached: ArtIndex | undefined;
+onGameChange(() => {
+  cached = undefined;
+});
+
+function index(): ArtIndex {
+  if (cached) return cached;
+  try {
+    const dir = gameDataDirOverride();
+    const file = dir ? join(dir, "art.json") : new URL(`../data/${dataFolderName(currentGame())}/art.json`, import.meta.url);
+    cached = JSON.parse(readFileSync(file, "utf8")) as ArtIndex;
+  } catch {
+    cached = { b: {}, u: {} }; // no index shipped: items just have no picture
+  }
+  return cached;
+}
+
+/** Every path in the index (the only pictures the app may download). */
+export function knownArtPaths(): Set<string> {
+  const i = index();
+  return new Set([...Object.values(i.b), ...Object.values(i.u)]);
+}
+
+/** A worn item's picture: the unique's own art, else its base's. */
+export function itemArtPath(item: { name?: string; baseType?: string; rarity?: string }): string | undefined {
+  const i = index();
+  const unique = item.rarity === "UNIQUE" || item.rarity === "RELIC";
+  if (unique && item.name && i.u[item.name]) return i.u[item.name];
+  if (item.baseType && i.b[item.baseType]) return i.b[item.baseType];
+  // Path of Building tells some bases apart by a suffix ("Two-Toned Boots (Armour/Evasion)").
+  const plain = item.baseType?.replace(/ \([^)]*\)$/, "");
+  if (plain && i.b[plain]) return i.b[plain];
+  // Normal items are named by their base; magic names wrap it in affixes ("Seething Divine Life
+  // Flask of Staunching"): the longest base name inside the name.
+  if (item.name) {
+    if (i.b[item.name]) return i.b[item.name];
+    if (item.rarity === "MAGIC") {
+      let best: string | undefined;
+      for (const base of Object.keys(i.b)) if (base.length > (best?.length ?? 0) && item.name.includes(base)) best = base;
+      if (best) return i.b[best];
+    }
+  }
+  return undefined;
+}
+
+/** A gem's picture, by the name Path of Building shows ("Ice Shot", "Added Fire Damage"). */
+export function gemArtPath(name: string): string | undefined {
+  const i = index();
+  return i.b[name] ?? i.b[`${name} Support`];
+}

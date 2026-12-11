@@ -1,0 +1,148 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { knownArtPaths } from "@poe-build-checker/importer";
+
+/**
+ * Item pictures for the settings window, served on the private scheme "poess-art:"
+ * (poess-art://item/Rings/Ring6). Each picture is downloaded once from Grinding Gear Games'
+ * public image server and kept on disk, so the app ships none of GGG's art.
+ *
+ * Only paths in the bundled index (importer data art.json) are ever fetched, only from the one
+ * image host, at most two at a time, with a timeout. A missing picture (404) isn't asked for
+ * again for a week; a failed or slow one is retried next time. Pure enough to test with a fake
+ * fetch (see itemArt.test.ts).
+ */
+export const ART_SCHEME = "poess-art";
+
+/** Where each game's pictures come from. PoE2's own art isn't on that server (404). */
+export const ART_SOURCES: Record<"poe1" | "poe2", ((path: string) => string) | undefined> = {
+  poe1: (path) => `https://web.poecdn.com/image/Art/2DItems/${path.split("/").map(encodeURIComponent).join("/")}.png`,
+  poe2: undefined,
+};
+
+const MAX_BYTES = 2 * 1024 * 1024;
+const TIMEOUT_MS = 15_000;
+const MISSING_RETRY_MS = 7 * 24 * 3600 * 1000;
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+
+type Fetch = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{ status: number; arrayBuffer(): Promise<ArrayBuffer> }>;
+
+export interface ArtOptions {
+  cacheDir: string;
+  source: ((path: string) => string) | undefined;
+  fetch: Fetch;
+  userAgent: string;
+  enabled: () => boolean;
+  known?: () => Set<string>;
+  now?: () => number;
+}
+
+export class ItemArt {
+  private known?: Set<string>;
+  private missing: Record<string, number> = {};
+  private readonly inFlight = new Map<string, Promise<Buffer | undefined>>();
+  private running = 0;
+  private readonly queue: (() => void)[] = [];
+
+  constructor(private readonly o: ArtOptions) {
+    mkdirSync(o.cacheDir, { recursive: true });
+    try {
+      this.missing = JSON.parse(readFileSync(join(o.cacheDir, "missing.json"), "utf8")) as Record<string, number>;
+    } catch {
+      this.missing = {};
+    }
+  }
+
+  /** Whether pictures can be shown at all (a source exists and the player hasn't turned them off). */
+  available(): boolean {
+    return !!this.o.source && this.o.enabled();
+  }
+
+  /** Answers a poess-art://item/<path> request: the PNG, or a 404 the page shows an outline for. */
+  async handle(url: string): Promise<{ status: number; body?: Buffer }> {
+    const path = this.pathOf(url);
+    if (!path || !this.available()) return { status: 404 };
+    const png = await this.get(path);
+    return png ? { status: 200, body: png } : { status: 404 };
+  }
+
+  /** "poess-art://item/Rings/Ring6" -> "Rings/Ring6", only for paths in the bundled index. */
+  pathOf(url: string): string | undefined {
+    let u: URL;
+    try {
+      u = new URL(url);
+    } catch {
+      return undefined;
+    }
+    if (u.protocol !== `${ART_SCHEME}:` || u.hostname !== "item" || u.search || u.hash) return undefined;
+    let path: string;
+    try {
+      path = decodeURIComponent(u.pathname.replace(/^\//, ""));
+    } catch {
+      return undefined;
+    }
+    if (!/^[A-Za-z0-9_\-/ ']+$/.test(path) || path.includes("..")) return undefined;
+    this.known ??= (this.o.known ?? knownArtPaths)();
+    return this.known.has(path) ? path : undefined;
+  }
+
+  private file(path: string): string {
+    return join(this.o.cacheDir, `${createHash("sha256").update(path).digest("hex").slice(0, 32)}.png`);
+  }
+
+  private async get(path: string): Promise<Buffer | undefined> {
+    const file = this.file(path);
+    if (existsSync(file)) return readFileSync(file);
+    const now = (this.o.now ?? Date.now)();
+    if (this.missing[path] && now - this.missing[path]! < MISSING_RETRY_MS) return undefined;
+    let p = this.inFlight.get(path);
+    if (!p) {
+      p = this.limited(() => this.download(path, file)).finally(() => this.inFlight.delete(path));
+      this.inFlight.set(path, p);
+    }
+    return p;
+  }
+
+  /** At most two downloads at a time: the image server stalls on bursts. */
+  private async limited<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.running >= 2) await new Promise<void>((r) => this.queue.push(r));
+    this.running++;
+    try {
+      return await fn();
+    } finally {
+      this.running--;
+      this.queue.shift()?.();
+    }
+  }
+
+  private async download(path: string, file: string): Promise<Buffer | undefined> {
+    const url = this.o.source?.(path);
+    if (!url) return undefined;
+    try {
+      const res = await this.o.fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { "User-Agent": this.o.userAgent, Accept: "image/png" } });
+      if (res.status === 404) {
+        this.missing[path] = (this.o.now ?? Date.now)();
+        this.saveMissing();
+        return undefined;
+      }
+      if (res.status !== 200) return undefined;
+      const body = Buffer.from(await res.arrayBuffer());
+      if (body.length > MAX_BYTES || !body.subarray(0, 4).equals(PNG)) return undefined;
+      const tmp = `${file}.tmp`;
+      writeFileSync(tmp, body);
+      renameSync(tmp, file);
+      return body;
+    } catch {
+      return undefined; // timeout or network: shown without a picture, tried again next time
+    }
+  }
+
+  private saveMissing(): void {
+    try {
+      writeFileSync(join(this.o.cacheDir, "missing.json"), JSON.stringify(this.missing));
+    } catch {
+      /* best effort */
+    }
+  }
+}
