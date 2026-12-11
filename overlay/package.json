@@ -30,5 +30,9 @@
   },
   "allowScripts": {
     "koffi@3.3.8": true
+  },
+  "overrides": {
+    "tar": "^8.1.7",
+    "minimatch@>=7.0.0 <11.0.8": "^11.0.8"
   }
 }
