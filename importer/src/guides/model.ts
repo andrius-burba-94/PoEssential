@@ -24,6 +24,8 @@ export interface GuideItem {
 export interface GuideGem {
   /** Game id ("Metadata/Items/Gem/SkillGemIceShot"), a skill id ("IceShotPlayer") or a name. */
   ref: string;
+  /** The guide's own name for the gem, shown when no data knows the ref yet (a new gem). */
+  name?: string;
   level?: number;
   quality?: number;
 }

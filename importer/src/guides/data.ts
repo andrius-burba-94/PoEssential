@@ -19,6 +19,25 @@ export interface GuideData {
   implicits: Record<string, string[]>;
 }
 
+/** "Ruzhan's Trap" -> "ruzhans-trap", "Brutality I" -> "brutality-i": how Mobalytics names gems. */
+export function gemSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+/** A readable name for a gem slug no data knows yet: "freezing-trap" -> "Freezing Trap", "rearm-ii" -> "Rearm II". */
+export function nameFromSlug(ref: string): string {
+  if (!/^[a-z0-9]+(-[a-z0-9]+)+$/.test(ref)) return ref;
+  const small = new Set(["of", "the", "and", "on", "in", "to", "with"]);
+  return ref
+    .split("-")
+    .map((w, i) => (/^(i|ii|iii|iv|v)$/.test(w) ? w.toUpperCase() : i > 0 && small.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(" ");
+}
+
 let cached: (GuideData & { gemIndex: Map<string, GuideData["gems"][number]> }) | undefined;
 
 /** PoE2 guide data (loaded once, about 1.5 MB). */
@@ -27,10 +46,11 @@ export function guideData(): GuideData & { gemIndex: Map<string, GuideData["gems
   const dir = gameDataDirOverride();
   const text = readFileSync(dir ? join(dir, "guide-data.json") : new URL("../../data/generated-poe2/guide-data.json", import.meta.url), "utf8");
   const d = JSON.parse(text) as GuideData;
-  // Gems by every name a source uses: game id, PoB's key, skill id, display name (case-insensitive).
+  // Gems by every name a source uses: game id, PoB's key, skill id, display name (case-insensitive)
+  // and the display name as a slug ("Brutality I" -> "brutality-i", Mobalytics since PoE2 1.0).
   const gemIndex = new Map<string, GuideData["gems"][number]>();
   for (const g of d.gems) {
-    for (const k of [g.gameId, g.key, g.skillId, g.name]) {
+    for (const k of [g.gameId, g.key, g.skillId, g.name, gemSlug(g.name)]) {
       const key = k.toLowerCase();
       if (!gemIndex.has(key)) gemIndex.set(key, g);
     }
@@ -47,7 +67,8 @@ export function findGem(ref: string): GuideData["gems"][number] | undefined {
     idx.get(r) ??
     idx.get(r.replace("/gem/", "/gems/")) ??
     idx.get(r.replace("/gems/", "/gem/")) ??
-    // Mobalytics slugs: "iceshotplayer", "supportunleashplayer"
+    idx.get(gemSlug(r)) ??
+    // Older Mobalytics slugs: "iceshotplayer", "supportunleashplayer"
     [...idx.values()].find((g) => g.skillId.toLowerCase() === r || g.skillId.toLowerCase() === `${r}player`)
   );
 }
