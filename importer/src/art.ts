@@ -43,7 +43,7 @@ export function itemArtPath(item: { name?: string; baseType?: string; rarity?: s
   if (unique && item.name && i.u[item.name]) return i.u[item.name];
   if (item.baseType && i.b[item.baseType]) return i.b[item.baseType];
   // Path of Building tells some bases apart by a suffix ("Two-Toned Boots (Armour/Evasion)").
-  const plain = item.baseType?.replace(/ \([^)]*\)$/, "");
+  const plain = withoutSuffix(item.baseType);
   if (plain && i.b[plain]) return i.b[plain];
   // Normal items are named by their base; magic names wrap it in affixes ("Seething Divine Life
   // Flask of Staunching"): the longest base name inside the name.
@@ -56,6 +56,13 @@ export function itemArtPath(item: { name?: string; baseType?: string; rarity?: s
     }
   }
   return undefined;
+}
+
+/** "Two-Toned Boots (Armour/Evasion)" -> "Two-Toned Boots" (no regex: linear on any input). */
+function withoutSuffix(base: string | undefined): string | undefined {
+  if (!base?.endsWith(")")) return base;
+  const open = base.lastIndexOf(" (");
+  return open > 0 && !base.slice(open + 2, -1).includes(")") ? base.slice(0, open) : base;
 }
 
 /** A gem's picture, by the name Path of Building shows ("Ice Shot", "Added Fire Damage"). */

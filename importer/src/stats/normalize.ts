@@ -98,7 +98,8 @@ const RANGE = /\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g;
  */
 export function resolveRanges(line: string, range = 0.5): { text: string; ranges: { min: number; max: number }[] } {
   const ranges: { min: number; max: number }[] = [];
-  let text = line.replace(/(\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g, (_m, v: string, a: string, b: string) => {
+  // (?<![\d.]): a match only starts at a number's first digit, so long digit runs stay linear.
+  let text = line.replace(/(?<![\d.])(\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g, (_m, v: string, a: string, b: string) => {
     ranges.push({ min: Math.min(+a, +b), max: Math.max(+a, +b) });
     return v;
   });
