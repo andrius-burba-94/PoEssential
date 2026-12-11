@@ -12,7 +12,7 @@ export const OUTPUT_FILE = "PoEssential.filter";
 const COPY_MARKER = "# Copied by PoEssential";
 
 /** NeverSink's filters bundled with the app (MIT, see NeverSink-LICENSE.txt in resources/filters and resources/filters-poe2). */
-const BUNDLED_VERSION = { poe1: "NeverSink's filter 8.21.2", poe2: "NeverSink's filter for PoE2 0.10.4" } as const;
+const BUNDLED_VERSION = { poe1: "NeverSink's filter 8.21.2", poe2: "NeverSink's filter for PoE2 1.0.0" } as const;
 /** Same ids and file names for both games; each game's files are in its own folder (paths.filtersDir). */
 export const BUNDLED = [
   { id: "neversink-1", label: "NeverSink's filter: Regular", file: "NeverSink-1-REGULAR.filter", copyAs: "PoEssential base - NeverSink Regular.filter" },

@@ -81,10 +81,10 @@ test("PoE2's loot filter holds a copy of the base filter instead of importing it
     const bases = gameData().bases;
     const plan = planFilter({ bases: ["Soldier Cuirass"], uniques: [] }, bases, 1);
     assert.ok(plan.exact.includes("Soldier Cuirass"));
-    const text = renderFilter(plan, { source: "Test", generatedAt: "now", tiers: 1, inline: { name: "NeverSink's filter for PoE2 0.10.4", text: "Show\r\n\tRarity Unique" } });
+    const text = renderFilter(plan, { source: "Test", generatedAt: "now", tiers: 1, inline: { name: "NeverSink's filter for PoE2 1.0.0", text: "Show\r\n\tRarity Unique" } });
     assert.ok(!/^Import /m.test(text));
     assert.ok(text.indexOf('BaseType == "Soldier Cuirass"') < text.indexOf("\tRarity Unique"));
-    assert.match(text, /a copy of "NeverSink's filter for PoE2 0\.10\.4"/);
+    assert.match(text, /a copy of "NeverSink's filter for PoE2 1\.0\.0"/);
   } finally {
     setImporterGame("poe1");
   }
