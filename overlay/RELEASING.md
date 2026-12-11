@@ -42,14 +42,19 @@ $env:POESSENTIAL_DEV_FLAGS = "1"
 
 ## Releasing
 
-1. Bump `version` in `overlay/package.json`.
-2. Tag and push: `git tag v0.2.0` then `git push origin v0.2.0`.
-3. `.github/workflows/release.yml` tests, builds the installer and keeps it as a workflow
-   artifact. With the releases repo set up (below), its "Publish to the releases repo" step
-   creates the GitHub release there and uploads the installer, blockmap and `latest.yml` in one
-   go (a re-run replaces the files), and installed
-   apps update themselves (they download in the background and install on restart, or when the
-   player clicks "Restart to update" in Settings → App).
+Bump `version` in `overlay/package.json` in a pull request (the feature's own PR is fine) and
+merge it. That's all: the merge to `main` starts `.github/workflows/release.yml`, which
+
+1. checks that release `vX.Y.Z` doesn't exist yet (a merge without a new version releases nothing),
+2. tests and builds the installer (kept as a workflow artifact too),
+3. creates release `vX.Y.Z` (and with it the tag, on the merged commit) and uploads the installer,
+   `PoEssential-Setup.exe` (the README's always-newest link), the blockmap and `latest.yml` in
+   one go. Installed apps then update themselves (they download in the background and install on
+   restart, or when the player clicks "Restart to update" in Settings).
+
+Pushing a tag by hand (`git tag v1.2.3`, `git push origin v1.2.3`) still releases that version,
+and re-running a run replaces its release's files. Run from the Actions page, the workflow only
+builds.
 
 Installers aren't code-signed yet, so Windows SmartScreen shows "Windows protected your PC"
 (More info → Run anyway). Signing (for example Azure Trusted Signing) removes that; set it up in

@@ -1,21 +1,81 @@
-# Builds the Windows installer.
+# Builds the Windows installer and publishes releases (see overlay/RELEASING.md).
 #
-# On a version tag (v0.2.0) or by hand. The installer and update files are kept as a workflow
-# artifact; when the RELEASES_REPO variable and RELEASES_TOKEN secret are set, a tagged build
-# is also published there and installed apps update to it (see overlay/RELEASING.md).
+# Releases start by themselves: a merge to main that changes the version in overlay/package.json
+# builds, tests and publishes vX.Y.Z (the release creates the tag). A pushed vX.Y.Z tag does the
+# same. Run by hand, it only builds (the installer is kept as a workflow artifact).
 # Values from the event are passed to scripts as environment variables; actions are pinned to
 # commits; npm install scripts don't run.
 name: Release
 
 on:
   push:
+    branches: [main]
+    # A new version, or a change to this workflow (the "decide" job releases only a version that
+    # isn't out yet, so an edit here never publishes twice).
+    paths: ["overlay/package.json", ".github/workflows/release.yml"]
     tags: ["v*"]
   workflow_dispatch:
 
 permissions: {}
 
+# One release at a time; a run that's already going is never cancelled half-way.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  # What this run does: build only, or build and publish vX.Y.Z (only if that release doesn't
+  # exist yet, so a merge that doesn't change the version, or a re-run, publishes nothing new).
+  decide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.d.outputs.tag }}
+      build: ${{ steps.d.outputs.build }}
+      publish: ${{ steps.d.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: overlay/package.json
+          sparse-checkout-cone-mode: false
+
+      - id: d
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          RELEASES_REPO: ${{ vars.RELEASES_REPO }}
+        run: |
+          set -euo pipefail
+          v=$(node -p 'require("./overlay/package.json").version')
+          tag="v$v"
+          build=true
+          publish=false
+          if [ "$EVENT" = "push" ] && [ "${REF#refs/tags/}" != "$REF" ]; then
+            # A pushed tag: the build checks it matches the version.
+            tag="$REF_NAME"
+            publish=true
+          elif [ "$EVENT" = "push" ]; then
+            # A merge to main that touched overlay/package.json: release only a new version.
+            if gh release view "$tag" --repo "${RELEASES_REPO:-$REPO}" > /dev/null 2>&1; then
+              echo "$tag is already released: nothing to do."
+              build=false
+            else
+              publish=true
+            fi
+          fi
+          [ -n "$RELEASES_REPO" ] || publish=false
+          echo "tag=$tag build=$build publish=$publish"
+          { echo "tag=$tag"; echo "build=$build"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+
   build:
+    needs: decide
+    if: needs.decide.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 40
     permissions:
@@ -44,13 +104,13 @@ jobs:
           cd ../overlay; npm test
 
       - name: Check the version matches the tag
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: needs.decide.outputs.publish == 'true'
         shell: pwsh
         env:
-          REF_NAME: ${{ github.ref_name }}
+          TAG: ${{ needs.decide.outputs.tag }}
         run: |
           $v = (Get-Content overlay/package.json -Raw | ConvertFrom-Json).version
-          if ("v$v" -ne $env:REF_NAME) { throw "overlay/package.json says $v but the tag is $env:REF_NAME" }
+          if ("v$v" -ne $env:TAG) { throw "overlay/package.json says $v but the release is $env:TAG" }
 
       - name: Build the installer
         working-directory: overlay
@@ -72,8 +132,8 @@ jobs:
   # (create the release). One gh call creates the release and its tag and uploads every file:
   # electron-builder's own upload raced itself ("Published releases must have a valid tag").
   publish:
-    needs: build
-    if: vars.RELEASES_REPO != '' && startsWith(github.ref, 'refs/tags/v')
+    needs: [decide, build]
+    if: needs.decide.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -89,7 +149,8 @@ jobs:
           # Releases in this repo use the job's own token; another repo needs RELEASES_TOKEN.
           GH_TOKEN: ${{ vars.RELEASES_REPO == github.repository && github.token || secrets.RELEASES_TOKEN }}
           RELEASES_REPO: ${{ vars.RELEASES_REPO }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.decide.outputs.tag }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           v="${TAG#v}"
@@ -103,6 +164,7 @@ jobs:
             gh release upload "$TAG" "${files[@]}" --repo "$RELEASES_REPO" --clobber
             gh release edit "$TAG" --repo "$RELEASES_REPO" --draft=false --latest
           else
-            gh release create "$TAG" "${files[@]}" --repo "$RELEASES_REPO" --title "PoEssential $v" --latest \
+            # After a merge the tag doesn't exist yet: the release creates it on the merged commit.
+            gh release create "$TAG" "${files[@]}" --repo "$RELEASES_REPO" --target "$SHA" --title "PoEssential $v" --latest \
               --notes "Download **PoEssential-Setup.exe** below and run it. Windows may show \"Windows protected your PC\" because the installer isn't code-signed yet: click More info, then Run anyway. Installed copies update themselves."
           fi
