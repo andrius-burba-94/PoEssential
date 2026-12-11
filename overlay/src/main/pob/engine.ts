@@ -218,7 +218,81 @@ export class PobEngine {
     return this.request<PobCompare>("bridge.compare", [itemText], 20_000);
   }
 
+  // ---- Passive tree (see bridge.lua) ----
+
+  treeData(): Promise<TreeData> {
+    return this.request<TreeData>("bridge.treeData", [], 60_000);
+  }
+
+  treeSpec(): Promise<TreeSpec> {
+    return this.request<TreeSpec>("bridge.treeSpec", [], 30_000);
+  }
+
+  treeToggle(nodeId: number): Promise<TreeSpec> {
+    return this.request<TreeSpec>("bridge.treeToggle", [nodeId], 30_000);
+  }
+
+  treeReset(): Promise<TreeSpec> {
+    return this.request<TreeSpec>("bridge.treeReset", [], 30_000);
+  }
+
+  treeHover(nodeId: number): Promise<TreeHover> {
+    return this.request<TreeHover>("bridge.treeHover", [nodeId], 20_000);
+  }
+
+  /** Stats with exactly these passives (a JSON list, so any length passes as one argument). */
+  treeWhatIf(ids: number[]): Promise<{ ok: boolean; error?: string; base?: PobStats; stats?: PobStats }> {
+    return this.request("bridge.treeWhatIfJson", [JSON.stringify(ids)], 30_000);
+  }
+
   stop(): void {
     this.child?.kill();
   }
+}
+
+/** A passive as the tree view draws it (see bridge.treeData). */
+export interface TreeNode {
+  id: number;
+  x: number;
+  y: number;
+  /** n normal, N notable, K keystone, M mastery, J jewel socket, C class start, A ascendancy start */
+  t: string;
+  n?: string;
+  s: string[];
+  l: number[];
+  a?: 1;
+  attr?: 1;
+  g?: number;
+  o?: number;
+  gx?: number;
+  gy?: number;
+  r?: number;
+  start?: 1;
+}
+
+export interface TreeSpec {
+  ok: boolean;
+  error?: string;
+  treeVersion?: string;
+  className?: string;
+  ascendancy?: string;
+  allocated?: number[];
+  points?: { used?: number; ascendancy?: number };
+  mainSkill?: string;
+  stats?: PobStats;
+}
+
+export interface TreeData extends TreeSpec {
+  nodes?: TreeNode[];
+}
+
+export interface TreeHover {
+  ok: boolean;
+  error?: string;
+  alloc?: boolean;
+  reachable?: boolean;
+  pathLength?: number;
+  base?: PobStats;
+  node?: PobStats;
+  path?: PobStats;
 }

@@ -87,6 +87,10 @@ body { overflow: hidden; }
 /* ---- Main area ---- */
 .main { min-height: 0; overflow: auto; padding: var(--gap) var(--gutter); }
 .view[hidden] { display: none !important; }
+/* The Passive tree fills the main area instead of scrolling with it. */
+.main.fill { overflow: hidden; display: flex; flex-direction: column; }
+.tree-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tree-view #tree-root { flex: 1; min-height: 0; }
 
 /* ---- Footer: the GGG notice stays visible ---- */
 .foot {

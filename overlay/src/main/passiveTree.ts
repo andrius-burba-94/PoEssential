@@ -1,0 +1,156 @@
+import type { Character, PobTarget } from "./character.js";
+import type { PobEngine, PobStats, TreeHover, TreeNode, TreeSpec } from "./pob/engine.js";
+
+/**
+ * The Passive tree view: shows the guide's and the character's trees, lets the player try
+ * changes and shows what PoB says they do. It runs its own PoB process (started when the view
+ * asks, stopped after a few idle minutes), so edits never touch the build the hotkey uses.
+ *
+ * One build is loaded for editing at a time (the last one asked for); the other side of a
+ * comparison is a snapshot of its tree and stats.
+ */
+export type TreeSource = "guide" | "character";
+export const isTreeSource = (v: unknown): v is TreeSource => v === "guide" || v === "character";
+
+export interface TreeView {
+  ok: boolean;
+  error?: string;
+  source?: TreeSource;
+  label?: string;
+  /** The build's hash: a reply for another build than the one shown is ignored. */
+  hash?: string;
+  nodes?: TreeNode[];
+  /** As the build was loaded (what Reset returns to). */
+  base?: { allocated: number[]; stats: PobStats; points?: TreeSpec["points"] };
+  current?: TreeSpec;
+}
+
+const IDLE_STOP_MS = 5 * 60 * 1000;
+
+export class PassiveTreeService {
+  private engine?: PobEngine;
+  private engineDir?: string;
+  /** The build loaded for editing, and its tree as loaded. */
+  private editing?: { source: TreeSource; hash: string; label: string; nodes: TreeNode[]; base: NonNullable<TreeView["base"]> };
+  private idle?: NodeJS.Timeout;
+
+  constructor(
+    private readonly character: Character,
+    private readonly log: (event: string, detail?: unknown) => void,
+  ) {}
+
+  /** Which trees can be shown, for the view's source switch. */
+  sources(): { guide?: { label: string; hash: string }; character?: { label: string; hash: string }; pob: boolean } {
+    const t = this.character.treeTargets();
+    return {
+      ...(t.guide ? { guide: { label: t.guide.label, hash: t.guide.hash } } : {}),
+      ...(t.character ? { character: { label: t.character.label, hash: t.character.hash } } : {}),
+      pob: !!this.character.pobDir(),
+    };
+  }
+
+  private getEngine(): PobEngine | undefined {
+    this.touch();
+    const dir = this.character.pobDir();
+    if (this.engine && this.engineDir !== dir) this.stop();
+    if (!this.engine && dir) {
+      this.engine = this.character.newEngine(() => undefined);
+      this.engineDir = dir;
+    }
+    return this.engine;
+  }
+
+  private touch(): void {
+    if (this.idle) clearTimeout(this.idle);
+    this.idle = setTimeout(() => {
+      this.log("tree-engine-idle-stop");
+      this.stop();
+    }, IDLE_STOP_MS);
+    this.idle.unref?.();
+  }
+
+  /** Loads a build's tree (and makes it the one edits apply to). Edits so far are kept when it's the same build. */
+  async load(source: TreeSource): Promise<TreeView> {
+    const target: PobTarget | undefined = this.character.treeTargets()[source];
+    if (!target) return { ok: false, error: source === "guide" ? "Import a guide first." : "Add your character first." };
+    const engine = this.getEngine();
+    if (!engine) return { ok: false, error: "Path of Building isn't set up yet." };
+    try {
+      const same = this.editing?.hash === target.hash;
+      const loaded = await engine.loadCharacter(target.xml, target.hash, target.label, target.sets);
+      // loadCharacter answers just { ok: true } when this build was already loaded: keep its edits.
+      if (same && this.editing && loaded.stats === undefined) {
+        const current = await engine.treeSpec();
+        return this.view(current);
+      }
+      const data = await engine.treeData();
+      if (!data.ok || !data.nodes) return { ok: false, error: data.error ?? "Path of Building couldn't read this tree." };
+      const { nodes, ...spec } = data;
+      this.editing = { source, hash: target.hash, label: target.label, nodes, base: { allocated: spec.allocated ?? [], stats: spec.stats ?? {}, points: spec.points } };
+      this.log("tree-loaded", { source, nodes: nodes.length, allocated: spec.allocated?.length, treeVersion: spec.treeVersion });
+      return this.view(spec);
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  private view(current: TreeSpec): TreeView {
+    const e = this.editing!;
+    return { ok: true, source: e.source, label: e.label, hash: e.hash, nodes: e.nodes, base: e.base, current };
+  }
+
+  /** The edited build's id, so the view can tell whether an answer is about what it shows. */
+  private withHash<T extends object>(r: T): T & { hash?: string } {
+    return { ...r, ...(this.editing ? { hash: this.editing.hash } : {}) };
+  }
+
+  async toggle(nodeId: number): Promise<TreeSpec & { hash?: string }> {
+    const engine = this.getEngine();
+    if (!engine || !this.editing) return { ok: false, error: "No tree is loaded." };
+    try {
+      return this.withHash(await engine.treeToggle(nodeId));
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  async reset(): Promise<TreeSpec & { hash?: string }> {
+    const engine = this.getEngine();
+    if (!engine || !this.editing) return { ok: false, error: "No tree is loaded." };
+    try {
+      return this.withHash(await engine.treeReset());
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  async hover(nodeId: number): Promise<TreeHover & { hash?: string }> {
+    const engine = this.engine;
+    if (!engine || !this.editing) return { ok: false };
+    this.touch();
+    try {
+      return this.withHash(await engine.treeHover(nodeId));
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  /** Stats for the edited build with exactly these passives (the other tree's, in a comparison). */
+  async whatIf(ids: number[]): Promise<{ ok: boolean; error?: string; base?: PobStats; stats?: PobStats; hash?: string }> {
+    const engine = this.getEngine();
+    if (!engine || !this.editing) return { ok: false, error: "No tree is loaded." };
+    try {
+      return this.withHash(await engine.treeWhatIf(ids));
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  stop(): void {
+    if (this.idle) clearTimeout(this.idle);
+    this.idle = undefined;
+    this.engine?.stop();
+    this.engine = undefined;
+    this.editing = undefined;
+  }
+}

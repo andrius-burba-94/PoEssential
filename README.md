@@ -31,6 +31,8 @@ defences. It all happens in game, right next to your cursor.
   inventory.
 - **Leveling to endgame.** Guides with several stages (campaign, early maps, endgame) just work.
 - **No guide? No problem.** Make your own wishlist of stats per slot.
+- **Passive tree.** Your character's and the guide's trees, side by side if you like. Click
+  passives to try changes and see what they do to your DPS, life and defences.
 - **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
   use.
 

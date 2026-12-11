@@ -62,6 +62,15 @@ The overlay then adds a **"Your character · if equipped"** panel under the guid
 - **Speed:** starting PoB takes about 6 s and loading a character a few more, once, in the
   background. After that each item takes **about 30–150 ms**.
 
+**Passive tree tab** (`src/renderer/tree.js`, `src/main/passiveTree.ts`): PoB's own tree
+(node positions, links, stats) drawn on a canvas, for the guide build and the character. It runs
+in a second PoB process, started when the tab or the tree window opens and stopped after five
+idle minutes, so trying changes never touches the build the hotkey uses. A click allocates or
+removes a passive with PoB's own pathing (`spec:AllocNode` / `DeallocNode`); hovering shows
+what PoB's tooltip would (`GetMiscCalculator` with `addNodes` / `removeNodes`); "Compare side
+by side" shows both trees and what the character would get from the guide's passives. Nothing is
+saved. Test it with real PoB: `--self-test --tree` (with `--character` / `--guide`).
+
 Files:
 - `pob/bridge.lua`: the headless bridge, adapted from PoB's MIT-licensed
   `src/HeadlessWrapper.lua` v2.69.0.
