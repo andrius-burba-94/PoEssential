@@ -1,0 +1,34 @@
+# Weekly update pull requests for libraries and the workflows' actions, grouped so they don't
+# flood the repo. Security fixes come separately, as soon as a problem is known (repo setting).
+# Updates change no app version, so merging them never releases anything by itself.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /overlay
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      overlay-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Electron major versions change the runtime under the app: update those by hand.
+      - dependency-name: electron
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: npm
+    directory: /importer
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      importer-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
