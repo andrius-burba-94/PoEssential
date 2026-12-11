@@ -15,7 +15,8 @@ function inflateCapped(bytes: Uint8Array, raw: boolean): Uint8Array {
   const inf = new Inflate(raw ? { raw: true } : {});
   const keep = inf.onData.bind(inf);
   let total = 0;
-  inf.onData = (chunk: Uint8Array) => {
+  // pako 3 types its chunks as Uint8Array<ArrayBuffer> (not shared memory).
+  inf.onData = (chunk: Uint8Array<ArrayBuffer>) => {
     total += chunk.length;
     if (total > MAX_XML_BYTES) throw new TooLarge();
     keep(chunk);
