@@ -115,14 +115,15 @@ player's PoB install:
 
 ### Approving new PoB releases
 
-`.github/workflows/pob-engine.yml` runs every 6 hours. When PoB has a release that isn't
-approved yet:
+`.github/workflows/pob-engine.yml` runs every 6 hours, for both games: Path of Building
+Community (PoE1, `pob/engines.json`) and Path of Building (PoE2, the PathOfBuilding-PoE2
+repository, `pob/engines-poe2.json`). For each game whose latest release isn't approved yet:
 
-1. **check** runs `electron . --engine-check <tag>`: installs the release as players would,
-   loads the five test builds and compares the example items. This job runs code from outside
+1. **check** runs `electron . --game <poe1|poe2> --engine-check <tag>`: installs the release as
+   players would, loads that game's test builds and compares its example items. This job runs code from outside
    the repo, so it has read-only permissions, no secrets and no stored git credentials.
 2. **propose** recomputes the release's manifest hash itself (it uses only the "passed" flag
-   from the check) and opens a pull request adding the version to `pob/engines.json`.
+   from the check) and opens a pull request adding the version to that game's list.
 3. If the check fails, an issue is opened and players stay on the last approved version.
 
 **Nothing reaches players until you merge that pull request.** Merging triggers
@@ -138,7 +139,9 @@ The managed engine runs PoB in a sandbox (`pob/bridge.lua`): no `os.execute`, `i
 `package.loadlib`, FFI, sockets or curl, and no writing or deleting files. PoB's network
 libraries aren't downloaded.
 
-Run the check locally: `npm run engine-check -- v2.70.0` (or without a tag for PoB's latest).
+Run it by hand from the Actions page (pick the game, and optionally a tag), or locally:
+`npm run engine-check -- v2.70.0` (add `--game poe2` for PoE2; without a tag, PoB's latest).
+Merging an approval publishes both signed lists (`pob-engines.json`, `pob-engines-poe2.json`).
 
 ## One-time setup for public releases
 
