@@ -44,20 +44,31 @@ const GEAR = new Set([...ARMOUR, ...WEAPONS, "Ring", "Amulet", "Belt", "Quiver"]
 const DEFENCE_TAGS = ["str_armour", "dex_armour", "int_armour", "str_dex_armour", "str_int_armour", "dex_int_armour", "str_dex_int_armour"];
 /** Bases with special implicits or that never drop normally: no "similar" ladder for these. */
 const OFF_LADDER = ["atlas_base_type", "demigods"];
+/**
+ * PoE2's datamined Verisium variants ("Runeforged Steeltoe Boots", "Runemastered Torment Club"):
+ * the game's filter parser doesn't know these names and refuses the whole filter over one of them.
+ * Most carry the "runeforged" tag; a few don't, so the name prefix counts too.
+ */
+const VERISIUM_NAME = /^Rune(forged|mastered) /;
+
+/** Whether a filter may name this base in `BaseType`. */
+const filterable = (name: string, b: BaseInfo) => !b.t.includes("runeforged") && !VERISIUM_NAME.test(name);
 
 /**
  * The game's base name for a PoB base name. PoB writes some bases with a suffix the game
  * doesn't use, e.g. "Two-Toned Boots (Armour/Evasion)" for "Two-Toned Boots".
+ * Undefined for names a filter can't use.
  */
 export function gameBaseName(name: string, bases: Record<string, BaseInfo>): string | undefined {
-  if (bases[name]) return name;
+  const known = (n: string) => !!bases[n] && filterable(n, bases[n]!);
+  if (known(name)) return name;
   const plain = name.replace(/\s*\([^)]*\)\s*$/, "");
-  return bases[plain] ? plain : undefined;
+  return known(plain) ? plain : undefined;
 }
 
 /** Which ladder a base belongs to (same class, and same defence type for armour), if any. */
 export function ladderKey(name: string, b: BaseInfo): string | undefined {
-  if (OFF_LADDER.some((t) => b.t.includes(t))) return undefined;
+  if (!filterable(name, b) || OFF_LADDER.some((t) => b.t.includes(t))) return undefined;
   if (ARMOUR.has(b.c)) {
     const d = b.t.find((t) => DEFENCE_TAGS.includes(t));
     return d ? `${b.c}|${d}` : undefined;

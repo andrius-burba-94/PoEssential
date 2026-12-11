@@ -90,6 +90,25 @@ test("PoE2's loot filter holds a copy of the base filter instead of importing it
   }
 });
 
+test("PoE2's loot filter leaves out Runeforged bases, which the game's filter parser refuses", () => {
+  setImporterGame("poe2");
+  try {
+    const bases = gameData().bases;
+    assert.ok(bases["Runeforged Steeltoe Boots"], "the data still has the Verisium variants");
+    const plan = planFilter({ bases: ["Steeltoe Boots", "Runeforged Steeltoe Boots"], uniques: [] }, bases, 2);
+    assert.deepEqual(plan.exact, ["Steeltoe Boots"]);
+    assert.deepEqual(plan.unknown, ["Runeforged Steeltoe Boots"]);
+    assert.ok(plan.similar.length > 0);
+    for (const n of [...plan.exact, ...plan.similar]) assert.ok(!/^Rune(forged|mastered) /.test(n), n);
+    // Every base at once, untagged variants included ("Runeforged Warden Bow" has no runeforged tag).
+    const all = planFilter({ bases: Object.keys(bases), uniques: [] }, bases, 2);
+    assert.ok(all.exact.length > 500);
+    assert.ok(![...all.exact, ...all.similar].some((n) => /^Rune(forged|mastered) /.test(n)));
+  } finally {
+    setImporterGame("poe1");
+  }
+});
+
 test("game profiles point at each game's own Path of Building and folders", () => {
   assert.equal(game().id, "poe1");
   assert.equal(GAMES.poe2.pobRepo, "PathOfBuildingCommunity/PathOfBuilding-PoE2");
