@@ -931,6 +931,13 @@ async function selfTest(): Promise<void> {
   log.push({ shot: mOut });
   openSettings();
   await new Promise<void>((r) => settings!.webContents.once("did-finish-load", () => setTimeout(r, 600)));
+  // Item pictures download on first use (a fresh cache here): wait until they stop arriving.
+  for (let last = -1, same = 0, t = Date.now(); Date.now() - t < 12_000 && same < 3; ) {
+    await new Promise((r) => setTimeout(r, 500));
+    const n = Number(await settings!.webContents.executeJavaScript('document.querySelectorAll(".gslot.has-art").length'));
+    same = n === last ? same + 1 : 0;
+    last = n;
+  }
   const sImg = await settings!.webContents.capturePage();
   const sOut = join(shots, "settings.png");
   writeFileSync(sOut, sImg.toPNG());
