@@ -2,11 +2,13 @@ import { app } from "electron";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
+import { appConfig } from "./config.js";
 import type { SettingsStore } from "./store.js";
+import { applyChoice, decideUpdate, readUpdatePrefs, writeUpdatePrefs, type UpdateChoice } from "./updatePrefs.js";
 
 /**
  * The installed app's shell: start with Windows, and app updates (electron-updater, from the
- * releases repo in app-config.json). Run from source, both are off.
+ * releases repo in app-config.json; the player approves each one). Run from source, both are off.
  */
 
 /** Registry name of the "start with Windows" entry (the uninstaller removes it by this name). */
@@ -15,10 +17,17 @@ export const LOGIN_ITEM_NAME = "PoEssential";
 export const HIDDEN_ARG = "--hidden";
 
 export interface UpdateState {
-  state: "off" | "idle" | "checking" | "downloading" | "ready" | "error";
+  /** available: found, waiting for the player (asked, skipped or "remind me later"). */
+  state: "off" | "idle" | "checking" | "available" | "downloading" | "ready" | "error";
   version?: string;
   progress?: number;
   message?: string;
+  /** The player chose "Skip this version" for this one. */
+  skipped?: boolean;
+  /** Restarts into it once downloaded ("Install now"), or installs when PoEssential closes ("Not now"). */
+  when?: "now" | "on-quit";
+  /** The release's page (what's new). */
+  notesUrl?: string;
 }
 
 export interface ShellState {
@@ -94,13 +103,33 @@ type Updater = {
   logger: unknown;
   on(event: string, cb: (...args: unknown[]) => void): void;
   checkForUpdates(): Promise<unknown>;
-  quitAndInstall(): void;
+  downloadUpdate(): Promise<unknown>;
+  quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
 };
 let updater: Updater | undefined;
+let log: (event: string, detail?: unknown) => void = () => undefined;
+const prefsFile = () => join(app.getPath("userData"), "update.json");
 
-/** Starts update checks (on launch and every 6 hours) when the build has an update feed. */
-export function startUpdates(log: (event: string, detail?: unknown) => void, onChange: () => void): void {
+function setUpdate(s: UpdateState): void {
+  update = s;
+  notify();
+}
+
+/** The GitHub release page of a version (its notes), when the build has a releases repo. */
+function notesUrl(version: string): string | undefined {
+  const repo = appConfig().releasesRepo;
+  return repo ? `https://github.com/${repo}/releases/tag/v${encodeURIComponent(version)}` : undefined;
+}
+
+/**
+ * Starts update checks (on launch and every 6 hours) when the build has an update feed: the
+ * latest GitHub release of the releases repo (electron-updater reads its latest.yml). Nothing is
+ * downloaded until the player says so: `ask` is called to show the question, unless they skipped
+ * this version, asked to be reminded later, or already answered "Not now".
+ */
+export function startUpdates(logTo: (event: string, detail?: unknown) => void, onChange: () => void, ask: (version: string) => void): void {
   notify = onChange;
+  log = logTo;
   // electron-builder writes app-update.yml only when the build was given a releases repo.
   if (!app.isPackaged || !existsSync(join(process.resourcesPath, "app-update.yml"))) return;
   try {
@@ -111,24 +140,41 @@ export function startUpdates(log: (event: string, detail?: unknown) => void, onC
     return;
   }
   const u = updater;
-  u.autoDownload = true;
-  u.autoInstallOnAppQuit = true;
+  u.autoDownload = false;
+  u.autoInstallOnAppQuit = false;
   u.logger = null;
-  const set = (s: UpdateState) => {
-    update = s;
-    notify();
-  };
-  u.on("checking-for-update", () => set({ ...update, state: update.state === "ready" ? "ready" : "checking" }));
-  u.on("update-not-available", () => set({ state: "idle" }));
-  u.on("update-available", (info) => set({ state: "downloading", version: (info as { version?: string }).version, progress: 0 }));
-  u.on("download-progress", (p) => set({ ...update, state: "downloading", progress: ((p as { percent?: number }).percent ?? 0) / 100 }));
+  // A found update stays on screen while a later check runs.
+  const found = () => update.state === "available" || update.state === "downloading" || update.state === "ready";
+  u.on("checking-for-update", () => {
+    if (!found()) setUpdate({ state: "checking" });
+  });
+  u.on("update-not-available", () => {
+    if (!found()) setUpdate({ state: "idle" });
+  });
+  u.on("update-available", (info) => {
+    const version = (info as { version?: string }).version;
+    if (!version) return;
+    // Already downloading or downloaded (the 6-hourly check finds it again).
+    if ((update.state === "downloading" || update.state === "ready") && update.version === version) return;
+    const prefs = readUpdatePrefs(prefsFile());
+    const decision = decideUpdate(version, prefs, Date.now());
+    log("update-available", { version, decision });
+    setUpdate({ state: "available", version, skipped: prefs.skipped === version, notesUrl: notesUrl(version) });
+    if (decision === "download") download("on-quit");
+    else if (decision === "ask") ask(version);
+  });
+  u.on("download-progress", (p) => {
+    setUpdate({ ...update, state: "downloading", progress: ((p as { percent?: number }).percent ?? 0) / 100 });
+  });
   u.on("update-downloaded", (info) => {
-    set({ state: "ready", version: (info as { version?: string }).version });
-    log("update-downloaded", update.version);
+    setUpdate({ ...update, state: "ready", version: (info as { version?: string }).version ?? update.version, progress: undefined });
+    log("update-downloaded", { version: update.version, when: update.when });
+    if (update.when === "now") u.quitAndInstall(true, true);
   });
   u.on("error", (err) => {
     log("update-error", String(err));
-    set({ state: "error", message: "Couldn't check for updates. It tries again later." });
+    const message = update.state === "downloading" ? "Couldn't download the update. It tries again later." : "Couldn't check for updates. It tries again later.";
+    setUpdate({ ...update, state: "error", message });
   });
   update = { state: "idle" };
   const check = () => void u.checkForUpdates().catch(() => undefined);
@@ -136,7 +182,39 @@ export function startUpdates(log: (event: string, detail?: unknown) => void, onC
   setInterval(check, 6 * 60 * 60 * 1000).unref?.();
 }
 
-/** Restarts into the downloaded update. */
+/** Downloads the found version: "now" restarts into it when done, "on-quit" installs it when PoEssential closes. */
+function download(when: "now" | "on-quit"): void {
+  const u = updater;
+  if (!u || !update.version) return;
+  // Either way it installs on quit, so a player who quits before it's done still gets it.
+  u.autoInstallOnAppQuit = true;
+  if (update.state === "ready") {
+    setUpdate({ ...update, when });
+    if (when === "now") u.quitAndInstall(true, true);
+    return;
+  }
+  const already = update.state === "downloading";
+  setUpdate({ ...update, state: "downloading", when, progress: already ? update.progress : 0 });
+  if (!already) void u.downloadUpdate().catch(() => undefined);
+}
+
+/** The player's answer to "A new version is available" (from the prompt, or Settings' button). */
+export function answerUpdate(choice: UpdateChoice): void {
+  const version = update.version;
+  if (!updater || !version || !["available", "downloading", "ready", "error"].includes(update.state)) return;
+  writeUpdatePrefs(prefsFile(), applyChoice(readUpdatePrefs(prefsFile()), version, choice, Date.now()));
+  log("update-choice", { version, choice });
+  if (choice === "install") download("now");
+  else if (choice === "later") download("on-quit");
+  else setUpdate({ ...update, skipped: choice === "skip" });
+}
+
+/** What the prompt shows: the found version (while it's still waiting for an answer). */
+export function pendingUpdate(): { version: string; current: string; notesUrl?: string } | undefined {
+  return update.state === "available" && update.version ? { version: update.version, current: app.getVersion(), notesUrl: update.notesUrl } : undefined;
+}
+
+/** Settings' button: install the found update now (downloads it first if needed, then restarts). */
 export function installUpdate(): void {
-  if (update.state === "ready") updater?.quitAndInstall();
+  answerUpdate("install");
 }

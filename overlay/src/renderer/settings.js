@@ -543,18 +543,23 @@ function renderShell(sh) {
   const line = $("update-line");
   line.textContent =
     u.state === "ready"
-      ? `PoEssential ${u.version} is ready to install.`
+      ? `PoEssential ${u.version} is ready. It installs when PoEssential closes, or restart now.`
       : u.state === "downloading"
-        ? `Downloading PoEssential ${u.version ?? "update"}… ${Math.round((u.progress ?? 0) * 100)}%`
-        : u.state === "checking"
+        ? `Downloading PoEssential ${u.version ?? "update"}… ${Math.round((u.progress ?? 0) * 100)}%${u.when === "now" ? " · restarts when done" : ""}`
+        : u.state === "available"
+          ? `PoEssential ${u.version} is available (you have ${sh.version})${u.skipped ? " · skipped" : ""}.`
+          : u.state === "checking"
           ? `PoEssential ${sh.version} · checking for updates…`
           : u.state === "error"
             ? `PoEssential ${sh.version} · ${u.message}`
             : u.state === "idle"
               ? `PoEssential ${sh.version} is up to date.`
               : `PoEssential ${sh.version}${sh.packaged ? "" : " (run from source)"}`;
-  line.className = `status ${u.state === "ready" ? "ok" : ""}`;
-  $("update-install").hidden = u.state !== "ready";
+  line.className = `status ${u.state === "ready" || u.state === "available" ? "ok" : ""}`;
+  // Found but not wanted yet (asked later, skipped, or a failed download): install from here.
+  const canInstall = u.state === "ready" || u.state === "available" || (u.state === "error" && !!u.version);
+  $("update-install").hidden = !canInstall;
+  $("update-install").textContent = u.state === "ready" ? "Restart to update" : "Install update";
   $("foot-version").textContent = u.state === "ready" ? `PoEssential ${u.version} is ready · restart in Settings` : `PoEssential ${sh.version}`;
 }
 

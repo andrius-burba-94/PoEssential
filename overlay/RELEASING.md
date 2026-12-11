@@ -59,8 +59,7 @@ merge it. That's all: the merge to `main` starts `.github/workflows/release.yml`
 2. tests and builds the installer (kept as a workflow artifact too),
 3. creates release `vX.Y.Z` (and with it the tag, on the merged commit) and uploads the installer,
    `PoEssential-Setup.exe` (the README's always-newest link), the blockmap and `latest.yml` in
-   one go. Installed apps then update themselves (they download in the background and install on
-   restart, or when the player clicks "Restart to update" in Settings).
+   one go. Installed apps then offer the update (see "App updates" below).
 
 Pushing a tag by hand (`git tag v1.2.3`, `git push origin v1.2.3`) still releases that version,
 and re-running a run replaces its release's files. Run from the Actions page, the workflow only
@@ -69,6 +68,29 @@ builds.
 Installers aren't code-signed yet, so Windows SmartScreen shows "Windows protected your PC"
 (More info → Run anyway). Signing (for example Azure Trusted Signing) removes that; set it up in
 electron-builder's `win.azureSignOptions` before a wide release.
+
+## App updates
+
+Installed apps check the releases repo's latest release (`latest.yml`, via electron-updater) at
+start and every 6 hours, and download nothing until the player says so. A new version opens a
+small "Update available" window (`src/renderer/update.html`), held back while Path of Exile is
+in front:
+
+- **Install now:** downloads it, then restarts PoEssential into it (a silent install).
+- **Not now:** downloads it in the background; it installs the next time PoEssential closes
+  (Quit in the tray), or straight away with "Restart to update" in Settings › App.
+- **Ask me later** (or closing the window): asks again after a day.
+- **Skip this version:** never asks about this version again; the next one asks as usual.
+
+The answers live in `%APPDATA%\PoEssential\update.json` (both games). Settings › App › Updates
+can always install a version that was skipped or put off. The logic is in `src/main/appShell.ts`
+and `src/main/updatePrefs.ts`.
+
+Running a newer installer by hand also updates in place, with no need to uninstall first: it
+closes the running app, removes the old version's files and installs the new one, and the
+settings in `%APPDATA%` are kept. Keep the same "for me / for everyone" choice and folder as
+before (the defaults), or the old copy stays where it was. Its Options page is shown again, so
+"start with Windows" and the desktop shortcut follow what's ticked there.
 
 ## The managed Path of Building engine
 

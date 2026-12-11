@@ -1,6 +1,6 @@
 // Design preview: serves src/renderer over http with mock bridges (preview/*.js), so the pages
 // can be opened in a normal browser at any size. Not part of the app.
-//   npm run preview            -> http://localhost:5178/settings.html, /overlay.html?case=keep, /chooser.html
+//   npm run preview            -> http://localhost:5178/settings.html, /overlay.html?case=keep, /chooser.html, /update.html
 //   PORT=5200 npm run preview
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const here = fileURLToPath(new URL(".", import.meta.url));
 const roots = { "/preview/": resolve(here, "../preview"), "/": resolve(here, "../src/renderer") };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json" };
-const MOCKS = { "settings.html": "mock-settings.js", "overlay.html": "mock-overlay.js", "chooser.html": "mock-chooser.js" };
+const MOCKS = { "settings.html": "mock-settings.js", "overlay.html": "mock-overlay.js", "chooser.html": "mock-chooser.js", "update.html": "mock-update.js" };
 
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
