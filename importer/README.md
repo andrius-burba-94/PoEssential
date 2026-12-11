@@ -83,7 +83,7 @@ fits, best first:
 
 | Module | What it does |
 |---|---|
-| `scripts/build-guide-data.ts` | PoE2 only, after `build-data.ts --game poe2`: `data/generated-poe2/guide-data.json` for guide imports (passive string ids -> PoB ids from GGG's tree export; classes, gems and unique bases from the newest approved Path of Building (PoE2); RePoE mod texts, base metadata paths and implicits). Run when a league or approved PoB version changes. |
+| `scripts/build-guide-data.ts` | PoE2 only, after `build-data.ts --game poe2`: `data/generated-poe2/guide-data.json` for guide imports (passive string ids -> PoB ids from GGG's tree export, at the release tag matching the approved PoB's newest tree, e.g. PoB tree `0_5` -> tag `0.5.5`, never the export's `main` branch, which can run ahead to the next game version; classes, gems and unique bases from the newest approved Path of Building (PoE2); RePoE mod texts, base metadata paths and implicits). Run when a league or approved PoB version changes; `--tree-tag <tag>` picks another export release. |
 | `scripts/build-data.ts` | Builds `data/generated/*.json` from RePoE (stat texts with trade ids, about 5,600 affixes with tiers, spawn tags and bench crafts, bases, item classes). Run once per league: `npm run data -- --refresh`. Strips the game's `[Link\|Text]` markup. |
 | `src/stats/normalize.ts` | Matches mod text to stats. Tells local from global stats by item class ("+# to Armour" on a body armour vs a belt), finds bases of magic items, resolves PoB `(min-max)` rolls and Ctrl+Alt+C ranges, and reads "reduced" as negative. Unknown lines fall back to `text:` keys. |
 | `src/stats/pseudo.ts` | Totals: life (including Str/2), mana, elemental, all and per-element resistances, and attributes. |

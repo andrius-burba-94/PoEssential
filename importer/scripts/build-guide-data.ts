@@ -3,11 +3,14 @@
  * guides), on top of build-data.ts --game poe2. Run after it, once per league:
  *   npx tsx scripts/build-guide-data.ts            (downloads missing sources into data/repoe-poe2/)
  *   npx tsx scripts/build-guide-data.ts --refresh  (downloads them again)
+ *   ... --tree-tag 1.0.0                           (a different tree export release, see below)
  *
  * Sources:
  *  - GGG's PoE2 passive tree export (https://github.com/grindinggear/poe2-skilltree-export):
  *    the .build files name passives by string id ("evasion11"); Path of Building uses the numeric
- *    "skill" id. Also the jewel sockets and which ascendancy a node belongs to.
+ *    "skill" id. Also the jewel sockets and which ascendancy a node belongs to. Taken from the
+ *    newest release tag for PoB's tree version (PoB tree "0_5" -> tag "0.5.5"), never from main:
+ *    GGG pushes the next game version there (a preview) before the approved PoB knows its tree.
  *  - Path of Building (PoE2) at the approved version (overlay/pob/engines-poe2.json): its class
  *    table (classId / ascendancy ids as PoB reads them), gems (game ids, names, skill ids) and
  *    unique items (name -> base type).
@@ -30,7 +33,9 @@ const num = (t: string) => t.replace(/^v/, "").split(".").map(Number);
 const newer = (a: number[], b: number[]) => { for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0); return false; };
 const TAG = engines.engines.map((e) => e.tag).reduce((best, t) => (newer(num(t), num(best)) ? t : best));
 const POB = `https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/${TAG}`;
-const TREE_EXPORT = "https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/main/data.json";
+const TREE_REPO = "grindinggear/poe2-skilltree-export";
+const treeTagArg = process.argv.includes("--tree-tag") ? process.argv[process.argv.indexOf("--tree-tag") + 1] : undefined;
+if (process.argv.includes("--tree-tag") && !/^[\w.-]+$/.test(treeTagArg ?? "")) throw new Error("--tree-tag needs a release tag such as 1.0.0");
 
 async function cached(name: string, url: string): Promise<string> {
   const file = join(RAW, name);
@@ -44,6 +49,24 @@ async function cached(name: string, url: string): Promise<string> {
   return text;
 }
 
+// ---- Path of Building (PoE2): its newest tree version decides which tree export to use.
+const gameVersions = await cached(`pob-${TAG}/GameVersions.lua`, `${POB}/src/GameVersions.lua`);
+const treeVersions = [...(/treeVersionList\s*=\s*\{([^}]*)\}/.exec(gameVersions)?.[1] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1]!);
+const treeVersion = treeVersions.at(-1)!;
+
+/** The newest tree export release for PoB's tree version: "0_5" -> "0.5.5" (or --tree-tag). */
+async function treeExportTag(): Promise<string> {
+  if (treeTagArg) return treeTagArg;
+  const prefix = `${treeVersion.replace("_", ".")}.`;
+  const tags = (JSON.parse(await cached("poe2-skilltree-export-tags.json", `https://api.github.com/repos/${TREE_REPO}/tags?per_page=100`)) as { name: string }[])
+    .map((t) => t.name)
+    .filter((n) => n.startsWith(prefix) || n === prefix.slice(0, -1));
+  if (!tags.length) throw new Error(`${TREE_REPO} has no release for PoB's tree ${treeVersion}; pass --tree-tag <tag>.`);
+  return tags.sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1)!;
+}
+const TREE_TAG = await treeExportTag();
+const TREE_EXPORT = `https://raw.githubusercontent.com/${TREE_REPO}/${TREE_TAG}/data.json`;
+
 // ---- Passive tree: string id -> numeric id, jewel sockets, ascendancy nodes.
 interface ExportNode {
   id?: string;
@@ -51,7 +74,7 @@ interface ExportNode {
   ascendancyId?: string;
   isGenericAttribute?: boolean;
 }
-const treeExport = JSON.parse(await cached("poe2-skilltree-export.json", TREE_EXPORT)) as {
+const treeExport = JSON.parse(await cached(`poe2-skilltree-export-${TREE_TAG}.json`, TREE_EXPORT)) as {
   nodes: Record<string, ExportNode>;
   jewelSlots?: number[];
   classes?: { name: string; base_str: number; base_dex: number; base_int: number }[];
@@ -72,10 +95,7 @@ for (const n of Object.values(treeExport.nodes)) {
   if (n.isGenericAttribute) attributeNodes.push(n.skill);
 }
 
-// ---- Path of Building (PoE2): classes, tree version, gems, uniques.
-const gameVersions = await cached(`pob-${TAG}/GameVersions.lua`, `${POB}/src/GameVersions.lua`);
-const treeVersions = [...(/treeVersionList\s*=\s*\{([^}]*)\}/.exec(gameVersions)?.[1] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1]!);
-const treeVersion = treeVersions.at(-1)!;
+// ---- Path of Building (PoE2): classes, gems, uniques.
 const treeLua = await cached(`pob-${TAG}/tree-${treeVersion}.lua`, `${POB}/src/TreeData/${treeVersion}/tree.lua`);
 
 interface ClassDef {
@@ -144,7 +164,7 @@ for (const [path, b] of Object.entries(baseItems)) {
 
 mkdirSync(OUT, { recursive: true });
 const out = {
-  meta: { pob: TAG, treeVersion, tree: TREE_EXPORT, built: new Date().toISOString().slice(0, 10) },
+  meta: { pob: TAG, treeVersion, tree: TREE_EXPORT, treeTag: TREE_TAG, built: new Date().toISOString().slice(0, 10) },
   treeVersion,
   passiveIds,
   ascendancyNodes,
@@ -162,5 +182,5 @@ const text = JSON.stringify(out);
 writeFileSync(join(OUT, "guide-data.json"), text);
 console.log(
   `guide-data.json ${(text.length / 1024).toFixed(0)} KB: ${Object.keys(passiveIds).length} passives, ${classes.length} classes, ${gems.length} gems, ` +
-    `${Object.keys(uniqueBases).length} uniques, ${Object.keys(modTexts).length} mod texts, ${Object.keys(baseIds).length} bases (tree ${treeVersion}, PoB ${TAG})`,
+    `${Object.keys(uniqueBases).length} uniques, ${Object.keys(modTexts).length} mod texts, ${Object.keys(baseIds).length} bases (tree ${treeVersion}, PoB ${TAG}, tree export ${TREE_TAG})`,
 );

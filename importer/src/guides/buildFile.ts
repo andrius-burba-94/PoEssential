@@ -38,6 +38,9 @@ function slotFor(id: string, counters: { flask: number; charm: number }): string
   if (/^Weapon2$/i.test(s)) return "Weapon 1 Swap";
   if (/^Offhand1?$/i.test(s)) return "Weapon 2";
   if (/^Offhand2$/i.test(s)) return "Weapon 2 Swap";
+  // PoE2 1.0's third weapon set (the game's Weapon3/Offhand3 inventories).
+  if (/^Weapon3$/i.test(s)) return "Weapon 1 Set 3";
+  if (/^Offhand3$/i.test(s)) return "Weapon 2 Set 3";
   if (/^Helm\d?$/i.test(s)) return "Helmet";
   if (/^BodyArmour\d?$/i.test(s)) return "Body Armour";
   if (/^Gloves\d?$/i.test(s)) return "Gloves";

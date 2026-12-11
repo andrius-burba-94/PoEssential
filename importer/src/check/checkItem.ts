@@ -218,6 +218,10 @@ function evaluate(
 
 // ---- Which slots an item can go in ----
 
+// Every weapon set: main, swap and PoE2 1.0's third set (PoB-PoE2 0.25+: "Weapon 1 Set 3").
+const MAIN_HAND_SLOTS = ["Weapon 1", "Weapon 1 Swap", "Weapon 1 Set 3"];
+const OFFHAND_SLOTS = ["Weapon 2", "Weapon 2 Swap", "Weapon 2 Set 3"];
+
 const SLOT_BY_CLASS: Record<string, string[]> = {
   Ring: ["Ring 1", "Ring 2", "Ring 3"],
   Amulet: ["Amulet"],
@@ -226,17 +230,17 @@ const SLOT_BY_CLASS: Record<string, string[]> = {
   "Body Armour": ["Body Armour"],
   Gloves: ["Gloves"],
   Boots: ["Boots"],
-  Shield: ["Weapon 2", "Weapon 2 Swap"],
-  Quiver: ["Weapon 2", "Weapon 2 Swap"],
-  Buckler: ["Weapon 2", "Weapon 2 Swap"],
-  Focus: ["Weapon 2", "Weapon 2 Swap"],
+  Shield: OFFHAND_SLOTS,
+  Quiver: OFFHAND_SLOTS,
+  Buckler: OFFHAND_SLOTS,
+  Focus: OFFHAND_SLOTS,
 };
 
 export function slotsForItemClass(itemClass: string | undefined, available: string[]): string[] {
   if (!itemClass) return [];
   if (SLOT_BY_CLASS[itemClass]) return SLOT_BY_CLASS[itemClass]!.filter((s) => available.includes(s));
-  if (isOneHand(itemClass)) return ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"].filter((s) => available.includes(s));
-  if (isTwoHand(itemClass)) return ["Weapon 1", "Weapon 1 Swap"].filter((s) => available.includes(s));
+  if (isOneHand(itemClass)) return ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap", "Weapon 1 Set 3", "Weapon 2 Set 3"].filter((s) => available.includes(s));
+  if (isTwoHand(itemClass)) return MAIN_HAND_SLOTS.filter((s) => available.includes(s));
   // PoE2 charms have the class "UtilityFlask" but go in the charm slots.
   if (itemClass === "UtilityFlask" && available.some((s) => /^Charm \d$/.test(s))) return available.filter((s) => /^Charm \d$/.test(s));
   if (/Flask$/.test(itemClass)) return available.filter((s) => /^Flask \d$/.test(s));

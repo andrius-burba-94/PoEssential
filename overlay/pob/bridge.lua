@@ -247,7 +247,10 @@ function bridge.compare(itemText)
 	local itemsTab = build.itemsTab
 	local calcFunc = build.calcsTab:GetMiscCalculator()
 	local base = calcFunc({}, true)
-	local useSecond = itemsTab.activeItemSet and itemsTab.activeItemSet.useSecondWeaponSet
+	-- The weapon set PoB shows: PoB-PoE2 0.25+ keeps a number (1-3, PoE2 1.0 added a third set),
+	-- older PoB and PoE1 PoB a useSecondWeaponSet flag.
+	local activeSet = itemsTab.activeItemSet
+	local weaponSet = activeSet and (tonumber(activeSet.weaponSet) or (activeSet.useSecondWeaponSet and 2)) or 1
 	local results = {}
 	for slotName, slot in pairs(itemsTab.slots) do
 		-- Slots like Ring 3 or Graft 1 only exist for some builds; PoB hides them with shown().
@@ -257,7 +260,7 @@ function bridge.compare(itemText)
 			shown = (not okShown) or (v and true or false)
 		end
 		local okSlot = shown and not slot.nodeId and not slot.inactive
-			and (not slot.weaponSet or slot.weaponSet == (useSecond and 2 or 1))
+			and (not slot.weaponSet or slot.weaponSet == weaponSet)
 			and itemsTab:IsItemValidForSlot(item, slotName)
 		if okSlot then
 			local current = itemsTab.items[slot.selItemId]

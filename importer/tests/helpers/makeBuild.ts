@@ -4,6 +4,8 @@ export interface ItemSetSpec {
   title?: string;
   slots?: Record<string, number>;
   useSecondWeaponSet?: boolean;
+  /** Writes weaponSet="N" (PoB-PoE2 0.25+) instead of useSecondWeaponSet. */
+  weaponSet?: number;
 }
 
 export interface MakeBuildOptions {
@@ -48,7 +50,7 @@ export function makeBuildXml(o: MakeBuildOptions = {}): string {
       const slots = Object.entries(spec.slots ?? {})
         .map(([name, itemId]) => `<Slot name="${esc(name)}" itemId="${itemId}"/>`)
         .join("");
-      out.push(`<ItemSet id="${i + 1}"${titleAttr(spec.title)} useSecondWeaponSet="${spec.useSecondWeaponSet ? "true" : "false"}">${slots}</ItemSet>`);
+      out.push(`<ItemSet id="${i + 1}"${titleAttr(spec.title)} ${spec.weaponSet ? `weaponSet="${spec.weaponSet}"` : `useSecondWeaponSet="${spec.useSecondWeaponSet ? "true" : "false"}"`}>${slots}</ItemSet>`);
     });
   }
   out.push(`</Items>`);

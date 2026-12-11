@@ -474,6 +474,38 @@ your character's PoB numbers, e.g. "Full DPS 1.4M of the guide's 6.2M; Life 5.1k
   "PoE1 vs. PoE2" data split from the start if you might expand later.
 - Auto-updater (electron-updater / Tauri updater / Velopack for .NET).
 
+### 3.11 PoE2 1.0.0 (checked 2026-12-11)
+Where our PoE2 sources stood on 1.0.0's preview day:
+- **RePoE (PoE2):** still **0.5.5.10** (`https://repoe-fork.github.io/poe2/version.txt`; last
+  export 2026-11-19). A `--refresh` of `build-data.ts`/`build-art.ts` gave byte-identical data
+  (1,800 stats, 2,083 mods, 1,836 bases, 118 item classes; art: 3,049 bases and gems, 441
+  uniques), so nothing was committed. 1.0's new bases, mods and stat texts need a RePoE export
+  first; re-run both scripts with `--refresh` once `version.txt` says 1.0.
+- **GGG's tree export:** release tag **1.0.0** ("1.0.0 preview", 2026-12-11) is now on `main`.
+  Compared with 0.5.5: 5,422 passives (+638, -128 string ids; the 4,784 kept ids keep their
+  numbers), 68 jewel sockets (was 31), no `edges` key, and Duelist (Master at Arms, Knight) and
+  Shadow (Assassin, Infiltrator) get ascendancies.
+- **Path of Building (PoE2):** **v0.25.0** (2026-12-11) adds the 1.0 tree (`1_0`), Duelist and
+  Shadow, and a third weapon set. Not approved yet: we stay on v0.24.0 (tree `0_5`) until the
+  engine workflow tests and approves it.
+
+What we changed:
+- `build-guide-data.ts` read the tree export from `main`, so it would have mixed 1.0 passive ids
+  with PoB 0.24's 0.5 tree. It now uses the newest release tag for PoB's tree version (`0_5` ->
+  `0.5.5`; `1_0` -> `1.0.0` once v0.25.0 is approved), so guide-data stays in step with the
+  engine. Regenerated: same content as before (4,912 passives, 8 classes, 967 gems), meta now
+  names the tag. A trial run against v0.25.0 gives 5,422 passives, 10 classes and 971 gems.
+- Third weapon set: PoB-PoE2 0.25 names its slots `Weapon 1 Set 3` / `Weapon 2 Set 3` (sockets
+  `Weapon 1 Set 3 Jewel Socket N`) and saves `<ItemSet weaponSet="1|2|3">` instead of
+  `useSecondWeaponSet`. The importer reads both (`PobItemSet.weaponSet`), treats Set 3 slots as
+  alternate weapon slots, offers them to weapons, and maps the Build Planner's `Weapon3` /
+  `Offhand3`. `overlay/pob/bridge.lua` compares in the weapon set PoB shows (number or flag).
+- PoE2 item jewel sockets (`Ring 1 Jewel Socket 1`, already in PoB-PoE2 v0.24.0) now count as sockets in
+  their item, like PoE1's abyssal sockets.
+
+Still to do when RePoE exports 1.0: refresh the data, check new item classes and slots against
+`slots.ts` / `check/catalog.ts`, and copy a few 1.0 items into `importer/examples/items-poe2/`.
+
 ---
 
 ## 4. Suggested path

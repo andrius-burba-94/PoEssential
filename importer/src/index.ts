@@ -63,9 +63,12 @@ export {
   equippedItems,
   getLoadout,
   isAbyssalSlot,
+  isItemSocketSlot,
   isSwapSlot,
   isTreeJewelSlot,
+  mainWeaponSlot,
   parentSlot,
+  weaponSetOf,
   skillsInSlot,
   type EquippedEntry,
 } from "./slots.js";

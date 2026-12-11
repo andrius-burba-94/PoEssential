@@ -21,6 +21,7 @@ export function maxrollPlannerId(guideHtml: string): string | undefined {
 
 const SLOTS: Record<string, string> = {
   Weapon: "Weapon 1", Weapon2: "Weapon 1 Swap", Offhand: "Weapon 2", Offhand2: "Weapon 2 Swap",
+  Weapon3: "Weapon 1 Set 3", Offhand3: "Weapon 2 Set 3",
   Helm: "Helmet", BodyArmour: "Body Armour", Gloves: "Gloves", Boots: "Boots", Amulet: "Amulet",
   Ring: "Ring 1", Ring2: "Ring 2", Belt: "Belt", Flask1: "Flask 1", Flask2: "Flask 2",
   Charm1: "Charm 1", Charm2: "Charm 2", Charm3: "Charm 3",

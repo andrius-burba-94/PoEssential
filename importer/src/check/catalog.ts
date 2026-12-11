@@ -3,6 +3,7 @@ import { gameData, type GameData, type ModDef, type StatDef } from "../stats/dat
 import { statName } from "../stats/names.js";
 import { ONE_HAND, TWO_HAND } from "../stats/normalize.js";
 import { PSEUDO_STATS } from "../stats/pseudo.js";
+import { mainWeaponSlot } from "../slots.js";
 
 /**
  * What can go in a slot, for the slot editor: the base types, and every stat that can roll
@@ -40,10 +41,12 @@ const FLASKS = ["LifeFlask", "ManaFlask", "HybridFlask", "UtilityFlask"];
 
 /** Item class ids that fit a slot. */
 export function classesForSlot(slot: string): string[] {
-  const s = slot.replace(/ Swap$/, "");
+  const s = mainWeaponSlot(slot);
   const poe2 = currentGame() === "poe2";
   if (/^Ring \d$/.test(s)) return ["Ring"];
   if (/Abyssal Socket/.test(s)) return ["AbyssJewel"];
+  // PoE2: jewel sockets in an item ("Ring 1 Jewel Socket 1"), from uniques such as Sekhema's Resolve.
+  if (/ Jewel Socket \d+$/.test(s)) return ["Jewel"];
   if (/^Jewel/.test(s)) return ["Jewel", "AbyssJewel"];
   // PoE2: two flask slots (life, mana) and three charm slots (class "UtilityFlask").
   if (/^Flask \d$/.test(s)) return poe2 ? ["LifeFlask", "ManaFlask"] : FLASKS;

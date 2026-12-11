@@ -25,30 +25,56 @@ export const BASE_SLOTS = [
   "Flask 5",
 ] as const;
 
+/**
+ * The weapon set a weapon slot (or a socket in one) belongs to: 1 ("Weapon 1"), 2 ("Weapon 1 Swap",
+ * PoE1's "Weapon 1Swap Abyssal Socket 1") or 3 ("Weapon 1 Set 3", PoE2 1.0's third weapon set,
+ * PoB-PoE2 0.25+). Undefined for other slots.
+ */
+export function weaponSetOf(slot: string): 1 | 2 | 3 | undefined {
+  if (!/^Weapon [12]/.test(slot)) return undefined;
+  if (/^Weapon [12] ?Swap/.test(slot)) return 2;
+  if (/^Weapon [12] Set 3/.test(slot)) return 3;
+  return 1;
+}
+
+/** A slot of an alternate weapon set (weapon swap, or PoE2's third set). */
 export function isSwapSlot(slot: string): boolean {
-  return /^Weapon [12] ?Swap/.test(slot);
+  return (weaponSetOf(slot) ?? 1) > 1;
+}
+
+/** "Weapon 1 Swap" / "Weapon 2 Set 3" -> "Weapon 1" / "Weapon 2"; other slots unchanged. */
+export function mainWeaponSlot(slot: string): string {
+  return slot.replace(/^(Weapon [12])(?: ?Swap| Set 3)/, "$1");
 }
 
 export function isAbyssalSlot(slot: string): boolean {
   return / ?Abyssal Socket \d+$/.test(slot);
 }
 
+/** PoB's sockets inside an item: PoE1 abyssal sockets, PoE2 jewel sockets ("Ring 1 Jewel Socket 1"). */
+const ITEM_SOCKET = /^(.*?) ?(?:Abyssal|Jewel) Socket \d+$/;
+
+export function isItemSocketSlot(slot: string): boolean {
+  return ITEM_SOCKET.test(slot);
+}
+
 export function isTreeJewelSlot(slot: string): boolean {
   return /^Jewel \d+$/.test(slot);
 }
 
-/** The equipment slot a socket slot belongs to ("Weapon 1Swap Abyssal Socket 2" -> "Weapon 1 Swap"). */
+/** The equipment slot a socket slot belongs to ("Weapon 1Swap Abyssal Socket 2" -> "Weapon 1 Swap", "Ring 1 Jewel Socket 1" -> "Ring 1"). */
 export function parentSlot(slot: string): string {
-  const m = /^(.*?) ?Abyssal Socket \d+$/.exec(slot);
+  const m = ITEM_SOCKET.exec(slot);
   if (!m?.[1]) return slot;
   return m[1].replace(/^(Weapon [12])Swap$/, "$1 Swap");
 }
 
 function slotOrder(slot: string): number {
-  const base = parentSlot(slot).replace(/ Swap$/, "");
+  const base = mainWeaponSlot(parentSlot(slot));
   const idx = (BASE_SLOTS as readonly string[]).indexOf(base);
-  const swap = isSwapSlot(slot) ? 0.5 : 0;
-  const socket = isAbyssalSlot(slot) ? 0.25 : 0;
+  const set = weaponSetOf(slot) ?? 1;
+  const swap = set === 3 ? 0.7 : set === 2 ? 0.4 : 0;
+  const socket = isItemSocketSlot(slot) ? 0.2 : 0;
   if (idx >= 0) return idx + swap + socket;
   if (isTreeJewelSlot(slot)) return 100;
   return 50;
@@ -60,9 +86,9 @@ export interface EquippedEntry {
 }
 
 /**
- * Items the loadout equips, in display order. Weapon swap slots are included only when the
- * item set uses the second weapon set (or when includeSwap is set). Tree jewels come from the
- * loadout's passive tree, as "Jewel <nodeId>".
+ * Items the loadout equips, in display order. The first weapon set is always included; the
+ * swap set or PoE2's third set only when the item set shows it (or every set with includeSwap).
+ * Tree jewels come from the loadout's passive tree, as "Jewel <nodeId>".
  */
 export function equippedItems(
   build: PobBuild,
@@ -72,11 +98,11 @@ export function equippedItems(
   const set = build.itemSets.find((s) => s.id === loadout.itemSetId);
   const out: EquippedEntry[] = [];
   if (set) {
-    const swapOn = options.includeSwap ?? set.useSecondWeaponSet;
     for (const slot of Object.values(set.slots)) {
       const item = build.items[slot.itemId];
       if (!item) continue;
-      if (isSwapSlot(slot.name) && !swapOn) continue;
+      const ws = weaponSetOf(slot.name) ?? 1;
+      if (ws > 1 && !(options.includeSwap ?? ws === set.weaponSet)) continue;
       out.push({ slot: slot.name, item });
     }
   }

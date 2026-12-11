@@ -51,8 +51,9 @@ copyright line as above (Copyright (c) 2016 David Gowor).
 ## Path of Exile 2 passive tree
 
 `data/generated-poe2/guide-data.json` also uses Grinding Gear Games' official export of the PoE2
-passive tree for developers (https://github.com/grindinggear/poe2-skilltree-export): passive ids,
-jewel sockets and ascendancies. The data belongs to Grinding Gear Games.
+passive tree for developers (https://github.com/grindinggear/poe2-skilltree-export), at the
+release that matches Path of Building's tree: passive ids, jewel sockets and ascendancies. The
+data belongs to Grinding Gear Games.
 
 ## RePoE
 
