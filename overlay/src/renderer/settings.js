@@ -14,6 +14,7 @@ const rarityClass = (r) => ({ RARE: "rare", UNIQUE: "unique", RELIC: "unique", M
 const lv = (l) => (l.levelRange ? `Lv ${l.levelRange.min}${l.levelRange.max ? `–${l.levelRange.max}` : "+"}` : l.kind === "fallback" ? "item set" : "");
 
 $("brand-mark").append(svg("diamond", "icon brand"));
+$("about-mark").append(svg("diamond", "icon brand"));
 $("start-icon-guide").append(svg("book", "icon start-svg"));
 $("start-icon-char").append(svg("person", "icon start-svg"));
 $("start-icon-list").append(svg("list", "icon start-svg"));
@@ -23,7 +24,7 @@ $("settings-close").append(svg("remove", "icon"));
 $("sets-close").append(svg("remove", "icon"));
 $("skills-close").append(svg("remove", "icon"));
 
-// ---- Settings dialog: everything that isn't needed every day, in five sections.
+// ---- Settings dialog: everything that isn't needed every day, in six sections.
 const settingsDialog = $("settings-dialog");
 const modalTabs = [...settingsDialog.querySelectorAll(".modal-tab")];
 function showPane(name) {
@@ -560,6 +561,7 @@ function renderShell(sh) {
   const canInstall = u.state === "ready" || u.state === "available" || (u.state === "error" && !!u.version);
   $("update-install").hidden = !canInstall;
   $("update-install").textContent = u.state === "ready" ? "Restart to update" : "Install update";
+  $("about-version").textContent = sh.version;
   $("foot-version").textContent = u.state === "ready" ? `PoEssential ${u.version} is ready · restart in Settings` : `PoEssential ${sh.version}`;
 }
 
@@ -1306,6 +1308,6 @@ function renderArtSetting(a) {
   $("item-art").checked = a.enabled && a.available;
   $("item-art").disabled = !a.available;
   $("item-art-hint").textContent = a.available
-    ? "Each picture is downloaded once from Grinding Gear Games' image server and kept on this PC."
-    : `Not available for ${gameInfo.name} yet: its item pictures aren't on Grinding Gear Games' public image server.`;
+    ? `Each picture is downloaded once from ${a.host ?? "the image server"} and kept on this PC.`
+    : `Not available for ${gameInfo.name} yet.`;
 }

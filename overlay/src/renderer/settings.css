@@ -366,6 +366,18 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 .gslot.unique { border-color: #5a3d22; }
 .gslot.rare { border-color: #4f4a24; }
 .gslot.magic { border-color: #2f2f58; }
+/* The slot a hovered gem group is socketed in: a bright gold frame with a glow, clear at a
+   glance from across the gear grid (after the rarity tints, so it wins over them). */
+.gslot.linked {
+  border-color: #f2d38c;
+  background: radial-gradient(ellipse at 50% 55%, rgb(120 88 40 / 0.55), rgb(20 14 6 / 0.92) 78%), #0c0905;
+  box-shadow: 0 0 0 1px #f2d38c, 0 0 14px 2px rgb(242 196 110 / 0.55), inset 0 0 22px rgb(242 190 100 / 0.35);
+  z-index: 1;
+}
+.gslot.linked::after { border-color: rgb(255 230 170 / 0.35); }
+.gslot.linked .gslot-name { color: #f6e7c1; }
+.gslot.linked .gslot-glyph { opacity: 0.5; stroke: #e8c983; }
+.gslot.linked .gslot-art { filter: drop-shadow(0 0 8px rgb(242 196 110 / 0.45)) drop-shadow(0 6px 8px rgb(0 0 0 / 0.85)) brightness(1.15); }
 
 .gear-empty {
   position: absolute;
@@ -513,8 +525,28 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 .modal-tab:hover { color: var(--text); }
 .modal-tab[aria-selected="true"] { color: #f6e7c1; background: linear-gradient(90deg, #33281a, transparent); border-color: #4b3e2a; }
 .modal-tab:focus-visible { outline: 2px solid var(--select-line); outline-offset: -2px; }
-.modal-panes { min-height: 0; overflow-y: auto; padding: 8px 22px 20px; }
-.modal-pane[hidden] { display: none; }
+/* Every pane sits in the same grid cell; the hidden ones keep their space (invisible, out of the
+   accessibility tree), so the dialog is as tall as its tallest pane and keeps one size while
+   switching sections. It only scrolls on a window too small for that. */
+.modal-panes { min-height: 0; overflow-y: auto; padding: 8px 22px 20px; display: grid; }
+.modal-pane { grid-area: 1 / 1; min-width: 0; }
+.modal-pane[hidden] { display: block; visibility: hidden; }
+#settings-dialog { max-height: calc(100vh - 32px); }
+
+/* About */
+.about, .about[hidden] { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; }
+.about-head { display: flex; flex-direction: column; gap: 4px; }
+.about-head h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 700; font-size: 20px; color: var(--chrome); }
+.about-head .icon.brand { width: 16px; height: 16px; color: var(--frame-hi); }
+.about-version { font-family: var(--body); font-weight: 400; font-size: 15px; color: var(--note); }
+.about-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 18px; margin: 0; padding: 10px 0; border-block: 1px solid #2b251c; font-size: 14px; }
+.about-facts dt { color: var(--dim); }
+.about-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.about-sub { margin: 2px 0 0; font-family: var(--display); font-weight: 500; font-size: 15px; letter-spacing: 0.04em; color: var(--chrome); }
+.about-credits { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--note); line-height: 1.4; }
+.about a { color: #e8c983; text-decoration: underline; text-decoration-color: rgb(232 201 131 / 0.35); text-underline-offset: 3px; }
+.about a:hover { color: #fff0c4; text-decoration-color: currentColor; }
+.about a:focus-visible { outline: 2px solid var(--select-line); outline-offset: 2px; }
 .modal-pad { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px 20px; overflow-y: auto; }
 .setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 20px; padding: 14px 0; border-bottom: 1px solid #2b251c; }
 .setting:last-child { border-bottom: 0; }
@@ -752,7 +784,8 @@ button.gslot.more .gslot-item { color: var(--chrome); }
 /* Gems: their own picture in place of the socket diamond. */
 .gem { grid-template-columns: 18px minmax(0, 1fr) auto; }
 .gem-art { width: 18px; height: 18px; object-fit: contain; justify-self: center; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.8)); }
-@media (prefers-reduced-motion: reduce) { .gslot-art { transition: none; } }
+.gslot { transition: border-color 0.12s ease-out, box-shadow 0.12s ease-out, background 0.12s ease-out; }
+@media (prefers-reduced-motion: reduce) { .gslot-art, .gslot { transition: none; } }
 
 /* Layered pictures (flasks, some gems): the three layers stacked in one box. */
 .art-stack { display: block; }

@@ -5,8 +5,9 @@ import { knownArtPaths } from "@poe-build-checker/importer";
 
 /**
  * Item pictures for the settings window, served on the private scheme "poess-art:"
- * (poess-art://item/Rings/Ring6). Each picture is downloaded once from Grinding Gear Games'
- * public image server and kept on disk, so the app ships none of GGG's art.
+ * (poess-art://item/Rings/Ring6). Each picture is downloaded once and kept on disk, so the app
+ * ships none of GGG's art: PoE1's from Grinding Gear Games' public image server, PoE2's from
+ * poe2db.tw (GGG's server only has PoE2 art behind per-file hashed links, not by path).
  *
  * Only paths in the bundled index (importer data art.json) are ever fetched, only from the one
  * image host, at most two at a time, with a timeout. A missing picture (404) isn't asked for
@@ -15,16 +16,31 @@ import { knownArtPaths } from "@poe-build-checker/importer";
  */
 export const ART_SCHEME = "poess-art";
 
-/** Where each game's pictures come from. PoE2's own art isn't on that server (404). */
+const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
+
+/** Where each game's pictures come from (same Art/2DItems layout; PoE2's as WebP). */
 export const ART_SOURCES: Record<"poe1" | "poe2", ((path: string) => string) | undefined> = {
-  poe1: (path) => `https://web.poecdn.com/image/Art/2DItems/${path.split("/").map(encodeURIComponent).join("/")}.png`,
-  poe2: undefined,
+  poe1: (path) => `https://web.poecdn.com/image/Art/2DItems/${encodePath(path)}.png`,
+  poe2: (path) => `https://cdn.poe2db.tw/image/Art/2DItems/${encodePath(path)}.webp`,
+};
+
+/** Who serves each game's pictures, as the Settings hint names them. */
+export const ART_HOSTS: Record<"poe1" | "poe2", string> = {
+  poe1: "Grinding Gear Games' image server",
+  poe2: "poe2db.tw, a fan site (Grinding Gear Games' server doesn't offer PoE2 pictures by name)",
 };
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const TIMEOUT_MS = 15_000;
 const MISSING_RETRY_MS = 7 * 24 * 3600 * 1000;
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+
+/** The picture's type from its first bytes: only PNG and WebP are kept or served. */
+export function imageType(body: Buffer): "image/png" | "image/webp" | undefined {
+  if (body.subarray(0, 4).equals(PNG)) return "image/png";
+  if (body.length >= 12 && body.toString("latin1", 0, 4) === "RIFF" && body.toString("latin1", 8, 12) === "WEBP") return "image/webp";
+  return undefined;
+}
 
 type Fetch = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{ status: number; arrayBuffer(): Promise<ArrayBuffer> }>;
 
@@ -60,11 +76,12 @@ export class ItemArt {
   }
 
   /** Answers a poess-art://item/<path> request: the PNG, or a 404 the page shows an outline for. */
-  async handle(url: string): Promise<{ status: number; body?: Buffer }> {
+  async handle(url: string): Promise<{ status: number; body?: Buffer; type?: string }> {
     const path = this.pathOf(url);
     if (!path || !this.available()) return { status: 404 };
-    const png = await this.get(path);
-    return png ? { status: 200, body: png } : { status: 404 };
+    const body = await this.get(path);
+    const type = body && imageType(body);
+    return body && type ? { status: 200, body, type } : { status: 404 };
   }
 
   /** "poess-art://item/Rings/Ring6" -> "Rings/Ring6", only for paths in the bundled index. */
@@ -88,6 +105,7 @@ export class ItemArt {
   }
 
   private file(path: string): string {
+    // Named .png for both types (the cache is per game; the type is read from the bytes).
     return join(this.o.cacheDir, `${createHash("sha256").update(path).digest("hex").slice(0, 32)}.png`);
   }
 
@@ -120,7 +138,7 @@ export class ItemArt {
     const url = this.o.source?.(path);
     if (!url) return undefined;
     try {
-      const res = await this.o.fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { "User-Agent": this.o.userAgent, Accept: "image/png" } });
+      const res = await this.o.fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { "User-Agent": this.o.userAgent, Accept: "image/png, image/webp" } });
       if (res.status === 404) {
         this.missing[path] = (this.o.now ?? Date.now)();
         this.saveMissing();
@@ -128,7 +146,7 @@ export class ItemArt {
       }
       if (res.status !== 200) return undefined;
       const body = Buffer.from(await res.arrayBuffer());
-      if (body.length > MAX_BYTES || !body.subarray(0, 4).equals(PNG)) return undefined;
+      if (body.length > MAX_BYTES || !imageType(body)) return undefined;
       const tmp = `${file}.tmp`;
       writeFileSync(tmp, body);
       renameSync(tmp, file);
