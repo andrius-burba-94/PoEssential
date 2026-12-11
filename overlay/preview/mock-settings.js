@@ -55,6 +55,7 @@
     "Assassin's Garb": "Armours/BodyArmours/BodyDex2C", "Slink Gloves": "Armours/Gloves/GlovesDex4", "Two-Toned Boots": "Armours/Boots/TwoTonedBoots",
     Astramentis: "Amulets/Amulet36", "Vermillion Ring": "Rings/VermillionRing", "Two-Stone Ring": "Rings/TopazRuby", "Stygian Vise": "Belts/AbyssBelt",
     "Divine Life Flask": "Flasks/lifeflask11", "Quicksilver Flask": "Flasks/sprint", "Granite Flask": "Flasks/granite", "Jade Flask": "Flasks/evasionflask01",
+    "Crone Knife": "Weapons/OneHandWeapons/Daggers/Basetypes/Dagger02",
   };
   // ?jewels=N: N tree jewels in all (fills the second jewel row and the "+N more" cell).
   for (let i = slots.filter((x) => x.slot.startsWith("Jewel")).length; i < Number(q.get("jewels") ?? 0); i++) slots.push({ slot: `Jewel ${50000 + i}`, item: i % 2 ? "Crimson Jewel" : "Medium Cluster Jewel", rarity: "RARE", target: target([], []) });

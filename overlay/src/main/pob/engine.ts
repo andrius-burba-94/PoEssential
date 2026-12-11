@@ -228,21 +228,28 @@ export class PobEngine {
     return this.request<TreeSpec>("bridge.treeSpec", [], 30_000);
   }
 
-  treeToggle(nodeId: number): Promise<TreeSpec> {
-    return this.request<TreeSpec>("bridge.treeToggle", [nodeId], 30_000);
+  /** set (PoE2): 0 normal points, 1-3 into weapon set I-III. */
+  treeToggle(nodeId: number, set = 0): Promise<TreeSpec> {
+    return this.request<TreeSpec>("bridge.treeToggle", [nodeId, set], 30_000);
   }
 
   treeReset(): Promise<TreeSpec> {
     return this.request<TreeSpec>("bridge.treeReset", [], 30_000);
   }
 
-  treeHover(nodeId: number): Promise<TreeHover> {
-    return this.request<TreeHover>("bridge.treeHover", [nodeId], 20_000);
+  treeHover(nodeId: number, set = 0): Promise<TreeHover> {
+    return this.request<TreeHover>("bridge.treeHover", [nodeId, set], 20_000);
   }
 
   /** Stats with exactly these passives (a JSON list, so any length passes as one argument). */
-  treeWhatIf(ids: number[]): Promise<{ ok: boolean; error?: string; base?: PobStats; stats?: PobStats }> {
-    return this.request("bridge.treeWhatIfJson", [JSON.stringify(ids)], 30_000);
+  /** sets (PoE2): the other tree's weapon set passives, node id -> set 1-3. */
+  treeWhatIf(ids: number[], sets?: Record<string, number>): Promise<{ ok: boolean; error?: string; base?: PobStats; stats?: PobStats }> {
+    return this.request("bridge.treeWhatIfJson", [JSON.stringify(sets ? { ids, sets } : ids)], 30_000);
+  }
+
+  /** Which weapon set PoB calculates with (PoE2): 1-3, or 0 for the build's own. */
+  treeWeaponSet(set: number): Promise<TreeSpec> {
+    return this.request<TreeSpec>("bridge.treeWeaponSet", [set], 30_000);
   }
 
   stop(): void {
@@ -281,7 +288,17 @@ export interface TreeSpec {
   className?: string;
   ascendancy?: string;
   allocated?: number[];
-  points?: { used?: number; ascendancy?: number };
+  /**
+   * PoB's count. PoE2 adds the weapon set passives per set (I, II, III), the normal points
+   * (used minus those), the weapon set points the build has and how many sets it can use.
+   */
+  points?: { used?: number; ascendancy?: number; normal?: number; weaponSets?: number[]; weaponSetMax?: number; weaponSetCount?: number };
+  /** PoE2: the allocated weapon set passives, by set ("1", "2", "3"). */
+  weaponSets?: Record<string, number[]>;
+  /** PoE2's PoB: passives can go into weapon sets. */
+  weaponSetsOn?: boolean;
+  /** The weapon set PoB calculates with (its weapons and its weapon set passives). */
+  activeWeaponSet?: number;
   mainSkill?: string;
   stats?: PobStats;
 }
@@ -294,6 +311,10 @@ export interface TreeHover {
   ok: boolean;
   error?: string;
   alloc?: boolean;
+  /** PoE2, allocated: 0 a normal point, 1-3 weapon set I-III. */
+  allocMode?: number;
+  /** Why it can't be allocated (or removed) with the chosen set, as PoB's tree says it. */
+  blocked?: string;
   reachable?: boolean;
   pathLength?: number;
   /** The passives on the way to it, or (allocated) those that come off with it. */

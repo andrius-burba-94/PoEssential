@@ -109,3 +109,23 @@
 .tree-window-page .tree-bar > * { -webkit-app-region: no-drag; }
 .tree-window-page .tree-title { -webkit-app-region: drag; }
 .tree-window[hidden] { display: none; }
+
+/* ---- PoE2 weapon set passives: set I red, set II green, set III blue (as in game and PoB) */
+.swatch.set1 { background: #e8506a; box-shadow: 0 0 0 1.5px #ffd3da; }
+.swatch.set2 { background: #5fe048; box-shadow: 0 0 0 1.5px #dcffd2; }
+.swatch.set3 { background: #4aa6ff; box-shadow: 0 0 0 1.5px #d6ebff; }
+.tree-tip-type.set1 { color: #f08a9c; }
+.tree-tip-type.set2 { color: #8fea7e; }
+.tree-tip-type.set3 { color: #8cc6ff; }
+.tree-wset-counts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; font-size: 14px; color: var(--note); }
+.tree-wset-count b { font-family: var(--display); font-weight: 700; margin-right: 2px; }
+.tree-wset-count.set1 b { color: #f08a9c; }
+.tree-wset-count.set2 b { color: #8fea7e; }
+.tree-wset-count.set3 b { color: #8cc6ff; }
+.tree-wset-count.over { color: var(--bad, #ec7b62); }
+.tree-wset-label { margin: 2px 0 0; font-size: 13px; color: var(--dim); }
+.tree-app .tree-wset-seg { display: flex; }
+.tree-app .tree-wset-seg .seg-btn { flex: 1; height: 28px; padding: 0 8px; font-size: 14px; }
+.tree-app .tree-wset-seg .seg-btn.set1[aria-checked="true"] { background: linear-gradient(180deg, #4a1a22, #2a0e13); border-color: #e8506a; color: #ffd3da; }
+.tree-app .tree-wset-seg .seg-btn.set2[aria-checked="true"] { background: linear-gradient(180deg, #1d3d17, #10230d); border-color: #5fe048; color: #dcffd2; }
+.tree-app .tree-wset-seg .seg-btn.set3[aria-checked="true"] { background: linear-gradient(180deg, #16304d, #0c1b2c); border-color: #4aa6ff; color: #d6ebff; }

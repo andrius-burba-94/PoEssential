@@ -108,11 +108,12 @@ export class PassiveTreeService {
     return { ...r, ...(this.editing ? { hash: this.editing.hash } : {}) };
   }
 
-  async toggle(nodeId: number): Promise<TreeSpec & { hash?: string }> {
+  /** set (PoE2): 0 normal points, 1-3 into weapon set I-III. */
+  async toggle(nodeId: number, set = 0): Promise<TreeSpec & { hash?: string }> {
     const engine = this.getEngine();
     if (!engine || !this.editing) return { ok: false, error: "No tree is loaded." };
     try {
-      return this.withHash(await engine.treeToggle(nodeId));
+      return this.withHash(await engine.treeToggle(nodeId, set));
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
@@ -128,23 +129,34 @@ export class PassiveTreeService {
     }
   }
 
-  async hover(nodeId: number): Promise<TreeHover & { hash?: string }> {
+  async hover(nodeId: number, set = 0): Promise<TreeHover & { hash?: string }> {
     const engine = this.engine;
     if (!engine || !this.editing) return { ok: false };
     this.touch();
     try {
-      return this.withHash(await engine.treeHover(nodeId));
+      return this.withHash(await engine.treeHover(nodeId, set));
     } catch {
       return { ok: false };
     }
   }
 
   /** Stats for the edited build with exactly these passives (the other tree's, in a comparison). */
-  async whatIf(ids: number[]): Promise<{ ok: boolean; error?: string; base?: PobStats; stats?: PobStats; hash?: string }> {
+  async whatIf(ids: number[], sets?: Record<string, number>): Promise<{ ok: boolean; error?: string; base?: PobStats; stats?: PobStats; hash?: string }> {
     const engine = this.getEngine();
     if (!engine || !this.editing) return { ok: false, error: "No tree is loaded." };
     try {
-      return this.withHash(await engine.treeWhatIf(ids));
+      return this.withHash(await engine.treeWhatIf(ids, sets));
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  /** Which weapon set the numbers are for (PoE2): 1-3, or 0 for the build's own. */
+  async weaponSet(set: number): Promise<TreeSpec & { hash?: string }> {
+    const engine = this.getEngine();
+    if (!engine || !this.editing) return { ok: false, error: "No tree is loaded." };
+    try {
+      return this.withHash(await engine.treeWeaponSet(set));
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }

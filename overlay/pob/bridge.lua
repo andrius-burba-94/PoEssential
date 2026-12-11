@@ -299,6 +299,8 @@ end
 local TREE_TYPES = { Normal = "n", Notable = "N", Keystone = "K", Mastery = "M", Socket = "J", ClassStart = "C", AscendClassStart = "A", OnlyImage = "I" }
 --- The undo state right after the build loaded: "Reset" goes back to it.
 local treeBase
+--- The weapon set the build was loaded with (treeWeaponSet(0) goes back to it).
+local treeBaseWeaponSet
 
 local function nodeVisible(node, ascend, ascend2)
 	if not node.x or not node.y or node.isProxy or (node.group and node.group.isProxy) then return false end
@@ -306,11 +308,69 @@ local function nodeVisible(node, ascend, ascend2)
 	return true
 end
 
---- Points the spec uses: { passive, ascendancy } (PoB's own count).
+--- PoE2's weapon set passives: PoB gives each allocated node an allocMode (0 a normal point,
+-- 1 / 2 / 3 weapon set I / II / III). PoE1's PoB has no allocMode at all.
+local function weaponSetsOn(spec)
+	return spec.allocMode ~= nil
+end
+
+--- Keystones, jewel sockets and ascendancy passives always take normal points (PoB, like the game).
+local function isGlobalNode(node)
+	return node.type == "Keystone" or node.type == "Socket" or node.containJewelSocket or node.ascendancyName ~= nil
+end
+
+--- Weapon set points the build has (PoB: the quest points, plus "Passive Skill Points become
+-- Weapon Set Skill Points"), and how many sets it can use (3 with "Gain an additional Weapon Set").
+local function weaponSetLimits()
+	local max = build.maxWeaponSets
+	if type(max) ~= "number" then return nil end
+	local out = build.calcsTab and build.calcsTab.mainOutput
+	local extra = out and tonumber(out.PassivePointsToWeaponSetPoints) or 0
+	local okCount, count = pcall(function() return build.itemsTab:GetWeaponSetCount(build.calcsTab.mainEnv and build.calcsTab.mainEnv.modDB) end)
+	return { max = max + extra, count = okCount and count or 2 }
+end
+
+--- Points the spec uses (PoB's own count): { used, ascendancy } and, in PoE2, the weapon set
+-- passives per set. A weapon set point buys a passive in every set, so normal = used minus those.
 local function treePoints(spec)
-	local ok, used, ascUsed = pcall(function() return spec:CountAllocNodes() end)
+	-- used, ascendancy, secondary ascendancy, sockets, then weapon sets I-III.
+	local ok, used, ascUsed, _, _, ws1, ws2, ws3 = pcall(function() return spec:CountAllocNodes() end)
 	if not ok then return nil end
-	return { used = used, ascendancy = ascUsed }
+	local out = { used = used, ascendancy = ascUsed }
+	if weaponSetsOn(spec) and type(ws1) == "number" then
+		ws2, ws3 = ws2 or 0, ws3 or 0
+		out.weaponSets = { ws1, ws2, ws3 }
+		out.normal = used - ws1 - ws2 - ws3
+		local limits = weaponSetLimits()
+		if limits then
+			out.weaponSetMax = limits.max
+			out.weaponSetCount = limits.count
+		end
+	end
+	return out
+end
+
+--- The allocated weapon set passives: { ["1"] = { ids }, ["2"] = { ids } }, or nil if none.
+local function weaponSetNodes(spec)
+	if not weaponSetsOn(spec) then return nil end
+	local sets, any = {}, false
+	for id, node in pairs(spec.allocNodes) do
+		local mode = type(id) == "number" and tonumber(node.allocMode) or 0
+		if mode > 0 then
+			local k = tostring(mode)
+			sets[k] = sets[k] or {}
+			table.insert(sets[k], id)
+			any = true
+		end
+	end
+	for _, list in pairs(sets) do table.sort(list) end
+	return any and sets or nil
+end
+
+--- The weapon set PoB calculates with: its weapons, and that set's weapon set passives.
+local function activeWeaponSet()
+	local set = build.itemsTab and build.itemsTab.activeItemSet and build.itemsTab.activeItemSet.weaponSet
+	return tonumber(set)
 end
 
 local function specState()
@@ -329,6 +389,9 @@ local function specState()
 		ascendancy = spec.curAscendClassName,
 		allocated = alloc,
 		points = treePoints(spec),
+		weaponSets = weaponSetNodes(spec),
+		weaponSetsOn = weaponSetsOn(spec) or nil,
+		activeWeaponSet = weaponSetsOn(spec) and activeWeaponSet() or nil,
 		mainSkill = mainSkillName(),
 		stats = pick(build.calcsTab.mainOutput),
 	}
@@ -426,6 +489,7 @@ function bridge.treeData()
 	end
 	local okUndo, state = pcall(function() return spec:CreateUndoState() end)
 	treeBase = okUndo and state or nil
+	treeBaseWeaponSet = activeWeaponSet()
 	local out = specState()
 	out.nodes = nodes
 	return encode(out)
@@ -441,16 +505,72 @@ local function recalc()
 	runCallback("OnFrame")
 end
 
+--- Allocation into weapon set I-III (1-3), or with normal points (0); always 0 without weapon sets.
+local function allocModeFor(spec, mode)
+	mode = math.floor(tonumber(mode) or 0)
+	if not weaponSetsOn(spec) or mode < 0 or mode > 3 then return 0 end
+	return mode
+end
+
+--- Runs fn with PoB's allocation mode set (PoB keeps it as its tree view's state), then puts it back.
+local function withAllocMode(spec, mode, fn)
+	if not weaponSetsOn(spec) then return fn() end
+	local prev = spec.allocMode
+	spec.allocMode = mode
+	local ok, res = pcall(fn)
+	spec.allocMode = prev
+	if not ok then error(res, 0) end
+	return res
+end
+
+--- PoB's IsConnectedToWeaponSetNodes: a keystone or jewel socket next to (or reached through)
+-- weapon set passives can't take a normal point until those are removed.
+local function touchesWeaponSet(node)
+	for i = 2, #(node.path or {}) do
+		local p = node.path[i]
+		if p.alloc and (p.allocMode or 0) > 0 then return true end
+	end
+	for _, other in ipairs(node.linked or {}) do
+		if other.alloc and (other.allocMode or 0) > 0 then return true end
+	end
+	return false
+end
+
+local SET_NAMES = { "I", "II", "III" }
+
+--- Why a passive can't be allocated (or removed) this way, as PoB's tree says it; nil if it can.
+local function blockedReason(spec, node, mode)
+	if node.ascendancyName and mode > 0 and not node.alloc then
+		return "Ascendancy passives always use normal points. Pick Main tree to allocate it."
+	end
+	local global = node.type == "Keystone" or node.type == "Socket" or node.containJewelSocket
+	if not global then return nil end
+	local kind = node.type == "Keystone" and "Keystones" or "Jewel sockets"
+	if node.alloc then
+		if mode > 0 and (node.allocMode or 0) == 0 then return kind .. " on your main tree can only be removed with Main tree picked." end
+	elseif mode > 0 then
+		return kind .. " always use normal points. Pick Main tree to allocate it."
+	elseif node.path and touchesWeaponSet(node) then
+		return kind .. " can't be allocated through weapon set passives. Remove those on the way first."
+	end
+	return nil
+end
+
 --- Allocates a node (with the path to it) or deallocates it (with what depends on it), the way
--- clicking it in PoB's tree does.
-function bridge.treeToggle(nodeId)
+-- clicking it in PoB's tree does. mode (PoE2): 0 normal points, 1-3 into weapon set I-III, with
+-- PoB's rules: a set's passives connect through normal ones and its own set's, never the other
+-- set's; keystones, jewel sockets and ascendancy passives always take normal points.
+function bridge.treeToggle(nodeId, mode)
 	local spec = build.spec
 	local node = spec.nodes[tonumber(nodeId)]
 	if not node then return encode({ ok = false, error = "That passive isn't on this tree." }) end
 	if node.type == "ClassStart" or node.type == "AscendClassStart" then
 		return encode({ ok = false, error = "The starting point can't be changed here." })
 	end
+	mode = allocModeFor(spec, mode)
 	local ok, err = pcall(function()
+		local why = blockedReason(spec, node, mode)
+		if why then error(why, 0) end
 		if node.alloc then
 			spec:DeallocNode(node)
 		elseif node.type == "Mastery" then
@@ -458,12 +578,47 @@ function bridge.treeToggle(nodeId)
 		elseif not node.path then
 			error("That passive can't be reached from your tree.", 0)
 		else
-			spec:AllocNode(node)
+			withAllocMode(spec, mode, function()
+				if not spec:GetEffectiveAllocationPath(node) then
+					error("Weapon set " .. (SET_NAMES[mode] or "") .. " can't reach that passive: the way there can't cross the other set's passives, keystones or jewel sockets.", 0)
+				end
+				spec:AllocNode(node)
+			end)
 		end
 	end)
 	if not ok then return encode({ ok = false, error = tostring(err) }) end
 	recalc()
 	return encode(specState())
+end
+
+--- Which weapon set the numbers are for: 1-3, or 0 for the one the build was loaded with.
+-- PoB counts a set's weapons and its weapon set passives only while that set is in use.
+function bridge.treeWeaponSet(set)
+	local items = build.itemsTab
+	if not weaponSetsOn(build.spec) or not items or not items.activeItemSet then return encode(specState()) end
+	set = math.floor(tonumber(set) or 0)
+	if set < 1 or set > 3 then set = treeBaseWeaponSet or 1 end
+	if items.activeItemSet.weaponSet ~= set then
+		items.activeItemSet.weaponSet = set
+		recalc()
+	end
+	return encode(specState())
+end
+
+--- Gives nodes a weapon set for a what-if (their stats then count only with that set, as once
+-- allocated); returns how to put them back.
+local function tagNodes(nodes, modeOf)
+	local undo = {}
+	for node in pairs(nodes) do
+		local m = modeOf(node)
+		if m and (node.allocMode or 0) ~= m then
+			undo[node] = node.allocMode
+			node.allocMode = m
+		end
+	end
+	return function()
+		for node, m in pairs(undo) do node.allocMode = m end
+	end
 end
 
 --- Back to the allocation the build was loaded with.
@@ -478,27 +633,54 @@ function bridge.treeReset()
 end
 
 --- What (de)allocating a node would do, like PoB's tooltip: the node alone and with its path.
-function bridge.treeHover(nodeId)
+-- mode (PoE2): allocating with normal points (0) or into weapon set I-III (1-3).
+function bridge.treeHover(nodeId, mode)
 	local spec = build.spec
 	local node = spec.nodes[tonumber(nodeId)]
 	if not node or node.type == "ClassStart" or node.type == "AscendClassStart" then return encode({ ok = false }) end
+	mode = allocModeFor(spec, mode)
 	local ok, res = pcall(function()
 		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator(build)
-		local path = (node.alloc and node.depends) or node.path or {}
+		local blocked = blockedReason(spec, node, mode)
+		local path
+		if node.alloc then path = node.depends or {}
+		elseif blocked or not node.path or node.type == "Mastery" then path = node.path or {}
+		else
+			-- The way a click with this mode would take (PoB: a weapon set's own graph).
+			path = withAllocMode(spec, mode, function() return spec:GetEffectiveAllocationPath(node) end)
+			if not path then
+				blocked = "Weapon set " .. (SET_NAMES[mode] or "") .. " can't reach it: the way there can't cross the other set's passives, keystones or jewel sockets."
+				path = {}
+			end
+		end
 		local pathNodes = {}
 		for _, p in pairs(path) do pathNodes[p] = true end
 		local nodeOut, pathOut
 		if node.alloc then
 			nodeOut = calcFunc({ removeNodes = { [node] = true } })
 			if #path > 1 then pathOut = calcFunc({ removeNodes = pathNodes }) end
-		elseif node.type ~= "Mastery" then
-			nodeOut = calcFunc({ addNodes = { [node] = true } })
-			if #path > 1 then pathOut = calcFunc({ addNodes = pathNodes }) end
+		elseif node.type ~= "Mastery" and not blocked then
+			-- Passives added into a weapon set only count while that set is in use, as once allocated.
+			local tagged = { [node] = true }
+			for p in pairs(pathNodes) do tagged[p] = true end
+			local restore = tagNodes(tagged, function(n)
+				if n.alloc or mode == 0 then return nil end
+				return isGlobalNode(n) and 0 or mode
+			end)
+			local okCalc, err = pcall(function()
+				nodeOut = calcFunc({ addNodes = { [node] = true } })
+				if #path > 1 then pathOut = calcFunc({ addNodes = pathNodes }) end
+			end)
+			restore()
+			if not okCalc then error(err, 0) end
 		end
 		return {
 			ok = true,
 			alloc = node.alloc and true or false,
-			reachable = (node.alloc or node.path) and true or false,
+			-- Which set an allocated passive is in (PoE2): 0 normal, 1-3 weapon set I-III.
+			allocMode = (node.alloc and weaponSetsOn(spec)) and (node.allocMode or 0) or nil,
+			blocked = blocked,
+			reachable = (node.alloc or (node.path and not blocked)) and true or false,
 			pathLength = #path,
 			-- Which passives: the path to it, or what comes off with it (PoB's own, for the tree's preview).
 			pathIds = (function()
@@ -515,8 +697,10 @@ function bridge.treeHover(nodeId)
 end
 
 --- Stats if the build had exactly these passives (e.g. the guide's tree on your character).
--- Nodes this tree doesn't have, and other classes' ascendancies, are skipped.
-function bridge.treeWhatIf(ids)
+-- Nodes this tree doesn't have, and other classes' ascendancies, are skipped. sets (PoE2): node
+-- id -> weapon set 1-3 for the other tree's weapon set passives; each passive counts the way the
+-- other tree has it (in a set, or as a normal point), whatever this build has it as.
+function bridge.treeWhatIf(ids, sets)
 	local spec = build.spec
 	local want = {}
 	for _, id in ipairs(ids or {}) do
@@ -532,15 +716,30 @@ function bridge.treeWhatIf(ids)
 			if type(id) == "number" and not want[id] and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then remove[node] = true end
 		end
 		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator(build)
-		return { ok = true, base = pick(calcBase), stats = pick(calcFunc({ addNodes = add, removeNodes = remove })) }
+		local restore = function() end
+		if weaponSetsOn(spec) then
+			local tagged = {}
+			for _, node in pairs(want) do tagged[node] = true end
+			restore = tagNodes(tagged, function(n)
+				if isGlobalNode(n) then return 0 end
+				return math.floor(tonumber(type(sets) == "table" and sets[tostring(n.id)]) or 0)
+			end)
+		end
+		local okCalc, out = pcall(function() return calcFunc({ addNodes = add, removeNodes = remove }) end)
+		restore()
+		if not okCalc then error(out, 0) end
+		return { ok = true, base = pick(calcBase), stats = pick(out) }
 	end)
 	return encode(ok and res or { ok = false, error = tostring(res) })
 end
 
---- treeWhatIf with the node list as a JSON array (any length fits in one argument).
+--- treeWhatIf with the passives as JSON: an array of ids, or { ids = [...], sets = { [id] = set } }
+-- (any length fits in one argument).
 function bridge.treeWhatIfJson(text)
-	local ids = json.decode(tostring(text or "[]"))
-	return bridge.treeWhatIf(type(ids) == "table" and ids or {})
+	local arg = json.decode(tostring(text or "[]"))
+	if type(arg) ~= "table" then return bridge.treeWhatIf({}) end
+	if arg.ids ~= nil then return bridge.treeWhatIf(type(arg.ids) == "table" and arg.ids or {}, arg.sets) end
+	return bridge.treeWhatIf(arg)
 end
 
 return encode({ ok = true, ready = true, version = launch and launch.versionNumber or nil })

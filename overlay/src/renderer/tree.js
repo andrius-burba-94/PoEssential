@@ -60,11 +60,19 @@ const COLORS = {
   labelLit: "#f6e7c1",
   label: "#b3a68d",
 };
-/** Allocated passives glow gold; ones you added, green. */
+/**
+ * Allocated passives glow gold; ones you added, green. PoE2's weapon set passives take their set's
+ * colour, as in game and PoB: set I red, set II green, set III blue.
+ */
 const LIT = {
   alloc: { core: "#e7c97f", rim: "#fff0c4", deep: "#8a6a2e", glow: "rgba(242, 211, 140, 0.16)", halo: "rgba(242, 211, 140, 0.35)" },
   added: { core: "#6fe0b2", rim: "#d6fbe9", deep: "#23795a", glow: "rgba(95, 214, 165, 0.16)", halo: "rgba(95, 214, 165, 0.35)" },
+  set1: { core: "#e8506a", rim: "#ffd3da", deep: "#7a1426", glow: "rgba(232, 80, 106, 0.2)", halo: "rgba(232, 80, 106, 0.4)" },
+  set2: { core: "#5fe048", rim: "#dcffd2", deep: "#1f6a18", glow: "rgba(95, 224, 72, 0.18)", halo: "rgba(95, 224, 72, 0.38)" },
+  set3: { core: "#4aa6ff", rim: "#d6ebff", deep: "#144a80", glow: "rgba(74, 166, 255, 0.18)", halo: "rgba(74, 166, 255, 0.38)" },
 };
+/** Weapon sets as the game names them. */
+const SET_NAME = ["Main tree", "I", "II", "III"];
 /** Clusters up to this orbit radius sit on a plate (the big orbits are the tree's roads, not clusters). */
 const PLATE_MAX_R = 340;
 const TAU = Math.PI * 2;
@@ -108,12 +116,19 @@ function graphOf(nodes) {
   return g;
 }
 
-/** The passives that would be added to reach `id` (shortest way from the allocated ones, `id` included), or undefined if it can't be reached. */
-export function pathTo(graph, alloc, id) {
+/**
+ * The passives that would be added to reach `id` (shortest way from the allocated ones, `id` included), or undefined if it can't be reached.
+ * PoE2 weapon sets (PoB's rules): pass `sets` (id -> set of allocated weapon set passives) and the set being allocated into;
+ * the way then starts from normal passives and that set's own, never the other set's, and (for a weapon set) can't cross an
+ * unallocated keystone or jewel socket.
+ */
+export function pathTo(graph, alloc, id, sets, set = 0) {
   if (alloc.has(id)) return [];
   const prev = new Map();
   const q = [];
   for (const a of alloc) {
+    const m = sets?.get(a) ?? 0;
+    if (m && m !== set) continue;
     prev.set(a, null);
     q.push(a);
   }
@@ -122,6 +137,8 @@ export function pathTo(graph, alloc, id) {
       if (prev.has(d)) continue;
       const t = graph.byId.get(d)?.t;
       if (t === "C" || t === "A" || t === "M") continue; // not through another class's start or a mastery
+      if (alloc.has(d)) continue; // an allocated passive the start list left out: the other weapon set's
+      if (set > 0 && (t === "K" || t === "J") && d !== id) continue; // keystones and jewel sockets always take normal points
       prev.set(d, q[i]);
       q.push(d);
     }
@@ -265,6 +282,8 @@ export function mountTree(root, api, { standalone = false } = {}) {
   let whatIf;
   let activated = false;
   let showOther = false;
+  /** PoE2: where clicks allocate (0 normal points, 1-3 weapon set I-III); the numbers are for that weapon set too. */
+  let allocSet = 0;
 
   // ---- Panes (one canvas each; they share the camera so they pan and zoom together)
   function makePane(src, editable) {
@@ -290,6 +309,14 @@ export function mountTree(root, api, { standalone = false } = {}) {
   }
 
   const allocOf = (src) => new Set(data[src]?.current?.allocated ?? data[src]?.base?.allocated ?? []);
+  /** PoE2: the weapon set of each allocated weapon set passive (id -> 1-3). */
+  const setsOf = (src) => {
+    const m = new Map();
+    for (const [k, ids] of Object.entries(data[src]?.current?.weaponSets ?? {})) for (const id of ids) m.set(id, Number(k));
+    return m;
+  };
+  /** The build loaded for editing can put passives into weapon sets (PoE2's PoB). */
+  const setsOn = () => !!data[editing]?.current?.weaponSetsOn;
   const baseOf = (src) => new Set(data[src]?.base?.allocated ?? []);
   const otherOf = (src) => (src === "guide" ? "character" : "guide");
 
@@ -403,6 +430,10 @@ export function mountTree(root, api, { standalone = false } = {}) {
     ctx.fillRect(0, 0, w, h);
     const alloc = allocOf(p.src);
     const base = baseOf(p.src);
+    const sets = setsOf(p.src);
+    // Previews (the way to the hovered passive) take the colour of the set clicks allocate into.
+    const pathColor = p.editable && allocSet ? LIT[`set${allocSet}`].core : COLORS.path;
+    const pathFrame = p.editable && allocSet ? LIT[`set${allocSet}`].rim : COLORS.pathFrame;
     const other = (mode === "compare" || showOther) && data[otherOf(p.src)] ? allocOf(otherOf(p.src)) : undefined;
     const margin = 120 * s + 40;
     const onScreen = (x, y, m = margin) => x > -m && x < w + m && y > -m && y < h + m;
@@ -454,19 +485,22 @@ export function mountTree(root, api, { standalone = false } = {}) {
     }
 
     // Links, sorted by what they are, then drawn in layers: a dark rail under all, gold (green if new) with a glow on top.
-    const buckets = { none: [], removed: [], alloc: [], added: [], path: [], dep: [] };
+    const buckets = { none: [], removed: [], alloc: [], added: [], path: [], dep: [], set1: [], set2: [], set3: [] };
     for (const n of p.nodes) {
       if (isPicture(n) || n.t === "M") continue;
       for (const id of n.l) {
         const o = graph.byId.get(id);
         if (!o || isPicture(o) || o.t === "M") continue;
         if (!visible(n) && !visible(o)) continue;
-        const on = alloc.has(n.id) && alloc.has(o.id);
+        // PoB: a link is lit when both ends are, unless they're in different weapon sets; it takes the set's colour.
+        const m1 = sets.get(n.id) ?? 0, m2 = sets.get(o.id) ?? 0;
+        const on = alloc.has(n.id) && alloc.has(o.id) && (!m1 || !m2 || m1 === m2);
         const was = base.has(n.id) && base.has(o.id);
         let kind = on ? (was ? "alloc" : "added") : was ? "removed" : "none";
         const near = (x) => pathSet.has(x) || alloc.has(x);
         if (kind === "none" && (pathSet.has(n.id) || pathSet.has(o.id)) && near(n.id) && near(o.id)) kind = "path";
         else if (on && (depSet.has(n.id) || depSet.has(o.id))) kind = "dep";
+        else if (on && (m1 || m2)) kind = `set${m1 || m2}`;
         buckets[kind].push(n, o);
       }
     }
@@ -514,9 +548,11 @@ export function mountTree(root, api, { standalone = false } = {}) {
     stroke([buckets.removed], lw * 0.6, COLORS.removed, [lw * 1.6, lw * 1.2]);
     stroke([buckets.alloc, buckets.dep], lw * 2.6, LIT.alloc.glow);
     stroke([buckets.added], lw * 2.6, LIT.added.glow);
+    for (const k of ["set1", "set2", "set3"]) stroke([buckets[k]], lw * 2.6, LIT[k].glow);
     stroke([buckets.alloc], lw * 0.75, LIT.alloc.core);
     stroke([buckets.added], lw * 0.75, LIT.added.core);
-    stroke([buckets.path], lw * 0.6, COLORS.path);
+    for (const k of ["set1", "set2", "set3"]) stroke([buckets[k]], lw * 0.75, LIT[k].core);
+    stroke([buckets.path], lw * 0.6, pathColor);
     stroke([buckets.dep], lw * 0.75, COLORS.removed);
     ctx.setLineDash([]);
 
@@ -529,7 +565,8 @@ export function mountTree(root, api, { standalone = false } = {}) {
       const r = Math.max(t === "n" ? 1.4 : 2.2, (RADIUS[t] ?? 26) * (n.attr ? 0.85 : 1) * s);
       const st = state(n.id);
       const lit = st === "alloc" || st === "added";
-      const pal = st === "added" ? LIT.added : LIT.alloc;
+      const set = lit ? (sets.get(n.id) ?? 0) : 0;
+      const pal = set ? LIT[`set${set}`] : st === "added" ? LIT.added : LIT.alloc;
       const preview = pathSet.has(n.id) ? "path" : depSet.has(n.id) ? "dep" : undefined;
       const big = t === "N" || t === "K";
       if (t === "C") {
@@ -603,7 +640,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
         // Frame: one ring; notables two, keystones a heavier pair; jewel sockets a cut diamond.
         shape();
         ctx.lineWidth = Math.max(1, (t === "K" ? 8 : t === "N" ? 6 : 4) * s);
-        ctx.strokeStyle = preview === "dep" || st === "removed" ? COLORS.removed : preview === "path" ? COLORS.pathFrame : lit ? pal.rim : t === "J" ? COLORS.jewelEdge : big ? COLORS.notableEdge : COLORS.nodeEdge;
+        ctx.strokeStyle = preview === "dep" || st === "removed" ? COLORS.removed : preview === "path" ? pathFrame : lit ? pal.rim : t === "J" ? COLORS.jewelEdge : big ? COLORS.notableEdge : COLORS.nodeEdge;
         ctx.setLineDash(st === "removed" && !preview ? [Math.max(2, 6 * s), Math.max(2, 4 * s)] : []);
         ctx.stroke();
         ctx.setLineDash([]);
@@ -611,7 +648,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
           ctx.beginPath();
           ctx.arc(x, y, r + Math.max(2, (t === "K" ? 12 : 9) * s), 0, TAU);
           ctx.lineWidth = Math.max(1, (t === "K" ? 6 : 3.5) * s);
-          ctx.strokeStyle = lit ? pal.core : preview === "path" ? COLORS.path : COLORS.notableRing;
+          ctx.strokeStyle = lit ? pal.core : preview === "path" ? pathColor : COLORS.notableRing;
           ctx.stroke();
         }
         if (t === "J" && r > 5 && !a) {
@@ -771,7 +808,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     p.preview = undefined;
     if (n && p.editable && !isPicture(n) && n.t !== "A") {
       const al = allocOf(p.src);
-      const ids = al.has(n.id) ? dependentsOf(p.graph, al, n.id) : pathTo(p.graph, al, n.id);
+      const ids = al.has(n.id) ? dependentsOf(p.graph, al, n.id) : pathTo(p.graph, al, n.id, setsOf(p.src), allocSet);
       if (ids) p.preview = { id: n.id, ids: new Set(ids), remove: al.has(n.id) };
     }
     redraw();
@@ -781,9 +818,10 @@ export function mountTree(root, api, { standalone = false } = {}) {
       return;
     }
     const alloc = allocOf(p.src).has(n.id);
+    const inSet = alloc ? (setsOf(p.src).get(n.id) ?? 0) : 0;
     p.tip.replaceChildren();
     const head = el("div", "tree-tip-head");
-    head.append(el("span", "tree-tip-name", n.n || TYPE_NAME[n.t]), el("span", "tree-tip-type", `${TYPE_NAME[n.t] ?? "Passive"}${alloc ? " · allocated" : ""}`));
+    head.append(el("span", "tree-tip-name", n.n || TYPE_NAME[n.t]), el("span", `tree-tip-type${inSet ? ` set${inSet}` : ""}`, `${TYPE_NAME[n.t] ?? "Passive"}${alloc ? (inSet ? ` · weapon set ${SET_NAME[inSet]}` : " · allocated") : ""}`));
     p.tip.append(head);
     const lines = el("ul", "tree-tip-stats");
     for (const line of n.s ?? []) lines.append(el("li", "", line));
@@ -797,7 +835,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
       hoverTimer = setTimeout(async () => {
         let r;
         try {
-          r = await api.hover(n.id);
+          r = await api.hover(n.id, allocSet);
         } catch {
           r = undefined;
         }
@@ -818,6 +856,10 @@ export function mountTree(root, api, { standalone = false } = {}) {
   function renderImpact(box, r, n) {
     box.replaceChildren();
     if (!r?.ok) return;
+    if (r.blocked) {
+      box.append(el("p", "tree-tip-note", r.blocked));
+      return;
+    }
     if (!r.reachable) {
       box.append(el("p", "tree-tip-note", n.t === "M" ? "Mastery effects are picked in Path of Building." : "Can't be reached from your tree yet."));
       return;
@@ -840,7 +882,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     };
     if (r.node) block(r.alloc ? "Removing it:" : "Allocating it:", r.node);
     if (r.path && r.pathLength > 1) block(r.alloc ? `Removing it and the ${r.pathLength - 1} that depend on it:` : `With the ${r.pathLength - 1} passives on the way:`, r.path);
-    if (n.t !== "M") box.append(el("p", "tree-tip-hint", r.alloc ? "Click to remove." : "Click to allocate."));
+    if (n.t !== "M") box.append(el("p", "tree-tip-hint", r.alloc ? "Click to remove." : allocSet ? `Click to allocate to weapon set ${SET_NAME[allocSet]}.` : "Click to allocate."));
   }
 
   let lastTipAt = { x: 0, y: 0 };
@@ -861,7 +903,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     busy = true;
     root.classList.add("busy");
     try {
-      const r = await api.toggle(n.id);
+      const r = await api.toggle(n.id, allocSet);
       if (!r?.ok) notice = r?.error ?? "Path of Building couldn't change that.";
       else {
         notice = "";
@@ -915,9 +957,12 @@ export function mountTree(root, api, { standalone = false } = {}) {
     head.append(el("h3", "", editing === "guide" ? "Guide build" : "Your character"));
     const cls = [cur.className, cur.ascendancy].filter((x) => x && x !== "None").join(" · ");
     head.append(el("p", "hint", [d.label, cls].filter(Boolean).join(" · ")));
-    if (cur.points?.used !== undefined) head.append(el("p", "tree-points", `${cur.points.used} passive points${cur.points.ascendancy ? ` · ${cur.points.ascendancy} ascendancy` : ""}${cur.mainSkill ? ` · DPS for ${cur.mainSkill}` : ""}`));
+    const pts = cur.points ?? {};
+    const normal = pts.weaponSets ? pts.normal : pts.used;
+    if (normal !== undefined) head.append(el("p", "tree-points", `${normal} passive points${pts.ascendancy ? ` · ${pts.ascendancy} ascendancy` : ""}${cur.mainSkill ? ` · DPS for ${cur.mainSkill}` : ""}`));
     side.append(head);
     if (notice) side.append(el("p", "status bad", notice));
+    if (cur.weaponSetsOn) side.append(weaponSetBlock(cur));
 
     const edited = changes(d.base?.stats, cur.stats);
     const base = baseOf(editing);
@@ -982,6 +1027,12 @@ export function mountTree(root, api, { standalone = false } = {}) {
       ul.append(li);
     };
     item("alloc", "Allocated");
+    const anySets = [...panes.map((x) => x.src), editing].some((src) => src && setsOf(src).size);
+    if (setsOn() || anySets) {
+      item("set1", "Weapon set I");
+      item("set2", "Weapon set II");
+      if ([...panes.map((x) => x.src), editing].some((src) => src && [...setsOf(src).values()].includes(3))) item("set3", "Weapon set III");
+    }
     item("added", "Added by you");
     item("removed", "Removed by you");
     if (editing) item("path", "On the way to the passive you point at");
@@ -1000,6 +1051,74 @@ export function mountTree(root, api, { standalone = false } = {}) {
     side.append(legend);
   }
 
+  /**
+   * PoE2's weapon set passives: points per set, and where clicks allocate. Like the game, a weapon
+   * set point buys a passive in each set, and a set's passives only work while that set is in use,
+   * so the numbers follow the set picked here (its weapons too).
+   */
+  function weaponSetBlock(cur) {
+    const pts = cur.points ?? {};
+    const used = pts.weaponSets ?? [0, 0, 0];
+    const count = Math.max(pts.weaponSetCount ?? 2, used[2] > 0 ? 3 : 2);
+    const box = el("section", "tree-block tree-wsets");
+    box.append(el("h4", "", "Weapon set passives"));
+    const counts = el("p", "tree-wset-counts");
+    for (let i = 1; i <= count; i++) {
+      const c = el("span", `tree-wset-count set${i}`);
+      c.append(el("b", "", SET_NAME[i]), el("span", "", ` ${used[i - 1] ?? 0}${pts.weaponSetMax !== undefined ? ` / ${pts.weaponSetMax}` : ""}`));
+      if (pts.weaponSetMax !== undefined && (used[i - 1] ?? 0) > pts.weaponSetMax) c.classList.add("over");
+      counts.append(c);
+    }
+    box.append(counts);
+    const seg = el("div", "seg small fill tree-wset-seg");
+    seg.setAttribute("role", "radiogroup");
+    seg.setAttribute("aria-label", "Clicks allocate to");
+    for (let i = 0; i <= count; i++) {
+      const b = el("button", `seg-btn${i ? ` set${i}` : ""}`, i ? `Set ${SET_NAME[i]}` : "Main tree");
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String(i === allocSet));
+      b.disabled = busy;
+      b.title = i ? `Clicks allocate passives to weapon set ${SET_NAME[i]}. The numbers are for weapon set ${SET_NAME[i]}, with its weapons.` : "Clicks allocate passives with normal points.";
+      b.addEventListener("click", () => void setAllocSet(i));
+      seg.append(b);
+    }
+    box.append(el("p", "tree-wset-label", "Clicks allocate to"), seg);
+    const shown = cur.activeWeaponSet;
+    box.append(
+      el(
+        "p",
+        "hint",
+        allocSet
+          ? `Weapon set ${SET_NAME[allocSet]} passives work only while you use weapon set ${SET_NAME[allocSet]}. The numbers are for that set, with its weapons.`
+          : `Each weapon set point buys a passive in every set. Keystones, jewel sockets and ascendancy passives always use normal points.${shown ? ` Numbers are for weapon set ${SET_NAME[shown] ?? shown}.` : ""}`,
+      ),
+    );
+    return box;
+  }
+
+  /** Where clicks allocate; PoB then calculates with that weapon set (0: the build's own). */
+  async function setAllocSet(set) {
+    if (busy || set === allocSet) return;
+    allocSet = set;
+    busy = true;
+    renderSide();
+    try {
+      const r = await api.weaponSet?.(set);
+      if (r?.ok) applySpec(r);
+      else if (r?.error) notice = r.error;
+    } finally {
+      busy = false;
+      for (const p of panes) if (p.hover) {
+        const n = p.hover;
+        p.hover = undefined;
+        setHover(p, n);
+      }
+      redraw();
+      renderSide();
+    }
+  }
+
   function deltaList(list, empty) {
     if (!list.length) return el("p", "hint", empty);
     const ul = el("ul", "tree-deltas");
@@ -1016,7 +1135,8 @@ export function mountTree(root, api, { standalone = false } = {}) {
     if (!data[o]) return;
     whatIf = { pending: true };
     renderSide();
-    const r = await api.whatIf([...allocOf(o)]);
+    const sets = Object.fromEntries([...setsOf(o)].map(([id, set]) => [String(id), set]));
+    const r = await api.whatIf([...allocOf(o)], Object.keys(sets).length ? sets : undefined);
     whatIf = r?.ok ? r : { ok: false, error: r?.error ?? "Couldn't calculate." };
     renderSide();
   }
@@ -1041,6 +1161,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
   async function show() {
     whatIf = undefined;
     notice = "";
+    allocSet = 0; // PoB loads each build with its own weapon set
     renderControls();
     if (!sources.pob) return showMessage("Path of Building is still being set up. The tree shows once it's ready.");
     if (!sources.guide && !sources.character) return showMessage("Import a guide or add your character on the Home tab first.");

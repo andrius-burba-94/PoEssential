@@ -35,7 +35,8 @@ defences. It all happens in game, right next to your cursor.
 - **Passive tree.** Your character's and the guide's trees, side by side if you like, in the
   main window or a window of its own. Step through the guide's sets (acts, early maps, endgame)
   right there. Click passives to try changes and see what they do to your DPS, life and defences.
-  Nothing is saved to your build.
+  In Path of Exile 2, weapon set passives show in their set's colour (set I red, set II green),
+  and you can allocate into either set. Nothing is saved to your build.
 - **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
   use.
 - **Ready for Path of Exile 2 1.0.** The 1.0 passive tree and the new Duelist and Shadow
