@@ -25,6 +25,7 @@ export const paths = {
   preload: () => join(appDir(), "src", "renderer", "preload.cjs"),
   preloadOverlay: () => join(appDir(), "src", "renderer", "preload-overlay.cjs"),
   preloadChooser: () => join(appDir(), "src", "renderer", "preload-chooser.cjs"),
+  preloadUpdate: () => join(appDir(), "src", "renderer", "preload-update.cjs"),
   /** The child process that runs PoB's Lua. */
   hostScript: () => (packaged() ? join(appDir(), "bundle", "hostProcess.js") : join(appDir(), "dist", "main", "pob", "hostProcess.js")),
   bridgeDir: () => (packaged() ? join(process.resourcesPath, "pob") : join(appDir(), "pob")),

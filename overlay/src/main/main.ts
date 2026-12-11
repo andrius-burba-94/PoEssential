@@ -9,7 +9,8 @@ import { decideHover, initialHover } from "./hover.js";
 import { parseItemText, setGame as setImporterGame, setGameDataDir, slotCatalog } from "@poe-build-checker/importer";
 import { game, gameAtLaunch, GAMES, isGameId, setGame, writeGameChoice, type GameId } from "./game.js";
 import { paths } from "./paths.js";
-import { applyInstallerChoices, HIDDEN_ARG, installUpdate, migrateSourceSettings, setStartup, shellState, startUpdates } from "./appShell.js";
+import { answerUpdate, applyInstallerChoices, HIDDEN_ARG, installUpdate, migrateSourceSettings, pendingUpdate, setStartup, shellState, startUpdates } from "./appShell.js";
+import { isUpdateChoice } from "./updatePrefs.js";
 import { runEngineCheck } from "./engineCheck.js";
 import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
@@ -67,6 +68,11 @@ let overlaySeq = 0;
 let tray: Tray | null = null;
 let overlay: BrowserWindow | null = null;
 let settings: BrowserWindow | null = null;
+let updatePrompt: BrowserWindow | null = null;
+/** A found update is waiting to be asked about (held back while the game is in front). */
+let updateAskPending = false;
+/** The open update window got an answer (closing it otherwise means "ask me later"). */
+let updateAnswered = false;
 let poeActive = false;
 let hotkeyRegistered = "";
 let busy = false;
@@ -532,6 +538,7 @@ function watchForeground(): void {
       poeActive = active;
       diag.log(active ? "poe-focused" : "poe-unfocused");
       if (!active) hideOverlay("Path of Exile is no longer the active window");
+      if (!active) showUpdatePrompt();
       syncHotkey();
       updateTray();
       pushSettingsState();
@@ -1032,6 +1039,64 @@ function chooseGame(last: GameId): Promise<GameId | undefined> {
   });
 }
 
+// ---- "Update available" (see appShell.ts): asked in a small window, never over the game.
+
+/** Shows the update question, unless Path of Exile is in front (then it waits until it isn't). */
+function showUpdatePrompt(): void {
+  if (!updateAskPending || poeActive || !pendingUpdate()) return;
+  updateAskPending = false;
+  if (updatePrompt && !updatePrompt.isDestroyed()) {
+    updatePrompt.show();
+    updatePrompt.focus();
+    return;
+  }
+  updateAnswered = false;
+  const win = new BrowserWindow({
+    width: 520,
+    height: 330,
+    useContentSize: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    title: `${APP_NAME} · Update`,
+    icon: trayIcon(),
+    backgroundColor: "#0b0a09",
+    autoHideMenuBar: true,
+    ...WINDOW_CHROME,
+    show: true,
+    webPreferences: { preload: paths.preloadUpdate(), contextIsolation: true, sandbox: true },
+  });
+  win.setMenu(null);
+  updatePrompt = win;
+  win.on("closed", () => {
+    updatePrompt = null;
+    // Closed with the X (or Alt+F4): ask again later.
+    if (!updateAnswered && pendingUpdate()) answerUpdate("remind");
+  });
+  void win.loadFile(join(RENDERER, "update.html"));
+}
+
+/** The update window's calls; anything else asking is refused. */
+function registerUpdatePrompt(): void {
+  const fromPrompt = (e: IpcMainInvokeEvent) => {
+    if (fromPage(e, updatePrompt, "update.html")) return true;
+    refused("update");
+    return false;
+  };
+  ipcMain.handle("update:info", (e) => (fromPrompt(e) ? (pendingUpdate() ?? null) : null));
+  ipcMain.handle("update:notes", (e) => {
+    const url = fromPrompt(e) ? pendingUpdate()?.notesUrl : undefined;
+    if (url && /^https:\/\/github\.com\//.test(url)) void shell.openExternal(url);
+  });
+  ipcMain.handle("update:choose", (e, choice: unknown) => {
+    if (!fromPrompt(e) || !isUpdateChoice(choice)) return false;
+    updateAnswered = true;
+    answerUpdate(choice);
+    updatePrompt?.close();
+    return true;
+  });
+}
+
 // ---- Window safety: our pages never navigate, open windows or ask for permissions.
 app.on("web-contents-created", (_e, contents) => {
   contents.on("will-navigate", (e) => e.preventDefault());
@@ -1130,11 +1195,17 @@ app.whenReady().then(async () => {
   watchForeground();
   applyInstallerChoices(store);
   character.startEngineUpdates();
-  startUpdates((e, d) => diag.log(e, d), () => pushSettingsState());
-  // Started by Windows at sign-in: stay in the tray.
+  registerUpdatePrompt();
+  startUpdates((e, d) => diag.log(e, d), () => pushSettingsState(), () => {
+    updateAskPending = true;
+    showUpdatePrompt();
+  });
+  // Started by Windows at sign-in: stay in the tray. Otherwise (the player started it, picked a
+  // game, or switched games) open the main window, ready to import a build: the start screen
+  // until the first guide or character is set up.
   const s0 = store.get();
   const nothingSetUp = !s0.guide && !s0.characters?.length && !Object.keys(s0.customTargets ?? {}).length;
-  if (nothingSetUp && !argv.includes(HIDDEN_ARG)) openSettings(s0.setupDone ? undefined : "start");
+  if (!argv.includes(HIDDEN_ARG)) openSettings(nothingSetUp && !s0.setupDone ? "start" : undefined);
 });
 
 // Started again: with a different --game (e.g. the other game's shortcut), switch to it.

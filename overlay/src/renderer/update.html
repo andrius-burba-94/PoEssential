@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'">
+<title>PoEssential · Update</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="update.css">
+</head>
+<body class="stone-bg">
+<main class="prompt plate" aria-labelledby="update-h">
+  <h1 id="update-h"><span id="brand-mark"></span>Update available</h1>
+  <p class="lead">PoEssential <strong id="new-version"></strong> is out. You have <span id="current-version"></span>.</p>
+  <button id="notes" class="btn ghost notes" type="button" hidden>What's new</button>
+  <div class="actions">
+    <button id="install" class="btn primary" type="button">Install now</button>
+    <button id="later" class="btn" type="button">Not now</button>
+  </div>
+  <p class="hint"><b>Install now</b> downloads it and restarts PoEssential. <b>Not now</b> downloads it in the background and installs it the next time PoEssential closes.</p>
+  <div class="minor">
+    <button id="remind" class="btn ghost" type="button">Ask me later</button>
+    <button id="skip" class="btn ghost" type="button">Skip this version</button>
+  </div>
+  <footer class="foot">You can also update from Settings › App.</footer>
+</main>
+<script type="module" src="update.js"></script>
+</body>
+</html>
