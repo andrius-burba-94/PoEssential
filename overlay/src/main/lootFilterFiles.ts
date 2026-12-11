@@ -1,7 +1,7 @@
 import { app } from "electron";
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { gameData } from "@poe-build-checker/importer";
+import { filterBaseList, gameData } from "@poe-build-checker/importer";
 import { FILTER_MARKER, planFilter, renderFilter, type FilterPlan, type FilterSources } from "./lootFilter.js";
 import { game } from "./game.js";
 import { paths } from "./paths.js";
@@ -127,7 +127,7 @@ export class LootFilters {
       merged.uniques.push(...s.character.uniques);
       if (s.characterLabel) labels.push(s.characterLabel);
     }
-    return { plan: planFilter(merged, gameData().bases, o.tiers), label: labels.join(" + ") || "nothing selected" };
+    return { plan: planFilter(merged, gameData().bases, o.tiers, filterBaseList()), label: labels.join(" + ") || "nothing selected" };
   }
 
   state(): LootFilterState {

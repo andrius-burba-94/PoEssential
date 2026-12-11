@@ -4,6 +4,9 @@ dist/
 
 # Raw RePoE downloads (re-created by `npm run data` in importer/); data/generated is committed
 importer/data/repoe/
+# Raw trade-site item lists (re-created by scripts/build-filter-bases.ts); filter-bases.json is committed
+importer/data/trade/
+importer/data/trade-poe2/
 
 # Logs and temp files
 *.log
