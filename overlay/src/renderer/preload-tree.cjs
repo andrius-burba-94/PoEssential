@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld("poeTree", {
   reset: () => ipcRenderer.invoke("tree:reset"),
   hover: (id) => ipcRenderer.invoke("tree:hover", Number(id)),
   whatIf: (ids) => ipcRenderer.invoke("tree:what-if", Array.isArray(ids) ? ids.map(Number) : []),
+  selectSet: (key) => ipcRenderer.invoke("tree:select-set", String(key)),
   openWindow: () => ipcRenderer.invoke("tree:open-window"),
   onChanged: (cb) => ipcRenderer.on("tree:changed", (_e, spec) => cb(spec)),
 });

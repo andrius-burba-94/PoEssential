@@ -419,6 +419,19 @@ export class GuideState {
     return { sources: { bases, uniques }, label };
   }
 
+  /** The guide's loadouts for the Passive tree's set picker: which is picked, or the sets chosen on Home. */
+  setChoices(): { loadouts: { key: string; label: string; kind: string; levelRange?: { min: number; max?: number } }[]; selected?: string; current: string } | undefined {
+    const b = this.build;
+    const l = this.loadout;
+    if (!b || !l) return undefined;
+    const sel = this.store.get().selection;
+    return {
+      loadouts: b.loadouts.map((x) => ({ key: x.key, label: cleanLabel(x.label), kind: x.kind, ...(x.levelRange ? { levelRange: x.levelRange } : {}) })),
+      ...(sel?.kind === "loadout" ? { selected: sel.key } : sel ? {} : { selected: l.key }),
+      current: cleanLabel(l.label),
+    };
+  }
+
   /** The guide build for Path of Building, switched to the picked loadout. */
   pobTarget(): GuidePobTarget | undefined {
     const g = this.store.get().guide;
