@@ -72,6 +72,9 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          # A copy without the version in its name, so the README can link to the newest installer:
+          # releases/latest/download/PoEssential-Setup.exe. Updates still use the versioned file.
+          Copy-Item "release/PoEssential-Setup-$v.exe" "release/PoEssential-Setup.exe"
           $files = @(Get-ChildItem release -File | Where-Object { $_.Name -like "*.exe" -or $_.Name -like "*.blockmap" -or $_.Name -eq "latest.yml" } | ForEach-Object { $_.FullName })
           if (-not ($files | Where-Object { $_ -like "*.exe" }) -or -not ($files | Where-Object { $_ -like "*latest.yml" })) { throw "release/ has no installer or latest.yml: nothing published" }
           gh release view $env:TAG --repo $env:RELEASES_REPO *> $null
@@ -90,6 +93,7 @@ jobs:
           name: PoEssential-installer
           path: |
             overlay/release/*.exe
+            !overlay/release/PoEssential-Setup.exe
             overlay/release/*.blockmap
             overlay/release/latest.yml
           if-no-files-found: error
