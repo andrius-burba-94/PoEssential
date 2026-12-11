@@ -8,7 +8,9 @@
 #                permissions, no secrets and no stored git credentials.
 #   2. propose - recomputes the release's manifest hash itself (it doesn't trust the check job's
 #                output beyond "passed") and opens a pull request adding it to that game's list.
-#                It runs no PoB code.
+#                It runs no PoB code. A pull request opened with the workflow's own token doesn't
+#                start other workflows, so it then starts checks.yml on that branch itself: main
+#                requires its "Tests and build" check, and without it the pull request stays blocked.
 #   3. report  - opens an issue if the check failed; players stay on the last approved version.
 # Nothing reaches players until a person merges that pull request: publish-engine-list.yml then
 # signs and publishes the list.
@@ -139,6 +141,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write # only to start checks.yml on the new branch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -180,6 +183,8 @@ jobs:
             gh pr create --head "$branch" --title "Approve $name" \
               --body "$name passed the engine check (install, start, test builds, item comparisons): $RUN_URL. Merging publishes it to installed apps (publish-engine-list.yml) and adds it to the next app build."
           fi
+          # Pushes and pull requests made with this token start no workflows; a manual start does.
+          gh workflow run checks.yml --ref "$branch"
 
   report:
     needs: [find, check]
