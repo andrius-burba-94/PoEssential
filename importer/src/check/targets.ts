@@ -138,7 +138,8 @@ function averageRange(m: NormalizedMod): { min: number; max: number } | undefine
 /** Targets for every slot the loadout fills, built from the guide's items. */
 export function targetSetFromLoadout(build: PobBuild, loadout: Loadout, options: TargetOptions = {}): TargetSet {
   const slots: Record<string, SlotTarget> = {};
-  for (const { slot, item } of equippedItems(build, loadout)) {
+  // Every weapon set: guides often put a second weapon (a swap dagger, a shield) in set 2.
+  for (const { slot, item } of equippedItems(build, loadout, { includeSwap: true })) {
     if (!item.parsed) continue;
     slots[slot] = targetFromGuideItem(slot, item.parsed, options);
   }

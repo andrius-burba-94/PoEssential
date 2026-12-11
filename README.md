@@ -29,7 +29,7 @@ defences. It all happens in game, right next to your cursor.
   you could add at the crafting bench.
 - **Real numbers.** DPS, life and EHP before and after, calculated by Path of Building itself.
 - **Your guide at a glance.** Every gear slot, flask, jewel and gem, laid out like your
-  inventory.
+  inventory, with the guide's second weapon set (weapon swap) one click away.
 - **Leveling to endgame.** Guides with several stages (campaign, early maps, endgame) just work.
 - **No guide? No problem.** Make your own wishlist of stats per slot.
 - **Passive tree.** Your character's and the guide's trees, side by side if you like, in the

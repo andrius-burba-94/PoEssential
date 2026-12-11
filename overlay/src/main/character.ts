@@ -218,7 +218,7 @@ export class Character {
     if (!c || !build || !loadout) return undefined;
     const bases: string[] = [];
     const uniques: { name: string; base: string }[] = [];
-    for (const { item } of equippedItems(build, loadout)) {
+    for (const { item } of equippedItems(build, loadout, { includeSwap: true })) {
       const p = item.parsed;
       if (!p?.baseType) continue;
       if (p.rarity === "UNIQUE" || p.rarity === "RELIC") uniques.push({ name: p.name, base: p.baseType });

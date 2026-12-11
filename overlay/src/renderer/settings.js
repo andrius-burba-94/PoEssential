@@ -1,4 +1,5 @@
 // Settings window. Text from builds (titles, item names) is inserted with textContent only.
+import { slotName, weaponSetOf } from "./format.js";
 import { svg } from "./icons.js";
 import { mountTree } from "./tree.js";
 
@@ -775,12 +776,52 @@ function wireSlot(cell, s) {
   });
 }
 
+/** The weapon set the doll shows (1, 2 = weapon swap, 3 = PoE2's third set); the game shows one at a time too. */
+let shownWeaponSet = 1;
+/** "Weapon 1" in the shown set: "Weapon 1", "Weapon 1 Swap" or "Weapon 1 Set 3". */
+const weaponSlotIn = (slot, set) => (set === 2 ? `${slot} Swap` : set === 3 ? `${slot} Set 3` : slot);
+let lastGear = null;
+
+/** Set 1 / Set 2 (/ Set 3) above the doll, when the guide puts weapons in more than one set. */
+function renderWeaponSets(sets) {
+  const box = $("weapon-sets");
+  box.hidden = sets.length < 2;
+  if (box.hidden) return box.replaceChildren();
+  box.replaceChildren(
+    ...sets.map((n) => {
+      const b = el("button", "seg-btn", `Set ${n}`);
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String(n === shownWeaponSet));
+      b.title = n === 1 ? "The weapons you hold" : `The guide's weapon set ${n} (weapon swap)`;
+      b.addEventListener("click", () => {
+        shownWeaponSet = n;
+        if (lastGear) renderGear(...lastGear);
+        box.querySelector('[aria-checked="true"]')?.focus();
+      });
+      return b;
+    }),
+  );
+}
+
 function renderGear(g, state) {
+  lastGear = [g, state];
   const bySlot = new Map((g?.slots ?? []).map((s) => [s.slot, s]));
   const focused = document.activeElement?.closest?.(".gslot")?.dataset.slot;
   const placed = new Set();
+  // Weapon sets the guide fills (set 1 always): the doll's weapon slots show one at a time.
+  const isWeapon = (slot) => /^Weapon [12](?: ?Swap| Set 3)?$/.test(slot);
+  const sets = [1, ...[2, 3].filter((n) => (g?.slots ?? []).some((s) => isWeapon(s.slot) && weaponSetOf(s.slot) === n))];
+  if (!sets.includes(shownWeaponSet)) shownWeaponSet = 1;
+  renderWeaponSets(sets);
+  for (const s of g?.slots ?? []) if (isWeapon(s.slot)) placed.add(s.slot);
   const cells = DOLL.map(([name, area, glyph, size]) => {
     placed.add(name);
+    if (name.startsWith("Weapon ")) {
+      // Labelled "Main hand" / "Off hand" in every set: the switch above says which set is shown.
+      const slot = weaponSlotIn(name, shownWeaponSet);
+      return slotCell(slot, area, glyph, size, bySlot.get(slot), SHORT[name]);
+    }
     return slotCell(name, area, glyph, size, bySlot.get(name));
   });
   $("doll").replaceChildren(...cells);
@@ -857,7 +898,7 @@ const gemGroupName = (grp) => grp.gems.filter((x) => !x.support).map((x) => x.na
 function skillCard(grp, mainSkill) {
   const main = !!mainSkill && grp.gems.some((x) => !x.support && x.name === mainSkill);
   const card = el("article", `skill-card${main ? " main" : ""}${grp.gems.every((x) => !x.enabled) ? " off" : ""}`);
-  const head = el("div", "skill-head", el("span", "skill-where", grp.slot ? (SHORT[grp.slot] ?? grp.slot) : "No item slot"));
+  const head = el("div", "skill-head", el("span", "skill-where", grp.slot ? (SHORT[grp.slot] ?? slotLabel(grp.slot)) : "No item slot"));
   if (main) head.append(el("span", "skill-main", "Main skill"));
   card.append(head);
   const list = el("ul", "skill-gems");
@@ -956,8 +997,8 @@ let importNotes = [];
   b.addEventListener("blur", hideGearTip);
 }
 
-/** PoB names passive-tree jewel sockets by node id ("Jewel 61666"). */
-const slotLabel = (slot) => (/^Jewel \d+$/.test(slot) ? "Tree jewel" : slot);
+/** PoB names passive-tree jewel sockets by node id ("Jewel 61666"); swap weapons "Weapon 1 Swap". */
+const slotLabel = slotName;
 
 function gearTip() {
   let tip = document.getElementById("gear-tip");

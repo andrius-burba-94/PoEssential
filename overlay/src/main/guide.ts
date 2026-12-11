@@ -499,7 +499,7 @@ export class GuideState {
         },
         selection: s.selection ?? { kind: "loadout", key: l.key },
         current: { key: l.key, label: cleanLabel(l.label), treeSpecIndex: l.treeSpecIndex, itemSetId: l.itemSetId, skillSetId: l.skillSetId, configSetId: l.configSetId },
-        slots: equippedItems(b, l).map(({ slot, item }) => ({
+        slots: equippedItems(b, l, { includeSwap: true }).map(({ slot, item }) => ({
           slot,
           item: item.parsed ? gearName(item.parsed) : "(unreadable)",
           rarity: item.parsed?.rarity ?? "?",

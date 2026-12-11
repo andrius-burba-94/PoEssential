@@ -260,6 +260,11 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 .pane-head h2::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); background: var(--frame-hi); }
 .pane-meta { min-width: 0; font-size: 14px; color: var(--note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pane-head .btn.ghost { margin-left: auto; height: 28px; font-size: 14px; }
+/* Weapon set switch (Set 1 / Set 2), right before "Edit item targets". */
+.pane-head .weapon-sets { flex: none; margin-left: auto; }
+.pane-head .weapon-sets[hidden] { display: none; }
+.pane-head .weapon-sets:not([hidden]) + .btn.ghost { margin-left: 0; }
+.pane-head .weapon-sets .seg-btn { height: 24px; padding: 0 9px; font-size: 13px; }
 .pane-body { min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 16px; overflow-y: auto; }
 .block { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex-shrink: 0; }
 .block.grow { flex: 1 1 auto; min-height: 96px; }
