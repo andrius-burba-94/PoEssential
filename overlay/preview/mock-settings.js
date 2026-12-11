@@ -98,12 +98,12 @@
   const pobErr = q.get("pob") === "error";
   const character = {
     builds: [
-      { name: "Monkuozas", file: "a.xml", modified: "2026-12-09T10:00:00Z" },
+      { name: "Exile", file: "a.xml", modified: "2026-12-09T10:00:00Z" },
       { name: "Leaguestart Ice Shot", file: "b.xml", modified: "2026-12-01T10:00:00Z" },
     ],
-    characters: nochar ? [] : [{ id: "c1", label: "Monkuozas · Martial Artist · Lv 86", source: "Monkuozas.xml", synced: true, importedAt: "2026-12-09T10:00:00Z", auto: true }],
+    characters: nochar ? [] : [{ id: "c1", label: "Exile · Martial Artist · Lv 86", source: "Exile.xml", synced: true, importedAt: "2026-12-09T10:00:00Z", auto: true }],
     activeId: "c1",
-    active: nochar ? undefined : { label: "Monkuozas · Martial Artist · Lv 86", className: "Monk", ascendancy: "Martial Artist", level: 86 },
+    active: nochar ? undefined : { label: "Exile · Martial Artist · Lv 86", className: "Monk", ascendancy: "Martial Artist", level: 86 },
     pobDir: pobErr ? undefined : "C:/pob",
     pobVersion: "0.24.0",
     engine: { state: pobErr ? "error" : "ready", reason: "" },

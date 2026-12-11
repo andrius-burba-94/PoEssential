@@ -65,7 +65,7 @@
       item: { name: "Doom Loop", baseType: "Sapphire Ring", rarity: "RARE", itemLevel: 84, quality: 0 },
       results: [ring, { ...ring, slot: "Ring 2", matched: 2 }],
       verdict: { action: "keep", title: "Keep", reason: "Strong match for your ring · +5.8% Full DPS", tone: "ok" },
-      pob: { state: "ready", comparing: "character", mainSkill: "Ice Shot", character: "Monkuozas", impact: impactGood, others: [{ slot: "Ring 2", summary: "DPS +3.2%, Life +68" }] },
+      pob: { state: "ready", comparing: "character", mainSkill: "Ice Shot", character: "Exile", impact: impactGood, others: [{ slot: "Ring 2", summary: "DPS +3.2%, Life +68" }] },
     },
     skip: {
       ...base,

@@ -23,7 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: engine-list
     permissions:
-      contents: read
+      # Write: the signed list is a release in this repo when RELEASES_REPO is this repo.
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,7 +38,7 @@ jobs:
         working-directory: overlay
         env:
           ENGINE_SIGNING_KEY: ${{ secrets.ENGINE_SIGNING_KEY }}
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ vars.RELEASES_REPO == github.repository && github.token || secrets.RELEASES_TOKEN }}
           RELEASES_REPO: ${{ vars.RELEASES_REPO }}
         run: |
           if [ -z "$ENGINE_SIGNING_KEY" ]; then echo "No ENGINE_SIGNING_KEY secret; nothing published."; exit 0; fi

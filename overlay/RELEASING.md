@@ -105,15 +105,16 @@ Run the check locally: `npm run engine-check -- v2.70.0` (or without a tag for P
 
 Nothing here is needed to build installers for yourself. For other players:
 
-1. **A public releases repo**, here `andrius-burba-94/PoEssential` (code: `andrius-burba-94/poessential-development`). It only holds
-   releases; the code repo can stay private.
+1. **Where releases go:** this repo, `andrius-burba-94/PoEssential` (public). The code and the
+   installers live together, like Path of Building.
 2. In this repo's GitHub settings:
-   - variable `RELEASES_REPO` = `andrius-burba-94/PoEssential`
-   - secret `RELEASES_TOKEN` = a fine-grained token with *Contents: read and write* on the
-     releases repo only
+   - variable `RELEASES_REPO` = `andrius-burba-94/PoEssential` (this repo). Releases here are
+     published with the workflow's own `GITHUB_TOKEN`; no personal token is needed.
    - secret `ENGINE_SIGNING_KEY` = the contents of `keys/engine-signing-key.pem` (the private
      half of the engine-list key; it's git-ignored and exists only on the machine that made it.
      Keep a copy in your password manager)
+   - only if `RELEASES_REPO` ever points at a *different* repo: secret `RELEASES_TOKEN` = a
+     fine-grained token with *Contents: read and write* on that repo only
 3. Optional: Settings → Environments → `engine-list` → add yourself as a required reviewer.
 4. Build or tag a release. Apps built with `RELEASES_REPO` set check that repo for app updates
    and for the signed list (release `pob-engines`, asset `pob-engines.json`). That release is a
