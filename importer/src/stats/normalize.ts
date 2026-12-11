@@ -65,6 +65,19 @@ const INFLUENCE_TAG: Record<string, string> = {
   warlord: "adjudicator",
 };
 
+/**
+ * The item class for the "Item Class:" line. A newer game version can bring classes the bundled
+ * data doesn't know yet (PoE2 1.0 split shields into Tower Shields, Crest Shields and Targes):
+ * those map to the closest known class, so the item still finds its slot.
+ */
+export function classFromLine(name: string, data: GameData = gameData()): string | undefined {
+  const n = name.trim().toLowerCase();
+  const known = data.classByName.get(n) ?? data.classByName.get(n.replace(/s$/, ""));
+  if (known) return known;
+  if (/\b(shields?|targes?)\b/.test(n)) return data.classByName.get("shields") ?? data.classByName.get("shield");
+  return undefined;
+}
+
 /** Finds the base (also for magic items, whose name wraps the base) and the item class. */
 export function itemContext(item: ParsedItem, data: GameData = gameData()): ItemContext {
   let baseType = item.baseType;
@@ -78,7 +91,7 @@ export function itemContext(item: ParsedItem, data: GameData = gameData()): Item
     }
   }
   let itemClass = base?.c;
-  if (item.itemClass) itemClass = data.classByName.get(item.itemClass.toLowerCase()) ?? itemClass;
+  if (item.itemClass) itemClass = classFromLine(item.itemClass, data) ?? itemClass;
   const tags = [...(base?.t ?? [])];
   const influenceTags = itemClass ? data.classes[itemClass]?.inf ?? [] : [];
   for (const inf of item.influences) {

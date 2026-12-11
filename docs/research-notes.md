@@ -510,8 +510,30 @@ proposed it; `guide-data.json` was rebuilt from v0.25.0 and tree export 1.0.0: 5
 `Duelist2` Knight), 971 gems, 68 jewel sockets. Guides for the new classes import (they failed
 with "This guide's class (Shadow2) isn't one PoEssential knows"), and guides now use tree `1_0`.
 
-Still to do when RePoE exports 1.0: refresh the data, check new item classes and slots against
-`slots.ts` / `check/catalog.ts`, and copy a few 1.0 items into `importer/examples/items-poe2/`.
+Launch-day audit (2026-12-11) of what 1.0 changed against every PoE2 source we use:
+- **Item data isn't datamined into our sources yet.** RePoE (PoE2) is still 0.5.5.10 (its recent
+  exports are PoE1 3.30). Path of Building (PoE2) 0.25 has the 1.0 tree, classes and some gems,
+  but none of 1.0's item changes: one "Shield" class (201 bases), 3 charm slots, 31 swords, 14
+  daggers, 13 traps. GGG's trade data (`/api/trade2/data/items`) has 28 bases we don't (new
+  swords such as Kopis, Claymore, Montante; daggers Phantom Kris, Charged Dirk; a few armours)
+  but not the shield split, and none of the 1.0 gems named in the notes (Cluster Trap, Void
+  Dagger, Rift Slash, the Lineage supports).
+- **What that means now:** items on a new 1.0 base are checked by their mod lines only (no base
+  implicits, tiers or picture); new 1.0 gems in guides aren't recognised; guides' new uniques
+  get no mods from PoB until PoB adds them.
+- **Fixed now:** item classes newer than the data map to the closest known one
+  (`classFromLine`: "Tower Shields", "Crest Shields", "Targes" -> Shield), so a copied 1.0
+  shield still finds the off-hand slot.
+- **Charm slots:** 1.0 allows up to 6 (was 3); PoB 0.25 still has Charm 1-3, so guides can't
+  carry more yet. When PoB adds them, extend `FLASKS.poe2` in `overlay/src/renderer/settings.js`.
+- **Loot filter:** NeverSink's newest PoE2 filter is 0.10.4a (2026-10-15, cleanup); we bundle
+  0.10.4. Update the bundled filters when NeverSink ships a 1.0 version.
+
+Still to do when RePoE exports 1.0: refresh the data (`build-data.ts` and `build-art.ts`
+`--game poe2 --refresh`), check new item classes and slots against `slots.ts` /
+`check/catalog.ts`, and copy a few 1.0 items into `importer/examples/items-poe2/`. When a
+newer PoB-PoE2 brings 1.0's items, gems and uniques, the engine workflow proposes it; then
+re-run `build-guide-data.ts --refresh`.
 
 ---
 
