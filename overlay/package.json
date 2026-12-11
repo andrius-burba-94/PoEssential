@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@poe-build-checker/importer": "file:../importer",
-    "@types/node": "^22.0.0",
+    "@types/node": "^26.6.11",
     "electron": "45.6.1",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
