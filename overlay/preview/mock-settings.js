@@ -150,6 +150,12 @@
       plannerList: async () => ({ available: poe2, folder: "C:/Users/you/Documents/My Games/Path of Exile 2/BuildPlanner", guides: [{ key: "k", name: "[1.0] Fubgun Ice Shot Deadeye", author: "Fubgun", variants: ["a", "b", "c", "d", "e", "f"], files: [1, 2, 3, 4, 5, 6], modified: 1 }] }),
       targets: async () => ({ mode: state.targets.mode, guideAvailable: !!guide, loadoutLabel: guide?.current.label, customCount: 0, slots: editorSlots }),
       catalog: async () => ({ stats: [], bases: [] }),
+      // ?update=found: the check finds 0.6.0; otherwise it's up to date.
+      checkUpdates: async () => {
+        await new Promise((r) => setTimeout(r, 900));
+        state.shell.update = q.get("update") === "found" ? { state: "available", version: "0.6.0", checkedAt: Date.now() } : { state: "idle", checkedAt: Date.now() };
+        return state;
+      },
       tree: window.makeFakeTreeApi ? window.makeFakeTreeApi() : undefined,
       filterState: async () => ({ options: { fromGuide: true, fromCharacter: false, tiers: 1, base: "neversink-2" }, bundled: [{ id: "neversink-2", label: "NeverSink 2 – Semi-strict" }], files: [], folderLooksRight: true, folder: "C:/Users/you/Documents/My Games/Path of Exile 2", plan: { uniques: [{ name: "The Covenant", base: "Altar Robe" }], exact: ["Dualstring Bow", "Feathered Tiara"], similar: ["Recurve Bow"], unknown: [] }, sourceLabel: "the guide's gear" }),
     },

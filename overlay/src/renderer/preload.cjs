@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld("poeSettings", {
   checkEngine: () => ipcRenderer.invoke("settings:engine-check"),
   setStartup: (enabled) => ipcRenderer.invoke("settings:startup", enabled === true),
   installUpdate: () => ipcRenderer.invoke("settings:update-install"),
+  checkUpdates: () => ipcRenderer.invoke("settings:update-check"),
   undoGuide: () => ipcRenderer.invoke("settings:guide-undo"),
   restoreCharacter: () => ipcRenderer.invoke("settings:character-restore"),
   levelFromCharacter: () => ipcRenderer.invoke("settings:level-from-character"),
