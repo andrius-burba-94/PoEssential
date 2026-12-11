@@ -15,6 +15,18 @@
     }
   }
   const words = ["Life", "Projectile Damage", "Evasion", "Cold Damage", "Attack Speed", "Energy Shield", "Critical Strike Chance", "Fire Resistance"];
+  // Real PoE2 icon paths for each word (normal passive, notable), served by the preview's /passive-art/ proxy.
+  const P = "Art/2DArt/SkillIcons/passives/";
+  const icons = {
+    Life: ["life1", "LifeRecoupNotable"],
+    "Projectile Damage": ["IncreasedProjectileSpeedNode", "DexterityAttackDamageNotable"],
+    Evasion: ["EvasionNode", "DexterityStealthNotable"],
+    "Cold Damage": ["avoidchilling", "DexterityImpaleNotable"],
+    "Attack Speed": ["DexterityAttackDamageNode", "DexteritySpeedrecoveryNotable"],
+    "Energy Shield": ["EnergyShieldNode", "LifeRegenerationLowlifeBonusNotable"],
+    "Critical Strike Chance": ["criticalstrikechance", "CriticalStrikesNotable"],
+    "Fire Resistance": ["flaskstr", "InstillationsNotable1"],
+  };
   for (const g of groups) {
     const r = 260;
     const ids = [];
@@ -32,6 +44,7 @@
         t,
         n: keystone ? "Iron Reflexes" : notable ? `Master of ${w}` : t === "J" ? "Jewel Socket" : w,
         s: t === "J" ? [] : [`${notable ? 20 : 8}% increased ${w}`, ...(notable ? ["+10 to maximum Life"] : [])],
+        ic: t === "J" ? undefined : P + icons[w][notable || keystone ? 1 : 0],
         l: [],
         g: g.id,
         o: 2,
@@ -47,6 +60,8 @@
       a.l.push(b);
     }
     g.entry = ids[0];
+    // Some groups have an emblem in the middle (PoE2 1.0): a picture, not a passive.
+    if (g.id % 4 === 1) add({ id: id++, x: Math.round(g.x), y: Math.round(g.y), t: "I", n: "Critical Mastery", s: [], l: [], g: g.id, gx: Math.round(g.x), gy: Math.round(g.y), ic: "Art/2DArt/UIImages/InGame/PassiveMastery/MasteryBackgroundGraphic/MasteryCriticalsPattern" });
   }
   // Links between groups: each to its nearest inner neighbour, plus ring neighbours.
   for (const g of groups) {

@@ -1345,12 +1345,12 @@ function collapseImport() {
   $("import-toggle").setAttribute("aria-expanded", "false");
 }
 
-/** Settings → General → Item pictures. */
+/** Settings → General → Pictures (items, and the passive tree's icons). */
 function renderArtSetting(a) {
   if (!a) return;
   $("item-art").checked = a.enabled && a.available;
   $("item-art").disabled = !a.available;
   $("item-art-hint").textContent = a.available
-    ? `Each picture is downloaded once from ${a.host ?? "the image server"} and kept on this PC.`
+    ? `Item pictures come from ${a.host ?? "the image server"}.${a.passiveHost ? ` Passive tree icons come from ${a.passiveHost}.` : ""} Each is downloaded once and kept on this PC.`
     : `Not available for ${gameInfo.name} yet.`;
 }

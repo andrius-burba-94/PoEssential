@@ -89,6 +89,7 @@
 .swatch.alloc { background: #c9ab6c; box-shadow: 0 0 0 1.5px #f2d38c; }
 .swatch.added { background: #5fd6a5; box-shadow: 0 0 0 1.5px #bff5dc; }
 .swatch.removed { background: #17130e; box-shadow: 0 0 0 1.5px #ec7b62; }
+.swatch.path { background: #2a2215; box-shadow: 0 0 0 1.5px #f6e7c1; }
 .swatch.other { background: transparent; box-shadow: 0 0 0 2px #8fb2e6; }
 
 @media (max-width: 1100px) {

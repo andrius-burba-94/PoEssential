@@ -68,9 +68,10 @@ Play the game in **windowed fullscreen**, or the panel can't show on top of it.
 - **Nothing reads the game's memory or files.**
 - **Your builds stay on your PC.** Path of Building runs locally, and your build files are only
   read, never changed.
-- **Item pictures are downloaded once and saved on your PC**: Path of Exile 1's from GGG's own
-  image server, Path of Exile 2's from [poe2db.tw](https://poe2db.tw). You can turn them off in
-  Settings.
+- **Item pictures and passive tree icons are downloaded once and saved on your PC**: Path of
+  Exile 1's item pictures from GGG's own image server and its passive icons from
+  [poedb.tw](https://poedb.tw), Path of Exile 2's from [poe2db.tw](https://poe2db.tw). You can turn
+  them off in Settings.
 
 ## Open source
 
@@ -84,7 +85,8 @@ Built on the shoulders of:
   [PoE2 edition](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2): the numbers
 - [RePoE](https://github.com/repoe-fork/repoe) and GGG's
   [PoE2 passive tree export](https://github.com/grindinggear/poe2-skilltree-export): game data
-- [poe2db.tw](https://poe2db.tw): Path of Exile 2 item pictures
+- [poe2db.tw](https://poe2db.tw) and [poedb.tw](https://poedb.tw): Path of Exile 2 item pictures,
+  and the passive tree's icons
 - [NeverSink's filters](https://github.com/NeverSinkDev/NeverSink-Filter): the loot filter base
 - [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans): the font
 

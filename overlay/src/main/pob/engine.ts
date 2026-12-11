@@ -255,13 +255,17 @@ export interface TreeNode {
   id: number;
   x: number;
   y: number;
-  /** n normal, N notable, K keystone, M mastery, J jewel socket, C class start, A ascendancy start */
+  /** n normal, N notable, K keystone, M mastery, J jewel socket, C class start, A ascendancy start, I group emblem (a picture, not a passive) */
   t: string;
   n?: string;
   s: string[];
   l: number[];
   a?: 1;
   attr?: 1;
+  /** Links drawn as arcs (PoE2): other id -> the arc's radius, signed by the side it bends to as seen from this node. */
+  c?: Record<string, number>;
+  /** Its picture: the icon's art path ("Art/2DArt/SkillIcons/passives/Life"), or a group emblem's pattern. */
+  ic?: string;
   g?: number;
   o?: number;
   gx?: number;
@@ -292,6 +296,8 @@ export interface TreeHover {
   alloc?: boolean;
   reachable?: boolean;
   pathLength?: number;
+  /** The passives on the way to it, or (allocated) those that come off with it. */
+  pathIds?: number[];
   base?: PobStats;
   node?: PobStats;
   path?: PobStats;

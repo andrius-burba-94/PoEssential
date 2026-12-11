@@ -295,7 +295,8 @@ end
 
 -- ---- Passive tree (the Passive tree view runs these in its own PoB process) ----
 
-local TREE_TYPES = { Normal = "n", Notable = "N", Keystone = "K", Mastery = "M", Socket = "J", ClassStart = "C", AscendClassStart = "A" }
+-- OnlyImage (PoE2 1.0): the emblem in the middle of a group, a picture and not a passive (PoB draws it faintly behind the group).
+local TREE_TYPES = { Normal = "n", Notable = "N", Keystone = "K", Mastery = "M", Socket = "J", ClassStart = "C", AscendClassStart = "A", OnlyImage = "I" }
 --- The undo state right after the build loaded: "Reset" goes back to it.
 local treeBase
 
@@ -333,19 +334,62 @@ local function specState()
 	}
 end
 
+--- An art path as the tree view asks for it: "Art/2DArt/SkillIcons/passives/Life.png" -> without ".png".
+local function artPath(path)
+	if type(path) ~= "string" or path == "" then return nil end
+	path = path:gsub("%.png$", ""):gsub("%.dds$", "")
+	if not path:match("^Art/[%w_%-/ ']+$") then return nil end
+	return path
+end
+
+--- PoE2 draws some links as arcs: { [lowId] = { [highId] = radius } }, the radius signed by the side
+-- the arc bends to, as seen from lowId. The tree data gives an orbit on one end of the link; from the
+-- other end the arc bends the other way.
+local function linkCurves(spec)
+	local curves = {}
+	local radii = spec.tree and spec.tree.orbitRadii
+	if not radii then return curves end
+	for id, node in pairs(spec.nodes) do
+		if type(id) == "number" and type(node.connections) == "table" then
+			for _, c in pairs(node.connections) do
+				local other = type(c) == "table" and tonumber(c.id)
+				local orbit = type(c) == "table" and tonumber(c.orbit)
+				local radius = orbit and orbit ~= 0 and radii[math.abs(orbit) + 1]
+				if other and radius and radius > 0 then
+					local r = orbit > 0 and radius or -radius
+					local lo, hi = id, other
+					if other < id then lo, hi, r = other, id, -r end
+					curves[lo] = curves[lo] or {}
+					curves[lo][hi] = r
+				end
+			end
+		end
+	end
+	return curves
+end
+
 --- The loaded build's tree: every node it can show, with position and stats, and its allocation.
 -- Remembers this allocation as the one "Reset" returns to.
 function bridge.treeData()
 	local spec = build.spec
 	local tree = spec.tree
 	local ascend, ascend2 = spec.curAscendClassName, spec.curSecondaryAscendClassName
+	local okCurves, curves = pcall(linkCurves, spec)
+	if not okCurves then curves = {} end
 	local nodes = {}
 	for id, node in pairs(spec.nodes) do
 		if type(id) == "number" and nodeVisible(node, ascend, ascend2) then
-			local links = {}
+			local links, bends = {}, nil
 			for _, other in ipairs(node.linked or {}) do
 				-- Each line once, and only between nodes that are shown.
-				if other.id and other.id > id and nodeVisible(other, ascend, ascend2) then table.insert(links, other.id) end
+				if other.id and other.id > id and nodeVisible(other, ascend, ascend2) then
+					table.insert(links, other.id)
+					local orbit = curves[id] and curves[id][other.id]
+					if orbit then
+						bends = bends or {}
+						bends[tostring(other.id)] = orbit
+					end
+				end
 			end
 			local sd = {}
 			for _, line in ipairs(node.sd or {}) do
@@ -362,12 +406,17 @@ function bridge.treeData()
 			}
 			if node.ascendancyName then entry.a = 1 end
 			if node.isAttribute then entry.attr = 1 end
-			-- Arcs: nodes on the same orbit of a group are joined along the circle, as in game.
-			if node.group and node.o and node.o > 0 and tree.orbitRadii then
+			if bends then entry.c = bends end
+			-- The picture: the passive's icon, or a group emblem's pattern art.
+			entry.ic = artPath(node.type == "OnlyImage" and node.activeEffectImage or node.icon)
+			-- The group (for its plate and emblem), and arcs: nodes on the same orbit of a group are joined along the circle, as in game.
+			if node.group and node.g then
 				entry.g = node.g
-				entry.o = node.o
 				entry.gx = math.floor(node.group.x + 0.5)
 				entry.gy = math.floor(node.group.y + 0.5)
+			end
+			if node.group and node.o and node.o > 0 and tree.orbitRadii then
+				entry.o = node.o
 				entry.r = tree.orbitRadii[node.o + 1]
 			end
 			-- The build's own start (PoE2 classes share starts, so "allocated" decides, not the class id).
@@ -451,6 +500,12 @@ function bridge.treeHover(nodeId)
 			alloc = node.alloc and true or false,
 			reachable = (node.alloc or node.path) and true or false,
 			pathLength = #path,
+			-- Which passives: the path to it, or what comes off with it (PoB's own, for the tree's preview).
+			pathIds = (function()
+				local ids = {}
+				for _, p in pairs(path) do if p.id and p ~= node then table.insert(ids, p.id) end end
+				return ids
+			end)(),
 			base = pick(calcBase),
 			node = nodeOut and pick(nodeOut) or nil,
 			path = pathOut and pick(pathOut) or nil,

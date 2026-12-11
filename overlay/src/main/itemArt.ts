@@ -5,7 +5,7 @@ import { knownArtPaths } from "@poe-build-checker/importer";
 
 /**
  * Item pictures for the settings window, served on the private scheme "poess-art:"
- * (poess-art://item/Rings/Ring6). Each picture is downloaded once and kept on disk, so the app
+ * (poess-art://item/Rings/Ring6), and the passive tree's icons (poess-art://passive/Art/2DArt/…). Each picture is downloaded once and kept on disk, so the app
  * ships none of GGG's art: PoE1's from Grinding Gear Games' public image server, PoE2's from
  * poe2db.tw (GGG's server only has PoE2 art behind per-file hashed links, not by path).
  *
@@ -22,6 +22,18 @@ const encodePath = (path: string) => path.split("/").map(encodeURIComponent).joi
 export const ART_SOURCES: Record<"poe1" | "poe2", ((path: string) => string) | undefined> = {
   poe1: (path) => `https://web.poecdn.com/image/Art/2DItems/${encodePath(path)}.png`,
   poe2: (path) => `https://cdn.poe2db.tw/image/Art/2DItems/${encodePath(path)}.webp`,
+};
+
+/** The passive tree's icons and group emblems, by their full art path. GGG's server doesn't offer them by name, so both games' come from poedb's sites. */
+export const PASSIVE_ART_SOURCES: Record<"poe1" | "poe2", (path: string) => string> = {
+  poe1: (path) => `https://cdn.poedb.tw/image/${encodePath(path)}.webp`,
+  poe2: (path) => `https://cdn.poe2db.tw/image/${encodePath(path)}.webp`,
+};
+
+/** Who serves each game's passive icons, as the Settings hint names them. */
+export const PASSIVE_ART_HOSTS: Record<"poe1" | "poe2", string> = {
+  poe1: "poedb.tw, a fan site",
+  poe2: "poe2db.tw",
 };
 
 /** Who serves each game's pictures, as the Settings hint names them. */
@@ -52,6 +64,10 @@ export interface ArtOptions {
   enabled: () => boolean;
   known?: () => Set<string>;
   now?: () => number;
+  /** The scheme's host this instance answers: "item" (default) or "passive". */
+  host?: string;
+  /** Downloads at a time (default 2). */
+  concurrency?: number;
 }
 
 export class ItemArt {
@@ -75,7 +91,7 @@ export class ItemArt {
     return !!this.o.source && this.o.enabled();
   }
 
-  /** Answers a poess-art://item/<path> request: the PNG, or a 404 the page shows an outline for. */
+  /** Answers a poess-art://<host>/<path> request: the PNG, or a 404 the page shows an outline for. */
   async handle(url: string): Promise<{ status: number; body?: Buffer; type?: string }> {
     const path = this.pathOf(url);
     if (!path || !this.available()) return { status: 404 };
@@ -84,7 +100,7 @@ export class ItemArt {
     return body && type ? { status: 200, body, type } : { status: 404 };
   }
 
-  /** "poess-art://item/Rings/Ring6" -> "Rings/Ring6", only for paths in the bundled index. */
+  /** "poess-art://item/Rings/Ring6" -> "Rings/Ring6", only for paths in the bundled index (or `known`). */
   pathOf(url: string): string | undefined {
     let u: URL;
     try {
@@ -92,7 +108,7 @@ export class ItemArt {
     } catch {
       return undefined;
     }
-    if (u.protocol !== `${ART_SCHEME}:` || u.hostname !== "item" || u.search || u.hash) return undefined;
+    if (u.protocol !== `${ART_SCHEME}:` || u.hostname !== (this.o.host ?? "item") || u.search || u.hash) return undefined;
     let path: string;
     try {
       path = decodeURIComponent(u.pathname.replace(/^\//, ""));
@@ -122,9 +138,9 @@ export class ItemArt {
     return p;
   }
 
-  /** At most two downloads at a time: the image server stalls on bursts. */
+  /** A few downloads at a time (two by default): the image server stalls on bursts. */
   private async limited<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.running >= 2) await new Promise<void>((r) => this.queue.push(r));
+    if (this.running >= (this.o.concurrency ?? 2)) await new Promise<void>((r) => this.queue.push(r));
     this.running++;
     try {
       return await fn();
