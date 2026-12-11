@@ -57,9 +57,33 @@ jobs:
         shell: pwsh
         env:
           POESSENTIAL_RELEASES_REPO: ${{ vars.RELEASES_REPO }}
-          POESSENTIAL_PUBLISH: ${{ vars.RELEASES_REPO != '' && startsWith(github.ref, 'refs/tags/v') && '1' || '0' }}
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: npm run package
+
+      # One gh call creates the release (and its tag) and uploads every file. electron-builder's own
+      # upload created the release from two files at once and failed on the second ("Published
+      # releases must have a valid tag"), leaving a release without its installer.
+      - name: Publish to the releases repo
+        if: vars.RELEASES_REPO != '' && startsWith(github.ref, 'refs/tags/v')
+        working-directory: overlay
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASES_REPO: ${{ vars.RELEASES_REPO }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $files = @(Get-ChildItem release -File | Where-Object { $_.Name -like "*.exe" -or $_.Name -like "*.blockmap" -or $_.Name -eq "latest.yml" } | ForEach-Object { $_.FullName })
+          if (-not ($files | Where-Object { $_ -like "*.exe" }) -or -not ($files | Where-Object { $_ -like "*latest.yml" })) { throw "release/ has no installer or latest.yml: nothing published" }
+          gh release view $env:TAG --repo $env:RELEASES_REPO *> $null
+          if ($LASTEXITCODE -eq 0) {
+            # Already there (a re-run): replace the files, then make sure it's published.
+            gh release upload $env:TAG @files --repo $env:RELEASES_REPO --clobber
+            if ($LASTEXITCODE -ne 0) { throw "upload failed" }
+            gh release edit $env:TAG --repo $env:RELEASES_REPO --draft=false --latest
+          } else {
+            gh release create $env:TAG @files --repo $env:RELEASES_REPO --title "PoEssential $v" --latest --notes "Download **PoEssential-Setup-$v.exe** below and run it. Windows may show ""Windows protected your PC"" because the installer isn't code-signed yet: click More info, then Run anyway. Installed copies update themselves."
+          }
+          if ($LASTEXITCODE -ne 0) { throw "publishing failed" }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

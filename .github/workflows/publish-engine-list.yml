@@ -44,6 +44,6 @@ jobs:
           node scripts/sign-engine-list.mjs pob/engines.json "$RUNNER_TEMP/pob-engines.json"
           if ! gh release view pob-engines --repo "$RELEASES_REPO" > /dev/null 2>&1; then
             gh release create pob-engines --repo "$RELEASES_REPO" --title "Approved Path of Building versions" \
-              --notes "Signed list read by PoEssential. Updated automatically." --latest=false
+              --notes "Signed list read by PoEssential. Updated automatically." --prerelease
           fi
           gh release upload pob-engines "$RUNNER_TEMP/pob-engines.json" --repo "$RELEASES_REPO" --clobber
