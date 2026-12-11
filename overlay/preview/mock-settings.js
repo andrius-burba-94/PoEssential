@@ -54,6 +54,8 @@
     Astramentis: "Amulets/Amulet36", "Vermillion Ring": "Rings/VermillionRing", "Two-Stone Ring": "Rings/TopazRuby", "Stygian Vise": "Belts/AbyssBelt",
     "Divine Life Flask": "Flasks/lifeflask11", "Quicksilver Flask": "Flasks/sprint", "Granite Flask": "Flasks/granite", "Jade Flask": "Flasks/evasionflask01",
   };
+  // ?jewels=N: N tree jewels in all (fills the second jewel row and the "+N more" cell).
+  for (let i = slots.filter((x) => x.slot.startsWith("Jewel")).length; i < Number(q.get("jewels") ?? 0); i++) slots.push({ slot: `Jewel ${50000 + i}`, item: i % 2 ? "Crimson Jewel" : "Medium Cluster Jewel", rarity: "RARE", target: target([], []) });
   if (!q.has("noart")) for (const s of slots) s.art = ART[s.item.split(", ")[0]];
   const gem = (name, support = true, level = 20, quality = 0) => ({ name, support, level, quality, enabled: true });
   const skills = poe2

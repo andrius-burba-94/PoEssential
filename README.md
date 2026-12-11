@@ -14,8 +14,9 @@ defences. It all happens in game, right next to your cursor.
 
 ## How it works
 
-1. **Add your guide.** Paste a link from pobb.in, poe.ninja, Maxroll and friends, or a Path of
-   Building code.
+1. **Add your guide.** Paste a link from pobb.in, poe.ninja, Maxroll, Mobalytics and friends, or
+   a Path of Building code. In Path of Exile 2 you can also pick a guide from the game's own
+   Build Planner.
 2. **Add your character** from Path of Building (optional, but that's where the numbers come
    from).
 3. **In game, hover an item and press `Ctrl+D`.** You get an answer: **Keep**, **Craft**,
@@ -31,12 +32,17 @@ defences. It all happens in game, right next to your cursor.
   inventory.
 - **Leveling to endgame.** Guides with several stages (campaign, early maps, endgame) just work.
 - **No guide? No problem.** Make your own wishlist of stats per slot.
-- **Passive tree.** Your character's and the guide's trees, side by side if you like. Click
-  passives to try changes and see what they do to your DPS, life and defences.
+- **Passive tree.** Your character's and the guide's trees, side by side if you like, in the
+  main window or a window of its own. Click passives to try changes and see what they do to your
+  DPS, life and defences. Nothing is saved to your build.
 - **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
   use.
+- **Ready for Path of Exile 2 1.0.** The 1.0 passive tree and the new Duelist and Shadow
+  classes, with their ascendancies.
 
 ![The main window: the guide's gear, skill gems and your character](docs/home.png)
+
+![The passive tree: click passives to try changes, and Path of Building shows what they do](docs/passive-tree.png)
 
 ![Every skill gem group of the guide](docs/skill-gems.png)
 
@@ -46,7 +52,12 @@ defences. It all happens in game, right next to your cursor.
    and run it.
 2. Windows may say **"Windows protected your PC"** because the installer isn't signed yet.
    Click **More info**, then **Run anyway**.
-3. Pick your game, add your guide, done. New versions install themselves.
+3. Pick your game, add your guide, done.
+
+**Updates:** when a new version is out, PoEssential asks before installing it: **Install now**,
+**Not now** (installs when you close PoEssential), **Ask me later** or **Skip this version**.
+You can also check any time in **Settings › General › Updates**. Running a newer installer
+over an older version works too; your settings are kept.
 
 Play the game in **windowed fullscreen**, or the panel can't show on top of it.
 
@@ -57,8 +68,9 @@ Play the game in **windowed fullscreen**, or the panel can't show on top of it.
 - **Nothing reads the game's memory or files.**
 - **Your builds stay on your PC.** Path of Building runs locally, and your build files are only
   read, never changed.
-- **Item pictures come from GGG's own image server** and are saved on your PC (Path of Exile 1
-  only for now).
+- **Item pictures are downloaded once and saved on your PC**: Path of Exile 1's from GGG's own
+  image server, Path of Exile 2's from [poe2db.tw](https://poe2db.tw). You can turn them off in
+  Settings.
 
 ## Open source
 
@@ -72,6 +84,7 @@ Built on the shoulders of:
   [PoE2 edition](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2): the numbers
 - [RePoE](https://github.com/repoe-fork/repoe) and GGG's
   [PoE2 passive tree export](https://github.com/grindinggear/poe2-skilltree-export): game data
+- [poe2db.tw](https://poe2db.tw): Path of Exile 2 item pictures
 - [NeverSink's filters](https://github.com/NeverSinkDev/NeverSink-Filter): the loot filter base
 - [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans): the font
 
