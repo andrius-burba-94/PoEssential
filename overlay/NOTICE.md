@@ -1,0 +1,35 @@
+# Third-party notices (app)
+
+What the PoEssential app itself uses from others. Game data and Path of Building logic used by the
+importer are in [`../importer/NOTICE.md`](../importer/NOTICE.md). The installer ships both, with the
+licence text of every bundled code library, as `resources/THIRD-PARTY-NOTICES.md`.
+
+## Path of Building Community (headless bridge)
+
+`pob/bridge.lua` is based on Path of Building Community's `src/HeadlessWrapper.lua`, and
+`pob/_SimpleGraphic.def.lua` is PoB's `src/_SimpleGraphic.def.lua`
+(https://github.com/PathOfBuildingCommunity/PathOfBuilding), released under the MIT License:
+Copyright (c) 2016 David Gowor. The full licence text is in `../importer/NOTICE.md`.
+
+## Alegreya Sans and Alegreya Sans SC (fonts)
+
+`src/renderer/fonts/` holds Alegreya Sans and Alegreya Sans SC, Copyright 2013 The Alegreya Sans
+Project Authors (https://github.com/huertatipografica/Alegreya-Sans), licensed under the SIL Open
+Font License, Version 1.1. The licence text is in `src/renderer/fonts/OFL.txt`.
+
+## NeverSink's loot filters
+
+`resources/filters/` and `resources/filters-poe2/` hold NeverSink's filters
+(https://github.com/NeverSinkDev/NeverSink-Filter), MIT License. The licence text is next to them
+in `NeverSink-LICENSE.txt`.
+
+## Electron and Chromium
+
+The app runs on Electron (MIT License) and Chromium. Their licences are installed next to the
+app as `LICENSE.electron.txt` and `LICENSES.chromium.html`.
+
+## Code libraries
+
+The libraries built into the app (for example fast-xml-parser, pako, electron-updater and koffi)
+are listed with their licence texts in `resources/THIRD-PARTY-NOTICES.md` in the installed app,
+written by `scripts/package.mjs` from each library's own files at build time.

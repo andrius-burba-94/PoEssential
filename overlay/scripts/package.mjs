@@ -14,7 +14,7 @@
 //   upload creates the GitHub release from two files at once and races itself.)
 //   --dir                        unpacked app only (release/win-unpacked), no installer
 import { execSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
@@ -33,8 +33,9 @@ run("npm run build --silent", importer);
 run("npx tsc -p tsconfig.json", overlay);
 
 console.log("» Bundling");
+mkdirSync(join(overlay, "build"), { recursive: true });
 rmSync(join(overlay, "bundle"), { recursive: true, force: true });
-await esbuild({
+const bundled = await esbuild({
   entryPoints: { main: join(overlay, "dist/main/main.js"), hostProcess: join(overlay, "dist/main/pob/hostProcess.js") },
   outdir: join(overlay, "bundle"),
   bundle: true,
@@ -44,11 +45,14 @@ await esbuild({
   // Loaded at runtime with createRequire (koffi has a native part; electron-updater is optional).
   external: ["electron", "koffi", "electron-updater"],
   legalComments: "linked",
+  metafile: true,
   logLevel: "warning",
 });
 
+console.log("» Third-party notices");
+writeFileSync(join(overlay, "build/THIRD-PARTY-NOTICES.md"), thirdPartyNotices(bundled.metafile));
+
 console.log("» App config");
-mkdirSync(join(overlay, "build"), { recursive: true });
 const releasesRepo = process.env.POESSENTIAL_RELEASES_REPO?.trim();
 const engineListUrl = process.env.POESSENTIAL_ENGINE_LIST_URL?.trim();
 if (releasesRepo && !/^[\w.-]+\/[\w.-]+$/.test(releasesRepo)) throw new Error("POESSENTIAL_RELEASES_REPO must look like owner/repo");
@@ -82,7 +86,7 @@ await electronBuild({
       { from: "../importer/data/generated", to: "data", filter: ["*.json"] },
       { from: "../importer/data/generated-poe2", to: "data-poe2", filter: ["*.json"] },
       { from: "build/app-config.json", to: "app-config.json" },
-      { from: "../importer/NOTICE.md", to: "NOTICE-data.md" },
+      { from: "build/THIRD-PARTY-NOTICES.md", to: "THIRD-PARTY-NOTICES.md" },
     ],
     asar: true,
     asarUnpack: ["**/*.node"],
@@ -125,3 +129,59 @@ await electronBuild({
   },
 });
 console.log("» Done: overlay/release/");
+
+/**
+ * One file with everything the installer must credit: the importer's and the app's notices, the
+ * font licence, and the licence text of every code library that ships (bundled into main.js by
+ * esbuild, or installed with the app: koffi and electron-updater with their dependencies).
+ */
+function thirdPartyNotices(metafile) {
+  const roots = new Set();
+  // Bundled: every input file under a node_modules folder belongs to that package.
+  for (const input of Object.keys(metafile.inputs)) {
+    const m = /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(input.replace(/\\/g, "/"));
+    if (m) roots.add(join(process.cwd(), m[1]));
+  }
+  // Installed with the app: the production dependency tree (what electron-builder ships).
+  const tree = execSync("npm ls --omit=dev --all --parseable", { cwd: overlay, encoding: "utf8" })
+    .split(/\r?\n/)
+    .filter((l) => l && /node_modules/.test(l));
+  for (const dir of tree) roots.add(dir);
+
+  const libs = [...roots]
+    .filter((dir) => existsSync(join(dir, "package.json")))
+    .map((dir) => {
+      const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+      const file = readdirSync(dir).find((f) => /^(licen[cs]e|copying)(\.|$)/i.test(f));
+      const author = typeof pkg.author === "string" ? pkg.author : pkg.author?.name;
+      return { name: pkg.name, version: pkg.version, license: pkg.license ?? "see package", author, text: file ? readFileSync(join(dir, file), "utf8").trim() : undefined };
+    })
+    .filter((l, i, all) => l.name && all.findIndex((x) => x.name === l.name && x.version === l.version) === i)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const parts = [
+    "# PoEssential: third-party notices",
+    "",
+    "PoEssential is open source under the MIT License (https://github.com/andrius-burba-94/PoEssential).",
+    "It builds on the work below. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+    "",
+    readFileSync(join(importer, "NOTICE.md"), "utf8").replace(/^# .*$/m, "# Game data and Path of Building logic").trim(),
+    "",
+    readFileSync(join(overlay, "NOTICE.md"), "utf8").replace(/^# .*$/m, "# The app").trim(),
+    "",
+    "# Font licence (Alegreya Sans, Alegreya Sans SC)",
+    "",
+    "```",
+    readFileSync(join(overlay, "src/renderer/fonts/OFL.txt"), "utf8").trim(),
+    "```",
+    "",
+    `# Code libraries (${libs.length})`,
+    "",
+  ];
+  for (const l of libs) {
+    parts.push(`## ${l.name} ${l.version} (${l.license})`, "");
+    if (l.text) parts.push("```", l.text, "```", "");
+    else parts.push(`No licence file in the package; its package.json says ${l.license}${l.author ? `, by ${l.author}` : ""}.`, "");
+  }
+  return parts.join("\n") + "\n";
+}
