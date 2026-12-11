@@ -1,6 +1,6 @@
 {
   "name": "@poe-build-checker/overlay",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "description": "In-game overlay for Path of Exile 1: hover an item, press the hotkey, see how it compares with your guide.",
   "license": "MIT",
   "private": true,

@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { gameData, setGame as setImporterGame } from "@poe-build-checker/importer";
+import { filterBaseList, gameData, setGame as setImporterGame } from "@poe-build-checker/importer";
 import { gameAtLaunch, gameDataDir, GAMES, game, pobGameOf, readGameChoice, setGame, writeGameChoice } from "./game.js";
 import { planFilter, renderFilter } from "./lootFilter.js";
 import { impactFor } from "./pob/impact.js";
@@ -90,23 +90,41 @@ test("PoE2's loot filter holds a copy of the base filter instead of importing it
   }
 });
 
-test("PoE2's loot filter leaves out Runeforged bases, which the game's filter parser refuses", () => {
+test("PoE2's loot filter only names bases the game accepts", () => {
   setImporterGame("poe2");
   try {
     const bases = gameData().bases;
-    assert.ok(bases["Runeforged Steeltoe Boots"], "the data still has the Verisium variants");
-    const plan = planFilter({ bases: ["Steeltoe Boots", "Runeforged Steeltoe Boots"], uniques: [] }, bases, 2);
-    assert.deepEqual(plan.exact, ["Steeltoe Boots"]);
-    assert.deepEqual(plan.unknown, ["Runeforged Steeltoe Boots"]);
-    assert.ok(plan.similar.length > 0);
-    for (const n of [...plan.exact, ...plan.similar]) assert.ok(!/^Rune(forged|mastered) /.test(n), n);
-    // Every base at once, untagged variants included ("Runeforged Warden Bow" has no runeforged tag).
-    const all = planFilter({ bases: Object.keys(bases), uniques: [] }, bases, 2);
-    assert.ok(all.exact.length > 500);
-    assert.ok(![...all.exact, ...all.similar].some((n) => /^Rune(forged|mastered) /.test(n)));
+    const valid = filterBaseList();
+    assert.ok(valid, "filter-bases.json ships with the PoE2 data");
+    // The build that failed: "Steeltoe Boots" and "Fists of Stone" are gone from PoE2 1.0, though RePoE still has them.
+    const build = ["Embossed Boots", "Face Mask", "Gauze Wraps", "Iron Ring", "Marabout Garb", "Stellar Amulet", "Wide Belt"];
+    const plan = planFilter({ bases: [...build, "Steeltoe Boots"], uniques: [] }, bases, 2, valid);
+    assert.deepEqual(plan.exact, [...build].sort((a, b) => a.localeCompare(b)));
+    assert.deepEqual(plan.unknown, ["Steeltoe Boots"]);
+    assert.ok(plan.similar.length > 5);
+    for (const n of ["Steeltoe Boots", "Fists of Stone"]) assert.ok(!plan.similar.includes(n), n);
+    // Every base in the data at once, every unique base too: nothing the game would refuse.
+    const all = planFilter({ bases: Object.keys(bases), uniques: Object.keys(bases).map((b) => ({ name: "x", base: b })) }, bases, 2, valid);
+    assert.ok(all.exact.length > 1000);
+    for (const n of [...all.exact, ...all.similar, ...all.uniques.map((u) => u.base)]) assert.ok(valid.all.has(n), n);
+    // 1.0 bases RePoE doesn't have yet still get highlighted, Runemastered ones included.
+    const added = planFilter({ bases: ["Adorned Coat", "Runemastered Adorned Coat"], uniques: [] }, bases, 1, valid);
+    assert.deepEqual(added.exact, ["Adorned Coat", "Runemastered Adorned Coat"]);
+    // PoE2's own classes count as gear: spears, crossbows, foci...
+    assert.ok(all.exact.some((n) => bases[n]?.c === "Spear") && all.exact.some((n) => bases[n]?.c === "Focus"));
   } finally {
     setImporterGame("poe1");
   }
+});
+
+test("PoE1's loot filter only names bases the game accepts", () => {
+  const bases = gameData().bases;
+  const valid = filterBaseList();
+  assert.ok(valid, "filter-bases.json ships with the PoE1 data");
+  const all = planFilter({ bases: Object.keys(bases), uniques: [{ name: "Watcher's Eye", base: "Prismatic Jewel" }] }, bases, 2, valid);
+  assert.ok(all.exact.length > 500);
+  assert.deepEqual(all.uniques, [{ name: "Watcher's Eye", base: "Prismatic Jewel" }]);
+  for (const n of [...all.exact, ...all.similar]) assert.ok(valid.all.has(n), n);
 });
 
 test("game profiles point at each game's own Path of Building and folders", () => {

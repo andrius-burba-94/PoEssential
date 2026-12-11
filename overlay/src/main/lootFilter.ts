@@ -34,41 +34,47 @@ export interface FilterPlan {
   unknown: string[];
 }
 
-const ARMOUR = new Set(["Helmet", "Body Armour", "Gloves", "Boots", "Shield"]);
+const ARMOUR = new Set(["Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Buckler", "Focus"]);
 const WEAPONS = new Set([
   "Claw", "Dagger", "Rune Dagger", "Wand", "One Hand Sword", "Thrusting One Hand Sword", "One Hand Axe", "One Hand Mace",
   "Sceptre", "Bow", "Staff", "Warstaff", "Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "Fishing Rod",
+  // PoE2
+  "Spear", "Flail", "Crossbow", "Talisman", "TrapTool",
 ]);
 /** Item classes where rare/crafting highlights help; jewels and flasks only get unique highlights. */
 const GEAR = new Set([...ARMOUR, ...WEAPONS, "Ring", "Amulet", "Belt", "Quiver"]);
 const DEFENCE_TAGS = ["str_armour", "dex_armour", "int_armour", "str_dex_armour", "str_int_armour", "dex_int_armour", "str_dex_int_armour"];
 /** Bases with special implicits or that never drop normally: no "similar" ladder for these. */
 const OFF_LADDER = ["atlas_base_type", "demigods"];
-/**
- * PoE2's datamined Verisium variants ("Runeforged Steeltoe Boots", "Runemastered Torment Club"):
- * the game's filter parser doesn't know these names and refuses the whole filter over one of them.
- * Most carry the "runeforged" tag; a few don't, so the name prefix counts too.
- */
-const VERISIUM_NAME = /^Rune(forged|mastered) /;
 
-/** Whether a filter may name this base in `BaseType`. */
-const filterable = (name: string, b: BaseInfo) => !b.t.includes("runeforged") && !VERISIUM_NAME.test(name);
+/**
+ * The base names the game's filters accept (importer's filterBaseList). Our base data comes from
+ * RePoE, which can lag behind the game (PoE2 1.0 dropped "Steeltoe Boots"), and one unknown name
+ * makes the game refuse the whole filter, so nothing goes in a `BaseType` line unless it's here.
+ * Without a list, every base in the data counts.
+ */
+export interface ValidBases {
+  /** Accessories, armour, weapons, flasks and jewels. */
+  gear: Set<string>;
+  /** Every accepted name. */
+  all: Set<string>;
+}
 
 /**
  * The game's base name for a PoB base name. PoB writes some bases with a suffix the game
  * doesn't use, e.g. "Two-Toned Boots (Armour/Evasion)" for "Two-Toned Boots".
- * Undefined for names a filter can't use.
+ * Undefined for names a filter can't use: not a base we know, or not one the game accepts.
  */
-export function gameBaseName(name: string, bases: Record<string, BaseInfo>): string | undefined {
-  const known = (n: string) => !!bases[n] && filterable(n, bases[n]!);
+export function gameBaseName(name: string, bases: Record<string, BaseInfo>, valid?: ValidBases): string | undefined {
+  const known = (n: string) => (valid ? valid.all.has(n) : !!bases[n]);
   if (known(name)) return name;
   const plain = name.replace(/\s*\([^)]*\)\s*$/, "");
-  return known(plain) ? plain : undefined;
+  return plain !== name && known(plain) ? plain : undefined;
 }
 
 /** Which ladder a base belongs to (same class, and same defence type for armour), if any. */
 export function ladderKey(name: string, b: BaseInfo): string | undefined {
-  if (!filterable(name, b) || OFF_LADDER.some((t) => b.t.includes(t))) return undefined;
+  if (OFF_LADDER.some((t) => b.t.includes(t))) return undefined;
   if (ARMOUR.has(b.c)) {
     const d = b.t.find((t) => DEFENCE_TAGS.includes(t));
     return d ? `${b.c}|${d}` : undefined;
@@ -77,40 +83,45 @@ export function ladderKey(name: string, b: BaseInfo): string | undefined {
   return undefined; // rings, amulets, belts, quivers: no linear ladder (implicits differ)
 }
 
-/** Bases up to `tiers` steps below and above in the same ladder, ordered by level. */
-export function similarBases(name: string, bases: Record<string, BaseInfo>, tiers: number): string[] {
+/** Bases up to `tiers` steps below and above in the same ladder, ordered by level; only names the game accepts. */
+export function similarBases(name: string, bases: Record<string, BaseInfo>, tiers: number, valid?: ValidBases): string[] {
   const b = bases[name];
   if (!b || tiers <= 0) return [];
   const key = ladderKey(name, b);
   if (!key) return [];
   const ladder = Object.entries(bases)
-    .filter(([n, x]) => ladderKey(n, x) === key)
+    .filter(([n, x]) => (n === name || !valid || valid.all.has(n)) && ladderKey(n, x) === key)
     .sort(([na, a], [nb, b2]) => (a.r?.[0] ?? 0) - (b2.r?.[0] ?? 0) || na.localeCompare(nb))
     .map(([n]) => n);
   const i = ladder.indexOf(name);
   return ladder.slice(Math.max(0, i - tiers), i + tiers + 1).filter((n) => n !== name);
 }
 
-/** Works out what to highlight. */
-export function planFilter(src: FilterSources, bases: Record<string, BaseInfo>, tiers: number): FilterPlan {
+/**
+ * Works out what to highlight. With `valid`, every name in the plan is one the game accepts;
+ * bases the game has that our data doesn't (new in a patch) still get exact highlights if the
+ * list files them as gear, just no "similar" ladder.
+ */
+export function planFilter(src: FilterSources, bases: Record<string, BaseInfo>, tiers: number, valid?: ValidBases): FilterPlan {
   const unknown = new Set<string>();
   const exact = new Set<string>();
-  // The base list has no jewels: those only matter for uniques (rares only cover gear).
+  // The base data has no PoE1 jewels: those only matter for uniques (rares only cover gear).
   const isJewel = (name: string) => /^[A-Za-z' ]+ Jewel$/.test(name);
+  const isGear = (n: string) => (bases[n] ? GEAR.has(bases[n]!.c) : !!valid?.gear.has(n) && !isJewel(n));
   for (const raw of src.bases) {
-    const n = gameBaseName(raw, bases);
+    const n = gameBaseName(raw, bases, valid);
     if (n) {
-      if (GEAR.has(bases[n]!.c)) exact.add(n);
+      if (isGear(n)) exact.add(n);
     } else if (!isJewel(raw)) unknown.add(raw);
   }
   const uniques = new Map<string, { name: string; base: string }>();
   for (const u of src.uniques) {
-    const n = gameBaseName(u.base, bases) ?? (isJewel(u.base) ? u.base : undefined);
+    const n = gameBaseName(u.base, bases, valid) ?? (!valid && isJewel(u.base) ? u.base : undefined);
     if (!n) unknown.add(u.base);
     else uniques.set(`${u.name}|${n}`, { name: u.name, base: n });
   }
   const similar = new Set<string>();
-  for (const n of exact) for (const s of similarBases(n, bases, tiers)) if (!exact.has(s)) similar.add(s);
+  for (const n of exact) for (const s of similarBases(n, bases, tiers, valid)) if (!exact.has(s)) similar.add(s);
   const byName = (a: string, b: string) => a.localeCompare(b);
   return {
     uniques: [...uniques.values()].sort((a, b) => a.name.localeCompare(b.name)),
