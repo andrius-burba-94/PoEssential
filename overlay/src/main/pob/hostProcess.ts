@@ -8,7 +8,7 @@ import { LuaHost, luaCall } from "./luaHost.js";
 
 interface Request {
   id: number;
-  fn: "bridge.load" | "bridge.setSets" | "bridge.compare" | "bridge.ping";
+  fn: string;
   args: unknown[];
 }
 

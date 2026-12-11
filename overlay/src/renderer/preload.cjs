@@ -45,4 +45,15 @@ contextBridge.exposeInMainWorld("poeSettings", {
   clearSlot: (slot) => ipcRenderer.invoke("targets:clear-slot", slot),
   setTargetMode: (mode) => ipcRenderer.invoke("targets:mode", mode),
   copyGuideToCustom: () => ipcRenderer.invoke("targets:copy-guide"),
+  // The Passive tree tab (same calls as the tree window's poeTree, see preload-tree.cjs).
+  tree: {
+    sources: () => ipcRenderer.invoke("tree:sources"),
+    load: (source) => ipcRenderer.invoke("tree:load", String(source)),
+    toggle: (id) => ipcRenderer.invoke("tree:toggle", Number(id)),
+    reset: () => ipcRenderer.invoke("tree:reset"),
+    hover: (id) => ipcRenderer.invoke("tree:hover", Number(id)),
+    whatIf: (ids) => ipcRenderer.invoke("tree:what-if", Array.isArray(ids) ? ids.map(Number) : []),
+    openWindow: () => ipcRenderer.invoke("tree:open-window"),
+    onChanged: (cb) => ipcRenderer.on("tree:changed", (_e, spec) => cb(spec)),
+  },
 });
