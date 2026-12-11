@@ -10,6 +10,7 @@ import {
   importBuildFiles,
   makeLoadout,
   parseBuildXml,
+  repairGuideXml,
   setsForLevel,
   targetSetFromLoadout,
   type CheckResult,
@@ -258,6 +259,7 @@ export class GuideState {
   }
 
   constructor(private readonly store: SettingsStore) {
+    this.repairSaved();
     const g = store.get().guide;
     if (g) {
       try {
@@ -273,6 +275,23 @@ export class GuideState {
       console.error("[guide] saved loadout choice doesn't work, using the default:", err);
       store.update({ selection: undefined });
       this.refresh();
+    }
+  }
+
+  /**
+   * Guides are converted once, at import. A fix in that conversion (e.g. Mobalytics' gem names in
+   * 0.6.2) reaches guides saved before it here, without a new import. The hash stays: it names the
+   * import, and the player's gear edits are kept under it.
+   */
+  private repairSaved(): void {
+    const s = this.store.get();
+    try {
+      const xml = s.guide && repairGuideXml(s.guide.xml);
+      const prev = s.previousGuide && repairGuideXml(s.previousGuide.guide.xml);
+      if (s.guide && xml !== s.guide.xml) this.store.update({ guide: { ...s.guide, xml: xml! } });
+      if (s.previousGuide && prev !== s.previousGuide.guide.xml) this.store.update({ previousGuide: { ...s.previousGuide, guide: { ...s.previousGuide.guide, xml: prev! } } });
+    } catch (err) {
+      console.error("[guide] couldn't update the saved guide:", err);
     }
   }
 

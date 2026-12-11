@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFile, setGame, guideFromBuildFiles, guideToPobXml } from "../src/index.js";
+import { equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFile, setGame, guideFromBuildFiles, guideToPobXml, parseBuildXml, repairGuideXml } from "../src/index.js";
 import { formatMod, maxrollFromPlannerHtml } from "../src/guides/maxroll.js";
 import { mobalyticsFromHtml } from "../src/guides/mobalytics.js";
 import { embeddedJson } from "../src/guides/pageData.js";
@@ -167,12 +167,47 @@ describe("guide imports (PoE2)", () => {
     expect(xml).not.toMatch(/nameSpec="[a-z]+(-[a-z]+)+"/);
   });
 
+  it("repairs guides saved before 0.6.2, when gem slugs went in as names", () => {
+    const old = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      "<PathOfBuilding2>",
+      '<Skills activeSkillSet="1">',
+      '<SkillSet id="1" title="lvl 52+">',
+      '<Skill enabled="true" label="conceal" mainActiveSkill="1" mainActiveSkillCalcs="1">',
+      '<Gem nameSpec="ruzhans-trap" level="20" quality="0" enabled="true"/>',
+      '<Gem nameSpec="brutality-ii" level="20" quality="0" enabled="true"/>',
+      '<Gem nameSpec="shroud" level="20" quality="0" enabled="true"/>',
+      '<Gem gemId="Metadata/Items/Gem/SupportGemDeliberation" skillId="SupportDeliberationPlayer" nameSpec="Deliberation" level="20" quality="0" enabled="true"/>',
+      "</Skill>",
+      '<Skill enabled="true" label="Ruzhan\'s Trap" mainActiveSkill="1" mainActiveSkillCalcs="1">',
+      '<Gem nameSpec="conceal" level="20" quality="0" enabled="true"/>',
+      "</Skill>",
+      "</SkillSet>",
+      "</Skills>",
+      "<Notes>Shadow starter\nImported by PoEssential from Mobalytics.</Notes>",
+      "</PathOfBuilding2>",
+    ].join("\n");
+    const xml = repairGuideXml(old);
+    expect(xml).toMatch(/<Gem gemId="[^"]+" skillId="[^"]+" nameSpec="Brutality II" level="20" quality="0" enabled="true"\/>/);
+    expect(xml).toContain(`<Gem nameSpec="Ruzhan's Trap" level="20"`);
+    expect(xml).toContain('<Gem nameSpec="Shroud" level="20"');
+    expect(xml).toContain('label="Conceal"');
+    expect(xml).toContain('<Gem nameSpec="Conceal" level="20"');
+    expect(xml).toContain('nameSpec="Deliberation"');
+    expect(repairGuideXml(xml)).toBe(xml);
+    // A Path of Building file, or a guide that needs nothing, comes back as it was.
+    const pob = old.replace("Imported by PoEssential from Mobalytics.", "");
+    expect(repairGuideXml(pob)).toBe(pob);
+    expect(parseBuildXml(xml).skillSets[0]!.skills[0]!.gems.map((g) => g.nameSpec)).toEqual(["Ruzhan's Trap", "Brutality II", "Shroud", "Deliberation"]);
+  });
+
   it("turns gem slugs into names", () => {
     expect(gemSlug("Ruzhan's Trap")).toBe("ruzhans-trap");
     expect(gemSlug("Brutality I")).toBe("brutality-i");
     expect(nameFromSlug("freezing-trap")).toBe("Freezing Trap");
     expect(nameFromSlug("rearm-ii")).toBe("Rearm II");
     expect(nameFromSlug("herald-of-ice")).toBe("Herald of Ice");
+    expect(nameFromSlug("shroud")).toBe("Shroud");
     expect(nameFromSlug("Metadata/Items/Gems/SkillGemIceShot")).toBe("Metadata/Items/Gems/SkillGemIceShot");
   });
 

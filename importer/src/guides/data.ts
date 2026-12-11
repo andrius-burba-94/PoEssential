@@ -28,9 +28,12 @@ export function gemSlug(name: string): string {
     .replace(/^-|-$/g, "");
 }
 
+/** Mobalytics' gem slugs since PoE2 1.0: lower case words joined by "-" ("brutality-ii", "shroud"). */
+export const isGemSlug = (ref: string) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(ref);
+
 /** A readable name for a gem slug no data knows yet: "freezing-trap" -> "Freezing Trap", "rearm-ii" -> "Rearm II". */
 export function nameFromSlug(ref: string): string {
-  if (!/^[a-z0-9]+(-[a-z0-9]+)+$/.test(ref)) return ref;
+  if (!isGemSlug(ref)) return ref;
   const small = new Set(["of", "the", "and", "on", "in", "to", "with"]);
   return ref
     .split("-")
