@@ -27,6 +27,9 @@ export interface TreeView {
 
 const IDLE_STOP_MS = 5 * 60 * 1000;
 
+/** Art paths of the trees loaded so far: the only passive icons the app will download (see itemArt.ts). */
+export const treeArtPaths = new Set<string>();
+
 export class PassiveTreeService {
   private engine?: PobEngine;
   private engineDir?: string;
@@ -86,6 +89,7 @@ export class PassiveTreeService {
       const data = await engine.treeData();
       if (!data.ok || !data.nodes) return { ok: false, error: data.error ?? "Path of Building couldn't read this tree." };
       const { nodes, ...spec } = data;
+      for (const n of nodes) if (n.ic) treeArtPaths.add(n.ic);
       this.editing = { source, hash: target.hash, label: target.label, nodes, base: { allocated: spec.allocated ?? [], stats: spec.stats ?? {}, points: spec.points } };
       this.log("tree-loaded", { source, nodes: nodes.length, allocated: spec.allocated?.length, treeVersion: spec.treeVersion });
       return this.view(spec);

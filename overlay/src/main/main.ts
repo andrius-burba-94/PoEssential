@@ -11,13 +11,13 @@ import { game, gameAtLaunch, GAMES, isGameId, setGame, writeGameChoice, type Gam
 import { paths } from "./paths.js";
 import { answerUpdate, applyInstallerChoices, checkForUpdatesNow, HIDDEN_ARG, installUpdate, migrateSourceSettings, pendingUpdate, setStartup, shellState, startUpdates } from "./appShell.js";
 import { isUpdateChoice } from "./updatePrefs.js";
-import { isTreeSource, PassiveTreeService } from "./passiveTree.js";
+import { isTreeSource, PassiveTreeService, treeArtPaths } from "./passiveTree.js";
 import { runEngineCheck } from "./engineCheck.js";
 import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
 import { GuideState, guideFacts, type OverlayPayload } from "./guide.js";
 import { SettingsStore, validSelection } from "./store.js";
-import { ART_HOSTS, ART_SCHEME, ART_SOURCES, ItemArt } from "./itemArt.js";
+import { ART_HOSTS, ART_SCHEME, ART_SOURCES, ItemArt, PASSIVE_ART_HOSTS, PASSIVE_ART_SOURCES } from "./itemArt.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
 import type { PobSection } from "./character.js";
 import { clipboardSequence, exeName, foregroundWindow, helperStatus, isPoe, sendAdvancedCopy, writePrivateText } from "./win32.js";
@@ -31,6 +31,7 @@ const APP_NAME = "PoEssential";
 // Item pictures load from poess-art:// (see itemArt.ts). Schemes must be registered before "ready".
 protocol.registerSchemesAsPrivileged([{ scheme: ART_SCHEME, privileges: { standard: true, secure: true } }]);
 let itemArt: ItemArt | undefined;
+let passiveArt: ItemArt | undefined;
 
 /** Windows without the system title bar; the page draws its own top (see settings.css). */
 const WINDOW_CHROME = {
@@ -177,7 +178,7 @@ function fullState() {
     diag: diag.state,
     character: character.state(),
     shell: shellState(),
-    itemArt: { available: !!ART_SOURCES[g.id], enabled: store.get().itemArt !== false, host: ART_HOSTS[g.id] },
+    itemArt: { available: !!ART_SOURCES[g.id], enabled: store.get().itemArt !== false, host: ART_HOSTS[g.id], passiveHost: PASSIVE_ART_HOSTS[g.id] },
     game: { id: g.id, name: g.name, short: g.short, pob: g.pobName, filterFolder: g.filterFolderName, other: otherGame().name },
   };
 }
@@ -996,6 +997,9 @@ async function treeSelfTest(shots: string): Promise<Record<string, unknown>> {
     nodes: view.nodes.length,
     types: view.nodes.reduce<Record<string, number>>((m, n) => ((m[n.t] = (m[n.t] ?? 0) + 1), m), {}),
     arcs: view.nodes.filter((n) => n.r).length,
+    bentLinks: view.nodes.reduce((k, n) => k + Object.keys(n.c ?? {}).length, 0),
+    icons: view.nodes.filter((n) => n.ic).length,
+    iconSample: view.nodes.find((n) => n.t === "N" && n.ic)?.ic,
     allocated: alloc.size,
     points: view.current?.points,
     dps: view.current?.stats?.FullDPS ?? view.current?.stats?.CombinedDPS,
@@ -1008,9 +1012,9 @@ async function treeSelfTest(shots: string): Promise<Record<string, unknown>> {
     const reset = await t.reset();
     out.edit = {
       node: `${target.n} (${target.id})`,
-      hover: { ok: hover.ok, reachable: hover.reachable, pathLength: hover.pathLength, lifeBefore: hover.base?.Life, lifeAfter: hover.node?.Life },
+      hover: { ok: hover.ok, reachable: hover.reachable, pathLength: hover.pathLength, pathIds: hover.pathIds, lifeBefore: hover.base?.Life, lifeAfter: hover.node?.Life },
       toggle: { ok: toggled.ok, error: toggled.error, allocated: toggled.allocated?.length, added: toggled.allocated?.includes(target.id) },
-      hoverWhenAllocated: { ok: hoverAlloc.ok, alloc: hoverAlloc.alloc },
+      hoverWhenAllocated: { ok: hoverAlloc.ok, alloc: hoverAlloc.alloc, pathIds: hoverAlloc.pathIds },
       reset: { ok: reset.ok, allocated: reset.allocated?.length, backToStart: reset.allocated?.length === alloc.size },
     };
     // A mastery or an unreachable passive is refused with a message, not an error.
@@ -1280,8 +1284,20 @@ app.whenReady().then(async () => {
     userAgent: `PoEssential/${app.getVersion()}`,
     enabled: () => store.get().itemArt !== false,
   });
+  // The passive tree's icons: same setting and cache rules, only paths from a loaded tree.
+  passiveArt = new ItemArt({
+    cacheDir: join(paths.gameUserData(), "passive-art"),
+    source: PASSIVE_ART_SOURCES[game().id],
+    fetch: (url, init) => net.fetch(url, init),
+    userAgent: `PoEssential/${app.getVersion()}`,
+    enabled: () => store.get().itemArt !== false,
+    known: () => treeArtPaths,
+    host: "passive",
+    concurrency: 4,
+  });
   protocol.handle(ART_SCHEME, async (req) => {
-    const r: { status: number; body?: Buffer; type?: string } = itemArt ? await itemArt.handle(req.url) : { status: 404 };
+    const art = req.url.startsWith(`${ART_SCHEME}://passive/`) ? passiveArt : itemArt;
+    const r: { status: number; body?: Buffer; type?: string } = art ? await art.handle(req.url) : { status: 404 };
     return new Response(r.status === 200 && r.body ? new Uint8Array(r.body) : null, {
       status: r.status,
       headers: { "Content-Type": r.type ?? "image/png", "Cache-Control": "max-age=86400", "X-Content-Type-Options": "nosniff" },

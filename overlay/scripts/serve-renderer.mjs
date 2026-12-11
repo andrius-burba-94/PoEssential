@@ -38,9 +38,23 @@ async function art(path, res) {
   res.writeHead(200, { "content-type": hit.type, "cache-control": "max-age=3600" }).end(hit.body);
 }
 
+/** Passive tree icons for the preview: the app's poess-art://passive/ paths, from poe2db. */
+async function passiveArt(path, res) {
+  if (!/^Art\/[A-Za-z0-9_\-/ ']+$/.test(path) || path.includes("..")) return void res.writeHead(400).end();
+  let hit = artCache.get(path);
+  if (!hit) {
+    const r = await fetch(`https://cdn.poe2db.tw/image/${path.split("/").map(encodeURIComponent).join("/")}.webp`).catch(() => undefined);
+    if (!r?.ok) return void res.writeHead(404).end();
+    hit = { type: r.headers.get("content-type") ?? "image/webp", body: Buffer.from(await r.arrayBuffer()) };
+    artCache.set(path, hit);
+  }
+  res.writeHead(200, { "content-type": hit.type, "cache-control": "max-age=3600" }).end(hit.body);
+}
+
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
   if (path.startsWith("/art/")) return art(path.slice(5), res);
+  if (path.startsWith("/passive-art/")) return passiveArt(path.slice(13), res);
   const prefix = path.startsWith("/preview/") ? "/preview/" : "/";
   const root = roots[prefix];
   const file = normalize(join(root, path.slice(prefix.length) || "settings.html"));
@@ -50,6 +64,7 @@ const server = createServer(async (req, res) => {
     const name = file.split(/[\\/]/).pop();
     // The app's private picture scheme becomes the preview's /art/ proxy.
     if (name === "settings.js") body = Buffer.from(body.toString("utf8").replace("poess-art://item/", "/art/"));
+    if (name === "tree.js") body = Buffer.from(body.toString("utf8").replaceAll("poess-art://passive/", "/passive-art/"));
     if (MOCKS[name]) body = Buffer.from(body.toString("utf8").replace("</head>", `${MOCKS[name].map((m) => `<script src="/preview/${m}"></script>`).join("\n")}\n</head>`));
     res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }).end(body);
   } catch {

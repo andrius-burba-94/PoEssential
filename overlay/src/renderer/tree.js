@@ -27,24 +27,124 @@ const ROWS = [
   { key: ["Int"], label: "Intelligence" },
 ];
 
-/** Node size (tree units) by type: n normal, N notable, K keystone, M mastery, J jewel, C class start, A ascendancy start. */
-const RADIUS = { n: 26, N: 40, K: 58, M: 34, J: 40, C: 84, A: 30 };
+/** Node size (tree units) by type: n normal, N notable, K keystone, M mastery, J jewel, C class start, A ascendancy start, I group emblem. */
+const RADIUS = { n: 26, N: 40, K: 58, M: 34, J: 40, C: 84, A: 30, I: 60 };
+/** Not passives: class starts and group emblems (PoE2 1.0's pictures in the middle of a group) can't be hovered, clicked or found. */
+const isPicture = (n) => n.t === "C" || n.t === "I";
 const TYPE_NAME = { n: "Passive", N: "Notable", K: "Keystone", M: "Mastery", J: "Jewel socket", C: "Class start", A: "Ascendancy start" };
 const COLORS = {
   bg: "#0a0907",
-  line: "#3a3125",
-  lineAlloc: "#c9ab6c",
-  added: "#5fd6a5",
+  rail: "#15120e", // the dark bed under every link
+  line: "#3d3427", // a link nobody took
   removed: "#ec7b62",
   other: "#8fb2e6",
   search: "#ffffff",
-  nodeFill: "#17130e",
-  nodeEdge: "#5a4a30",
-  notableEdge: "#8c7446",
+  hover: "#fff0c4",
+  path: "rgba(246, 231, 193, 0.75)", // on the way to the passive the pointer is on
+  pathFill: "#2a2215",
+  pathFrame: "#f6e7c1",
+  nodeFill: "#14110d",
+  nodeEdge: "#4a3e2b",
+  notableEdge: "#7d6740",
+  notableRing: "#3d3427",
   jewelEdge: "#5d7398",
-  allocFill: "#c9ab6c",
-  allocEdge: "#f2d38c",
+  jewelInner: "#3a4a66",
+  startRing: "#3a3023",
+  startLit: "#e7c97f",
+  startDark: "#5a4a30",
+  plateIn: "rgba(40, 33, 24, 0.55)",
+  plateOut: "rgba(24, 20, 15, 0.25)",
+  plateEdge: "rgba(168, 141, 74, 0.16)",
+  emblem: "rgba(201, 171, 108, 0.06)",
+  emblemLit: "rgba(231, 201, 127, 0.12)",
+  labelLit: "#f6e7c1",
+  label: "#b3a68d",
 };
+/** Allocated passives glow gold; ones you added, green. */
+const LIT = {
+  alloc: { core: "#e7c97f", rim: "#fff0c4", deep: "#8a6a2e", glow: "rgba(242, 211, 140, 0.16)", halo: "rgba(242, 211, 140, 0.35)" },
+  added: { core: "#6fe0b2", rim: "#d6fbe9", deep: "#23795a", glow: "rgba(95, 214, 165, 0.16)", halo: "rgba(95, 214, 165, 0.35)" },
+};
+/** Clusters up to this orbit radius sit on a plate (the big orbits are the tree's roads, not clusters). */
+const PLATE_MAX_R = 340;
+const TAU = Math.PI * 2;
+/** Icons and emblems: the app downloads and caches them (poess-art://passive/…, see itemArt.ts). */
+const artUrl = (path) => `poess-art://passive/${path.split("/").map(encodeURIComponent).join("/")}`;
+/** Size of the cached grey copies of an icon. */
+const ICON_PX = 96;
+
+const wrapAngle = (d) => {
+  while (d > Math.PI) d -= TAU;
+  while (d < -Math.PI) d += TAU;
+  return d;
+};
+
+/** Links and groups of a tree, worked out once per node list (both panes of a comparison can share it). */
+const graphs = new WeakMap();
+function graphOf(nodes) {
+  let g = graphs.get(nodes);
+  if (g) return g;
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const adj = new Map(nodes.map((n) => [n.id, []]));
+  const groups = new Map();
+  for (const n of nodes) {
+    for (const id of n.l) {
+      const o = byId.get(id);
+      if (!o || n.t === "I" || o.t === "I") continue;
+      adj.get(n.id).push(id);
+      adj.get(id).push(n.id);
+    }
+    if (n.g === undefined || n.gx === undefined || n.t === "C" || n.a) continue;
+    const gr = groups.get(n.g) ?? { x: n.gx, y: n.gy, maxR: 0, size: 0 };
+    if (n.t !== "I") {
+      gr.maxR = Math.max(gr.maxR, n.r ?? 0);
+      gr.size++;
+    }
+    groups.set(n.g, gr);
+  }
+  const plates = [...groups.values()].filter((gr) => gr.size > 1 && gr.maxR > 0 && gr.maxR <= PLATE_MAX_R);
+  g = { byId, adj, groups, plates };
+  graphs.set(nodes, g);
+  return g;
+}
+
+/** The passives that would be added to reach `id` (shortest way from the allocated ones, `id` included), or undefined if it can't be reached. */
+export function pathTo(graph, alloc, id) {
+  if (alloc.has(id)) return [];
+  const prev = new Map();
+  const q = [];
+  for (const a of alloc) {
+    prev.set(a, null);
+    q.push(a);
+  }
+  for (let i = 0; i < q.length && !prev.has(id); i++) {
+    for (const d of graph.adj.get(q[i]) ?? []) {
+      if (prev.has(d)) continue;
+      const t = graph.byId.get(d)?.t;
+      if (t === "C" || t === "A" || t === "M") continue; // not through another class's start or a mastery
+      prev.set(d, q[i]);
+      q.push(d);
+    }
+  }
+  if (!prev.has(id)) return undefined;
+  const out = [];
+  for (let c = id; c !== null && !alloc.has(c); c = prev.get(c)) out.push(c);
+  return out;
+}
+
+/** The allocated passives that come off with `id` (no longer joined to a start). Masteries are left to PoB's answer. */
+export function dependentsOf(graph, alloc, id) {
+  if (!alloc.has(id)) return [];
+  const keep = new Set();
+  const q = [];
+  for (const a of alloc) {
+    const t = graph.byId.get(a)?.t;
+    if ((t === "C" || t === "A") && a !== id) (keep.add(a), q.push(a));
+  }
+  if (!q.length) return [];
+  for (let i = 0; i < q.length; i++) for (const d of graph.adj.get(q[i]) ?? []) if (alloc.has(d) && d !== id && !keep.has(d)) (keep.add(d), q.push(d));
+  return [...alloc].filter((x) => x !== id && !keep.has(x) && graph.byId.get(x)?.t !== "M");
+}
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -172,8 +272,8 @@ export function mountTree(root, api, { standalone = false } = {}) {
     tip.hidden = true;
     wrap.append(head, canvas, tip);
     const nodes = d?.nodes ?? [];
-    const byId = new Map(nodes.map((n) => [n.id, n]));
-    const pane = { src, editable, wrap, canvas, tip, ctx: canvas.getContext("2d"), nodes, byId, w: 0, h: 0, hover: undefined, dirty: true };
+    const graph = graphOf(nodes);
+    const pane = { src, editable, wrap, canvas, tip, ctx: canvas.getContext("2d"), nodes, byId: graph.byId, graph, w: 0, h: 0, hover: undefined, preview: undefined, dirty: true };
     attachInput(pane);
     return pane;
   }
@@ -249,9 +349,40 @@ export function mountTree(root, api, { standalone = false } = {}) {
     for (const p of panes) if (p.dirty) draw(p);
   }
 
+  // ---- Pictures: each icon loads once (the app downloads and caches it); until then the passive is drawn without.
+  const art = new Map();
+  function picture(path) {
+    if (!path) return undefined;
+    let a = art.get(path);
+    if (!a) {
+      a = { ok: false };
+      art.set(path, a);
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => {
+        a.img = img;
+        a.ok = true;
+        redraw();
+      };
+      img.src = artUrl(path);
+    }
+    return a.ok ? a : undefined;
+  }
+  /** A grey copy of an icon, made once: "dim" for passives nobody took, "near" for ones on the hovered path. */
+  function greyed(a, kind) {
+    if (a[kind]) return a[kind];
+    const c = document.createElement("canvas");
+    c.width = c.height = ICON_PX;
+    const x = c.getContext("2d");
+    x.filter = kind === "near" ? "grayscale(0.4) brightness(0.85)" : "grayscale(0.9) brightness(0.5)";
+    x.drawImage(a.img, 0, 0, ICON_PX, ICON_PX);
+    return (a[kind] = c);
+  }
+
+  // ---- Drawing: plates and emblems, links, passives, names (like PoB: lit when allocated, grey otherwise)
   function draw(p) {
     p.dirty = false;
-    const { ctx, w, h } = p;
+    const { ctx, w, h, graph } = p;
     const s = camera.scale;
     const ox = w / 2 - camera.x * s;
     const oy = h / 2 - camera.y * s;
@@ -263,111 +394,261 @@ export function mountTree(root, api, { standalone = false } = {}) {
     const base = baseOf(p.src);
     const other = (mode === "compare" || showOther) && data[otherOf(p.src)] ? allocOf(otherOf(p.src)) : undefined;
     const margin = 120 * s + 40;
-    const visible = (n) => sx(n.x) > -margin && sx(n.x) < w + margin && sy(n.y) > -margin && sy(n.y) < h + margin;
+    const onScreen = (x, y, m = margin) => x > -m && x < w + m && y > -m && y < h + m;
+    const visible = (n) => onScreen(sx(n.x), sy(n.y));
     const state = (id) => (alloc.has(id) ? (base.has(id) ? "alloc" : "added") : base.has(id) ? "removed" : "none");
+    // The hovered passive's path (or what comes off with it), the passive itself included.
+    const pv = p.preview && p.hover?.id === p.preview.id ? p.preview : undefined;
+    const pathSet = pv && !pv.remove ? new Set([...pv.ids, pv.id]) : new Set();
+    const depSet = pv && pv.remove ? new Set([...pv.ids, pv.id]) : new Set();
+    const showArt = s > 0.04;
 
-    // Lines: arcs along a group's orbit, straight otherwise.
-    const lw = Math.max(1, Math.min(6, 9 * s));
-    for (const pass of ["none", "removed", "alloc", "added"]) {
+    // Plates behind clusters, and the groups' emblems (PoE2 1.0), brighter once a notable of the group is taken.
+    for (const gr of graph.plates) {
+      const x = sx(gr.x), y = sy(gr.y), r = (gr.maxR + 70) * s;
+      if (r < 6 || !onScreen(x, y, r)) continue;
+      const fill = ctx.createRadialGradient(x, y, r * 0.2, x, y, r);
+      fill.addColorStop(0, COLORS.plateIn);
+      fill.addColorStop(1, COLORS.plateOut);
       ctx.beginPath();
-      let any = false;
-      for (const n of p.nodes) {
-        for (const id of n.l) {
-          const o = p.byId.get(id);
-          if (!o || n.t === "C" || o.t === "C" || n.t === "M" || o.t === "M") continue;
-          if (!visible(n) && !visible(o)) continue;
-          // Allocated now on both ends: gold (green if either is new). Both were allocated and one isn't any more: removed.
-          const on = alloc.has(n.id) && alloc.has(o.id);
-          const was = base.has(n.id) && base.has(o.id);
-          const line = on ? (was ? "alloc" : "added") : was ? "removed" : "none";
-          if (line !== pass) continue;
-          any = true;
-          if (n.r && o.r && n.g === o.g && n.o === o.o) {
-            const cx = sx(n.gx), cy = sy(n.gy), r = n.r * s;
-            const a1 = Math.atan2(n.y - n.gy, n.x - n.gx);
-            let a2 = Math.atan2(o.y - o.gy, o.x - o.gx);
-            let d = a2 - a1;
-            while (d > Math.PI) d -= 2 * Math.PI;
-            while (d < -Math.PI) d += 2 * Math.PI;
-            a2 = a1 + d;
-            ctx.moveTo(cx + Math.cos(a1) * r, cy + Math.sin(a1) * r);
-            ctx.arc(cx, cy, r, a1, a2, d < 0);
-          } else {
-            ctx.moveTo(sx(n.x), sy(n.y));
-            ctx.lineTo(sx(o.x), sy(o.y));
-          }
-        }
-      }
-      if (!any) continue;
-      ctx.lineWidth = pass === "none" ? lw * 0.7 : lw;
-      ctx.strokeStyle = pass === "alloc" ? COLORS.lineAlloc : pass === "added" ? COLORS.added : pass === "removed" ? COLORS.removed : COLORS.line;
-      ctx.setLineDash(pass === "removed" ? [lw * 2, lw * 1.5] : []);
+      ctx.arc(x, y, r, 0, TAU);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, 3 * s);
+      ctx.strokeStyle = COLORS.plateEdge;
       ctx.stroke();
     }
+    const litGroups = new Set();
+    for (const id of alloc) {
+      const n = graph.byId.get(id);
+      if (n && (n.t === "N" || n.t === "K") && n.g !== undefined) litGroups.add(n.g);
+    }
+    for (const n of p.nodes) {
+      if (n.t !== "I") continue;
+      const x = sx(n.x), y = sy(n.y);
+      const size = ((graph.groups.get(n.g)?.maxR || 140) + 60) * 2 * s;
+      if (!onScreen(x, y, size)) continue;
+      const lit = litGroups.has(n.g);
+      const a = showArt ? picture(n.ic) : undefined;
+      if (a) {
+        ctx.globalAlpha = lit ? 0.32 : 0.15;
+        ctx.drawImage(a.img, x - size / 2, y - size / 2, size, size);
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(2, RADIUS.I * s), 0, TAU);
+        ctx.fillStyle = lit ? COLORS.emblemLit : COLORS.emblem;
+        ctx.fill();
+      }
+    }
+
+    // Links, sorted by what they are, then drawn in layers: a dark rail under all, gold (green if new) with a glow on top.
+    const buckets = { none: [], removed: [], alloc: [], added: [], path: [], dep: [] };
+    for (const n of p.nodes) {
+      if (isPicture(n) || n.t === "M") continue;
+      for (const id of n.l) {
+        const o = graph.byId.get(id);
+        if (!o || isPicture(o) || o.t === "M") continue;
+        if (!visible(n) && !visible(o)) continue;
+        const on = alloc.has(n.id) && alloc.has(o.id);
+        const was = base.has(n.id) && base.has(o.id);
+        let kind = on ? (was ? "alloc" : "added") : was ? "removed" : "none";
+        const near = (x) => pathSet.has(x) || alloc.has(x);
+        if (kind === "none" && (pathSet.has(n.id) || pathSet.has(o.id)) && near(n.id) && near(o.id)) kind = "path";
+        else if (on && (depSet.has(n.id) || depSet.has(o.id))) kind = "dep";
+        buckets[kind].push(n, o);
+      }
+    }
+    const link = (n, o) => {
+      // PoE2's bent links: an arc of the given radius through both ends (as PoB builds them).
+      const bend = n.c?.[o.id];
+      if (bend) {
+        const r = Math.abs(bend);
+        const dx = o.x - n.x, dy = o.y - n.y, dist = Math.hypot(dx, dy);
+        if (dist > 0 && dist < r * 2) {
+          const perp = Math.sqrt(r * r - (dist * dist) / 4) * Math.sign(bend);
+          const cx = n.x + dx / 2 + perp * (dy / dist), cy = n.y + dy / 2 - perp * (dx / dist);
+          const a1 = Math.atan2(n.y - cy, n.x - cx);
+          const d = wrapAngle(Math.atan2(o.y - cy, o.x - cx) - a1);
+          ctx.moveTo(sx(n.x), sy(n.y));
+          ctx.arc(sx(cx), sy(cy), r * s, a1, a1 + d, d < 0);
+          return;
+        }
+      }
+      // Along a group's orbit, as in game; straight otherwise.
+      if (n.r && o.r && n.g === o.g && n.o === o.o) {
+        const cx = sx(n.gx), cy = sy(n.gy), r = n.r * s;
+        const a1 = Math.atan2(n.y - n.gy, n.x - n.gx);
+        const d = wrapAngle(Math.atan2(o.y - o.gy, o.x - o.gx) - a1);
+        ctx.moveTo(cx + Math.cos(a1) * r, cy + Math.sin(a1) * r);
+        ctx.arc(cx, cy, r, a1, a1 + d, d < 0);
+        return;
+      }
+      ctx.moveTo(sx(n.x), sy(n.y));
+      ctx.lineTo(sx(o.x), sy(o.y));
+    };
+    const stroke = (lists, width, color, dash) => {
+      let any = false;
+      ctx.beginPath();
+      for (const list of lists) for (let i = 0; i < list.length; i += 2) (link(list[i], list[i + 1]), (any = true));
+      if (!any) return;
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.setLineDash(dash ?? []);
+      ctx.stroke();
+    };
+    const lw = Math.max(1, Math.min(7, 10 * s));
+    stroke(Object.values(buckets), lw * 1.25, COLORS.rail);
+    stroke([buckets.none], lw * 0.5, COLORS.line);
+    stroke([buckets.removed], lw * 0.6, COLORS.removed, [lw * 1.6, lw * 1.2]);
+    stroke([buckets.alloc, buckets.dep], lw * 2.6, LIT.alloc.glow);
+    stroke([buckets.added], lw * 2.6, LIT.added.glow);
+    stroke([buckets.alloc], lw * 0.75, LIT.alloc.core);
+    stroke([buckets.added], lw * 0.75, LIT.added.core);
+    stroke([buckets.path], lw * 0.6, COLORS.path);
+    stroke([buckets.dep], lw * 0.75, COLORS.removed);
     ctx.setLineDash([]);
 
-    // Nodes.
+    // Passives.
     const labels = [];
     for (const n of p.nodes) {
-      if (!visible(n)) continue;
+      if (n.t === "I" || !visible(n)) continue;
+      const t = n.t;
       const x = sx(n.x), y = sy(n.y);
-      const r = Math.max(n.t === "n" ? 1.4 : 2.2, (RADIUS[n.t] ?? 26) * (n.attr ? 0.85 : 1) * s);
+      const r = Math.max(t === "n" ? 1.4 : 2.2, (RADIUS[t] ?? 26) * (n.attr ? 0.85 : 1) * s);
       const st = state(n.id);
-      ctx.beginPath();
-      if (n.t === "C") {
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.lineWidth = Math.max(1.5, 10 * s);
-        ctx.strokeStyle = n.start ? COLORS.allocEdge : COLORS.nodeEdge;
+      const lit = st === "alloc" || st === "added";
+      const pal = st === "added" ? LIT.added : LIT.alloc;
+      const preview = pathSet.has(n.id) ? "path" : depSet.has(n.id) ? "dep" : undefined;
+      const big = t === "N" || t === "K";
+      if (t === "C") {
+        // Class start: a heavy ring, its inner ring lit when it's the build's.
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TAU);
+        ctx.fillStyle = COLORS.bg;
+        ctx.fill();
+        ctx.lineWidth = Math.max(2, 14 * s);
+        ctx.strokeStyle = COLORS.startRing;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x, y, r * 0.78, 0, TAU);
+        ctx.lineWidth = Math.max(1.5, 6 * s);
+        ctx.strokeStyle = n.start ? COLORS.startLit : COLORS.startDark;
         ctx.stroke();
         continue;
       }
-      if (n.t === "J") {
-        ctx.moveTo(x, y - r);
-        ctx.lineTo(x + r, y);
-        ctx.lineTo(x, y + r);
-        ctx.lineTo(x - r, y);
-        ctx.closePath();
-      } else ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = st === "alloc" ? COLORS.allocFill : st === "added" ? COLORS.added : COLORS.nodeFill;
-      ctx.fill();
-      ctx.lineWidth = Math.max(1, (n.t === "K" ? 9 : n.t === "N" ? 7 : 5) * s);
-      ctx.strokeStyle = st === "alloc" ? COLORS.allocEdge : st === "added" ? "#bff5dc" : st === "removed" ? COLORS.removed : n.t === "J" ? COLORS.jewelEdge : n.t === "K" || n.t === "N" ? COLORS.notableEdge : COLORS.nodeEdge;
-      if (n.t === "M" && st === "none") ctx.globalAlpha = 0.45;
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      const a = showArt && r > 4 ? picture(n.ic) : undefined;
+      if (t === "M") {
+        // PoE1 masteries: the icon alone, faint until taken.
+        ctx.globalAlpha = lit ? 1 : 0.45;
+        if (a) ctx.drawImage(lit ? a.img : greyed(a, "dim"), x - r, y - r, r * 2, r * 2);
+        else {
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, TAU);
+          ctx.lineWidth = Math.max(1, 5 * s);
+          ctx.strokeStyle = lit ? pal.rim : COLORS.nodeEdge;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      } else {
+        if (lit && r > 3) {
+          const glow = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 1.9);
+          glow.addColorStop(0, pal.halo);
+          glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx.beginPath();
+          ctx.arc(x, y, r * 1.9, 0, TAU);
+          ctx.fillStyle = glow;
+          ctx.fill();
+        }
+        const shape = () => {
+          ctx.beginPath();
+          if (t === "J") {
+            const d = r * 1.1;
+            ctx.moveTo(x, y - d);
+            ctx.lineTo(x + d, y);
+            ctx.lineTo(x, y + d);
+            ctx.lineTo(x - d, y);
+            ctx.closePath();
+          } else ctx.arc(x, y, r, 0, TAU);
+        };
+        // Face: the icon, or a lit / dark disc while it loads (or with pictures off).
+        shape();
+        if (lit) {
+          const face = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
+          face.addColorStop(0, pal.rim);
+          face.addColorStop(0.45, pal.core);
+          face.addColorStop(1, pal.deep);
+          ctx.fillStyle = face;
+        } else ctx.fillStyle = preview === "path" ? COLORS.pathFill : COLORS.nodeFill;
+        ctx.fill();
+        if (a) {
+          ctx.save();
+          shape();
+          ctx.clip();
+          const ir = r * (t === "n" ? 1.15 : 1);
+          ctx.drawImage(lit ? a.img : greyed(a, preview === "path" ? "near" : "dim"), x - ir, y - ir, ir * 2, ir * 2);
+          ctx.restore();
+        }
+        // Frame: one ring; notables two, keystones a heavier pair; jewel sockets a cut diamond.
+        shape();
+        ctx.lineWidth = Math.max(1, (t === "K" ? 8 : t === "N" ? 6 : 4) * s);
+        ctx.strokeStyle = preview === "dep" || st === "removed" ? COLORS.removed : preview === "path" ? COLORS.pathFrame : lit ? pal.rim : t === "J" ? COLORS.jewelEdge : big ? COLORS.notableEdge : COLORS.nodeEdge;
+        ctx.setLineDash(st === "removed" && !preview ? [Math.max(2, 6 * s), Math.max(2, 4 * s)] : []);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (big && r > 5) {
+          ctx.beginPath();
+          ctx.arc(x, y, r + Math.max(2, (t === "K" ? 12 : 9) * s), 0, TAU);
+          ctx.lineWidth = Math.max(1, (t === "K" ? 6 : 3.5) * s);
+          ctx.strokeStyle = lit ? pal.core : preview === "path" ? COLORS.path : COLORS.notableRing;
+          ctx.stroke();
+        }
+        if (t === "J" && r > 5 && !a) {
+          ctx.beginPath();
+          ctx.moveTo(x, y - r * 0.5);
+          ctx.lineTo(x + r * 0.5, y);
+          ctx.lineTo(x, y + r * 0.5);
+          ctx.lineTo(x - r * 0.5, y);
+          ctx.closePath();
+          ctx.lineWidth = Math.max(1, 3 * s);
+          ctx.strokeStyle = lit ? pal.deep : COLORS.jewelInner;
+          ctx.stroke();
+        }
+      }
       // The other tree's passives (comparison, or "show the other tree"): a blue ring when only it has them.
       if (other && other.has(n.id) && !alloc.has(n.id)) {
         ctx.beginPath();
-        ctx.arc(x, y, r + Math.max(2, 9 * s), 0, Math.PI * 2);
+        ctx.arc(x, y, r + Math.max(2.5, (big ? 18 : 9) * s), 0, TAU);
         ctx.lineWidth = Math.max(1.5, 6 * s);
         ctx.strokeStyle = COLORS.other;
         ctx.stroke();
       }
       if (searchHits.has(n.id)) {
         ctx.beginPath();
-        ctx.arc(x, y, r + Math.max(4, 16 * s), 0, Math.PI * 2);
+        ctx.arc(x, y, r + Math.max(4, (big ? 26 : 16) * s), 0, TAU);
         ctx.lineWidth = 2;
         ctx.strokeStyle = COLORS.search;
         ctx.stroke();
       }
       if (n === p.hover) {
         ctx.beginPath();
-        ctx.arc(x, y, r + 3, 0, Math.PI * 2);
+        ctx.arc(x, y, r + Math.max(3, (big ? 18 : 8) * s), 0, TAU);
         ctx.lineWidth = 2;
-        ctx.strokeStyle = "#fff0c4";
+        ctx.strokeStyle = COLORS.hover;
         ctx.stroke();
       }
-      if (n.n && ((n.t === "K" && s > 0.07) || (n.t === "N" && s > 0.16) || (n.t === "J" && s > 0.25))) labels.push({ x, y: y + r + 4, text: n.n, alloc: st === "alloc" || st === "added" });
+      if (n.n && ((t === "K" && s > 0.06) || (t === "N" && s > 0.15) || (t === "J" && s > 0.3) || (n === p.hover && t !== "n"))) labels.push({ x, y: y + r + Math.max(5, (big ? 14 : 6) * s), text: n.n, lit, key: t === "K" });
     }
     // Names of keystones and notables once zoomed in far enough to read them.
-    ctx.font = `500 ${Math.round(Math.min(15, Math.max(11, 30 * s)))}px "Alegreya Sans", "Segoe UI", sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
+    ctx.lineJoin = "round";
     for (const l of labels) {
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "rgba(0,0,0,0.85)";
+      ctx.font = `700 ${Math.round(Math.min(l.key ? 17 : 15, Math.max(12, 34 * s)))}px "Alegreya Sans SC", "Alegreya Sans", Georgia, serif`;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(6, 5, 4, 0.9)";
       ctx.strokeText(l.text, l.x, l.y);
-      ctx.fillStyle = l.alloc ? "#f6e7c1" : "#a89c86";
+      ctx.fillStyle = l.lit ? COLORS.labelLit : COLORS.label;
       ctx.fillText(l.text, l.x, l.y);
     }
   }
@@ -379,7 +660,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     const oy = p.h / 2 - camera.y * s;
     let best, bestD = Infinity;
     for (const n of p.nodes) {
-      if (n.t === "C") continue;
+      if (isPicture(n)) continue;
       const dx = n.x * s + ox - mx;
       const dy = n.y * s + oy - my;
       const d = dx * dx + dy * dy;
@@ -474,6 +755,14 @@ export function mountTree(root, api, { standalone = false } = {}) {
     }
     p.hover = n;
     p.canvas.style.cursor = n && p.editable && n.t !== "C" ? "pointer" : "";
+    // Path preview, at once from the links: what allocating it would add, or what would come off with it.
+    // PoB's own answer replaces it when the hover numbers come back.
+    p.preview = undefined;
+    if (n && p.editable && !isPicture(n) && n.t !== "A") {
+      const al = allocOf(p.src);
+      const ids = al.has(n.id) ? dependentsOf(p.graph, al, n.id) : pathTo(p.graph, al, n.id);
+      if (ids) p.preview = { id: n.id, ids: new Set(ids), remove: al.has(n.id) };
+    }
     redraw();
     clearTimeout(hoverTimer);
     if (!n) {
@@ -502,6 +791,10 @@ export function mountTree(root, api, { standalone = false } = {}) {
           r = undefined;
         }
         if (seq !== hoverSeq || p.hover !== n) return;
+        if (r?.ok && Array.isArray(r.pathIds)) {
+          p.preview = r.reachable ? { id: n.id, ids: new Set(r.pathIds.map(Number)), remove: !!r.alloc } : undefined;
+          redraw();
+        }
         renderImpact(impact, r, n);
         placeTip(p);
       }, 140);
@@ -680,6 +973,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     item("alloc", "Allocated");
     item("added", "Added by you");
     item("removed", "Removed by you");
+    if (editing) item("path", "On the way to the passive you point at");
     if (mode === "compare" || showOther) item("other", `Only in ${otherOf(editing) === "guide" ? "the guide's" : "your character's"} tree`);
     legend.append(ul);
     if (mode === "single" && sources[otherOf(source)]) {
@@ -806,7 +1100,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
       const q = search.value.trim().toLowerCase();
       searchHits = new Set();
       if (q.length >= 2) {
-        for (const p of panes) for (const n of p.nodes) if ((n.n ?? "").toLowerCase().includes(q) || (n.s ?? []).some((l) => l.toLowerCase().includes(q))) searchHits.add(n.id);
+        for (const p of panes) for (const n of p.nodes) if (!isPicture(n) && ((n.n ?? "").toLowerCase().includes(q) || (n.s ?? []).some((l) => l.toLowerCase().includes(q)))) searchHits.add(n.id);
       }
       searchCount.textContent = q.length >= 2 ? `${searchHits.size}` : "";
       redraw();
