@@ -1,7 +1,8 @@
 # Publishes the signed list of approved PoB versions after a person merges a change to it.
 #
-# Runs on main when overlay/pob/engines.json changes (normally a merged "Approve Path of
-# Building x" pull request from pob-engine.yml). It runs no PoB or third-party code: it only
+# Runs on main when overlay/pob/engines.json (PoE1) or engines-poe2.json (PoE2) changes
+# (normally a merged "Approve Path of Building x" pull request from pob-engine.yml). Both lists
+# are signed and uploaded each time: pob-engines.json and pob-engines-poe2.json. It runs no PoB or third-party code: it only
 # signs the JSON with ENGINE_SIGNING_KEY and uploads it to the releases repo, where installed
 # apps read it. Without the releases repo or the key configured, it does nothing.
 #
@@ -12,7 +13,7 @@ name: Publish engine list
 on:
   push:
     branches: [main]
-    paths: ["overlay/pob/engines.json"]
+    paths: ["overlay/pob/engines.json", "overlay/pob/engines-poe2.json"]
   workflow_dispatch:
 
 permissions: {}
@@ -43,8 +44,9 @@ jobs:
         run: |
           if [ -z "$ENGINE_SIGNING_KEY" ]; then echo "No ENGINE_SIGNING_KEY secret; nothing published."; exit 0; fi
           node scripts/sign-engine-list.mjs pob/engines.json "$RUNNER_TEMP/pob-engines.json"
+          node scripts/sign-engine-list.mjs pob/engines-poe2.json "$RUNNER_TEMP/pob-engines-poe2.json"
           if ! gh release view pob-engines --repo "$RELEASES_REPO" > /dev/null 2>&1; then
             gh release create pob-engines --repo "$RELEASES_REPO" --title "Approved Path of Building versions" \
               --notes "Signed list read by PoEssential. Updated automatically." --prerelease
           fi
-          gh release upload pob-engines "$RUNNER_TEMP/pob-engines.json" --repo "$RELEASES_REPO" --clobber
+          gh release upload pob-engines "$RUNNER_TEMP/pob-engines.json" "$RUNNER_TEMP/pob-engines-poe2.json" --repo "$RELEASES_REPO" --clobber

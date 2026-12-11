@@ -1,11 +1,13 @@
-# Checks new Path of Building releases for PoEssential's managed engine and proposes them.
+# Checks new Path of Building releases for PoEssential's managed engine and proposes them, for
+# both games: Path of Building Community (PoE1, overlay/pob/engines.json) and Path of Building
+# (PoE2, PathOfBuilding-PoE2, overlay/pob/engines-poe2.json).
 #
-# Every 6 hours, if PoB has a release that isn't in overlay/pob/engines.json yet:
+# Every 6 hours, for each game whose latest PoB release isn't in its list yet:
 #   1. check   - downloads it exactly as players would and runs the bridge tests on it (real builds,
 #                real items). This job runs code from outside the repo, so it has read-only
 #                permissions, no secrets and no stored git credentials.
 #   2. propose - recomputes the release's manifest hash itself (it doesn't trust the check job's
-#                output beyond "passed") and opens a pull request adding it to engines.json.
+#                output beyond "passed") and opens a pull request adding it to that game's list.
 #                It runs no PoB code.
 #   3. report  - opens an issue if the check failed; players stay on the last approved version.
 # Nothing reaches players until a person merges that pull request: publish-engine-list.yml then
@@ -20,8 +22,13 @@ on:
     - cron: "23 */6 * * *"
   workflow_dispatch:
     inputs:
+      game:
+        description: "Which game's Path of Building (default: both)"
+        type: choice
+        options: [both, poe1, poe2]
+        default: both
       tag:
-        description: "PoB tag to check (default: the latest release)"
+        description: "PoB tag to check (default: the latest release; only with one game)"
         required: false
 
 permissions: {}
@@ -36,34 +43,51 @@ jobs:
     permissions:
       contents: read
     outputs:
-      tag: ${{ steps.find.outputs.tag }}
-      new: ${{ steps.find.outputs.new }}
+      todo: ${{ steps.find.outputs.todo }}
+      any: ${{ steps.find.outputs.any }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Find the release to check
+      - name: Find the releases to check
         id: find
         shell: pwsh
         env:
+          INPUT_GAME: ${{ inputs.game }}
           INPUT_TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = $env:INPUT_TAG
-          if (-not $tag) {
-            $tag = (Invoke-RestMethod "https://api.github.com/repos/PathOfBuildingCommunity/PathOfBuilding/releases/latest" -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }).tag_name
+          $games = @(
+            @{ id = "poe1"; repo = "PathOfBuildingCommunity/PathOfBuilding"; list = "overlay/pob/engines.json" },
+            @{ id = "poe2"; repo = "PathOfBuildingCommunity/PathOfBuilding-PoE2"; list = "overlay/pob/engines-poe2.json" }
+          )
+          $want = if ($env:INPUT_GAME -and $env:INPUT_GAME -ne "both") { $env:INPUT_GAME } else { "both" }
+          if ($env:INPUT_TAG -and $want -eq "both") { throw "Pick one game to check a specific tag." }
+          $todo = @()
+          foreach ($g in $games) {
+            if ($want -ne "both" -and $want -ne $g.id) { continue }
+            $tag = $env:INPUT_TAG
+            if (-not $tag) {
+              $tag = (Invoke-RestMethod "https://api.github.com/repos/$($g.repo)/releases/latest" -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }).tag_name
+            }
+            if ($tag -notmatch '^v\d{1,4}(\.\d{1,4}){1,3}$') { throw "Unexpected PoB tag for $($g.id): $tag" }
+            $known = (Get-Content $g.list -Raw | ConvertFrom-Json).engines | ForEach-Object { $_.tag }
+            $new = -not ($known -contains $tag)
+            Write-Host "$($g.id): PoB $tag, new: $new"
+            if ($new) { $todo += @{ game = $g.id; tag = $tag; list = $g.list } }
           }
-          if ($tag -notmatch '^v\d{1,4}(\.\d{1,4}){1,3}$') { throw "Unexpected PoB tag: $tag" }
-          $known = (Get-Content overlay/pob/engines.json -Raw | ConvertFrom-Json).engines | ForEach-Object { $_.tag }
-          $new = -not ($known -contains $tag)
-          "tag=$tag" >> $env:GITHUB_OUTPUT
-          "new=$($new.ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          Write-Host "PoB $tag, new: $new"
+          $json = ConvertTo-Json -InputObject @($todo) -Compress
+          "todo=$json" >> $env:GITHUB_OUTPUT
+          "any=$(($todo.Count -gt 0).ToString().ToLower())" >> $env:GITHUB_OUTPUT
 
   check:
     needs: find
-    if: needs.find.outputs.new == 'true'
+    if: needs.find.outputs.any == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.find.outputs.todo) }}
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -90,9 +114,10 @@ jobs:
         working-directory: overlay
         shell: pwsh
         env:
-          POB_TAG: ${{ needs.find.outputs.tag }}
+          POB_TAG: ${{ matrix.tag }}
+          POB_GAME: ${{ matrix.game }}
         run: |
-          npx electron . --engine-check $env:POB_TAG --out "$env:RUNNER_TEMP/engine-check.json"
+          npx electron . --game $env:POB_GAME --engine-check $env:POB_TAG --out "$env:RUNNER_TEMP/engine-check.json"
           $code = $LASTEXITCODE
           Get-Content "$env:RUNNER_TEMP/engine-check.json" -ErrorAction SilentlyContinue
           exit $code
@@ -100,12 +125,16 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: engine-check
+          name: engine-check-${{ matrix.game }}
           path: ${{ runner.temp }}/engine-check.json
           if-no-files-found: ignore
 
   propose:
     needs: [find, check]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.find.outputs.todo) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -119,38 +148,42 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: engine-check
+          name: engine-check-${{ matrix.game }}
           path: ${{ runner.temp }}/check
 
       - name: Add to the approved list (hash recomputed here)
         id: approve
         working-directory: overlay
         env:
-          POB_TAG: ${{ needs.find.outputs.tag }}
-        run: node scripts/engine-approve.mjs "$RUNNER_TEMP/check/engine-check.json" "$POB_TAG" >> "$GITHUB_OUTPUT"
+          POB_TAG: ${{ matrix.tag }}
+          POB_GAME: ${{ matrix.game }}
+        run: node scripts/engine-approve.mjs "$RUNNER_TEMP/check/engine-check.json" "$POB_TAG" --game "$POB_GAME" >> "$GITHUB_OUTPUT"
 
       - name: Pull request
         if: steps.approve.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           POB_VERSION: ${{ steps.approve.outputs.version }}
+          POB_GAME: ${{ matrix.game }}
+          POB_LIST: ${{ matrix.list }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          branch="pob-engine/$POB_VERSION"
+          branch="pob-engine/$POB_GAME-$POB_VERSION"
+          if [ "$POB_GAME" = "poe2" ]; then name="Path of Building (PoE2) $POB_VERSION"; else name="Path of Building $POB_VERSION"; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
-          git add overlay/pob/engines.json
-          git commit -m "Approve Path of Building $POB_VERSION for the managed engine"
+          git add "$POB_LIST"
+          git commit -m "Approve $name for the managed engine"
           git push --force origin "$branch"
           if ! gh pr view "$branch" > /dev/null 2>&1; then
-            gh pr create --head "$branch" --title "Approve Path of Building $POB_VERSION" \
-              --body "PoB $POB_VERSION passed the engine check (install, start, 5 builds, item comparisons): $RUN_URL. Merging publishes it to installed apps (publish-engine-list.yml) and adds it to the next app build."
+            gh pr create --head "$branch" --title "Approve $name" \
+              --body "$name passed the engine check (install, start, test builds, item comparisons): $RUN_URL. Merging publishes it to installed apps (publish-engine-list.yml) and adds it to the next app build."
           fi
 
   report:
     needs: [find, check]
-    if: failure() && needs.find.outputs.new == 'true'
+    if: failure() && needs.find.outputs.any == 'true'
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -159,10 +192,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          POB_TAG: ${{ needs.find.outputs.tag }}
+          POB_TODO: ${{ needs.find.outputs.todo }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          title="Path of Building $POB_TAG failed the engine check"
+          tags=$(echo "$POB_TODO" | jq -r 'map("\(.game) \(.tag)") | join(", ")')
+          title="Path of Building engine check failed ($tags)"
           open=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq length)
           if [ "$open" = "0" ]; then
             gh issue create --title "$title" --body "Players stay on the last approved PoB version. Details: $RUN_URL"
