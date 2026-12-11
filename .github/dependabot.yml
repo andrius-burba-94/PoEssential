@@ -15,6 +15,12 @@ updates:
       # Electron major versions change the runtime under the app: update those by hand.
       - dependency-name: electron
         update-types: [version-update:semver-major]
+      # Major versions of these are upgraded by hand: @types/node follows the Node the app builds
+      # on (22), and TypeScript majors (7 is a rewrite) deserve a deliberate upgrade.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: npm
     directory: /importer
@@ -24,6 +30,13 @@ updates:
     groups:
       importer-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Major versions of these are upgraded by hand: @types/node follows the Node the app builds
+      # on (22), and TypeScript majors (7 is a rewrite) deserve a deliberate upgrade.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
     directory: /
