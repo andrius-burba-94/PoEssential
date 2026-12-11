@@ -30,3 +30,15 @@ export function statLabel(req) {
 
 export const fmt = (n) => (n === undefined || n === null ? "" : Number.isInteger(n) ? String(n) : n.toFixed(1));
 export const rarityClass = (r) => ({ RARE: "rare", UNIQUE: "unique", RELIC: "unique", MAGIC: "magic" })[r] || "normal";
+
+/** The weapon set a slot belongs to: 2 for "Weapon 1 Swap" (and its sockets), 3 for PoE2's "Weapon 1 Set 3", else 1. */
+export const weaponSetOf = (slot) => (/^Weapon [12] ?Swap/.test(slot) ? 2 : /^Weapon [12] Set 3/.test(slot) ? 3 : 1);
+
+/** A slot as players say it: "Weapon 1 Swap" -> "Weapon 1 (set 2)", PoB's tree sockets ("Jewel 61666") -> "Tree jewel". */
+export function slotName(slot) {
+  if (/^Jewel \d+$/.test(slot)) return "Tree jewel";
+  const set = weaponSetOf(slot);
+  if (set === 1) return slot;
+  const plain = slot.replace(/^(Weapon [12])(?: ?Swap| Set 3)/, "$1");
+  return plain === slot ? slot : `${plain} (set ${set})`;
+}

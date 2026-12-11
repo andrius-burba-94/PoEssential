@@ -4,7 +4,7 @@
 //   3. the guide check: which wanted stats it has, with values,
 //   4. everything else Path of Building says, only when it changes something.
 // Item text comes from the game/clipboard, so everything is inserted with textContent.
-import { fmt, rarityClass, rollSpan, statLabel } from "./format.js";
+import { fmt, rarityClass, rollSpan, slotName, statLabel } from "./format.js";
 import { svg } from "./icons.js";
 
 const root = document.getElementById("root");
@@ -32,7 +32,7 @@ function head(p) {
   const slot = best?.slot ?? p.pob?.impact?.slot;
   const line = el("div", "head-line", svg("diamond", "icon sm chrome"));
   line.append(p.item ? el("span", `item-name ${rarityClass(p.item.rarity)}`, p.item.name) : el("span", "item-name", "Item"));
-  if (slot) line.append(el("span", "where", slot));
+  if (slot) line.append(el("span", "where", slotName(slot)));
   h.append(line);
   const f = facts(p);
   if (f) h.append(f);
@@ -271,7 +271,7 @@ function otherSlots(p) {
   for (const o of p.pob?.others ?? []) bySlot.set(o.slot, [...(bySlot.get(o.slot) ?? []), o.summary]);
   if (!bySlot.size) return null;
   const s = el("section", "sec others", el("h2", "sec-head", el("span", "sec-title", "Also fits")));
-  for (const [slot, parts] of bySlot) s.append(el("p", "line", el("span", "other-slot", slot), parts.filter(Boolean).join(" · ")));
+  for (const [slot, parts] of bySlot) s.append(el("p", "line", el("span", "other-slot", slotName(slot)), parts.filter(Boolean).join(" · ")));
   return s;
 }
 

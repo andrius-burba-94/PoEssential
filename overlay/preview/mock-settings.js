@@ -9,6 +9,8 @@
     ? [
         { slot: "Weapon 1", item: "Dualstring Bow", rarity: "RARE", target: target(["Physical Damage 120%+", "Added Cold Damage 20–40", "Attack Speed 10%+"], ["Projectile Skills +3"], { bases: ["Dualstring Bow"] }) },
         { slot: "Weapon 2", item: "Fletching Quiver", rarity: "MAGIC", target: target(["Projectile Speed 20%+"], []) },
+        { slot: "Weapon 1 Swap", item: "Crone Knife", rarity: "RARE", target: target(["Critical Strike Chance 20%+"], ["Attack Speed 8%+"], { bases: ["Crone Knife"] }) },
+        { slot: "Weapon 2 Swap", item: "Crone Knife", rarity: "NORMAL" },
         { slot: "Helmet", item: "Feathered Tiara", rarity: "RARE", target: target(["Maximum Life 80+"], ["Cold Resistance 30%+", "Lightning Resistance 30%+"]) },
         { slot: "Body Armour", item: "The Covenant, Altar Robe", rarity: "UNIQUE", target: target([], [], { unique: "The Covenant" }) },
         { slot: "Gloves", item: "Gauze Wraps", rarity: "RARE", target: target(["Maximum Life 60+", "Attack Speed 8%+"], ["Fire Resistance 25%+"]) },
@@ -53,6 +55,7 @@
     "Assassin's Garb": "Armours/BodyArmours/BodyDex2C", "Slink Gloves": "Armours/Gloves/GlovesDex4", "Two-Toned Boots": "Armours/Boots/TwoTonedBoots",
     Astramentis: "Amulets/Amulet36", "Vermillion Ring": "Rings/VermillionRing", "Two-Stone Ring": "Rings/TopazRuby", "Stygian Vise": "Belts/AbyssBelt",
     "Divine Life Flask": "Flasks/lifeflask11", "Quicksilver Flask": "Flasks/sprint", "Granite Flask": "Flasks/granite", "Jade Flask": "Flasks/evasionflask01",
+    "Crone Knife": "Weapons/OneHandWeapons/Daggers/Basetypes/Dagger02",
   };
   // ?jewels=N: N tree jewels in all (fills the second jewel row and the "+N more" cell).
   for (let i = slots.filter((x) => x.slot.startsWith("Jewel")).length; i < Number(q.get("jewels") ?? 0); i++) slots.push({ slot: `Jewel ${50000 + i}`, item: i % 2 ? "Crimson Jewel" : "Medium Cluster Jewel", rarity: "RARE", target: target([], []) });

@@ -1021,6 +1021,31 @@ async function treeSelfTest(shots: string): Promise<Record<string, unknown>> {
     const far = view.nodes.find((n) => n.t === "K" && !alloc.has(n.id) && !neighbours(n.id).some((o) => alloc.has(o)));
     if (far) out.farKeystone = await t.toggle(far.id).then((r) => ({ ok: r.ok, error: r.error, allocated: r.allocated?.length }));
     await t.reset();
+    // PoE2 weapon sets: allocate into set II, numbers for set II, keystones refused in a set.
+    if (view.current?.weaponSetsOn) {
+      const count = (s?: Record<string, number[]>) => Object.fromEntries(Object.entries(s ?? {}).map(([k, v]) => [k, v.length]));
+      const hover2 = await t.hover(target.id, 2);
+      const into2 = await t.toggle(target.id, 2);
+      const nearKeystone = view.nodes.find((n) => n.t === "K" && !alloc.has(n.id) && neighbours(n.id).some((o) => alloc.has(o)));
+      const keystoneInSet = nearKeystone ? await t.toggle(nearKeystone.id, 1) : undefined;
+      const set2 = await t.weaponSet(2);
+      const back = await t.weaponSet(0);
+      const sets = view.current.weaponSets ?? {};
+      const setMap = Object.fromEntries(Object.entries(sets).flatMap(([k, ids]) => ids.map((id) => [String(id), Number(k)])));
+      const whatIfSets = await t.whatIf(view.current.allocated ?? [], setMap);
+      await t.reset();
+      out.weaponSets = {
+        loaded: count(view.current.weaponSets),
+        points: view.current.points,
+        activeWeaponSet: view.current.activeWeaponSet,
+        hoverSet2: { ok: hover2.ok, reachable: hover2.reachable, blocked: hover2.blocked, pathLength: hover2.pathLength },
+        intoSet2: { ok: into2.ok, error: into2.error, inSet2: into2.weaponSets?.["2"]?.includes(target.id), sets: count(into2.weaponSets), points: into2.points },
+        keystoneInSet: keystoneInSet && { node: nearKeystone?.n, ok: keystoneInSet.ok, error: keystoneInSet.error },
+        numbersForSet2: { ok: set2.ok, active: set2.activeWeaponSet, dps: set2.stats?.FullDPS, life: set2.stats?.Life },
+        backToOwnSet: { ok: back.ok, active: back.activeWeaponSet, dps: back.stats?.FullDPS },
+        whatIfSameTree: { ok: whatIfSets.ok, error: whatIfSets.error, dpsBase: whatIfSets.base?.FullDPS, dpsWith: whatIfSets.stats?.FullDPS },
+      };
+    }
   }
   // The comparison: the other build's passives on this build.
   const other = src === "character" ? "guide" : "character";
@@ -1184,18 +1209,30 @@ function registerTreeIpc(): void {
     return { ok: true };
   });
   handle("tree:load", (source) => (isTreeSource(source) ? treeService!.load(source) : { ok: false, error: "Unknown tree." }));
-  handle("tree:toggle", async (id) => {
+  /** PoE2 weapon sets: 0 normal points / the build's own set, 1-3 weapon set I-III. */
+  const weaponSet = (v: unknown) => (v === 1 || v === 2 || v === 3 ? v : 0);
+  handle("tree:toggle", async (id, set) => {
     const n = nodeId(id);
-    return n ? changed(await treeService!.toggle(n)) : { ok: false };
+    return n ? changed(await treeService!.toggle(n, weaponSet(set))) : { ok: false };
   });
+  handle("tree:weapon-set", async (set) => changed(await treeService!.weaponSet(weaponSet(set))));
   handle("tree:reset", async () => changed(await treeService!.reset()));
-  handle("tree:hover", (id) => {
+  handle("tree:hover", (id, set) => {
     const n = nodeId(id);
-    return n ? treeService!.hover(n) : { ok: false };
+    return n ? treeService!.hover(n, weaponSet(set)) : { ok: false };
   });
-  handle("tree:what-if", (ids) => {
+  handle("tree:what-if", (ids, sets) => {
     const list = Array.isArray(ids) ? ids.map(nodeId).filter((n): n is number => n !== undefined).slice(0, 5000) : [];
-    return treeService!.whatIf(list);
+    // The other tree's weapon set passives: { [id]: 1-3 }, only for ids in the list.
+    const inList = new Set(list);
+    const setMap: Record<string, number> = {};
+    if (sets && typeof sets === "object") {
+      for (const [k, v] of Object.entries(sets as Record<string, unknown>).slice(0, 5000)) {
+        const n = nodeId(Number(k));
+        if (n && inList.has(n) && weaponSet(v)) setMap[String(n)] = weaponSet(v);
+      }
+    }
+    return treeService!.whatIf(list, Object.keys(setMap).length ? setMap : undefined);
   });
   handle("tree:open-window", () => {
     openTreeWindow();

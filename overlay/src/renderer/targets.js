@@ -1,6 +1,6 @@
 // Item targets: the slot editor. Edit the guide's gear per slot, or build your own list.
 // Stat names come from the bundled game data (see importer/src/check/catalog.ts).
-import { fmt, rollSpan } from "./format.js";
+import { fmt, rollSpan, slotName } from "./format.js";
 import { svg } from "./icons.js";
 
 const api = window.poeSettings;
@@ -94,7 +94,7 @@ function renderList() {
       const b = button("", `slot-item is-${s.status}`, () => void selectSlot(s.slot, true), { role: "option", "aria-selected": String(s.slot === selected) });
       b.tabIndex = s.slot === selected ? 0 : -1;
       b.dataset.slot = s.slot;
-      b.append(el("span", "slot-name", s.slot), el("span", "slot-sub", slotSummary(s)));
+      b.append(el("span", "slot-name", slotName(s.slot)), el("span", "slot-sub", slotSummary(s)));
       return b;
     }),
   );
@@ -180,7 +180,7 @@ function renderEditor() {
     return;
   }
   const guideMode = state.mode === "guide";
-  const head = el("div", "ed-head", el("h3", "", info.slot), el("span", `chip is-${info.status}`, STATUS[info.status]));
+  const head = el("div", "ed-head", el("h3", "", slotName(info.slot)), el("span", `chip is-${info.status}`, STATUS[info.status]));
   const actions = el("div", "ed-actions");
   if (guideMode && (info.status === "edited" || info.status === "removed"))
     actions.append(button("Reset to guide", "btn ghost", async () => {

@@ -70,7 +70,12 @@ removes a passive with PoB's own pathing (`spec:AllocNode` / `DeallocNode`); hov
 what PoB's tooltip would (`GetMiscCalculator` with `addNodes` / `removeNodes`); "Compare side
 by side" shows both trees and what the character would get from the guide's passives. The "Set"
 picker switches the guide's loadout (`tree:select-set`, the same selection as Home's, so the
-overlay follows it) and keeps the view in place, to step through a guide's stages. Nothing is
+overlay follows it) and keeps the view in place, to step through a guide's stages. PoE2's weapon
+set passives follow PoB (`allocMode`): set I red, set II green, set III blue; "Clicks allocate to"
+picks the set (`treeToggle(id, set)`, `treeHover(id, set)`) with PoB's rules (a set's path never
+crosses the other set's passives; keystones, jewel sockets and ascendancy passives take normal
+points), and PoB then calculates with that weapon set (`treeWeaponSet`), since a set's passives
+only count while it's in use. The comparison passes the other tree's sets too. Nothing is
 saved. Test it with real PoB: `--self-test --tree` (with `--character` / `--guide`).
 
 Files:

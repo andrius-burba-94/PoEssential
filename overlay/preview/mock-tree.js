@@ -138,7 +138,23 @@
     let editing;
     let current;
     const base = {};
-    const spec = (src, alloc) => ({ ok: true, hash: builds[src].hash, className: builds[src].cls, ascendancy: builds[src].asc, allocated: [...alloc], points: { used: alloc.size - 1, ascendancy: 6 }, mainSkill: "Ice Shot", stats: statsFor(alloc) });
+    // PoE2 weapon set passives: node id -> set (1, 2). The guide puts its last few passives into sets.
+    let modes = new Map();
+    let weaponSet = 1;
+    const baseModes = {};
+    const startModes = (src, alloc) => {
+      const m = new Map();
+      if (src !== "guide") return m;
+      const leaves = [...alloc].filter((id) => byId.get(id)?.t === "n").slice(-10);
+      leaves.forEach((id, i) => m.set(id, i < 6 ? 1 : 2));
+      return m;
+    };
+    const spec = (src, alloc) => {
+      const sets = {};
+      for (const [id, m] of modes) if (alloc.has(id)) (sets[m] ??= []).push(id);
+      const ws = [sets[1]?.length ?? 0, sets[2]?.length ?? 0, 0];
+      return { ok: true, hash: builds[src].hash, className: builds[src].cls, ascendancy: builds[src].asc, allocated: [...alloc], points: { used: alloc.size - 1, ascendancy: 6, normal: alloc.size - 1 - ws[0] - ws[1], weaponSets: ws, weaponSetMax: 24, weaponSetCount: 2 }, weaponSets: sets, weaponSetsOn: true, activeWeaponSet: weaponSet, mainSkill: "Ice Shot", stats: statsFor(alloc) };
+    };
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const listeners = [];
     return {
@@ -161,19 +177,27 @@
         editing = src;
         base[src] = new Set(builds[src].alloc);
         current = new Set(base[src]);
+        baseModes[src] = startModes(src, base[src]);
+        modes = new Map(baseModes[src]);
+        weaponSet = 1;
         const b = spec(src, base[src]);
         return { ok: true, source: src, label: builds[src].label, hash: builds[src].hash, nodes, base: { allocated: b.allocated, stats: b.stats, points: b.points }, current: b };
       },
-      toggle: async (nid) => {
+      toggle: async (nid, set = 0) => {
         await wait(120);
         const n = byId.get(nid);
         if (current.has(nid)) {
           current.delete(nid);
+          modes.delete(nid);
           current = reach(current, 1);
         } else {
+          if (set && (n?.t === "K" || n?.t === "J")) return { ok: false, error: `${n.t === "K" ? "Keystones" : "Jewel sockets"} always use normal points. Pick Main tree to allocate it.` };
           const p = path(current, nid);
           if (!p.length) return { ok: false, error: "That passive can't be reached from your tree." };
-          for (const x of p) current.add(x);
+          for (const x of p) {
+            current.add(x);
+            if (set) modes.set(x, set);
+          }
         }
         const r = spec(editing, current);
         listeners.forEach((f) => f(r));
@@ -181,11 +205,19 @@
       },
       reset: async () => {
         current = new Set(base[editing]);
+        modes = new Map(baseModes[editing]);
         return spec(editing, current);
       },
-      hover: async (nid) => {
+      weaponSet: async (set) => {
+        await wait(150);
+        weaponSet = set || 1;
+        return spec(editing, current);
+      },
+      hover: async (nid, set = 0) => {
         await wait(80);
         const alloc = current.has(nid);
+        const t = byId.get(nid)?.t;
+        if (!alloc && set && (t === "K" || t === "J")) return { ok: true, alloc, blocked: `${t === "K" ? "Keystones" : "Jewel sockets"} always use normal points. Pick Main tree to allocate it.`, reachable: false };
         const p = alloc ? [...current].filter((x) => !reach(new Set([...current].filter((y) => y !== nid)), 1).has(x)) : path(current, nid);
         const with1 = new Set(current);
         const withPath = new Set(current);
