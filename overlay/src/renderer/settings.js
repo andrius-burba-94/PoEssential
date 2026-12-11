@@ -560,13 +560,19 @@ function renderShell(sh) {
           : u.state === "error"
             ? `PoEssential ${sh.version} · ${u.message}`
             : u.state === "idle"
-              ? `PoEssential ${sh.version} is up to date.`
+              ? `PoEssential ${sh.version} is up to date${u.checkedAt ? ` · checked ${checkedTime(u.checkedAt)}` : ""}.`
               : `PoEssential ${sh.version}${sh.packaged ? "" : " (run from source)"}`;
   line.className = `status ${u.state === "ready" || u.state === "available" ? "ok" : ""}`;
   // Found but not wanted yet (asked later, skipped, or a failed download): install from here.
   const canInstall = u.state === "ready" || u.state === "available" || (u.state === "error" && !!u.version);
   $("update-install").hidden = !canInstall;
   $("update-install").textContent = u.state === "ready" ? "Restart to update" : "Install update";
+  // Checking needs the installed app (it has the update feed); not while a check or download runs.
+  const check = $("update-check");
+  check.hidden = u.state === "ready" || u.state === "downloading";
+  check.disabled = u.state === "off" || u.state === "checking" || updateChecking;
+  check.textContent = u.state === "checking" || updateChecking ? "Checking…" : "Check for updates";
+  check.title = u.state === "off" ? "Available in the installed app." : "";
   $("about-version").textContent = sh.version;
   $("foot-version").textContent = u.state === "ready" ? `PoEssential ${u.version} is ready · restart in Settings` : `PoEssential ${sh.version}`;
 }
@@ -1307,6 +1313,27 @@ $("startup").addEventListener("change", async (e) => {
   render(await api.setStartup(e.target.checked));
 });
 $("update-install").addEventListener("click", () => void api.installUpdate());
+/** A check started here is running (the button says so until the answer comes back). */
+let updateChecking = false;
+$("update-check").addEventListener("click", async () => {
+  updateChecking = true;
+  $("update-check").disabled = true;
+  $("update-check").textContent = "Checking…";
+  try {
+    const next = await api.checkUpdates();
+    updateChecking = false;
+    render(next);
+  } catch {
+    updateChecking = false;
+    render(await api.get());
+  }
+});
+/** "14:05" today, else "12 Dec, 14:05". */
+function checkedTime(ms) {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`;
+}
 
 api.onState(render);
 api.get().then(render);

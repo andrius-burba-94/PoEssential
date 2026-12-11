@@ -82,8 +82,10 @@ in front:
 - **Ask me later** (or closing the window): asks again after a day.
 - **Skip this version:** never asks about this version again; the next one asks as usual.
 
-The answers live in `%APPDATA%\PoEssential\update.json` (both games). Settings › App › Updates
-can always install a version that was skipped or put off. The logic is in `src/main/appShell.ts`
+The answers live in `%APPDATA%\PoEssential\update.json` (both games). Settings › General ›
+Updates can always install a version that was skipped or put off, and its **Check for updates**
+button checks right away: a new version opens the same window, even one that was skipped or put
+off, and otherwise the line says it's up to date and when it last checked. The logic is in `src/main/appShell.ts`
 and `src/main/updatePrefs.ts`.
 
 Running a newer installer by hand also updates in place, with no need to uninstall first: it

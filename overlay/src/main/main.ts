@@ -9,7 +9,7 @@ import { decideHover, initialHover } from "./hover.js";
 import { parseItemText, setGame as setImporterGame, setGameDataDir, slotCatalog } from "@poe-build-checker/importer";
 import { game, gameAtLaunch, GAMES, isGameId, setGame, writeGameChoice, type GameId } from "./game.js";
 import { paths } from "./paths.js";
-import { answerUpdate, applyInstallerChoices, HIDDEN_ARG, installUpdate, migrateSourceSettings, pendingUpdate, setStartup, shellState, startUpdates } from "./appShell.js";
+import { answerUpdate, applyInstallerChoices, checkForUpdatesNow, HIDDEN_ARG, installUpdate, migrateSourceSettings, pendingUpdate, setStartup, shellState, startUpdates } from "./appShell.js";
 import { isUpdateChoice } from "./updatePrefs.js";
 import { isTreeSource, PassiveTreeService } from "./passiveTree.js";
 import { runEngineCheck } from "./engineCheck.js";
@@ -721,6 +721,10 @@ function registerIpc(): void {
   });
   handleSettings("settings:startup", (enabled: unknown) => {
     setStartup(enabled === true);
+    return fullState();
+  });
+  handleSettings("settings:update-check", async () => {
+    await checkForUpdatesNow();
     return fullState();
   });
   handleSettings("settings:update-install", () => {

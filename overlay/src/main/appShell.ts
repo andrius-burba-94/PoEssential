@@ -28,6 +28,8 @@ export interface UpdateState {
   when?: "now" | "on-quit";
   /** The release's page (what's new). */
   notesUrl?: string;
+  /** When the last check finished (ms), for "up to date · checked 14:05". */
+  checkedAt?: number;
 }
 
 export interface ShellState {
@@ -107,6 +109,11 @@ type Updater = {
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
 };
 let updater: Updater | undefined;
+/** A check the player started (Settings' "Check for updates"): it asks even about a skipped version. */
+let manualCheck = false;
+let lastChecked: number | undefined;
+/** A found update stays on screen while a later check runs. */
+const found = () => update.state === "available" || update.state === "downloading" || update.state === "ready";
 let log: (event: string, detail?: unknown) => void = () => undefined;
 const prefsFile = () => join(app.getPath("userData"), "update.json");
 
@@ -143,23 +150,25 @@ export function startUpdates(logTo: (event: string, detail?: unknown) => void, o
   u.autoDownload = false;
   u.autoInstallOnAppQuit = false;
   u.logger = null;
-  // A found update stays on screen while a later check runs.
-  const found = () => update.state === "available" || update.state === "downloading" || update.state === "ready";
   u.on("checking-for-update", () => {
-    if (!found()) setUpdate({ state: "checking" });
+    if (!found()) setUpdate({ state: "checking", checkedAt: lastChecked });
   });
   u.on("update-not-available", () => {
-    if (!found()) setUpdate({ state: "idle" });
+    lastChecked = Date.now();
+    if (!found()) setUpdate({ state: "idle", checkedAt: lastChecked });
   });
   u.on("update-available", (info) => {
     const version = (info as { version?: string }).version;
     if (!version) return;
     // Already downloading or downloaded (the 6-hourly check finds it again).
     if ((update.state === "downloading" || update.state === "ready") && update.version === version) return;
+    lastChecked = Date.now();
     const prefs = readUpdatePrefs(prefsFile());
-    const decision = decideUpdate(version, prefs, Date.now());
-    log("update-available", { version, decision });
-    setUpdate({ state: "available", version, skipped: prefs.skipped === version, notesUrl: notesUrl(version) });
+    const auto = decideUpdate(version, prefs, Date.now());
+    // Asked for by the player: ask again even if this version was skipped or put off.
+    const decision = manualCheck && auto === "quiet" ? "ask" : auto;
+    log("update-available", { version, decision, manual: manualCheck });
+    setUpdate({ state: "available", version, skipped: prefs.skipped === version, notesUrl: notesUrl(version), checkedAt: lastChecked });
     if (decision === "download") download("on-quit");
     else if (decision === "ask") ask(version);
   });
@@ -173,6 +182,7 @@ export function startUpdates(logTo: (event: string, detail?: unknown) => void, o
   });
   u.on("error", (err) => {
     log("update-error", String(err));
+    if (update.state !== "downloading") lastChecked = Date.now();
     const message = update.state === "downloading" ? "Couldn't download the update. It tries again later." : "Couldn't check for updates. It tries again later.";
     setUpdate({ ...update, state: "error", message });
   });
@@ -180,6 +190,25 @@ export function startUpdates(logTo: (event: string, detail?: unknown) => void, o
   const check = () => void u.checkForUpdates().catch(() => undefined);
   check();
   setInterval(check, 6 * 60 * 60 * 1000).unref?.();
+}
+
+/**
+ * Settings' "Check for updates": checks the releases now. A new version opens the update window
+ * (even one that was skipped or put off); an update already found, downloading or downloaded
+ * stays as it is (a found one is asked about again).
+ */
+export async function checkForUpdatesNow(): Promise<void> {
+  const u = updater;
+  if (!u) return;
+  manualCheck = true;
+  if (!found()) setUpdate({ state: "checking", checkedAt: lastChecked });
+  try {
+    await u.checkForUpdates();
+  } catch {
+    /* reported through the "error" event */
+  } finally {
+    manualCheck = false;
+  }
 }
 
 /** Downloads the found version: "now" restarts into it when done, "on-quit" installs it when PoEssential closes. */
