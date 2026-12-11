@@ -383,33 +383,10 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 }
 .gear-empty[hidden] { display: none; }
 
-/* Gem links: one line per group, sockets joined like linked sockets. */
-.gems-block { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 640px; margin: 0 auto; }
-.gems-block[hidden] { display: none; }
-.gems { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 6px; }
-.gem-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  height: 28px;
-  padding: 0 10px 0 8px;
-  background: rgb(0 0 0 / 0.3);
-  border: 1px solid #2b251c;
-  outline: none;
-  cursor: default;
-}
-.gem-group:hover, .gem-group:focus-visible { background: rgb(201 171 108 / 0.06); border-color: #6b5a3a; }
-.gem-group:focus-visible { border-color: var(--select-line); }
-.gem-group.off { opacity: 0.55; }
-.links { display: flex; align-items: center; flex: none; }
-.socket { width: 10px; height: 10px; transform: rotate(45deg); border: 1px solid #7a6640; background: #0b0907; flex: none; }
+/* Sockets (gem cards): gold for skill gems, silver for supports. */
+.socket { width: 9px; height: 9px; transform: rotate(45deg); border: 1px solid #7a6640; background: #0b0907; flex: none; }
 .socket.active { background: radial-gradient(circle at 35% 35%, #ffe7a8, #c9963f 60%, #6e4d1c); border-color: #f1d9a2; }
 .socket.support { background: radial-gradient(circle at 35% 35%, #d9d2c4, #8b8475 60%, #3e3a33); border-color: #b9b09d; }
-.link { width: 6px; height: 2px; background: #7a6640; flex: none; }
-.gem-label { min-width: 0; font-size: 14px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gem-slot { font-size: 12px; color: var(--dim); white-space: nowrap; }
-.gems-empty { font-size: 14px; color: var(--dim); }
 
 .extras { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 6px; margin-left: auto; min-width: 0; font-size: 13px; color: var(--dim); }
 .extras[hidden] { display: none; }
@@ -516,6 +493,7 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 
 /* ---- Modals (Settings, Choose sets) ---- */
 .modal {
+  background: linear-gradient(180deg, #1a1611, #0b0a08 60%);
   width: min(820px, calc(100vw - 32px));
   max-height: min(640px, calc(100vh - 48px));
   padding: 0;
@@ -680,13 +658,58 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 .notes-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; flex: none; background: rgb(242 168 59 / 0.06); border: 1px solid rgb(242 168 59 / 0.35); color: var(--warn); font: inherit; font-size: 13px; cursor: help; }
 .notes-btn:hover, .notes-btn:focus-visible { border-color: var(--warn); outline: none; }
 .notes-btn[hidden] { display: none; }
-.gems-block .sub-head { flex-wrap: wrap; }
-.gems-block .sub-title { white-space: nowrap; }
 .view > .hint, .view-head .hint, .targets-top .hint { color: var(--note); }
 @media (max-width: 999px), (max-height: 619px) { .foot { background: rgb(8 7 6 / 0.94); } }
-.extra.jewels { display: inline-flex; align-items: center; gap: 6px; color: var(--note); font: inherit; font-size: 13px; cursor: help; }
-.extra.jewels .icon { color: var(--chrome); }
-.extra.jewels:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
-.gem-group.more { color: var(--chrome); cursor: help; }
-.gem-label { max-width: 240px; }
-.gem-group[hidden] { display: none; }
+
+/* ---- Guide pane: loadouts, then the skill gems (they take the free height), import folded */
+#loadouts { max-height: calc(38px * 4 + 4px * 3); }
+.skills-block { flex: 1 1 auto; min-height: 0; }
+.skills-block.collapsed { flex: none; min-height: 0; }
+.sub-toggle { display: inline-flex; align-items: baseline; gap: 8px; padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.sub-toggle::before { content: ""; align-self: center; width: 6px; height: 6px; border-right: 1.5px solid var(--frame-hi); border-bottom: 1.5px solid var(--frame-hi); transform: rotate(45deg); transition: transform 0.15s ease-out; margin-right: 2px; }
+.sub-toggle[aria-expanded="false"]::before { transform: rotate(-45deg); }
+.sub-toggle:hover .sub-title { color: #f1d9a2; }
+.sub-toggle:focus-visible { outline: 2px solid var(--select-line); outline-offset: 2px; }
+.skills-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
+.skills-list[hidden] { display: none; }
+.import-toggle { align-self: flex-start; margin-left: -6px; }
+.import-body { display: flex; flex-direction: column; gap: 8px; }
+.import-body[hidden] { display: none; }
+
+.skill-card { padding: 6px 10px 7px; background: rgb(0 0 0 / 0.32); border: 1px solid #2b251c; }
+.skill-card:hover { border-color: #6b5a3a; }
+.skill-card.main { border-color: #6b5a3a; background: linear-gradient(90deg, rgb(201 171 108 / 0.07), rgb(0 0 0 / 0.32)); }
+.skill-card.off { opacity: 0.55; }
+.skill-head { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; font-family: var(--display); font-size: 12px; letter-spacing: 0.04em; color: var(--dim); }
+.skill-main { margin-left: auto; color: var(--chrome); }
+.skill-gems { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.gem { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 22px; font-size: 14px; }
+.gem .socket { justify-self: center; }
+.gem-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gem.active .gem-name { color: var(--text); font-weight: 500; }
+.gem.support .gem-name { color: var(--note); }
+.gem.off .gem-name { color: var(--dim); text-decoration: line-through; text-decoration-color: rgb(154 146 130 / 0.5); }
+.gem-lq { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Every group, full size */
+.modal.wide { width: min(1120px, calc(100vw - 32px)); max-height: min(820px, calc(100vh - 48px)); }
+.modal-head .pane-meta { margin-left: 4px; }
+.skills-grid { min-height: 0; overflow-y: auto; padding: 16px 18px 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; align-content: start; }
+
+/* ---- Jewels socketed in the passive tree: a row of small slots under the flasks */
+.jewels { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 6px; }
+.jewels[hidden] { display: none; }
+.gslot.jewel { padding: 5px 8px; }
+.gslot.jewel .gslot-item { -webkit-line-clamp: 1; font-size: 13px; }
+.gslot.jewel .gslot-base, .gslot.jewel .gslot-meta { display: none; }
+.gslot.jewel .gslot-glyph { width: 26px; height: 26px; right: 16px; transform: translate(50%, 50%); }
+button.gslot.more { font: inherit; text-align: left; color: var(--note); cursor: help; }
+button.gslot.more:hover, button.gslot.more:focus-visible { border-color: #a88d4a; outline: none; }
+button.gslot.more .gslot-item { color: var(--chrome); }
+@media (max-width: 999px) { .skills-list { max-height: 360px; } }
+/* Short windows: fewer loadout rows, so the gem list keeps room (it scrolls inside). */
+@media (max-height: 800px) {
+  #loadouts { max-height: calc(38px * 3 + 4px * 2); }
+  .pane-guide .pane-body { gap: 10px; }
+  .skills-list { min-height: 72px; }
+}

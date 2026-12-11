@@ -145,7 +145,7 @@
               <div id="guide-title" class="guide-title"></div>
               <div id="guide-meta" class="meta"></div>
             </div>
-            <div id="loadout-block" class="block grow" hidden>
+            <div id="loadout-block" class="block" hidden>
               <div class="sub-head">
                 <span id="loadout-h" class="sub-title">Compare against</span>
                 <button id="sets-open" class="btn ghost" type="button" aria-haspopup="dialog">Choose sets…</button>
@@ -154,7 +154,19 @@
               <button id="match-level" class="btn wide" type="button" hidden></button>
               <p id="loadout-status" class="status" role="status"></p>
             </div>
+            <!-- The loadout's gem groups, like a build page: skill first, supports under it -->
+            <div id="skills-block" class="block skills-block" hidden>
+              <div class="sub-head">
+                <button id="skills-toggle" class="sub-toggle" type="button" aria-expanded="true" aria-controls="skills-list">
+                  <span class="sub-title">Skill gems</span><span id="skills-count" class="meta"></span>
+                </button>
+                <button id="skills-expand" class="btn ghost" type="button" aria-haspopup="dialog">View all</button>
+              </div>
+              <div id="skills-list" class="skills-list"></div>
+            </div>
             <div class="block import-block">
+              <button id="import-toggle" class="btn ghost import-toggle" type="button" aria-expanded="false" aria-controls="import-body" hidden>Import a different guide…</button>
+              <div id="import-body" class="import-body">
               <label for="guide-input" class="sub-title" id="guide-input-label">Import a guide</label>
               <div class="inline">
                 <input id="guide-input" type="text" placeholder="Guide link or PoB code" autocomplete="off" spellcheck="false" aria-describedby="guide-hint">
@@ -169,12 +181,13 @@
                   <button id="planner-open" class="btn square" type="button" aria-label="Open the Build Planner folder" title="Open the Build Planner folder"></button>
                 </div>
               </div>
+              </div>
               <p id="import-status" class="status" role="status"></p>
             </div>
           </div>
         </section>
 
-        <!-- Gear: the guide's items in their slots, gems under the flasks -->
+        <!-- Gear: the guide's items in their slots, flasks, then the tree's jewels -->
         <section class="pane plate pane-gear" aria-labelledby="gear-h">
           <header class="pane-head">
             <h2 id="gear-h">Guide gear</h2>
@@ -186,12 +199,10 @@
             <div class="doll-wrap">
               <div id="doll" class="doll" aria-label="Guide items by slot"></div>
               <div id="flasks" class="flasks" aria-label="Flasks"></div>
+              <div id="jewels" class="jewels" aria-label="Jewels in the passive tree"></div>
               <p id="gear-empty" class="gear-empty" hidden></p>
             </div>
-            <div id="gems-block" class="gems-block">
-              <div class="sub-head"><span class="sub-title">Skill gems</span><div id="extras" class="extras" hidden></div></div>
-              <ul id="gems" class="gems"></ul>
-            </div>
+            <div id="extras" class="extras" hidden></div>
           </div>
         </section>
 
@@ -350,6 +361,16 @@
       </section>
     </div>
   </div>
+</dialog>
+
+<!-- Every gem group of the loadout, full size -->
+<dialog id="skills-dialog" class="modal wide plate" aria-labelledby="skills-h">
+  <header class="modal-head">
+    <h2 id="skills-h">Skill gems</h2>
+    <span id="skills-dialog-meta" class="pane-meta"></span>
+    <button id="skills-close" class="btn square" type="button" aria-label="Close" title="Close (Esc)"></button>
+  </header>
+  <div id="skills-grid" class="skills-grid"></div>
 </dialog>
 
 <!-- Pick a guide's tree, items and skills by hand -->
