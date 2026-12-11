@@ -41,6 +41,19 @@ SOFTWARE.
 PoEssential doesn't ship Path of Building itself: it downloads PoB's own releases from PoB's
 GitHub repository on the player's PC (see `overlay/RELEASING.md`).
 
+## Path of Building (PoE2)
+
+`data/generated-poe2/guide-data.json` (scripts/build-guide-data.ts) is built from Path of
+Building's PoE2 edition (https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2): its
+class table, gems and unique items. It is released under the same MIT License, with the same
+copyright line as above (Copyright (c) 2016 David Gowor).
+
+## Path of Exile 2 passive tree
+
+`data/generated-poe2/guide-data.json` also uses Grinding Gear Games' official export of the PoE2
+passive tree for developers (https://github.com/grindinggear/poe2-skilltree-export): passive ids,
+jewel sockets and ascendancies. The data belongs to Grinding Gear Games.
+
 ## RePoE
 
 `data/generated/*.json` and `data/generated-poe2/*.json` are built from RePoE's exports

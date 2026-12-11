@@ -23,6 +23,7 @@ keys/
 overlay/bundle/
 overlay/release/
 overlay/build/app-config.json
+overlay/build/THIRD-PARTY-NOTICES.md
 
 # Local AI design tooling (kept on disk, not published)
 .claude/

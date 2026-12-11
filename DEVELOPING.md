@@ -73,7 +73,7 @@ character level and in-game highlighting (stash regex / filter rules).
 ## Licences and credits
 
 - Ports logic from, and runs, [Path of Building Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding)
-  (MIT). See `importer/NOTICE.md`.
+  (MIT). See `importer/NOTICE.md` and `overlay/NOTICE.md`.
 - Game data from [RePoE](https://github.com/repoe-fork/repoe) (PoE1 and PoE2 exports). Check its licence before
   distributing.
 - Loot filter bases: NeverSink's filters for PoE1 and for PoE2 (MIT).

@@ -64,10 +64,17 @@ PoEssential is free and open source under the [MIT License](LICENSE). Found a bu
 [Open an issue](https://github.com/andrius-burba-94/PoEssential/issues). Want to build it yourself
 or poke around the code? Start with [DEVELOPING.md](DEVELOPING.md).
 
-Built on the shoulders of [Path of Building Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding)
-(the numbers), [RePoE](https://github.com/repoe-fork/repoe) (game data) and
-[NeverSink's filters](https://github.com/NeverSinkDev/NeverSink-Filter) (the loot filter base).
-Details in [importer/NOTICE.md](importer/NOTICE.md).
+Built on the shoulders of:
+
+- [Path of Building Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding) and its
+  [PoE2 edition](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2): the numbers
+- [RePoE](https://github.com/repoe-fork/repoe) and GGG's
+  [PoE2 passive tree export](https://github.com/grindinggear/poe2-skilltree-export): game data
+- [NeverSink's filters](https://github.com/NeverSinkDev/NeverSink-Filter): the loot filter base
+- [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans): the font
+
+Licences and details: [importer/NOTICE.md](importer/NOTICE.md) and [overlay/NOTICE.md](overlay/NOTICE.md).
+The installed app lists every library it ships in `THIRD-PARTY-NOTICES.md`.
 
 ---
 
