@@ -124,6 +124,9 @@ repository, `pob/engines-poe2.json`). For each game whose latest release isn't a
    the repo, so it has read-only permissions, no secrets and no stored git credentials.
 2. **propose** recomputes the release's manifest hash itself (it uses only the "passed" flag
    from the check) and opens a pull request adding the version to that game's list.
+   It then starts the Checks workflow on that branch: a pull request opened with the workflow's
+   own token starts no other workflows by itself, and `main` requires the "Tests and build"
+   check, so without this the pull request would stay blocked.
 3. If the check fails, an issue is opened and players stay on the last approved version.
 
 **Nothing reaches players until you merge that pull request.** Merging triggers
