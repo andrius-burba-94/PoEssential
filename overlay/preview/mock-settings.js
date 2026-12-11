@@ -42,6 +42,19 @@
         { slot: "Flask 5", item: "Silver Flask", rarity: "MAGIC", target: target([], []) },
         { slot: "Jewel 61666", item: "Watcher's Eye, Prismatic Jewel", rarity: "UNIQUE", target: target([], [], { unique: "Watcher's Eye" }) },
       ];
+  // Item pictures (served by the preview server's /art/ proxy, see serve-renderer.mjs).
+  const ART = {
+    "Dualstring Bow": "Weapons/TwoHandWeapons/Bows/Basetypes/Bow06", "Feathered Tiara": "Armours/Helmets/Basetypes/HelmetInt05",
+    "The Covenant": "Armours/BodyArmours/Uniques/TheCovenant", "Gauze Wraps": "Armours/Gloves/Basetypes/GlovesDexInt01",
+    "Lapis Amulet": "Amulets/Basetypes/LapisAmulet", "Sapphire Ring": "Rings/Basetypes/SapphireRing", "Doedre's Damning": "Rings/Uniques/DoedresDamning",
+    "Heavy Belt": "Belts/Basetypes/Belt09", "Ultimate Life Flask": "Flasks/Basetypes/FlaskLife09", "Ultimate Mana Flask": "Flasks/Basetypes/FlaskMana09",
+    "Thawing Charm": "Charms/Basetypes/ThawingCharm", "Stone Charm": "Charms/Basetypes/StoneCharm", Emerald: "Jewels/EmeraldJewel", Sapphire: "Jewels/SapphireJewel",
+    "Spine Bow": "Weapons/TwoHandWeapons/Bows/Bow6", "Rigwald's Quills": "Quivers/RigwaldsQuills", "Lion Pelt": "Armours/Helmets/HelmetDex10",
+    "Assassin's Garb": "Armours/BodyArmours/BodyDex2C", "Slink Gloves": "Armours/Gloves/GlovesDex4", "Two-Toned Boots": "Armours/Boots/TwoTonedBoots",
+    Astramentis: "Amulets/Amulet36", "Vermillion Ring": "Rings/VermillionRing", "Two-Stone Ring": "Rings/TopazRuby", "Stygian Vise": "Belts/AbyssBelt",
+    "Divine Life Flask": "Flasks/lifeflask11", "Quicksilver Flask": "Flasks/sprint", "Granite Flask": "Flasks/granite", "Jade Flask": "Flasks/evasionflask01",
+  };
+  if (!q.has("noart")) for (const s of slots) s.art = ART[s.item.split(", ")[0]];
   const gem = (name, support = true, level = 20, quality = 0) => ({ name, support, level, quality, enabled: true });
   const skills = poe2
     ? [
@@ -121,6 +134,7 @@
     guide,
     character,
     shell: { startup: { enabled: false, available: true }, update: { state: "idle" }, version: "0.2.0", packaged: true },
+    itemArt: { available: true, enabled: !q.has("noart"), host: "the image server" },
     diag: { helperLoaded: true, foregroundExe: "Code.exe", poeActive: false, hotkeyRegistered: false, lastPress: null, logFile: "C:/Users/you/AppData/Roaming/PoEssential/poe2/log.txt" },
     game: poe2
       ? { id: "poe2", name: "Path of Exile 2", short: "PoE2", pob: "Path of Building (PoE2)", filterFolder: "Path of Exile 2", other: "Path of Exile" }

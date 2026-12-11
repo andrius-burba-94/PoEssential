@@ -657,11 +657,19 @@ function targetWords(t) {
   return parts.length ? parts.join(" · ") : "any of this base";
 }
 
+/**
+ * A gear slot: the picture (or the slot's outline icon) in its own box, the words in another, so
+ * text never sits on the picture. The layout decides where each box goes (see settings.css).
+ */
 function slotCell(name, area, glyph, size, s, label) {
   const cell = el("div", `gslot ${size ?? ""}`);
   if (area) cell.style.gridArea = area;
   cell.dataset.slot = name;
-  cell.append(svg(glyph, "gslot-glyph"), el("span", "gslot-name", label ?? SHORT[name] ?? name));
+  const frame = el("span", "gslot-frame");
+  frame.append(svg(glyph, "gslot-glyph"));
+  const text = el("span", "gslot-text");
+  text.append(el("span", "gslot-name", label ?? SHORT[name] ?? name));
+  cell.append(frame, text);
   if (!s) {
     cell.classList.add("empty");
     cell.setAttribute("aria-label", `${name}: empty`);
@@ -669,10 +677,10 @@ function slotCell(name, area, glyph, size, s, label) {
   }
   const [item, base] = splitName(s);
   cell.classList.add("filled", rarityClass(s.rarity));
-  if (s.art) addArt(cell, s.art);
-  cell.append(el("span", `gslot-item ${rarityClass(s.rarity)}`, item));
-  if (base) cell.append(el("span", "gslot-base", base));
-  if (s.target) cell.append(el("span", "gslot-meta", targetWords(s.target)));
+  if (s.art) addArt(cell, frame, s.art);
+  text.append(el("span", `gslot-item ${rarityClass(s.rarity)}`, item));
+  if (base) text.append(el("span", "gslot-base", base));
+  if (s.target) text.append(el("span", "gslot-meta", targetWords(s.target)));
   if (s.target?.edited) cell.classList.add("edited");
   cell.setAttribute("aria-label", `${name}: ${s.item}`);
   if (!s.target) cell.title = s.item; // long magic names get cut; the full name on hover
@@ -711,7 +719,7 @@ function artElement(img, path, size, cls) {
 }
 const artUrl = (path) => `poess-art://item/${path.split("/").map(encodeURIComponent).join("/")}`;
 /** The picture over the outline icon; the icon stays if the picture can't be loaded. */
-function addArt(cell, path) {
+function addArt(cell, frame, path) {
   if (!artOn) return;
   const img = el("img", "gslot-art");
   img.alt = "";
@@ -720,7 +728,7 @@ function addArt(cell, path) {
   img.src = artUrl(path);
   const known = artLoaded.get(path);
   if (known) {
-    cell.append(artElement(img, path, known, "gslot-art"));
+    frame.append(artElement(img, path, known, "gslot-art"));
     cell.classList.add("has-art");
     return;
   }
@@ -731,7 +739,7 @@ function addArt(cell, path) {
     cell.classList.add("has-art");
   });
   img.addEventListener("error", () => img.remove());
-  cell.append(img);
+  frame.append(img);
 }
 
 /** Hover or focus shows what the slot is checked against; click or Enter edits it. */
@@ -786,7 +794,7 @@ function renderGear(g, state) {
   const jewelCells = shownJewels.map((s) => slotCell(s.slot, null, "jewel", "jewel", s, "Jewel"));
   if (shownJewels.length < jewels.length) {
     const rest = jewels.slice(shownJewels.length);
-    const more = el("button", "gslot jewel more", svg("jewel", "gslot-glyph"), el("span", "gslot-name", "More jewels"), el("span", "gslot-item", `+${rest.length}`));
+    const more = el("button", "gslot jewel more", el("span", "gslot-frame", svg("jewel", "gslot-glyph")), el("span", "gslot-text", el("span", "gslot-name", "More jewels"), el("span", "gslot-item", `+${rest.length}`)));
     more.type = "button";
     more.setAttribute("aria-describedby", "gear-tip");
     const open = () => placeTip(more, [el("p", "tip-head", el("span", "", "More jewels"), el("span", "tip-slot", `${rest.length}`)), el("ul", "tip-list", ...rest.map((s) => el("li", rarityClass(s.rarity), s.item)))]);
