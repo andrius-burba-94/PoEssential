@@ -1,0 +1,62 @@
+# Runs on every pull request (and on main): both test suites, type checks, a syntax check of the
+# window scripts, and a packaged build without the installer. Merge rules on main require the
+# "Tests and build" check to pass. Read-only: it can't change the repo, even for PRs from forks.
+name: Checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests and build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Install (no install scripts)
+        shell: pwsh
+        run: |
+          cd importer; npm ci --ignore-scripts --no-audit --no-fund
+          cd ../overlay; npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Importer tests
+        working-directory: importer
+        shell: pwsh
+        run: |
+          npm run build
+          npx vitest run
+
+      - name: Overlay type check and tests
+        working-directory: overlay
+        run: npm test
+
+      - name: Window scripts parse
+        working-directory: overlay
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem src/renderer, preview -Filter *.js) + @(Get-ChildItem scripts -Filter *.mjs)
+          foreach ($f in $files) { node --check $f.FullName; if ($LASTEXITCODE -ne 0) { throw "$($f.Name) doesn't parse" } }
+          "$($files.Count) scripts parse"
+
+      - name: Packaged build (no installer)
+        working-directory: overlay
+        run: npm run package:dir

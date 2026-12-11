@@ -64,6 +64,23 @@ Needs [Node.js](https://nodejs.org) 20+.
 Then look for the gold diamond in the system tray. See [overlay/README.md](overlay/README.md) for
 details and [importer/README.md](importer/README.md) for the library and CLIs.
 
+## Pull requests and checks
+
+Every pull request to `main` runs these automatically. `main` only takes changes through a pull
+request whose **Tests and build** check passed, and nobody can force-push to it or delete it.
+
+- **Tests and build** (`.github/workflows/checks.yml`, Windows): the importer and overlay tests,
+  TypeScript checks, a syntax check of the window scripts, and a packaged build without the
+  installer.
+- **CodeQL** (GitHub code scanning): looks for security problems in the code and comments on the
+  lines it flags. It also runs weekly.
+- **Dependabot**: security fixes for vulnerable libraries as soon as they're known, plus grouped
+  weekly update pull requests (`.github/dependabot.yml`).
+- **Secret scanning**: blocks pushes that contain tokens or keys.
+
+A pull request that changes the version in `overlay/package.json` releases that version once
+merged (see [overlay/RELEASING.md](overlay/RELEASING.md)).
+
 ## Status
 
 Steps 1–4 of the plan are done and work in game, with the start screen, the item targets
