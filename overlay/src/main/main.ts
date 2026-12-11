@@ -11,6 +11,7 @@ import { game, gameAtLaunch, GAMES, isGameId, setGame, writeGameChoice, type Gam
 import { paths } from "./paths.js";
 import { answerUpdate, applyInstallerChoices, HIDDEN_ARG, installUpdate, migrateSourceSettings, pendingUpdate, setStartup, shellState, startUpdates } from "./appShell.js";
 import { isUpdateChoice } from "./updatePrefs.js";
+import { isTreeSource, PassiveTreeService } from "./passiveTree.js";
 import { runEngineCheck } from "./engineCheck.js";
 import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
@@ -69,6 +70,8 @@ let tray: Tray | null = null;
 let overlay: BrowserWindow | null = null;
 let settings: BrowserWindow | null = null;
 let updatePrompt: BrowserWindow | null = null;
+let treeWindow: BrowserWindow | null = null;
+let treeService: PassiveTreeService | undefined;
 /** A found update is waiting to be asked about (held back while the game is in front). */
 let updateAskPending = false;
 /** The open update window got an answer (closing it otherwise means "ask me later"). */
@@ -936,6 +939,8 @@ async function selfTest(): Promise<void> {
     writeFileSync(out, (await settings!.webContents.capturePage()).toPNG());
     log.push({ shot: out });
   }
+  // --tree: the Passive tree with real PoB (both builds, an allocation, hover, reset, comparison).
+  if (argv.includes("--tree") && treeService) log.push({ tree: await treeSelfTest(shots) });
   // The game chooser shown at start.
   void chooseGame(game().id);
   await new Promise((r) => setTimeout(r, 900));
@@ -956,6 +961,75 @@ async function selfTest(): Promise<void> {
     return;
   }
   app.exit(0);
+}
+
+/** Self-test of the Passive tree against real PoB: returns what happened, writes screenshots. */
+async function treeSelfTest(shots: string): Promise<Record<string, unknown>> {
+  const t = treeService!;
+  const out: Record<string, unknown> = { sources: t.sources() };
+  const t0 = Date.now();
+  const src = t.sources().character ? "character" : "guide";
+  const view = await t.load(src);
+  out.loadMs = Date.now() - t0;
+  if (!view.ok || !view.nodes) return { ...out, error: view.error };
+  const alloc = new Set(view.current?.allocated ?? []);
+  const byId = new Map(view.nodes.map((n) => [n.id, n]));
+  const neighbours = (id: number) => view.nodes!.filter((n) => n.l.includes(id)).map((n) => n.id).concat(byId.get(id)?.l ?? []);
+  // A passive next to the tree that isn't a mastery or a start.
+  const target = view.nodes.find((n) => !alloc.has(n.id) && (n.t === "n" || n.t === "N") && !n.a && neighbours(n.id).some((o) => alloc.has(o) && (byId.get(o)?.t !== "C" || byId.get(o)?.start)));
+  Object.assign(out, {
+    source: src,
+    treeVersion: view.current?.treeVersion,
+    className: view.current?.className,
+    ascendancy: view.current?.ascendancy,
+    nodes: view.nodes.length,
+    types: view.nodes.reduce<Record<string, number>>((m, n) => ((m[n.t] = (m[n.t] ?? 0) + 1), m), {}),
+    arcs: view.nodes.filter((n) => n.r).length,
+    allocated: alloc.size,
+    points: view.current?.points,
+    dps: view.current?.stats?.FullDPS ?? view.current?.stats?.CombinedDPS,
+    life: view.current?.stats?.Life,
+  });
+  if (target) {
+    const hover = await t.hover(target.id);
+    const toggled = await t.toggle(target.id);
+    const hoverAlloc = await t.hover(target.id);
+    const reset = await t.reset();
+    out.edit = {
+      node: `${target.n} (${target.id})`,
+      hover: { ok: hover.ok, reachable: hover.reachable, pathLength: hover.pathLength, lifeBefore: hover.base?.Life, lifeAfter: hover.node?.Life },
+      toggle: { ok: toggled.ok, error: toggled.error, allocated: toggled.allocated?.length, added: toggled.allocated?.includes(target.id) },
+      hoverWhenAllocated: { ok: hoverAlloc.ok, alloc: hoverAlloc.alloc },
+      reset: { ok: reset.ok, allocated: reset.allocated?.length, backToStart: reset.allocated?.length === alloc.size },
+    };
+    // A mastery or an unreachable passive is refused with a message, not an error.
+    const far = view.nodes.find((n) => n.t === "K" && !alloc.has(n.id) && !neighbours(n.id).some((o) => alloc.has(o)));
+    if (far) out.farKeystone = await t.toggle(far.id).then((r) => ({ ok: r.ok, error: r.error, allocated: r.allocated?.length }));
+    await t.reset();
+  }
+  // The comparison: the other build's passives on this build.
+  const other = src === "character" ? "guide" : "character";
+  if (t.sources()[other]) {
+    const o = await t.load(other);
+    const back = await t.load(src);
+    const w = await t.whatIf(o.current?.allocated ?? []);
+    out.compare = { otherNodes: o.current?.allocated?.length, otherClass: o.current?.className, whatIf: { ok: w.ok, error: w.error, dpsBase: w.base?.FullDPS, dpsWith: w.stats?.FullDPS, lifeBase: w.base?.Life, lifeWith: w.stats?.Life }, reloaded: back.ok };
+  }
+  // The tab and the window, as the player sees them.
+  showSettingsView("tree");
+  await new Promise((r) => setTimeout(r, 6000));
+  const tabOut = join(shots, "settings-tree.png");
+  writeFileSync(tabOut, (await settings!.webContents.capturePage()).toPNG());
+  openTreeWindow();
+  await new Promise<void>((r) => treeWindow!.webContents.once("did-finish-load", () => setTimeout(r, 6000)));
+  const winOut = join(shots, "tree-window.png");
+  writeFileSync(winOut, (await treeWindow!.webContents.capturePage()).toPNG());
+  out.shots = [tabOut, winOut];
+  return out;
+}
+
+function showSettingsView(view: string): void {
+  settings?.webContents.send("settings:view", view);
 }
 
 // ---- The game: picked at start, switched by restarting (see game.ts).
@@ -1036,6 +1110,72 @@ function chooseGame(last: GameId): Promise<GameId | undefined> {
       if (!done) resolve(undefined);
     });
     void win.loadFile(join(RENDERER, "chooser.html"));
+  });
+}
+
+// ---- Passive tree (see passiveTree.ts): a tab in the main window, and its own window.
+
+/** Opens the Passive tree in its own window (one at a time). */
+function openTreeWindow(): void {
+  if (treeWindow && !treeWindow.isDestroyed()) {
+    if (treeWindow.isMinimized()) treeWindow.restore();
+    treeWindow.focus();
+    return;
+  }
+  const work = screen.getPrimaryDisplay().workAreaSize;
+  treeWindow = new BrowserWindow({
+    width: Math.min(1400, work.width - 40),
+    height: Math.min(900, work.height - 40),
+    minWidth: 720,
+    minHeight: 480,
+    title: `${APP_NAME} · ${game().short} · Passive tree`,
+    icon: trayIcon(),
+    backgroundColor: "#0b0a09",
+    autoHideMenuBar: true,
+    ...WINDOW_CHROME,
+    titleBarOverlay: { ...WINDOW_CHROME.titleBarOverlay, height: 48 },
+    show: true,
+    webPreferences: { preload: paths.preloadTree(), contextIsolation: true, sandbox: true },
+  });
+  treeWindow.setMenu(null);
+  void treeWindow.loadFile(join(RENDERER, "tree.html"));
+  treeWindow.on("closed", () => (treeWindow = null));
+}
+
+/** The tree calls, answered for the main window's tab and the tree window; anything else is refused. */
+function registerTreeIpc(): void {
+  const handle = (channel: string, fn: (...args: unknown[]) => unknown) =>
+    ipcMain.handle(channel, (e: IpcMainInvokeEvent, ...args: unknown[]) => {
+      if (!fromPage(e, settings, "settings.html") && !fromPage(e, treeWindow, "tree.html")) {
+        refused(channel);
+        throw new Error("Not allowed.");
+      }
+      return fn(...args);
+    });
+  const nodeId = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 && (v as number) < 1e8 ? (v as number) : undefined);
+  // An edit made in one view shows in the other (both use the same PoB process).
+  const changed = (r: unknown) => {
+    for (const w of [settings, treeWindow]) if (w && !w.isDestroyed()) w.webContents.send("tree:changed", r);
+    return r;
+  };
+  handle("tree:sources", () => ({ ...treeService!.sources(), game: game().short, standalone: !!treeWindow && !treeWindow.isDestroyed() }));
+  handle("tree:load", (source) => (isTreeSource(source) ? treeService!.load(source) : { ok: false, error: "Unknown tree." }));
+  handle("tree:toggle", async (id) => {
+    const n = nodeId(id);
+    return n ? changed(await treeService!.toggle(n)) : { ok: false };
+  });
+  handle("tree:reset", async () => changed(await treeService!.reset()));
+  handle("tree:hover", (id) => {
+    const n = nodeId(id);
+    return n ? treeService!.hover(n) : { ok: false };
+  });
+  handle("tree:what-if", (ids) => {
+    const list = Array.isArray(ids) ? ids.map(nodeId).filter((n): n is number => n !== undefined).slice(0, 5000) : [];
+    return treeService!.whatIf(list);
+  });
+  handle("tree:open-window", () => {
+    openTreeWindow();
+    return true;
   });
 }
 
@@ -1162,6 +1302,7 @@ app.whenReady().then(async () => {
     { autoPick: !SELF_TEST || argv.includes("--auto-character"), ...(enginesDir ? { enginesDir } : {}) },
   );
   guide = new GuideState(store);
+  treeService = new PassiveTreeService(character, (e, d) => diag.log(e, d));
   // With no character added (or by choice), Path of Building uses the guide build.
   character.setGuideSource(() => guide.pobTarget());
   character.targetChanged();
@@ -1174,6 +1315,7 @@ app.whenReady().then(async () => {
     return { guide: g?.sources, character: c?.sources, guideLabel: g?.label, characterLabel: c?.label };
   });
   registerIpc();
+  registerTreeIpc();
   if (SELF_TEST) {
     if (argv.includes("--managed-engine")) {
       const t = Date.now();
@@ -1220,4 +1362,5 @@ app.on("window-all-closed", () => undefined);
 app.on("will-quit", () => {
   globalShortcut.unregisterAll();
   character?.stop();
+  treeService?.stop();
 });
