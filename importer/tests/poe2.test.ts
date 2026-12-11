@@ -3,12 +3,14 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   checkAgainstTargets,
+  classFromLine,
   classesForSlot,
   currentGame,
   editorSlots,
   equippedItems,
   gameData,
   getLoadout,
+  itemContext,
   normalizeItem,
   parseBuildXml,
   parseItemText,
@@ -86,6 +88,19 @@ describe("Path of Exile 2", () => {
     );
     expect(p.mods.map((m) => m.text)).toEqual(["Cannot Leech Mana"]);
     expect(p.corrupted).toBe(true);
+  });
+
+  it("maps item classes newer than the data (1.0's split shields) to the closest known one", () => {
+    const shield = (cls: string) => parseItemText(`Item Class: ${cls}\nRarity: Rare\nDoom Ward\nSome New Shield Base\n--------\nItem Level: 80\n--------\n+80 to maximum Life`);
+    for (const cls of ["Tower Shields", "Crest Shields", "Targes"]) {
+      const ctx = itemContext(shield(cls));
+      expect(ctx.itemClass, cls).toBe("Shield");
+      expect(slotsForItemClass(ctx.itemClass, ["Weapon 1", "Weapon 2", "Weapon 2 Swap"]), cls).toEqual(["Weapon 2", "Weapon 2 Swap"]);
+    }
+    expect(classFromLine("Shields")).toBe("Shield");
+    expect(classFromLine("Bucklers")).toBe("Buckler");
+    expect(classFromLine("Thrown Shields")).not.toBe("Shield");
+    expect(classFromLine("Something Else Entirely")).toBeUndefined();
   });
 
   it("reads the one-line requirements with an unmet attribute", () => {
