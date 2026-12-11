@@ -503,6 +503,13 @@ What we changed:
 - PoE2 item jewel sockets (`Ring 1 Jewel Socket 1`, already in PoB-PoE2 v0.24.0) now count as sockets in
   their item, like PoE1's abyssal sockets.
 
+Then (same day): the engine workflow learned PoE2's Path of Building (it had only ever checked
+PoE1's), checked v0.25.0 in CI (install, start, both PoE2 test builds, item comparisons) and
+proposed it; `guide-data.json` was rebuilt from v0.25.0 and tree export 1.0.0: 5,422 passives,
+10 classes (Shadow: `Shadow1` Assassin, `Shadow2` Infiltrator; Duelist: `Duelist1` Master at Arms,
+`Duelist2` Knight), 971 gems, 68 jewel sockets. Guides for the new classes import (they failed
+with "This guide's class (Shadow2) isn't one PoEssential knows"), and guides now use tree `1_0`.
+
 Still to do when RePoE exports 1.0: refresh the data, check new item classes and slots against
 `slots.ts` / `check/catalog.ts`, and copy a few 1.0 items into `importer/examples/items-poe2/`.
 
