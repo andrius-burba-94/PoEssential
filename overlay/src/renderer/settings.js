@@ -633,7 +633,7 @@ const DOLL = [
   ["Body Armour", "bd", "body"],
   ["Ring 2", "r2", "ring", "compact"],
   ["Gloves", "gl", "gloves"],
-  ["Belt", "bt", "belt", "compact"],
+  ["Belt", "bt", "belt", "compact wide"],
   ["Boots", "bo", "boots"],
 ];
 const FLASKS = {
