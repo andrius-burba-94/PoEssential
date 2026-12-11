@@ -109,8 +109,17 @@
     }
     return alloc;
   };
+  // The guide's sets: each a bigger tree (grown from the same seed, so later sets keep earlier passives).
+  const guideSets = [
+    { key: "act12", label: "Campaign Act 1–2", levelRange: { min: 1, max: 30 }, size: 30 },
+    { key: "act34", label: "Campaign Act 3–4", levelRange: { min: 30, max: 55 }, size: 60 },
+    { key: "early", label: "Early maps", levelRange: { min: 55, max: 80 }, size: 90 },
+    { key: "end", label: "Endgame (budget)", levelRange: { min: 80 }, size: 110 },
+    { key: "boss", label: "Boss swap", size: 112 },
+  ];
+  let guideSet = "early";
   const builds = {
-    guide: { label: "Deadeye (Ranger) · Early maps", hash: "g1", alloc: grow(7, 110), cls: "Ranger", asc: "Deadeye" },
+    guide: { label: "Deadeye (Ranger) · Early maps", hash: "g1:early", alloc: grow(7, 90), cls: "Ranger", asc: "Deadeye" },
     character: { label: "Monkuozas · Martial Artist · Lv 86", hash: "c1", alloc: grow(3, 102), cls: "Monk", asc: "Martial Artist" },
   };
   const statsFor = (alloc) => {
@@ -133,7 +142,20 @@
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const listeners = [];
     return {
-      sources: async () => ({ guide: { label: builds.guide.label, hash: "g1" }, character: { label: builds.character.label, hash: "c1" }, pob: true, game: "PoE2" }),
+      sources: async () => ({
+        guide: { label: builds.guide.label, hash: builds.guide.hash },
+        character: { label: builds.character.label, hash: "c1" },
+        guideSets: { loadouts: guideSets.map(({ size, ...l }) => ({ ...l, kind: "loadout" })), selected: guideSet, current: guideSets.find((s) => s.key === guideSet).label },
+        pob: true,
+        game: "PoE2",
+      }),
+      selectSet: async (key) => {
+        const s = guideSets.find((x) => x.key === key);
+        if (!s) return { ok: false };
+        guideSet = key;
+        Object.assign(builds.guide, { label: `Deadeye (Ranger) · ${s.label}`, hash: `g1:${key}`, alloc: grow(7, s.size) });
+        return { ok: true };
+      },
       load: async (src) => {
         await wait(300);
         editing = src;

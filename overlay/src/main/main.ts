@@ -1173,7 +1173,16 @@ function registerTreeIpc(): void {
     for (const w of [settings, treeWindow]) if (w && !w.isDestroyed()) w.webContents.send("tree:changed", r);
     return r;
   };
-  handle("tree:sources", () => ({ ...treeService!.sources(), game: game().short, standalone: !!treeWindow && !treeWindow.isDestroyed() }));
+  handle("tree:sources", () => ({ ...treeService!.sources(), guideSets: guide.setChoices(), game: game().short, standalone: !!treeWindow && !treeWindow.isDestroyed() }));
+  // The set picker: the same choice as Home's (the overlay compares against it too).
+  handle("tree:select-set", (key) => {
+    if (typeof key !== "string" || !guide.setChoices()?.loadouts.some((l) => l.key === key)) return { ok: false };
+    guide.select({ kind: "loadout", key });
+    character.targetChanged();
+    updateTray();
+    pushSettingsState();
+    return { ok: true };
+  });
   handle("tree:load", (source) => (isTreeSource(source) ? treeService!.load(source) : { ok: false, error: "Unknown tree." }));
   handle("tree:toggle", async (id) => {
     const n = nodeId(id);

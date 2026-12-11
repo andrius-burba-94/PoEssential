@@ -226,7 +226,13 @@ export function mountTree(root, api, { standalone = false } = {}) {
   windowBtn.setAttribute("aria-label", "Open the tree in its own window");
   windowBtn.append(svg("window", "icon"));
   windowBtn.hidden = standalone;
-  bar.append(title, sourceSwitch, compareBtn, searchWrap, windowBtn);
+  // The guide's set (loadout): the same choice as on Home, so the tree can step through a guide's stages.
+  const setWrap = el("label", "tree-set");
+  const setSelect = el("select");
+  setWrap.title = "The guide's set. The same choice as on Home: the overlay compares items against it too.";
+  setWrap.append(el("span", "tree-set-label", "Set"), setSelect);
+  setWrap.hidden = true;
+  bar.append(title, sourceSwitch, setWrap, compareBtn, searchWrap, windowBtn);
 
   const body = el("div", "tree-body");
   const stage = el("div", "tree-stage");
@@ -248,6 +254,11 @@ export function mountTree(root, api, { standalone = false } = {}) {
   let editing;
   let panes = [];
   const camera = { x: 0, y: 0, scale: 0.05, fitted: false };
+  /** Set when the set picker changes the guide build: keep the view where it is, to compare the stages. */
+  let keepCamera = false;
+  let loading = false;
+  /** PoB has loaded a tree once (later loads say "Loading", not "Starting"). */
+  let started = false;
   let searchHits = new Set();
   let busy = false;
   let notice = "";
@@ -1034,8 +1045,9 @@ export function mountTree(root, api, { standalone = false } = {}) {
     if (!sources.pob) return showMessage("Path of Building is still being set up. The tree shows once it's ready.");
     if (!sources.guide && !sources.character) return showMessage("Import a guide or add your character on the Home tab first.");
     if (!sources[source]) source = sources.character ? "character" : "guide";
+    loading = true;
     renderControls();
-    showMessage(editing ? "Loading the tree…" : "Starting Path of Building… The first time takes a few seconds.", "loading");
+    showMessage(started ? "Loading the tree…" : "Starting Path of Building… The first time takes a few seconds.", "loading");
     side.replaceChildren();
     try {
       if (mode === "compare") {
@@ -1052,7 +1064,11 @@ export function mountTree(root, api, { standalone = false } = {}) {
       }
     } catch (err) {
       return showMessage(err instanceof Error ? err.message : String(err), "bad");
+    } finally {
+      loading = false;
+      renderSets();
     }
+    started = true;
     layoutPanes();
     renderSide();
     if (mode === "compare") void runWhatIf();
@@ -1078,7 +1094,42 @@ export function mountTree(root, api, { standalone = false } = {}) {
     compareBtn.title = compareBtn.disabled ? "Needs a guide and your character" : "";
     compareBtn.setAttribute("aria-pressed", String(mode === "compare"));
     compareBtn.classList.toggle("on", mode === "compare");
+    renderSets();
   }
+
+  const levels = (l) => (l.levelRange ? `Lv ${l.levelRange.min}${l.levelRange.max ? `–${l.levelRange.max}` : "+"}` : "");
+  function renderSets() {
+    const gs = sources.guideSets;
+    const show = !!(sources.guide && gs && (gs.loadouts.length > 1 || !gs.selected) && (source === "guide" || mode === "compare"));
+    setWrap.hidden = !show;
+    if (!show) return;
+    setSelect.replaceChildren();
+    if (!gs.selected) {
+      // Sets picked one by one on Home: shown, but only named sets can be picked here.
+      const o = el("option", "", `${gs.current} (picked on Home)`);
+      o.value = "";
+      o.disabled = true;
+      o.selected = true;
+      setSelect.append(o);
+    }
+    for (const l of gs.loadouts) {
+      const o = el("option", "", [l.label, levels(l)].filter(Boolean).join(" · "));
+      o.value = l.key;
+      o.selected = l.key === gs.selected;
+      setSelect.append(o);
+    }
+    setSelect.disabled = loading || busy;
+  }
+
+  setSelect.addEventListener("change", async () => {
+    const key = setSelect.value;
+    if (!key || key === sources.guideSets?.selected) return;
+    keepCamera = camera.fitted;
+    setSelect.disabled = true;
+    const r = await api.selectSet(key);
+    if (!r?.ok) keepCamera = false;
+    await activate();
+  });
 
   for (const b of [srcGuide, srcChar]) {
     b.addEventListener("click", () => {
@@ -1112,23 +1163,25 @@ export function mountTree(root, api, { standalone = false } = {}) {
     redraw();
   }).observe(stage);
 
-  return {
-    /** Shows the tree (loads it the first time, and again when the guide or character changed). */
-    async activate() {
-      const next = (await api.sources()) ?? {};
-      const key = (x) => JSON.stringify([x.guide?.hash, x.character?.hash, x.pob]);
-      const changed = !activated || key(next) !== key(sources);
-      sources = next;
-      if (changed) {
-        activated = true;
-        for (const k of Object.keys(data)) delete data[k];
-        editing = undefined;
-        camera.fitted = false;
-        await show();
-      } else {
-        resize();
-        redraw();
-      }
-    },
-  };
+  /** Shows the tree (loads it the first time, and again when the guide, its set or the character changed). */
+  async function activate() {
+    const next = (await api.sources()) ?? {};
+    const key = (x) => JSON.stringify([x.guide?.hash, x.character?.hash, x.pob]);
+    const changed = !activated || key(next) !== key(sources);
+    sources = next;
+    if (changed) {
+      activated = true;
+      for (const k of Object.keys(data)) delete data[k];
+      editing = undefined;
+      if (!keepCamera) camera.fitted = false;
+      keepCamera = false;
+      await show();
+    } else {
+      renderControls();
+      resize();
+      redraw();
+    }
+  }
+
+  return { activate };
 }
