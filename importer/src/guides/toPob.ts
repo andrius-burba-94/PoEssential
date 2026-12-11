@@ -1,5 +1,5 @@
 import { BuildImportError } from "../errors.js";
-import { findClass, findGem, guideData } from "./data.js";
+import { findClass, findGem, guideData, nameFromSlug } from "./data.js";
 import type { GuideBuild, GuideItem, GuideVariant } from "./model.js";
 
 /**
@@ -109,10 +109,12 @@ export function guideToPobXml(g: GuideBuild): string {
           const known = findGem(gem.ref);
           const attrs = known
             ? `gemId="${esc(known.gameId)}" skillId="${esc(known.skillId)}" nameSpec="${esc(known.name)}"`
-            : `nameSpec="${esc(line(gem.ref, 100))}"`;
+            : // Not in PoB's gem list yet (a gem newer than the approved PoB): its name, readable.
+              `nameSpec="${esc(line(gem.name ?? nameFromSlug(gem.ref), 100))}"`;
           return `<Gem ${attrs} level="${gem.level ?? 20}" quality="${gem.quality ?? 0}" enabled="true"/>`;
         });
-        const label = s.label ?? findGem(s.gems[0]!.ref)?.name ?? "";
+        const first = s.gems[0]!;
+        const label = s.label ?? findGem(first.ref)?.name ?? first.name ?? nameFromSlug(first.ref);
         return `<Skill enabled="${s.enabled === false ? "false" : "true"}" label="${esc(line(label, 100))}" mainActiveSkill="1" mainActiveSkillCalcs="1">\n${gems.join("\n")}\n</Skill>`;
       });
     skillSets.push(`<SkillSet id="${i + 1}" title="${esc(title)}">\n${skills.join("\n")}\n</SkillSet>`);

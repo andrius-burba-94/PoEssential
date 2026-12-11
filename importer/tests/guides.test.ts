@@ -3,7 +3,7 @@ import { equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFil
 import { formatMod, maxrollFromPlannerHtml } from "../src/guides/maxroll.js";
 import { mobalyticsFromHtml } from "../src/guides/mobalytics.js";
 import { embeddedJson } from "../src/guides/pageData.js";
-import { guideData } from "../src/guides/data.js";
+import { gemSlug, guideData, nameFromSlug } from "../src/guides/data.js";
 
 /** A small Build Planner file in the official format (two variants of one guide). */
 const buildFile = (variant: string, extra: { passives?: unknown[]; mods?: string[] } = {}) =>
@@ -126,6 +126,54 @@ describe("guide imports (PoE2)", () => {
       expect.objectContaining({ slot: "Belt", rarity: "UNIQUE", name: "Headhunter" }),
     ]);
     expect(guideToPobXml(res.guide)).toContain('nameSpec="Fork"');
+  });
+
+  it("reads Mobalytics' name slugs (PoE2 1.0) and names gems PoB doesn't know yet", () => {
+    const state = {
+      userGeneratedDocumentBySlug: {
+        data: {
+          data: {
+            name: "Shadow starter",
+            buildVariants: {
+              values: [
+                {
+                  id: "v1",
+                  skillGems: {
+                    gems: [
+                      { activeSkill: { gemSlug: "herald-of-ice", name: "Herald of Ice" }, subSkills: [{ gemSlug: "magnified-area-i" }, { gemSlug: "elemental-armament-ii" }, { gemSlug: "brutality-i" }] },
+                      { activeSkill: { gemSlug: "freezing-trap" }, subSkills: [{ gemSlug: "rearm-i" }, { gemSlug: "ruzhans-trap", name: "Ruzhan's Trap" }] },
+                    ],
+                  },
+                  passiveTree: { mainTree: { selectedSlugs: [] } },
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const res = mobalyticsFromHtml(`<script>window.__PRELOADED_STATE__=${JSON.stringify(state)}</script>`, "https://mobalytics.gg/poe-2/builds/shadow");
+    expect(res.kind).toBe("guide");
+    if (res.kind !== "guide") return;
+    const xml = guideToPobXml({ ...res.guide, className: "Shadow", ascendancy: "Shadow2" });
+    // Known to PoB: matched by name slug, written with PoB's ids.
+    for (const name of ["Herald of Ice", "Magnified Area I", "Elemental Armament II", "Brutality I", "Rearm I"]) {
+      expect(xml).toMatch(new RegExp(`gemId="[^"]+" skillId="[^"]+" nameSpec="${name}"`));
+    }
+    // New in 1.0 (not in PoB yet): the page's name, or the slug made readable; never the raw slug.
+    expect(xml).toContain(`nameSpec="Ruzhan's Trap"`);
+    expect(xml).toContain('nameSpec="Freezing Trap"');
+    expect(xml).toContain('label="Freezing Trap"');
+    expect(xml).not.toMatch(/nameSpec="[a-z]+(-[a-z]+)+"/);
+  });
+
+  it("turns gem slugs into names", () => {
+    expect(gemSlug("Ruzhan's Trap")).toBe("ruzhans-trap");
+    expect(gemSlug("Brutality I")).toBe("brutality-i");
+    expect(nameFromSlug("freezing-trap")).toBe("Freezing Trap");
+    expect(nameFromSlug("rearm-ii")).toBe("Rearm II");
+    expect(nameFromSlug("herald-of-ice")).toBe("Herald of Ice");
+    expect(nameFromSlug("Metadata/Items/Gems/SkillGemIceShot")).toBe("Metadata/Items/Gems/SkillGemIceShot");
   });
 
   it("uses a Mobalytics guide's own PoB code when it has one", () => {

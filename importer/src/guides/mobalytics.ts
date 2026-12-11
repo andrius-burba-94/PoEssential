@@ -85,8 +85,12 @@ function variantFrom(v: Obj, title: string): GuideVariant {
     if (!isObj(g) || !isObj(g.activeSkill)) continue;
     const main = text(g.activeSkill.gemSlug, 120) ?? text(g.activeSkill.name, 120);
     if (!main) continue;
-    const subs = arr(g.subSkills).map((x) => (isObj(x) ? text(x.gemSlug, 120) : undefined)).filter((x): x is string => !!x);
-    skills.push({ ...(text(g.activeSkill.name, 100) ? { label: text(g.activeSkill.name, 100)! } : {}), gems: [main, ...subs].map((ref) => ({ ref })) });
+    const mainName = text(g.activeSkill.name, 100);
+    const subs = arr(g.subSkills)
+      .map((x) => (isObj(x) ? { ref: text(x.gemSlug, 120) ?? text(x.name, 120), name: text(x.name, 100) } : undefined))
+      .filter((x): x is { ref: string; name: string | undefined } => !!x?.ref);
+    const gems = [{ ref: main, name: mainName }, ...subs].map(({ ref, name }) => ({ ref, ...(name ? { name } : {}) }));
+    skills.push({ ...(mainName ? { label: mainName } : {}), gems });
   }
 
   const jewels: GuideVariant["jewels"] = [];
