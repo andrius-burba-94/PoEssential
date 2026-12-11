@@ -676,7 +676,7 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 .import-body { display: flex; flex-direction: column; gap: 8px; }
 .import-body[hidden] { display: none; }
 
-.skill-card { padding: 6px 10px 7px; background: rgb(0 0 0 / 0.32); border: 1px solid #2b251c; }
+.skill-card { flex: none; padding: 6px 10px 7px; background: rgb(0 0 0 / 0.32); border: 1px solid #2b251c; }
 .skill-card:hover { border-color: #6b5a3a; }
 .skill-card.main { border-color: #6b5a3a; background: linear-gradient(90deg, rgb(201 171 108 / 0.07), rgb(0 0 0 / 0.32)); }
 .skill-card.off { opacity: 0.55; }
