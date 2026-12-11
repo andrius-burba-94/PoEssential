@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "electron-updater": "6.8.11",
-    "koffi": "3.3.8"
+    "koffi": "3.4.1"
   },
   "devDependencies": {
     "@poe-build-checker/importer": "file:../importer",
