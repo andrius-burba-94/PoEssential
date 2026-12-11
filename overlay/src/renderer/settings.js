@@ -1,5 +1,6 @@
 // Settings window. Text from builds (titles, item names) is inserted with textContent only.
 import { svg } from "./icons.js";
+import { mountTree } from "./tree.js";
 
 const api = window.poeSettings;
 const $ = (id) => document.getElementById(id);
@@ -172,25 +173,30 @@ $("game-switch").addEventListener("click", () => {
 });
 
 // ---- Views: Setup, Item targets, Start screen
-const VIEWS = { setup: "view-setup", targets: "view-targets", filter: "view-filter", start: "view-start" };
+const VIEWS = { setup: "view-setup", targets: "view-targets", tree: "view-tree", filter: "view-filter", start: "view-start" };
+/** The Passive tree tab: loads (and starts its PoB) the first time it's shown. */
+const treeView = mountTree($("tree-root"), api.tree);
 let currentView = "setup";
 /** Shows a view; `slot` opens the Item targets editor on that slot. */
 function showView(view, slot) {
   if (!VIEWS[view]) return;
   currentView = view;
   for (const [name, id] of Object.entries(VIEWS)) $(id).hidden = name !== view;
-  for (const [tab, v] of [["tab-setup", "setup"], ["tab-targets", "targets"], ["tab-filter", "filter"]]) {
+  for (const [tab, v] of [["tab-setup", "setup"], ["tab-targets", "targets"], ["tab-tree", "tree"], ["tab-filter", "filter"]]) {
     if (view === v) $(tab).setAttribute("aria-current", "page");
     else $(tab).removeAttribute("aria-current");
   }
   hideGearTip();
   if (view === "targets") document.dispatchEvent(new CustomEvent("view:targets", { detail: slot ? { slot } : undefined }));
   if (view === "filter") void loadFilter();
+  if (view === "tree") void treeView.activate();
+  document.querySelector(".main").classList.toggle("fill", view === "tree");
   document.querySelector(".main").scrollTop = 0;
 }
 $("tab-setup").addEventListener("click", () => showView("setup"));
 $("tab-targets").addEventListener("click", () => showView("targets"));
 $("tab-filter").addEventListener("click", () => showView("filter"));
+$("tab-tree").addEventListener("click", () => showView("tree"));
 $("tab-start").addEventListener("click", () => {
   settingsDialog.close();
   showView("start");
@@ -1011,6 +1017,8 @@ let errorPlace = "guide";
 let firstRender = true;
 
 function render(state) {
+  // A new guide, loadout or character while the tree is open: show the new builds.
+  if (currentView === "tree") void treeView.activate();
   artOn = !!(state.itemArt?.available && state.itemArt?.enabled);
   renderStart(state);
   renderTargetsSummary(state);

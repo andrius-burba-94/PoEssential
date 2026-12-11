@@ -293,4 +293,199 @@ function bridge.compare(itemText)
 	return encode({ ok = true, item = item.name, mainSkill = mainSkillName(), base = pick(base), results = results })
 end
 
+-- ---- Passive tree (the Passive tree view runs these in its own PoB process) ----
+
+local TREE_TYPES = { Normal = "n", Notable = "N", Keystone = "K", Mastery = "M", Socket = "J", ClassStart = "C", AscendClassStart = "A" }
+--- The undo state right after the build loaded: "Reset" goes back to it.
+local treeBase
+
+local function nodeVisible(node, ascend, ascend2)
+	if not node.x or not node.y or node.isProxy or (node.group and node.group.isProxy) then return false end
+	if node.ascendancyName then return node.ascendancyName == ascend or node.ascendancyName == ascend2 end
+	return true
+end
+
+--- Points the spec uses: { passive, ascendancy } (PoB's own count).
+local function treePoints(spec)
+	local ok, used, ascUsed = pcall(function() return spec:CountAllocNodes() end)
+	if not ok then return nil end
+	return { used = used, ascendancy = ascUsed }
+end
+
+local function specState()
+	local spec = build.spec
+	local alloc = {}
+	for id, node in pairs(spec.allocNodes) do
+		if type(id) == "number" and nodeVisible(node, spec.curAscendClassName, spec.curSecondaryAscendClassName) then
+			table.insert(alloc, id)
+		end
+	end
+	table.sort(alloc)
+	return {
+		ok = true,
+		treeVersion = spec.treeVersion,
+		className = spec.curClassName,
+		ascendancy = spec.curAscendClassName,
+		allocated = alloc,
+		points = treePoints(spec),
+		mainSkill = mainSkillName(),
+		stats = pick(build.calcsTab.mainOutput),
+	}
+end
+
+--- The loaded build's tree: every node it can show, with position and stats, and its allocation.
+-- Remembers this allocation as the one "Reset" returns to.
+function bridge.treeData()
+	local spec = build.spec
+	local tree = spec.tree
+	local ascend, ascend2 = spec.curAscendClassName, spec.curSecondaryAscendClassName
+	local nodes = {}
+	for id, node in pairs(spec.nodes) do
+		if type(id) == "number" and nodeVisible(node, ascend, ascend2) then
+			local links = {}
+			for _, other in ipairs(node.linked or {}) do
+				-- Each line once, and only between nodes that are shown.
+				if other.id and other.id > id and nodeVisible(other, ascend, ascend2) then table.insert(links, other.id) end
+			end
+			local sd = {}
+			for _, line in ipairs(node.sd or {}) do
+				if type(line) == "string" then table.insert(sd, line) end
+			end
+			local entry = {
+				id = id,
+				x = math.floor(node.x + 0.5),
+				y = math.floor(node.y + 0.5),
+				t = TREE_TYPES[node.type] or "n",
+				n = node.dn,
+				s = sd,
+				l = links,
+			}
+			if node.ascendancyName then entry.a = 1 end
+			if node.isAttribute then entry.attr = 1 end
+			-- Arcs: nodes on the same orbit of a group are joined along the circle, as in game.
+			if node.group and node.o and node.o > 0 and tree.orbitRadii then
+				entry.g = node.g
+				entry.o = node.o
+				entry.gx = math.floor(node.group.x + 0.5)
+				entry.gy = math.floor(node.group.y + 0.5)
+				entry.r = tree.orbitRadii[node.o + 1]
+			end
+			-- The build's own start (PoE2 classes share starts, so "allocated" decides, not the class id).
+			if node.type == "ClassStart" and (spec.allocNodes[id] or node.classStartIndex == spec.curClassId) then entry.start = 1 end
+			table.insert(nodes, entry)
+		end
+	end
+	local okUndo, state = pcall(function() return spec:CreateUndoState() end)
+	treeBase = okUndo and state or nil
+	local out = specState()
+	out.nodes = nodes
+	return encode(out)
+end
+
+--- The current allocation and stats (after edits).
+function bridge.treeSpec()
+	return encode(specState())
+end
+
+local function recalc()
+	build.buildFlag = true
+	runCallback("OnFrame")
+end
+
+--- Allocates a node (with the path to it) or deallocates it (with what depends on it), the way
+-- clicking it in PoB's tree does.
+function bridge.treeToggle(nodeId)
+	local spec = build.spec
+	local node = spec.nodes[tonumber(nodeId)]
+	if not node then return encode({ ok = false, error = "That passive isn't on this tree." }) end
+	if node.type == "ClassStart" or node.type == "AscendClassStart" then
+		return encode({ ok = false, error = "The starting point can't be changed here." })
+	end
+	local ok, err = pcall(function()
+		if node.alloc then
+			spec:DeallocNode(node)
+		elseif node.type == "Mastery" then
+			error("Mastery effects are picked in Path of Building.", 0)
+		elseif not node.path then
+			error("That passive can't be reached from your tree.", 0)
+		else
+			spec:AllocNode(node)
+		end
+	end)
+	if not ok then return encode({ ok = false, error = tostring(err) }) end
+	recalc()
+	return encode(specState())
+end
+
+--- Back to the allocation the build was loaded with.
+function bridge.treeReset()
+	if treeBase then
+		local spec = build.spec
+		pcall(function() spec:RestoreUndoState(treeBase) end)
+		pcall(function() spec:BuildAllDependsAndPaths() end)
+		recalc()
+	end
+	return encode(specState())
+end
+
+--- What (de)allocating a node would do, like PoB's tooltip: the node alone and with its path.
+function bridge.treeHover(nodeId)
+	local spec = build.spec
+	local node = spec.nodes[tonumber(nodeId)]
+	if not node or node.type == "ClassStart" or node.type == "AscendClassStart" then return encode({ ok = false }) end
+	local ok, res = pcall(function()
+		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator(build)
+		local path = (node.alloc and node.depends) or node.path or {}
+		local pathNodes = {}
+		for _, p in pairs(path) do pathNodes[p] = true end
+		local nodeOut, pathOut
+		if node.alloc then
+			nodeOut = calcFunc({ removeNodes = { [node] = true } })
+			if #path > 1 then pathOut = calcFunc({ removeNodes = pathNodes }) end
+		elseif node.type ~= "Mastery" then
+			nodeOut = calcFunc({ addNodes = { [node] = true } })
+			if #path > 1 then pathOut = calcFunc({ addNodes = pathNodes }) end
+		end
+		return {
+			ok = true,
+			alloc = node.alloc and true or false,
+			reachable = (node.alloc or node.path) and true or false,
+			pathLength = #path,
+			base = pick(calcBase),
+			node = nodeOut and pick(nodeOut) or nil,
+			path = pathOut and pick(pathOut) or nil,
+		}
+	end)
+	return encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+--- Stats if the build had exactly these passives (e.g. the guide's tree on your character).
+-- Nodes this tree doesn't have, and other classes' ascendancies, are skipped.
+function bridge.treeWhatIf(ids)
+	local spec = build.spec
+	local want = {}
+	for _, id in ipairs(ids or {}) do
+		local node = spec.nodes[tonumber(id)]
+		if node and nodeVisible(node, spec.curAscendClassName, spec.curSecondaryAscendClassName) then want[node.id] = node end
+	end
+	local ok, res = pcall(function()
+		local add, remove = {}, {}
+		for id, node in pairs(want) do
+			if not spec.allocNodes[id] and node.type ~= "Mastery" then add[node] = true end
+		end
+		for id, node in pairs(spec.allocNodes) do
+			if type(id) == "number" and not want[id] and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then remove[node] = true end
+		end
+		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator(build)
+		return { ok = true, base = pick(calcBase), stats = pick(calcFunc({ addNodes = add, removeNodes = remove })) }
+	end)
+	return encode(ok and res or { ok = false, error = tostring(res) })
+end
+
+--- treeWhatIf with the node list as a JSON array (any length fits in one argument).
+function bridge.treeWhatIfJson(text)
+	local ids = json.decode(tostring(text or "[]"))
+	return bridge.treeWhatIf(type(ids) == "table" and ids or {})
+end
+
 return encode({ ok = true, ready = true, version = launch and launch.versionNumber or nil })

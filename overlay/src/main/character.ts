@@ -30,7 +30,7 @@ export interface GuidePobTarget {
   loadout: Loadout;
 }
 
-interface PobTarget {
+export interface PobTarget {
   kind: "character" | "guide";
   label: string;
   xml: string;
@@ -411,6 +411,32 @@ export class Character {
       );
     }
     return this.engine;
+  }
+
+  // ---- The Passive tree view: its own PoB process, the guide build and the character ----
+
+  /** A second PoB engine on the same folder (the tree view's, so edits never touch the hotkey's build). */
+  newEngine(onStatus: (s: EngineStatus) => void): PobEngine | undefined {
+    const pob = this.pob;
+    if (!pob) return undefined;
+    const managed = this.source() === "managed";
+    return new PobEngine(pob.dir, this.log, onStatus, managed ? (xml) => this.manager.ensureTrees(pob.dir, xml) : undefined);
+  }
+
+  /** The builds the tree view can show: the guide's (picked loadout) and the active character. */
+  treeTargets(): { guide?: PobTarget; character?: PobTarget } {
+    this.syncFromFile();
+    const g = this.guideSource?.();
+    const c = this.active();
+    return {
+      ...(g ? { guide: { kind: "guide", label: g.label, xml: g.xml, hash: g.hash, sets: g.sets } } : {}),
+      ...(c ? { character: { kind: "character", label: c.sourceLabel, xml: c.xml, hash: c.hash } } : {}),
+    };
+  }
+
+  /** The folder PoB runs from (changes when the engine source or version changes). */
+  pobDir(): string | undefined {
+    return this.pob?.dir;
   }
 
   // ---- What items are compared against: the player's character or the guide build ----

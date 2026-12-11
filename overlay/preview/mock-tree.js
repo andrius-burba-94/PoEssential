@@ -1,0 +1,173 @@
+// Mock tree bridge for the design preview: a made-up tree (rings of groups around a class start)
+// with fake PoB numbers, so tree.js can be looked at in a browser. Sets window.poeTree and
+// window.makeFakeTreeApi (mock-settings.js uses it for poeSettings.tree).
+(function () {
+  const nodes = [];
+  const add = (n) => (nodes.push(n), n);
+  let id = 100;
+  add({ id: 1, x: 0, y: 0, t: "C", n: "Seven Ranger", s: [], l: [], start: 1 });
+  const groups = [];
+  for (let ring = 1; ring <= 5; ring++) {
+    const count = ring * 6;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + ring * 0.3;
+      groups.push({ id: groups.length + 1, x: Math.cos(a) * ring * 1500, y: Math.sin(a) * ring * 1500, ring });
+    }
+  }
+  const words = ["Life", "Projectile Damage", "Evasion", "Cold Damage", "Attack Speed", "Energy Shield", "Critical Strike Chance", "Fire Resistance"];
+  for (const g of groups) {
+    const r = 260;
+    const ids = [];
+    const k = 6;
+    for (let i = 0; i < k; i++) {
+      const a = (i / k) * Math.PI * 2;
+      const w = words[(g.id + i) % words.length];
+      const notable = i === 0 && g.id % 3 === 0;
+      const keystone = i === 0 && g.id % 17 === 0;
+      const t = keystone ? "K" : notable ? "N" : g.id % 11 === 0 && i === 3 ? "J" : "n";
+      const n = add({
+        id: id++,
+        x: Math.round(g.x + Math.sin(a) * r),
+        y: Math.round(g.y - Math.cos(a) * r),
+        t,
+        n: keystone ? "Iron Reflexes" : notable ? `Master of ${w}` : t === "J" ? "Jewel Socket" : w,
+        s: t === "J" ? [] : [`${notable ? 20 : 8}% increased ${w}`, ...(notable ? ["+10 to maximum Life"] : [])],
+        l: [],
+        g: g.id,
+        o: 2,
+        gx: Math.round(g.x),
+        gy: Math.round(g.y),
+        r,
+      });
+      ids.push(n.id);
+    }
+    for (let i = 0; i < k; i++) {
+      const a = nodes.find((n) => n.id === ids[i]);
+      const b = ids[(i + 1) % k];
+      a.l.push(b);
+    }
+    g.entry = ids[0];
+  }
+  // Links between groups: each to its nearest inner neighbour, plus ring neighbours.
+  for (const g of groups) {
+    const inner = groups.filter((h) => h.ring === g.ring - 1);
+    const near = inner.sort((p, q) => Math.hypot(p.x - g.x, p.y - g.y) - Math.hypot(q.x - g.x, q.y - g.y))[0];
+    const from = nodes.find((n) => n.id === g.entry);
+    if (near) from.l.push(near.entry);
+    else nodes[0].l.push(g.entry);
+  }
+  for (const n of nodes) n.l = n.l.map((x) => x).filter((x, i, all) => all.indexOf(x) === i);
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const neighbours = new Map(nodes.map((n) => [n.id, new Set()]));
+  for (const n of nodes) for (const o of n.l) {
+    neighbours.get(n.id).add(o);
+    neighbours.get(o).add(n.id);
+  }
+  const reach = (alloc, from) => {
+    const seen = new Set([from]);
+    const q = [from];
+    while (q.length) for (const o of neighbours.get(q.shift())) if (alloc.has(o) && !seen.has(o)) (seen.add(o), q.push(o));
+    return seen;
+  };
+  const path = (alloc, to) => {
+    const prev = new Map([[to, undefined]]);
+    const q = [to];
+    while (q.length) {
+      const c = q.shift();
+      if (alloc.has(c)) {
+        const out = [];
+        for (let x = prev.get(c); x !== undefined; x = prev.get(x)) out.push(x);
+        return out;
+      }
+      for (const o of neighbours.get(c)) if (!prev.has(o)) (prev.set(o, c), q.push(o));
+    }
+    return [];
+  };
+  // A plausible allocation: walk out from the start.
+  const grow = (seed, n) => {
+    const alloc = new Set([1]);
+    let rnd = seed;
+    const rand = () => ((rnd = (rnd * 9301 + 49297) % 233280) / 233280);
+    while (alloc.size < n) {
+      const frontier = [...alloc].flatMap((a) => [...neighbours.get(a)]).filter((x) => !alloc.has(x));
+      alloc.add(frontier[Math.floor(rand() * frontier.length)]);
+    }
+    return alloc;
+  };
+  const builds = {
+    guide: { label: "Deadeye (Ranger) · Early maps", hash: "g1", alloc: grow(7, 110), cls: "Ranger", asc: "Deadeye" },
+    character: { label: "Monkuozas · Martial Artist · Lv 86", hash: "c1", alloc: grow(3, 102), cls: "Monk", asc: "Martial Artist" },
+  };
+  const statsFor = (alloc) => {
+    let life = 900, dps = 120000, es = 0, ev = 3000;
+    for (const id of alloc) {
+      const n = byId.get(id);
+      const s = (n?.s ?? []).join(" ");
+      if (/Life/.test(s)) life += /maximum Life/.test(s) ? 10 : 18;
+      if (/Damage|Speed|Critical/.test(s)) dps *= 1.012;
+      if (/Energy/.test(s)) es += 25;
+      if (/Evasion/.test(s)) ev += 120;
+    }
+    return { FullDPS: dps, Life: life, EnergyShield: es, Evasion: ev, TotalEHP: life * 4 + es * 3, Spirit: 100, FireResist: 75, ColdResist: 75, LightningResist: 75, ChaosResist: 12, Str: 120, Dex: 260, Int: 80 };
+  };
+  window.makeFakeTreeApi = function () {
+    let editing;
+    let current;
+    const base = {};
+    const spec = (src, alloc) => ({ ok: true, hash: builds[src].hash, className: builds[src].cls, ascendancy: builds[src].asc, allocated: [...alloc], points: { used: alloc.size - 1, ascendancy: 6 }, mainSkill: "Ice Shot", stats: statsFor(alloc) });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const listeners = [];
+    return {
+      sources: async () => ({ guide: { label: builds.guide.label, hash: "g1" }, character: { label: builds.character.label, hash: "c1" }, pob: true, game: "PoE2" }),
+      load: async (src) => {
+        await wait(300);
+        editing = src;
+        base[src] = new Set(builds[src].alloc);
+        current = new Set(base[src]);
+        const b = spec(src, base[src]);
+        return { ok: true, source: src, label: builds[src].label, hash: builds[src].hash, nodes, base: { allocated: b.allocated, stats: b.stats, points: b.points }, current: b };
+      },
+      toggle: async (nid) => {
+        await wait(120);
+        const n = byId.get(nid);
+        if (current.has(nid)) {
+          current.delete(nid);
+          current = reach(current, 1);
+        } else {
+          const p = path(current, nid);
+          if (!p.length) return { ok: false, error: "That passive can't be reached from your tree." };
+          for (const x of p) current.add(x);
+        }
+        const r = spec(editing, current);
+        listeners.forEach((f) => f(r));
+        return r;
+      },
+      reset: async () => {
+        current = new Set(base[editing]);
+        return spec(editing, current);
+      },
+      hover: async (nid) => {
+        await wait(80);
+        const alloc = current.has(nid);
+        const p = alloc ? [...current].filter((x) => !reach(new Set([...current].filter((y) => y !== nid)), 1).has(x)) : path(current, nid);
+        const with1 = new Set(current);
+        const withPath = new Set(current);
+        if (alloc) {
+          with1.delete(nid);
+          for (const x of p) withPath.delete(x);
+        } else {
+          with1.add(nid);
+          for (const x of p) withPath.add(x);
+        }
+        return { ok: true, alloc, reachable: true, pathLength: p.length, base: statsFor(current), node: statsFor(with1), path: statsFor(withPath) };
+      },
+      whatIf: async (ids) => {
+        await wait(200);
+        return { ok: true, base: statsFor(current), stats: statsFor(new Set(ids)) };
+      },
+      openWindow: async () => window.open("/tree.html"),
+      onChanged: (cb) => listeners.push(cb),
+    };
+  };
+  window.poeTree = window.makeFakeTreeApi();
+})();
