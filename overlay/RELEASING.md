@@ -40,6 +40,16 @@ $env:POESSENTIAL_DEV_FLAGS = "1"
 .\release\win-unpacked\PoEssential.exe --self-test --managed-engine --character <build.xml> --item <item.txt>
 ```
 
+### Build-tool overrides
+
+`overlay/package.json` forces patched versions inside electron-builder's own dependencies
+(`overrides`), because electron-builder 26 still asks for vulnerable ones: `tar` 8 (high-severity
+fixes) and `minimatch` 11 for the affected 7.x to 11.0.7 range. These only run while building
+the installer; none of them ship in the app. `glob` 7 (used by `@electron/asar` and `rimraf`) is
+left as is: its fix is a rewrite that would break them, and its advisory (absolute ignore patterns
+in folders with braces in their name) doesn't apply to how they're used here. Drop the overrides
+once electron-builder updates these itself.
+
 ## Releasing
 
 Bump `version` in `overlay/package.json` in a pull request (the feature's own PR is fine) and
