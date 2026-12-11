@@ -4,7 +4,7 @@
 
 ```powershell
 cd overlay
-npm run package        # release/PoEssential-Setup-<version>.exe
+npm run package        # release/PoEssential-Setup-<version>.exe (release/ is emptied first)
 npm run package:dir    # release/win-unpacked/ only, faster, for testing
 ```
 

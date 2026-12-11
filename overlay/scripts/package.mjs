@@ -4,7 +4,7 @@
 //   2. bundles the main process and the PoB host process with esbuild (koffi and
 //      electron-updater stay real node_modules; koffi has a native part),
 //   3. writes build/app-config.json from environment variables,
-//   4. runs electron-builder: NSIS installer in release/.
+//   4. runs electron-builder: NSIS installer in release/ (emptied first).
 //
 // Environment (all optional):
 //   POESSENTIAL_RELEASES_REPO    public "owner/repo" for installers: enables app updates and the
@@ -23,6 +23,9 @@ const overlay = join(dirname(fileURLToPath(import.meta.url)), "..");
 const importer = join(overlay, "..", "importer");
 const run = (cmd, cwd) => execSync(cmd, { cwd, stdio: "inherit", shell: true });
 const dirOnly = process.argv.includes("--dir");
+
+// Each build starts from an empty release/ (older installers would otherwise pile up there).
+rmSync(join(overlay, "release"), { recursive: true, force: true });
 
 console.log("» Compiling");
 run("npm run build --silent", importer);
