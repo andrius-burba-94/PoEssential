@@ -137,3 +137,117 @@ test("weapon set 2 is part of the guide: shown on Home, checked and in the loot 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("guide updates: downloads the link again, at most so often, keeping edits and undo", async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const { SettingsStore } = await import("./store.js");
+  const { GuideState, GUIDE_AUTO_CHECK_MS, GUIDE_MANUAL_CHECK_MS } = await import("./guide.js");
+  const fixture = fileURLToPath(new URL("../../../importer/tests/fixtures/pob-testbuilds/Generals-Perforate-Zerker.xml", import.meta.url));
+  const v1 = readFileSync(fixture, "utf8");
+  const v2 = v1.replace('<Build level="93"', '<Build level="94"');
+  let served = v1;
+  let fail = false;
+  const urls: string[] = [];
+  const fetch = (async (url: string) => {
+    urls.push(url);
+    if (fail) throw new TypeError("fetch failed");
+    return new Response(served, { status: 200 });
+  }) as unknown as typeof globalThis.fetch;
+  const dir = mkdtempSync(join(tmpdir(), "poess-guide-"));
+  try {
+    const store = new SettingsStore(dir);
+    const guide = new GuideState(store, { fetch });
+    await guide.importGuide("https://pobb.in/abc123");
+    assert.deepEqual(urls, ["https://pobb.in/pob/abc123"]);
+    const start = Date.parse(store.get().guide!.importedAt);
+    const h1 = store.get().guide!.hash;
+    const loadout = guide.settingsState("Ctrl+D", false).guide!.loadouts.at(-1)!.key;
+    guide.select({ kind: "loadout", key: loadout });
+    guide.setSlot("Helmet", { stats: [], niceAtLeast: 0, baseTypes: ["Royal Burgonet"] });
+
+    // Right after the import: too soon, nothing downloaded.
+    assert.equal((await guide.refetch(true, start + 60_000)).status, "wait");
+    assert.equal(guide.dueForAutoCheck(start + GUIDE_AUTO_CHECK_MS - 1), false);
+    assert.equal(guide.dueForAutoCheck(start + GUIDE_AUTO_CHECK_MS), true);
+    assert.equal(urls.length, 1);
+
+    // Same build: only the check time changes.
+    let t = start + GUIDE_MANUAL_CHECK_MS;
+    assert.equal((await guide.refetch(true, t)).status, "unchanged");
+    assert.equal(store.get().guide!.hash, h1);
+    assert.equal(store.get().guide!.checkedAt, new Date(t).toISOString());
+    assert.equal(store.get().previousGuide, undefined);
+    // A check counts as a download: no automatic one for a while, no manual one straight away.
+    assert.equal(guide.dueForAutoCheck(t + GUIDE_AUTO_CHECK_MS - 1), false);
+    assert.equal((await guide.refetch(true, t + 1000)).status, "wait");
+
+    // A failed download counts too.
+    fail = true;
+    t += GUIDE_MANUAL_CHECK_MS;
+    assert.equal((await guide.refetch(true, t)).status, "failed");
+    assert.equal((await guide.refetch(true, t + 1000)).status, "wait");
+    assert.equal(guide.settingsState("Ctrl+D", false).guide!.update.last?.status, "failed");
+    fail = false;
+
+    // The author changed the build: it's used, with the same loadout and gear edits.
+    served = v2;
+    t += GUIDE_MANUAL_CHECK_MS;
+    assert.equal((await guide.refetch(false, t)).status, "wait"); // automatic checks wait longer
+    assert.equal((await guide.refetch(true, t)).status, "updated");
+    const g2 = store.get().guide!;
+    assert.notEqual(g2.hash, h1);
+    assert.equal(g2.input, "https://pobb.in/abc123");
+    assert.equal(g2.updatedAt, new Date(t).toISOString());
+    assert.equal(guide.build?.meta.level, 94);
+    const view = guide.settingsState("Ctrl+D", false).guide!;
+    assert.equal(view.current.key, loadout);
+    assert.equal(view.canUndo, true);
+    assert.equal(view.update.updatedAt, g2.updatedAt);
+    assert.deepEqual(guide.editorState().slots.find((s) => s.slot === "Helmet")?.target?.baseTypes, ["Royal Burgonet"]);
+
+    // Undo goes back to the old version, and automatic checks leave the newer one alone.
+    assert.equal(guide.undoImport(), true);
+    assert.equal(store.get().guide!.hash, h1);
+    assert.equal(store.get().guide!.skippedHash, g2.hash);
+    assert.equal(guide.build?.meta.level, 93);
+    assert.deepEqual(guide.editorState().slots.find((s) => s.slot === "Helmet")?.target?.baseTypes, ["Royal Burgonet"]);
+    t += GUIDE_AUTO_CHECK_MS;
+    assert.equal((await guide.refetch(false, t)).status, "unchanged");
+    assert.equal(store.get().guide!.hash, h1);
+    // Asked for by hand, it's taken again.
+    t += GUIDE_MANUAL_CHECK_MS;
+    assert.equal((await guide.refetch(true, t)).status, "updated");
+    assert.equal(store.get().guide!.hash, g2.hash);
+    assert.equal(store.get().guide!.skippedHash, undefined);
+
+    // Switched off: no automatic checks.
+    guide.setAutoUpdate(false);
+    assert.equal(guide.dueForAutoCheck(t + 10 * GUIDE_AUTO_CHECK_MS), false);
+    assert.equal(store.get().guideAutoUpdate, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("guide updates: guides from a code or XML have no link to download", async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const { SettingsStore } = await import("./store.js");
+  const { GuideState, GUIDE_AUTO_CHECK_MS } = await import("./guide.js");
+  const fixture = fileURLToPath(new URL("../../../importer/tests/fixtures/pob-testbuilds/Generals-Perforate-Zerker.xml", import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), "poess-guide-"));
+  try {
+    const guide = new GuideState(new SettingsStore(dir), { fetch: (() => assert.fail("no download")) as unknown as typeof fetch });
+    await guide.importGuide(readFileSync(fixture, "utf8"));
+    assert.equal(guide.settingsState("Ctrl+D", false).guide!.update.available, false);
+    assert.equal(guide.dueForAutoCheck(Date.now() + 2 * GUIDE_AUTO_CHECK_MS), false);
+    assert.equal((await guide.refetch(true, Date.now() + 2 * GUIDE_AUTO_CHECK_MS)).status, "unavailable");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

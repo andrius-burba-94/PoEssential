@@ -1,6 +1,7 @@
 import {
   editorSlots as gameEditorSlots,
   checkAgainstTargets,
+  detectInputKind,
   effectiveTargets,
   equippedItems,
   gemArtPath,
@@ -14,6 +15,7 @@ import {
   setsForLevel,
   targetSetFromLoadout,
   type CheckResult,
+  type ImportOptions,
   type Loadout,
   type PobBuild,
   type SlotTarget,
@@ -132,6 +134,48 @@ export function targetSummary(t: SlotTarget, edited: boolean): TargetSummary {
   };
 }
 
+/**
+ * Guide updates. A guide imported from a link (pobb.in, poe.ninja, Maxroll, Mobalytics…) can be
+ * downloaded again to pick up the author's changes. The sites aren't ours, so this stays rare:
+ * on its own at most every few hours, and by hand at most every few minutes (any download,
+ * even a failed one or the import itself, counts).
+ */
+export const GUIDE_AUTO_CHECK_MS = 6 * 60 * 60 * 1000;
+export const GUIDE_MANUAL_CHECK_MS = 5 * 60 * 1000;
+
+export type RefetchStatus = "updated" | "unchanged" | "failed" | "wait" | "unavailable" | "busy";
+export interface RefetchResult {
+  status: RefetchStatus;
+  message: string;
+}
+
+/** Guides that came from a link: codes, XML and Build Planner files have nothing to download. */
+export function refetchable(g: StoredGuide | undefined): g is StoredGuide {
+  return !!g?.input && detectInputKind(g.input) === "url";
+}
+
+/** The site a guide came from, for messages ("Maxroll guide" -> "Maxroll"). */
+const siteOf = (g: StoredGuide) => g.sourceLabel.replace(/ guide$/, "") || "the site";
+
+/** When the guide was last downloaded: the import itself, or the last check. */
+function lastDownload(g: StoredGuide): number {
+  const t = [g.importedAt, g.checkedAt].map((x) => (x ? Date.parse(x) : NaN)).filter(Number.isFinite);
+  return t.length ? Math.max(...t) : 0;
+}
+
+/** What the settings window shows about guide updates. */
+export interface GuideUpdateView {
+  /** The guide came from a link, so it can be checked. */
+  available: boolean;
+  auto: boolean;
+  checking: boolean;
+  checkedAt?: string;
+  updatedAt?: string;
+  /** A check by hand isn't allowed before this. */
+  nextManualAt?: string;
+  last?: { status: RefetchStatus; message: string; at: string };
+}
+
 /** What the settings window shows. */
 export interface SettingsState {
   hotkey: string;
@@ -150,6 +194,7 @@ export interface SettingsState {
     loadouts: { key: string; label: string; kind: string; levelRange?: { min: number; max?: number } }[];
     canUndo: boolean;
     previousTitle?: string;
+    update: GuideUpdateView;
     sets: {
       trees: { id: number; title: string }[];
       items: { id: number; title: string }[];
@@ -258,7 +303,15 @@ export class GuideState {
     this.refresh();
   }
 
-  constructor(private readonly store: SettingsStore) {
+  /** A guide download (check for changes) is running. */
+  private checking = false;
+  private lastCheck?: { status: RefetchStatus; message: string; at: string };
+
+  /** `importOptions`: how links are downloaded (tests pass their own fetch). */
+  constructor(
+    private readonly store: SettingsStore,
+    private readonly importOptions: ImportOptions = {},
+  ) {
     this.repairSaved();
     const g = store.get().guide;
     if (g) {
@@ -296,7 +349,101 @@ export class GuideState {
   }
 
   async importGuide(input: string): Promise<void> {
-    this.adopt(await importBuild(input), input);
+    this.adopt(await importBuild(input, this.importOptions), input);
+  }
+
+  // ---- Guide updates: download the guide's link again and take its changes
+
+  autoUpdate(): boolean {
+    return this.store.get().guideAutoUpdate !== false;
+  }
+
+  setAutoUpdate(on: boolean): void {
+    this.store.update({ guideAutoUpdate: on ? undefined : false });
+  }
+
+  /** Time for an automatic check: it's on, the guide has a link, and the last download is a while ago. */
+  dueForAutoCheck(now = Date.now()): boolean {
+    const g = this.store.get().guide;
+    return this.autoUpdate() && !this.checking && refetchable(g) && now - lastDownload(g) >= GUIDE_AUTO_CHECK_MS;
+  }
+
+  /**
+   * Downloads the guide's link again. A changed guide replaces the current one the way an import
+   * does (undo puts the old version back), keeping the picked loadout and the player's gear edits.
+   * `manual`: asked for by the player, so the shorter wait applies, and a version they went back
+   * from is taken again.
+   */
+  async refetch(manual: boolean, now = Date.now()): Promise<RefetchResult> {
+    const g = this.store.get().guide;
+    if (!refetchable(g)) return { status: "unavailable", message: "This guide wasn't imported from a link, so there's nothing to download again." };
+    if (this.checking) return { status: "busy", message: "Already checking the guide for changes." };
+    const wait = lastDownload(g) + (manual ? GUIDE_MANUAL_CHECK_MS : GUIDE_AUTO_CHECK_MS) - now;
+    if (wait > 0) {
+      const mins = Math.ceil(wait / 60_000);
+      return { status: "wait", message: `The guide was downloaded moments ago. To go easy on ${siteOf(g)}, check again in ${mins} minute${mins === 1 ? "" : "s"}.` };
+    }
+    this.checking = true;
+    const at = new Date(now).toISOString();
+    // Counted before the download, so a failure or a crash doesn't allow another one straight away.
+    this.store.update({ guide: { ...g, checkedAt: at } });
+    const done = (status: RefetchStatus, message: string): RefetchResult => {
+      this.lastCheck = { status, message, at };
+      return { status, message };
+    };
+    try {
+      const res = await importBuild(g.input, this.importOptions);
+      const cur = this.store.get().guide;
+      // Another guide was imported (or this one undone) while downloading: leave it be.
+      if (!cur || cur.hash !== g.hash || cur.input !== g.input) return { status: "unchanged", message: "The guide changed while it was being checked." };
+      if (res.hash === cur.hash || res.xml === cur.xml) return done("unchanged", "The guide is up to date.");
+      if (!manual && res.hash === cur.skippedHash) return done("unchanged", "No newer version than the one you went back from.");
+      this.takeUpdate(cur, res, at);
+      return done("updated", `${siteOf(cur)} has a newer version of the guide. It's in use now.`);
+    } catch (err) {
+      return done("failed", `Couldn't check the guide for changes: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      this.checking = false;
+    }
+  }
+
+  private takeUpdate(cur: StoredGuide, res: Awaited<ReturnType<typeof importBuild>>, at: string): void {
+    const s = this.store.get();
+    const { skippedHash: _s, ...rest } = cur;
+    const next: StoredGuide = { ...rest, xml: res.xml, hash: res.hash, checkedAt: at, updatedAt: at };
+    // Gear edits are kept per guide version and loadout: the new version starts with the same
+    // ones. The old version's stay for undo; those of the version before it (an earlier update of
+    // the same link, no longer reachable by undo) are dropped.
+    const edits = { ...(s.targetEdits ?? {}) };
+    const dropped = s.previousGuide?.guide.input === cur.input ? s.previousGuide.guide.hash : undefined;
+    for (const [key, e] of Object.entries(s.targetEdits ?? {})) {
+      if (key.startsWith(`${cur.hash}:`)) edits[`${res.hash}:${key.slice(cur.hash.length + 1)}`] = e;
+      else if (dropped && dropped !== cur.hash && dropped !== res.hash && key.startsWith(`${dropped}:`)) delete edits[key];
+    }
+    this.build = res.build;
+    // The picked loadout stays: refresh() falls back to the guide's default if it's gone.
+    this.store.update({ guide: next, targetEdits: edits, previousGuide: { guide: cur, selection: s.selection } });
+    try {
+      this.refresh();
+    } catch (err) {
+      console.error("[guide] the picked sets don't fit the updated guide, using its default:", err);
+      this.store.update({ selection: undefined });
+      this.refresh();
+    }
+  }
+
+  private updateView(): GuideUpdateView {
+    const g = this.store.get().guide;
+    const available = refetchable(g);
+    return {
+      available,
+      auto: this.autoUpdate(),
+      checking: this.checking,
+      ...(g?.checkedAt ? { checkedAt: g.checkedAt } : {}),
+      ...(g?.updatedAt ? { updatedAt: g.updatedAt } : {}),
+      ...(available ? { nextManualAt: new Date(lastDownload(g) + GUIDE_MANUAL_CHECK_MS).toISOString() } : {}),
+      ...(this.lastCheck ? { last: this.lastCheck } : {}),
+    };
   }
 
   /** PoE2 Build Planner files of one guide (each file a loadout). */
@@ -317,6 +464,7 @@ export class GuideState {
     const old = this.store.get();
     // Keep the replaced guide so the import can be undone.
     this.store.update({ guide, selection: sel, targetMode: "guide", previousGuide: old.guide ? { guide: old.guide, selection: old.selection } : undefined });
+    this.lastCheck = undefined;
     this.refresh();
   }
 
@@ -333,7 +481,12 @@ export class GuideState {
     } catch {
       return false;
     }
-    this.store.update({ guide: prev.guide, selection: prev.selection, previousGuide: undefined });
+    // Going back from an update: automatic checks don't bring that version back.
+    const cur = this.store.get().guide;
+    const fromUpdate = cur?.updatedAt && cur.input && cur.input === prev.guide.input && cur.hash !== prev.guide.hash;
+    const restored = fromUpdate ? { ...prev.guide, skippedHash: cur.hash, ...(cur.checkedAt ? { checkedAt: cur.checkedAt } : {}) } : prev.guide;
+    this.store.update({ guide: restored, selection: prev.selection, previousGuide: undefined });
+    this.lastCheck = undefined;
     this.refresh();
     return true;
   }
@@ -491,6 +644,7 @@ export class GuideState {
         loadouts: b.loadouts.map((x) => ({ key: x.key, label: cleanLabel(x.label), kind: x.kind, ...(x.levelRange ? { levelRange: x.levelRange } : {}) })),
         canUndo: !!s.previousGuide,
         previousTitle: s.previousGuide ? s.previousGuide.guide.sourceLabel : undefined,
+        update: this.updateView(),
         sets: {
           trees: b.treeSpecs.map((t) => ({ id: t.index, title: t.title })),
           items: b.itemSets.map((t) => ({ id: t.id, title: t.title })),

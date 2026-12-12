@@ -31,6 +31,9 @@ defences. It all happens in game, right next to your cursor.
 - **Your guide at a glance.** Every gear slot, flask, jewel and gem, laid out like your
   inventory, with the guide's second weapon set (weapon swap) one click away.
 - **Leveling to endgame.** Guides with several stages (campaign, early maps, endgame) just work.
+- **Guides stay up to date.** A guide added from a link picks up the author's changes on its
+  own (it's downloaded again every few hours), or when you click **Check for updates**. Your
+  picked stage and gear edits stay, and **Undo** puts the earlier version back.
 - **No guide? No problem.** Make your own wishlist of stats per slot.
 - **Passive tree.** Your character's and the guide's trees, side by side if you like, in the
   main window or a window of its own. Step through the guide's sets (acts, early maps, endgame)

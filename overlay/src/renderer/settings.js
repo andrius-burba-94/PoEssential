@@ -589,6 +589,54 @@ function sourceLabel(src) {
   }
 }
 
+// ---- Guide updates: download the guide's link again (by hand, or on its own every few hours)
+/** "just now", "12 min ago", "3 h ago", "2 days ago". */
+function ago(iso) {
+  const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const h = Math.round(mins / 60);
+  if (h < 36) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  return `${d} day${d === 1 ? "" : "s"} ago`;
+}
+let guideUpdateTimer = null;
+let lastGuide = null;
+function renderGuideUpdate(g) {
+  lastGuide = g;
+  const u = g.update;
+  $("guide-update").hidden = !u?.available;
+  clearTimeout(guideUpdateTimer);
+  if (!u?.available) return;
+  const status = $("guide-update-status");
+  const failed = !u.checking && u.last?.status === "failed";
+  status.className = failed ? "meta bad" : "meta";
+  status.title = failed ? u.last.message : "";
+  if (u.checking) status.textContent = "Checking for changes…";
+  else if (failed) status.textContent = "Couldn't check for changes";
+  else status.textContent = [u.updatedAt ? `Updated ${ago(u.updatedAt)}` : "", u.checkedAt ? `checked ${ago(u.checkedAt)}` : ""].filter(Boolean).join(" · ").replace(/^c/, "C") || "Not checked yet";
+  // Checks by hand have a short wait between them, to go easy on the guide sites.
+  const wait = Date.parse(u.nextManualAt ?? "") - Date.now();
+  const btn = $("guide-refetch");
+  btn.disabled = u.checking || wait > 0;
+  btn.title = wait > 0 ? `You can check again in ${Math.ceil(wait / 60000)} min.` : "Download the guide again and use its changes, if any.";
+  $("guide-auto-update").checked = u.auto;
+  // Redraw when the wait is over, and once a minute for the "checked … ago" text.
+  guideUpdateTimer = setTimeout(() => lastGuide && renderGuideUpdate(lastGuide), wait > 0 ? Math.min(wait + 250, 60000) : 60000);
+}
+function guideNotice(n, state) {
+  if (!n) return;
+  toast(n.message, n.status === "updated" && state?.guide?.canUndo ? () => api.undoGuide() : null);
+}
+$("guide-refetch").addEventListener("click", async () => {
+  $("guide-refetch").disabled = true;
+  const state = await api.refetchGuide();
+  render(state);
+  guideNotice(state.guideCheck, state);
+});
+$("guide-auto-update").addEventListener("change", async (e) => render(await api.setGuideAutoUpdate(e.target.checked)));
+api.onGuideCheck(async (n) => guideNotice(n, await api.get()));
+
 function renderGuide(g, state) {
   $("guide-card").hidden = !g;
   $("loadout-block").hidden = !g;
@@ -608,6 +656,7 @@ function renderGuide(g, state) {
   const who = g.ascendancy || g.className;
   $("guide-meta").textContent = [who, sourceLabel(g.source), new Date(g.importedAt).toLocaleDateString(), `${g.loadouts.length} loadout${g.loadouts.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   $("guide-meta").title = g.source;
+  renderGuideUpdate(g);
 
   const list = $("loadouts");
   const radios = g.loadouts.map((l) => radio(g.selection.kind === "loadout" && g.selection.key === l.key, l.label, lv(l), async () => render(await api.select({ kind: "loadout", key: l.key }))));

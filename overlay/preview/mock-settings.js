@@ -104,6 +104,8 @@
         importedAt: "2026-12-09T18:00:00Z",
         loadouts,
         canUndo: true,
+        // ?guideupdate=found: "Check for updates" finds a newer version; =fail: it can't reach the site.
+        update: { available: true, auto: true, checking: false, checkedAt: new Date(Date.now() - 3 * 3600_000).toISOString(), updatedAt: "2026-12-10T18:00:00Z", nextManualAt: new Date(Date.now() - 1000).toISOString() },
         sets: { trees: [{ id: 1, title: "Endgame" }], items: [{ id: 1, title: "Endgame" }], skills: [{ id: 1, title: "Main" }], configs: [{ id: 1, title: "Default" }] },
         selection: { kind: "loadout", key: "3" },
         current: { key: "3", label: loadouts[2].label, treeSpecIndex: 1, itemSetId: 1, skillSetId: 1, configSetId: 1 },
@@ -175,6 +177,26 @@
         state.shell.update = q.get("update") === "found" ? { state: "available", version: "0.6.0", checkedAt: Date.now() } : { state: "idle", checkedAt: Date.now() };
         return state;
       },
+      refetchGuide: async () => {
+        await new Promise((r) => setTimeout(r, 900));
+        const now = new Date().toISOString();
+        const u = state.guide.update;
+        const found = q.get("guideupdate") === "found";
+        const fail = q.get("guideupdate") === "fail";
+        Object.assign(u, { checkedAt: now, nextManualAt: new Date(Date.now() + 5 * 60_000).toISOString(), ...(found ? { updatedAt: now } : {}) });
+        const notice = fail
+          ? { status: "failed", message: "Couldn't check the guide for changes: Couldn't download the build from Mobalytics." }
+          : found
+            ? { status: "updated", message: "Mobalytics has a newer version of the guide. It's in use now." }
+            : { status: "unchanged", message: "The guide is up to date." };
+        if (fail) u.last = { ...notice, at: now };
+        return { ...state, guideCheck: notice };
+      },
+      setGuideAutoUpdate: async (on) => {
+        state.guide.update.auto = on;
+        return state;
+      },
+      onGuideCheck: () => {},
       tree: window.makeFakeTreeApi ? window.makeFakeTreeApi() : undefined,
       filterState: async () => filterMock(),
       setFilterOptions: async (patch) => {
