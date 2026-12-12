@@ -19,8 +19,8 @@ Font License, Version 1.1. The licence text is in `src/renderer/fonts/OFL.txt`.
 
 ## NeverSink's loot filters
 
-`resources/filters/` and `resources/filters-poe2/` hold NeverSink's filters
-(https://github.com/NeverSinkDev/NeverSink-Filter), MIT License. The licence text is next to them
+`resources/filters/` and `resources/filters-poe2/` (with one subfolder per colour style) hold NeverSink's filters
+(https://github.com/NeverSinkDev/NeverSink-Filter and NeverSink-Filter-for-PoE2), MIT License. The licence text is next to them
 in `NeverSink-LICENSE.txt`.
 
 ## Electron and Chromium

@@ -48,6 +48,36 @@ const DEFENCE_TAGS = ["str_armour", "dex_armour", "int_armour", "str_dex_armour"
 const OFF_LADDER = ["atlas_base_type", "demigods"];
 
 /**
+ * NeverSink's colour styles bundled with the app (the same presets FilterBlade offers). "default"
+ * is the plain filter in the game's filters folder; every other style has a folder named after its
+ * id, holding the same file names. CustomSounds isn't bundled: it needs sound files next to it.
+ */
+export const FILTER_STYLES: Record<"poe1" | "poe2", readonly { id: string; label: string }[]> = {
+  poe1: [{ id: "default", label: "Default" }],
+  poe2: [
+    { id: "default", label: "Default" },
+    { id: "aura", label: "Aura" },
+    { id: "cobalt", label: "Cobalt" },
+    { id: "darkmode", label: "Dark mode" },
+    { id: "mythic", label: "Mythic" },
+    { id: "nebula", label: "Nebula" },
+    { id: "sunprism", label: "Sunprism" },
+    { id: "vaal", label: "Vaal" },
+    { id: "zen", label: "Zen" },
+  ],
+};
+
+/** The style to use: the saved one if this game bundles it, else "default". */
+export function filterStyle(game: "poe1" | "poe2", saved?: string): string {
+  return FILTER_STYLES[game].some((s) => s.id === saved) ? saved! : "default";
+}
+
+/** A bundled filter's path inside the game's filters folder, for a style from FILTER_STYLES. */
+export function bundledFilterPath(style: string, file: string): string {
+  return style === "default" ? file : `${style}/${file}`;
+}
+
+/**
  * The base names the game's filters accept (importer's filterBaseList). Our base data comes from
  * RePoE, which can lag behind the game (PoE2 1.0 dropped "Steeltoe Boots"), and one unknown name
  * makes the game refuse the whole filter, so nothing goes in a `BaseType` line unless it's here.

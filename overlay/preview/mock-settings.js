@@ -146,6 +146,20 @@
       : { id: "poe1", name: "Path of Exile", short: "PoE1", pob: "Path of Building Community", filterFolder: "Path of Exile", other: "Path of Exile 2" },
   };
   const same = async () => state;
+  const filterOptions = { fromGuide: true, fromCharacter: false, tiers: 1, base: "neversink-2", style: "default" };
+  const filterStyles = poe2
+    ? ["Default", "Aura", "Cobalt", "Dark mode", "Mythic", "Nebula", "Sunprism", "Vaal", "Zen"].map((label) => ({ id: label.toLowerCase().replace(" ", ""), label }))
+    : [{ id: "default", label: "Default" }];
+  const filterMock = () => ({
+    options: { ...filterOptions },
+    bundled: [1, 2, 3].map((n) => ({ id: `neversink-${n}`, label: `NeverSink's filter: ${["Regular", "Semi-strict", "Strict"][n - 1]}` })),
+    styles: filterStyles,
+    files: ["My FilterBlade.filter"],
+    folderLooksRight: true,
+    folder: `C:/Users/you/Documents/My Games/Path of Exile${poe2 ? " 2" : ""}`,
+    plan: { uniques: [{ name: "The Covenant", base: "Altar Robe" }], exact: ["Dualstring Bow", "Feathered Tiara"], similar: ["Recurve Bow"], unknown: [] },
+    sourceLabel: "the guide's gear",
+  });
   const editorSlots = slots.slice(0, 15).map((s) => ({ slot: s.slot, status: "guide", target: { baseTypes: [], stats: [], niceAtLeast: 0 }, guideItem: s.item }));
   window.poeSettings = new Proxy(
     {
@@ -162,7 +176,11 @@
         return state;
       },
       tree: window.makeFakeTreeApi ? window.makeFakeTreeApi() : undefined,
-      filterState: async () => ({ options: { fromGuide: true, fromCharacter: false, tiers: 1, base: "neversink-2" }, bundled: [{ id: "neversink-2", label: "NeverSink 2 – Semi-strict" }], files: [], folderLooksRight: true, folder: "C:/Users/you/Documents/My Games/Path of Exile 2", plan: { uniques: [{ name: "The Covenant", base: "Altar Robe" }], exact: ["Dualstring Bow", "Feathered Tiara"], similar: ["Recurve Bow"], unknown: [] }, sourceLabel: "the guide's gear" }),
+      filterState: async () => filterMock(),
+      setFilterOptions: async (patch) => {
+        Object.assign(filterOptions, patch);
+        return filterMock();
+      },
     },
     { get: (t, k) => t[k] ?? same },
   );
