@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFile, setGame, guideFromBuildFiles, guideToPobXml, parseBuildXml, repairGuideXml } from "../src/index.js";
+import { encodeBuildCode, equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFile, setGame, guideFromBuildFiles, guideToPobXml, parseBuildXml, repairGuideXml } from "../src/index.js";
 import { formatMod, maxrollFromPlannerHtml } from "../src/guides/maxroll.js";
 import { mobalyticsFromHtml } from "../src/guides/mobalytics.js";
 import { embeddedJson } from "../src/guides/pageData.js";
@@ -272,6 +272,33 @@ describe("guide imports (PoE2)", () => {
     expect(fetched).toEqual(["https://maxroll.gg/poe2/build-guides/test-guide", "https://maxroll.gg/poe2/planner/xy12"]);
     expect(res.source).toEqual({ kind: "guide", site: "Maxroll", url: "https://maxroll.gg/poe2/build-guides/test-guide" });
     expect(res.build.meta.ascendClassName).toBe("Deadeye");
+  });
+
+  it("reads a Mobalytics guide's variants when its PoB code holds only one of them", async () => {
+    const onePob = (title: string) =>
+      encodeBuildCode(
+        [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<PathOfBuilding2><Build level="90" className="Duelist" ascendClassName="Master at Arms"/>',
+          `<Tree activeSpec="1"><Spec title="${title}" treeVersion="1_0" classId="3" ascendClassId="1" nodes=""/></Tree>`,
+          '<Items activeItemSet="1"><ItemSet id="1"/></Items><Skills activeSkillSet="1"><SkillSet id="1"/></Skills></PathOfBuilding2>',
+        ].join(""),
+      );
+    const variant = (id: string) => ({ id, skillGems: { gems: [{ activeSkill: { gemSlug: "cyclone", name: "Cyclone" } }] }, passiveTree: { mainTree: { selectedSlugs: [] } } });
+    const page = (values: unknown[]) => {
+      const state = { userGeneratedDocumentBySlug: { data: { data: { name: "Cyclone", pobCode: onePob("From PoB"), buildVariants: { values } } } } };
+      const tabs = '<button data-key="a"><div>Act 1</div></button><button data-key="b"><div>Act 4</div></button><button data-key="c"><div>Endgame</div></button>';
+      return `${tabs}<script>window.__PRELOADED_STATE__=${JSON.stringify(state)}</script>`;
+    };
+    const importPage = (html: string) => importBuild("https://mobalytics.gg/poe-2/builds/cyclone?ws-x=activeVariantId%2Cdefault-variant", { fetch: (async () => new Response(html)) as typeof fetch });
+
+    const three = await importPage(page([variant("a"), variant("b"), variant("c")]));
+    expect(three.build.skillSets.map((s) => s.title)).toEqual(["Act 1", "Act 4", "Endgame"]);
+    expect(three.source).toEqual({ kind: "guide", site: "Mobalytics", url: "https://mobalytics.gg/poe-2/builds/cyclone" });
+
+    // One variant: the guide's own PoB export, as before.
+    const one = await importPage(page([variant("a")]));
+    expect(one.build.treeSpecs.map((s) => s.title)).toEqual(["From PoB"]);
   });
 
   it("guide links are PoE2 only", async () => {

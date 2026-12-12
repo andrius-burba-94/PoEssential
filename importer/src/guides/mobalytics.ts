@@ -143,7 +143,11 @@ function detectAscendancy(variants: GuideVariant[]): string | undefined {
   return [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
-export type MobalyticsResult = { kind: "code"; code: string; name: string } | { kind: "guide"; guide: GuideBuild };
+/**
+ * A guide with its own Path of Building code comes back as "code", with the page's variants
+ * alongside when it has any: the code may hold only one of them (e.g. just the endgame setup).
+ */
+export type MobalyticsResult = { kind: "code"; code: string; name: string; guide?: GuideBuild } | { kind: "guide"; guide: GuideBuild };
 
 export function mobalyticsFromHtml(html: string, url: string): MobalyticsResult {
   const state = embeddedJson(html, "window.__PRELOADED_STATE__");
@@ -153,18 +157,17 @@ export function mobalyticsFromHtml(html: string, url: string): MobalyticsResult 
     throw new BuildImportError("NOT_A_BUILD", "That Mobalytics page has no build PoEssential can read (Mobalytics may have changed its pages).");
   }
   const name = text(data.name, 200) ?? "Mobalytics build";
-  // The guide's own Path of Building code wins when it has one.
   const pob = text(data.pobCode, 4 * 1024 * 1024);
-  if (pob) return { kind: "code", code: pob, name };
 
   const raw = arr(data.buildVariants.values).filter(isObj);
   const variants = raw.map((v, i) => variantFrom(v, text(v.title, 80) ?? text(v.name, 80) ?? (text(v.id, 80) ? tabLabel(html, String(v.id)) : undefined) ?? `Variant ${i + 1}`));
   const usable = variants.filter((v) => v.items.length || v.passives.length || v.skills.length);
-  if (!usable.length) throw new BuildImportError("NOT_A_BUILD", "That Mobalytics build has no gear, skills or passives PoEssential can read.");
   const author = isObj(data.author) ? text(data.author.name, 100) : text(data.author, 100);
   const ascendancy = detectAscendancy(usable);
-  return {
-    kind: "guide",
-    guide: { name, ...(author ? { author } : {}), link: url, source: "Mobalytics", ...(ascendancy ? { ascendancy } : {}), variants: usable },
-  };
+  const guide: GuideBuild | undefined = usable.length
+    ? { name, ...(author ? { author } : {}), link: url, source: "Mobalytics", ...(ascendancy ? { ascendancy } : {}), variants: usable }
+    : undefined;
+  if (pob) return { kind: "code", code: pob, name, ...(guide ? { guide } : {}) };
+  if (!guide) throw new BuildImportError("NOT_A_BUILD", "That Mobalytics build has no gear, skills or passives PoEssential can read.");
+  return { kind: "guide", guide };
 }

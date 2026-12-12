@@ -98,6 +98,16 @@ export async function importBuild(input: string, options: ImportOptions = {}): P
 /** Largest guide page accepted (the build data is embedded in the page). */
 export const MAX_PAGE_BYTES = 24 * 1024 * 1024;
 
+/** A PoB build's class and how many setups it holds (its most tree specs, item sets or skill sets; 0 if it doesn't parse). */
+function pobSummary(xml: string): { sets: number; className?: string; ascendancy?: string } {
+  try {
+    const b = parseBuildXml(xml);
+    return { sets: Math.max(b.treeSpecs.length, b.itemSets.length, b.skillSets.length), className: b.meta.className, ascendancy: b.meta.ascendClassName };
+  } catch {
+    return { sets: 0 };
+  }
+}
+
 /**
  * PoE2 guide pages without a PoB export: Mobalytics builds, Maxroll build guides and planners.
  * Returns undefined for other links.
@@ -113,8 +123,14 @@ async function importGuidePage(url: string, options: ImportOptions): Promise<Imp
   if (site === "Mobalytics") {
     const res = mobalyticsFromHtml(await download(u, site, page), u);
     if (res.kind === "code") {
-      // The guide has its own PoB export: use it as is.
-      return finish(decodeBuildCode(res.code), { kind: "guide", site, url: u });
+      // The guide's own PoB export wins (exact mods, gem levels, config), unless the page has
+      // more variants than the export has sets: then the export is only one of them.
+      const xml = decodeBuildCode(res.code);
+      const pob = pobSummary(xml);
+      if (!res.guide || res.guide.variants.length <= pob.sets) return finish(xml, { kind: "guide", site, url: u });
+      // The page doesn't name the class; its ascendancy nodes or the export do.
+      const guide = { ...res.guide, className: res.guide.className ?? pob.className, ascendancy: res.guide.ascendancy ?? pob.ascendancy };
+      return finish(guideToPobXml(guide), { kind: "guide", site, url: u });
     }
     return finish(guideToPobXml(res.guide), { kind: "guide", site, url: u });
   }
