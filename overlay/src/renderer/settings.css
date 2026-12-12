@@ -274,6 +274,13 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 /* Guide pane */
 .guide-card { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: rgb(0 0 0 / 0.3); border: 1px solid #2b251c; }
 .guide-card[hidden] { display: none; }
+.guide-update { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 4px; padding-top: 6px; border-top: 1px solid #2b251c; }
+.guide-update[hidden] { display: none; }
+.guide-update .meta { flex: 1 1 auto; min-width: 0; }
+.guide-update .meta.bad { color: var(--bad); }
+.guide-update .btn.ghost { height: 26px; font-size: 14px; }
+.guide-update .guide-auto { flex-basis: 100%; min-height: 26px; font-size: 14px; }
+.guide-update .guide-auto input { width: 16px; height: 16px; }
 .guide-title { font-family: var(--display); font-weight: 700; font-size: 18px; line-height: 1.2; color: #f6e7c1; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .planner { display: flex; flex-direction: column; gap: 6px; }
 .planner[hidden] { display: none; }

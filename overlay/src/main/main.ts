@@ -525,6 +525,36 @@ function syncHotkey(): void {
   }
 }
 
+/** A guide update was taken: everything that uses the guide catches up. */
+function afterGuideUpdate(): void {
+  lastError = undefined;
+  character.targetChanged();
+  updateTray();
+  diag.log("guide-updated", { source: store.get().guide?.sourceLabel });
+}
+
+/**
+ * Looks for guide updates now and then (see GUIDE_AUTO_CHECK_MS for how often a guide is actually
+ * downloaded). The first look waits a little, so starting the app doesn't add to the downloads
+ * PoB and the item pictures make.
+ */
+function watchGuideUpdates(): void {
+  const look = async () => {
+    if (!guide.dueForAutoCheck()) return;
+    const promise = guide.refetch(false);
+    pushSettingsState();
+    const res = await promise;
+    diag.log("guide-check", { status: res.status });
+    if (res.status === "updated") {
+      afterGuideUpdate();
+      if (settings && !settings.isDestroyed()) settings.webContents.send("settings:guide-check", res);
+    }
+    pushSettingsState();
+  };
+  setTimeout(() => void look(), 2 * 60 * 1000);
+  setInterval(() => void look(), 15 * 60 * 1000);
+}
+
 /** Polls which window is in front, so the hotkey only exists while PoE is focused. */
 function watchForeground(): void {
   let lastExe = "";
@@ -730,6 +760,17 @@ function registerIpc(): void {
   });
   handleSettings("settings:update-install", () => {
     installUpdate();
+    return fullState();
+  });
+  handleSettings("settings:guide-refetch", async () => {
+    const promise = guide.refetch(true);
+    pushSettingsState(); // shows "Checking…"
+    const res = await promise;
+    if (res.status === "updated") afterGuideUpdate();
+    return { ...fullState(), guideCheck: res };
+  });
+  handleSettings("settings:guide-auto-update", (on: unknown) => {
+    guide.setAutoUpdate(on === true);
     return fullState();
   });
   handleSettings("settings:guide-undo", () => {
@@ -1410,6 +1451,7 @@ app.whenReady().then(async () => {
   watchForeground();
   applyInstallerChoices(store);
   character.startEngineUpdates();
+  watchGuideUpdates();
   registerUpdatePrompt();
   startUpdates((e, d) => diag.log(e, d), () => pushSettingsState(), () => {
     updateAskPending = true;

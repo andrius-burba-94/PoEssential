@@ -10,6 +10,12 @@ export interface StoredGuide {
   xml: string;
   hash: string;
   importedAt: string;
+  /** Last time the guide's link was downloaded again to look for changes (see GuideState.refetch). */
+  checkedAt?: string;
+  /** When a download brought in a changed guide. */
+  updatedAt?: string;
+  /** A newer version the player went back from (undo after an update): automatic checks leave it alone. */
+  skippedHash?: string;
 }
 
 export interface StoredCharacter extends StoredGuide {
@@ -60,6 +66,8 @@ export interface Settings {
   tierSlack?: 0 | 1 | 2;
   /** Item pictures in the settings window (downloaded once and cached). Default on. */
   itemArt?: boolean;
+  /** Download the guide's link again now and then, and take its changes. Default on. */
+  guideAutoUpdate?: boolean;
 }
 
 /** A tier or two below the guide's roll is a fine item for most players. */
@@ -115,7 +123,16 @@ function validGuide(v: unknown): StoredGuide | undefined {
     xml,
     hash,
     importedAt: str(v.importedAt, 64) ?? new Date(0).toISOString(),
+    ...(isoDate(v.checkedAt) ? { checkedAt: isoDate(v.checkedAt) } : {}),
+    ...(isoDate(v.updatedAt) ? { updatedAt: isoDate(v.updatedAt) } : {}),
+    ...(str(v.skippedHash, 128) ? { skippedHash: str(v.skippedHash, 128) } : {}),
   };
+}
+
+/** A date as toISOString() writes it, or undefined. */
+function isoDate(v: unknown): string | undefined {
+  const s = str(v, 40);
+  return s && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(s) && Number.isFinite(Date.parse(s)) ? s : undefined;
 }
 
 function validCharacter(v: unknown): StoredCharacter | undefined {
@@ -206,6 +223,7 @@ export function validateSettings(raw: unknown): Settings {
   if (r.setupDone === true) s.setupDone = true;
   if (r.tierSlack === 0 || r.tierSlack === 1 || r.tierSlack === 2) s.tierSlack = r.tierSlack;
   if (r.itemArt === false) s.itemArt = false;
+  if (r.guideAutoUpdate === false) s.guideAutoUpdate = false;
   return s;
 }
 
