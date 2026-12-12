@@ -1308,6 +1308,13 @@ function renderLootFilter(s) {
   if (![...sel.options].some((x) => x.value === o.base)) sel.append(opt(o.base, `${o.base} (not found)`));
   sel.value = o.base;
 
+  // Colour style: only for the included filters, and only where the game bundles more than one.
+  const styled = s.styles.length > 1 && s.bundled.some((b) => b.id === o.base);
+  for (const id of ["filter-style-label", "filter-style", "filter-style-hint"]) $(id).hidden = !styled;
+  const styleSel = $("filter-style");
+  styleSel.replaceChildren(...s.styles.map((x) => opt(x.id, x.label)));
+  styleSel.value = o.style;
+
   $("filter-folder").textContent = s.folderLooksRight ? `Folder: ${s.folder}` : `${gameInfo.name}'s folder wasn't found at ${s.folder}. Pick it (Documents › My Games › ${gameInfo.filterFolder}).`;
   $("filter-folder").className = s.folderLooksRight ? "hint" : "status bad";
 
@@ -1336,6 +1343,7 @@ const setFilter = async (patch) => renderLootFilter(await api.setFilterOptions(p
 $("filter-guide").addEventListener("change", (e) => void setFilter({ fromGuide: e.target.checked }));
 $("filter-char").addEventListener("change", (e) => void setFilter({ fromCharacter: e.target.checked }));
 $("filter-base").addEventListener("change", (e) => void setFilter({ base: e.target.value }));
+$("filter-style").addEventListener("change", (e) => void setFilter({ style: e.target.value }));
 for (const b of $("filter-tiers").querySelectorAll(".seg-btn")) b.addEventListener("click", () => void setFilter({ tiers: Number(b.dataset.tiers) }));
 $("filter-write").addEventListener("click", async () => {
   $("filter-write").disabled = true;

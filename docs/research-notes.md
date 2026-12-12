@@ -527,7 +527,10 @@ Launch-day audit (2026-12-11) of what 1.0 changed against every PoE2 source we u
 - **Charm slots:** 1.0 allows up to 6 (was 3); PoB 0.25 still has Charm 1-3, so guides can't
   carry more yet. When PoB adds them, extend `FLASKS.poe2` in `overlay/src/renderer/settings.js`.
 - **Loot filter:** NeverSink shipped the PoE2 1.0.0 filters on 2026-12-11 (new economy tiers,
-  1.0 items, stronger support and spirit gem highlights); we bundle 1.0.0 since app 0.6.4.
+  1.0 items, stronger support and spirit gem highlights) and the 1.0.0a fix hours later; we bundle
+  1.0.0 since app 0.6.4 and 1.0.0a since 0.6.10, with NeverSink's colour styles (all but
+  CustomSounds, which needs sound files). FilterBlade serves 1.0.0a plus its own daily economy
+  updates (version "1.0.0a.2026.346.5"), so a FilterBlade download is newer than what we bundle.
 
 Still to do when RePoE exports 1.0: refresh the data (`build-data.ts` and `build-art.ts`
 `--game poe2 --refresh`), check new item classes and slots against `slots.ts` /

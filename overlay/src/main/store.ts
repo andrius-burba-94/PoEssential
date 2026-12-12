@@ -41,7 +41,7 @@ export interface Settings {
   /** Calculations: PoEssential's own, auto-updated PoB copy ("managed", default) or the player's install. */
   pobEngine?: "managed" | "install";
   /** Loot filter generator options and the last file written. */
-  lootFilter?: { folder?: string; base?: string; fromGuide?: boolean; fromCharacter?: boolean; tiers?: 0 | 1 | 2; lastFile?: string; lastAt?: string };
+  lootFilter?: { folder?: string; base?: string; style?: string; fromGuide?: boolean; fromCharacter?: boolean; tiers?: 0 | 1 | 2; lastFile?: string; lastAt?: string };
   /** When the installer's choices file that was last applied was written (see applyInstallerChoices). */
   installerChoicesAt?: number;
   /** The guide before the last import, so an import can be undone. */
@@ -167,6 +167,8 @@ export function validateSettings(raw: unknown): Settings {
     if (folder) lf.folder = folder;
     const base = str(l.base, 200);
     if (base && !/[\\/:*?"<>|]/.test(base)) lf.base = base;
+    const style = str(l.style, 20);
+    if (style && /^[a-z]+$/.test(style)) lf.style = style;
     if (typeof l.fromGuide === "boolean") lf.fromGuide = l.fromGuide;
     if (typeof l.fromCharacter === "boolean") lf.fromCharacter = l.fromCharacter;
     if (l.tiers === 0 || l.tiers === 1 || l.tiers === 2) lf.tiers = l.tiers;

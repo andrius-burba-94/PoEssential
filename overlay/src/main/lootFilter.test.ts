@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gameData } from "@poe-build-checker/importer";
-import { FILTER_MARKER, gameBaseName, ladderKey, planFilter, renderFilter, similarBases } from "./lootFilter.js";
+import { bundledFilterPath, FILTER_MARKER, FILTER_STYLES, filterStyle, gameBaseName, ladderKey, planFilter, renderFilter, similarBases } from "./lootFilter.js";
 
 const bases = gameData().bases;
 
@@ -64,4 +64,25 @@ test("names with quotes or newlines can't break out of the filter syntax", () =>
   assert.ok(!text.includes('Bad"'));
   assert.ok(!/\r\nShow\r\n\tRarity Rare[\s\S]*Bad/.test(text));
   assert.ok(text.includes("# Build highlights for: x  Show"));
+});
+
+test("filter styles: saved style if the game bundles it, every style's files are shipped", async () => {
+  const { existsSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  assert.equal(filterStyle("poe2", "sunprism"), "sunprism");
+  assert.equal(filterStyle("poe2", "customsounds"), "default");
+  assert.equal(filterStyle("poe2", undefined), "default");
+  // PoE1 bundles only NeverSink's default colours: a style picked in PoE2 doesn't carry over.
+  assert.equal(filterStyle("poe1", "sunprism"), "default");
+  assert.equal(bundledFilterPath("default", "NeverSink-2-SEMI-STRICT.filter"), "NeverSink-2-SEMI-STRICT.filter");
+  assert.equal(bundledFilterPath("zen", "NeverSink-2-SEMI-STRICT.filter"), "zen/NeverSink-2-SEMI-STRICT.filter");
+  // From dist/main/ (where the tests run) or src/main/: resources/ is two folders up.
+  const resources = fileURLToPath(new URL("../../resources/", import.meta.url));
+  for (const [gameId, dir] of [["poe1", "filters"], ["poe2", "filters-poe2"]] as const) {
+    for (const s of FILTER_STYLES[gameId]) {
+      for (const file of ["NeverSink-1-REGULAR.filter", "NeverSink-2-SEMI-STRICT.filter", "NeverSink-3-STRICT.filter"]) {
+        assert.ok(existsSync(`${resources}${dir}/${bundledFilterPath(s.id, file)}`), `${dir}/${bundledFilterPath(s.id, file)}`);
+      }
+    }
+  }
 });

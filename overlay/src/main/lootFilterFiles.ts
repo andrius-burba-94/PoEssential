@@ -2,7 +2,7 @@ import { app } from "electron";
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { filterBaseList, gameData } from "@poe-build-checker/importer";
-import { FILTER_MARKER, planFilter, renderFilter, type FilterPlan, type FilterSources } from "./lootFilter.js";
+import { bundledFilterPath, FILTER_MARKER, FILTER_STYLES, filterStyle, planFilter, renderFilter, type FilterPlan, type FilterSources } from "./lootFilter.js";
 import { game } from "./game.js";
 import { paths } from "./paths.js";
 import { localFolder, type SettingsStore } from "./store.js";
@@ -12,7 +12,7 @@ export const OUTPUT_FILE = "PoEssential.filter";
 const COPY_MARKER = "# Copied by PoEssential";
 
 /** NeverSink's filters bundled with the app (MIT, see NeverSink-LICENSE.txt in resources/filters and resources/filters-poe2). */
-const BUNDLED_VERSION = { poe1: "NeverSink's filter 8.21.2", poe2: "NeverSink's filter for PoE2 1.0.0" } as const;
+const BUNDLED_VERSION = { poe1: "NeverSink's filter 8.21.2", poe2: "NeverSink's filter for PoE2 1.0.0a" } as const;
 /** Same ids and file names for both games; each game's files are in its own folder (paths.filtersDir). */
 export const BUNDLED = [
   { id: "neversink-1", label: "NeverSink's filter: Regular", file: "NeverSink-1-REGULAR.filter", copyAs: "PoEssential base - NeverSink Regular.filter" },
@@ -24,6 +24,8 @@ export interface LootFilterOptions {
   folder?: string;
   /** A bundled id ("neversink-2") or the name of a .filter file in the folder. */
   base: string;
+  /** The colour style of a bundled base (FILTER_STYLES); the player's own filters keep their own colours. */
+  style: string;
   fromGuide: boolean;
   fromCharacter: boolean;
   tiers: 0 | 1 | 2;
@@ -36,6 +38,8 @@ export interface LootFilterState {
   /** The player's own filters there (not ours). */
   files: string[];
   bundled: { id: string; label: string }[];
+  /** The colour styles this game bundles (only "default" when there's no choice). */
+  styles: { id: string; label: string }[];
   options: LootFilterOptions;
   plan: FilterPlan;
   sourceLabel: string;
@@ -82,6 +86,7 @@ export class LootFilters {
     return {
       ...(s.folder ? { folder: s.folder } : {}),
       base: s.base ?? "neversink-2",
+      style: filterStyle(game().id, s.style),
       fromGuide: s.fromGuide ?? true,
       fromCharacter: s.fromCharacter ?? false,
       tiers: s.tiers ?? 1,
@@ -97,6 +102,7 @@ export class LootFilters {
     const cur = this.store.get().lootFilter ?? {};
     const next = { ...cur };
     if (typeof r.base === "string" && r.base.length <= 200 && !/[\\/:*?"<>|]/.test(r.base)) next.base = r.base;
+    if (typeof r.style === "string" && FILTER_STYLES[game().id].some((st) => st.id === r.style)) next.style = r.style;
     if (typeof r.fromGuide === "boolean") next.fromGuide = r.fromGuide;
     if (typeof r.fromCharacter === "boolean") next.fromCharacter = r.fromCharacter;
     if (r.tiers === 0 || r.tiers === 1 || r.tiers === 2) next.tiers = r.tiers;
@@ -148,6 +154,7 @@ export class LootFilters {
       folderLooksRight: existsSync(join(folder, CONFIG_FILE())),
       files,
       bundled: BUNDLED.map(({ id, label: l }) => ({ id, label: l })),
+      styles: FILTER_STYLES[game().id].map(({ id, label: l }) => ({ id, label: l })),
       options: o,
       plan,
       sourceLabel: label,
@@ -173,15 +180,19 @@ export class LootFilters {
     // PoE2: one self-contained file (our blocks + a copy of the base filter), no Import.
     const inlineBase = game().id === "poe2";
     let inline: { name: string; text: string } | undefined;
+    // The bundled file in the chosen style, and how the copy names it ("Semi-strict, Sunprism style").
+    const styleLabel = FILTER_STYLES[game().id].find((st) => st.id === o.style)?.label ?? "Default";
+    const bundledText = (file: string) => readFileSync(join(paths.filtersDir(), bundledFilterPath(o.style, file)), "utf8");
+    const kind = (label: string) => `${label.replace(/^NeverSink's filter: /, "")}${o.style === "default" ? "" : `, ${styleLabel} style`}`;
     try {
       if (bundled && inlineBase) {
         importFile = bundled.copyAs;
-        inline = { name: `${BUNDLED_VERSION.poe2} (${bundled.label.replace(/^NeverSink's filter: /, "")}, MIT licence, (c) NeverSink)`, text: readFileSync(join(paths.filtersDir(), bundled.file), "utf8") };
+        inline = { name: `${BUNDLED_VERSION.poe2} (${kind(bundled.label)}, MIT licence, (c) NeverSink)`, text: bundledText(bundled.file) };
       } else if (bundled) {
         const target = join(folder, bundled.copyAs);
         if (!ours(target)) return fail(`"${bundled.copyAs}" already exists and wasn't made by PoEssential, so it was left alone.`);
-        const text = readFileSync(join(paths.filtersDir(), bundled.file), "utf8");
-        writeAtomic(target, `${COPY_MARKER} from ${BUNDLED_VERSION.poe1} (MIT licence, (c) NeverSink). Don't edit: it's replaced.\r\n${text}`);
+        const text = bundledText(bundled.file);
+        writeAtomic(target, `${COPY_MARKER} from ${BUNDLED_VERSION.poe1} (${kind(bundled.label)}, MIT licence, (c) NeverSink). Don't edit: it's replaced.\r\n${text}`);
         importFile = bundled.copyAs;
       } else {
         const name = basename(o.base);
