@@ -114,6 +114,9 @@ end
 
 bridge = {}
 
+-- The build's own main skill group, as loaded (bridge.setDps changes it; this puts it back).
+local ownMainGroup
+
 function bridge.ping()
 	return encode({ ok = true, version = launch and launch.versionNumber or "?" })
 end
@@ -171,6 +174,7 @@ function bridge.load(xml)
 	if not build or not build.calcsTab or not build.calcsTab.mainOutput then
 		return encode({ ok = false, error = "The build didn't load." })
 	end
+	ownMainGroup = build.mainSocketGroup
 	local s = build.spec
 	return encode({
 		ok = true,
@@ -224,7 +228,54 @@ function bridge.setSets(specId, itemSetId, skillSetId, configSetId)
 	end
 	build.buildFlag = true
 	runCallback("OnFrame")
+	ownMainGroup = build.mainSocketGroup
 	return encode({ ok = true, mainSkill = mainSkillName(), stats = pick(build.calcsTab.mainOutput) })
+end
+
+--- The active skills of the enabled skill groups, in PoB's order: { name, group, index }.
+local function activeSkills()
+	local list, seen = {}, {}
+	for gi, g in ipairs(build.skillsTab.socketGroupList or {}) do
+		if g.enabled ~= false then
+			for si, sk in ipairs(g.displaySkillList or {}) do
+				local ge = sk.activeEffect and sk.activeEffect.grantedEffect
+				local name = ge and ge.name
+				if type(name) == "string" and not seen[name] then
+					seen[name] = true
+					table.insert(list, { name = name, group = gi, index = si })
+				end
+			end
+		end
+	end
+	return list
+end
+
+--- Which DPS comparisons use. mode "full": every enabled skill group counts towards PoB's
+--- Full DPS. mode "skill": only the named skill, as PoB's main skill (Full DPS off), or the
+--- build's own main skill when this loadout doesn't have it (found = false).
+function bridge.setDps(mode, skillName)
+	local groups = build.skillsTab.socketGroupList or {}
+	local skills = activeSkills()
+	local found = false
+	if mode == "skill" and type(skillName) == "string" then
+		for _, sk in ipairs(skills) do
+			if sk.name == skillName then
+				build.mainSocketGroup = sk.group
+				groups[sk.group].mainActiveSkill = sk.index
+				found = true
+				break
+			end
+		end
+	end
+	if not found and ownMainGroup and groups[ownMainGroup] then build.mainSocketGroup = ownMainGroup end
+	for _, g in ipairs(groups) do
+		g.includeInFullDPS = mode == "full" and g.enabled ~= false and g.displaySkillList ~= nil and #g.displaySkillList > 0
+	end
+	build.buildFlag = true
+	runCallback("OnFrame")
+	local names = {}
+	for _, sk in ipairs(skills) do table.insert(names, sk.name) end
+	return encode({ ok = true, mode = mode, found = found, mainSkill = mainSkillName(), skills = names, stats = pick(build.calcsTab.mainOutput) })
 end
 
 --- What equipping an item (pasted item text) would do, per slot it fits.

@@ -488,6 +488,7 @@ function renderCharacter(c, g) {
   $("pob-locate").hidden = !own || (!!c.pobDir && e.state !== "error");
   renderEngine(c);
   renderCompare(c, g);
+  renderDps(c);
 }
 
 /** "Compare items with: My character | The guide build" (only when there's a guide). */
@@ -507,12 +508,48 @@ function renderCompare(c, g) {
     b.tabIndex = kind === k ? 0 : -1;
   }
   $("cmp-character").disabled = !hasChar;
-  const skill = c.comparing?.mainSkill ? ` Main skill: ${c.comparing.mainSkill}.` : "";
+  const skill = c.comparing?.mainSkill && c.dps?.mode !== "full" ? ` Main skill: ${c.comparing.mainSkill}.` : "";
   note.hidden = false;
   note.textContent =
     kind === "guide"
       ? `${hasChar ? "" : "No character added, so "}DPS, life and defence changes are for the guide build: its gear, tree and skills for the gear you picked.${skill}`
       : `DPS, life and defence changes are for your character.${skill}`;
+}
+
+/** "DPS to compare: Full DPS | Specific skill [skill ▾]" (whenever something is compared). */
+function renderDps(c) {
+  const d = c.dps;
+  const row = $("dps-row");
+  row.hidden = !c.comparing || !d;
+  if (row.hidden) return;
+  for (const [id, k] of [["dps-full", "full"], ["dps-skill", "skill"]]) {
+    const b = $(id);
+    b.setAttribute("aria-checked", String(d.mode === k));
+    b.tabIndex = d.mode === k ? 0 : -1;
+  }
+  const pick = $("dps-pick");
+  pick.hidden = d.mode !== "skill";
+  // The build's skills (from PoB), plus the chosen one if this build doesn't have it.
+  const names = [...d.skills];
+  if (d.skill && !names.includes(d.skill)) names.push(d.skill);
+  const want = names.join("\n");
+  if (pick.dataset.names !== want) {
+    pick.dataset.names = want;
+    pick.replaceChildren(...names.map((n) => Object.assign(document.createElement("option"), { value: n, textContent: n })));
+  }
+  pick.value = d.skill ?? "";
+  pick.disabled = !names.length;
+  const whose = c.comparing.kind === "guide" ? "the guide build" : "your character";
+  $("dps-note").textContent =
+    d.mode === "full"
+      ? `DPS changes add up every skill ${whose} uses (Path of Building's Full DPS), including ones you don't use at the same time.`
+      : !d.skill
+        ? "Pick the skill whose DPS item comparisons show."
+        : d.found === false
+          ? `This loadout of ${whose} doesn't use ${d.skill}, so DPS changes are for ${c.comparing.mainSkill ?? "its main skill"}.`
+          : !d.skills.length
+            ? `DPS changes are for ${d.skill}. The skill list appears once Path of Building has loaded ${whose}.`
+            : `DPS changes are for ${d.skill} only.`;
 }
 
 /** Which Path of Building does the numbers, and whether it's current. */
@@ -1401,6 +1438,9 @@ $("filter-write").addEventListener("click", async () => {
 $("filter-open").addEventListener("click", async () => renderLootFilter(await api.openFilterFolder()));
 $("filter-locate").addEventListener("click", async () => renderLootFilter(await api.locateFilterFolder()));
 
+$("dps-full").addEventListener("click", async () => render(await api.setDps({ mode: "full" })));
+$("dps-skill").addEventListener("click", async () => render(await api.setDps({ mode: "skill" })));
+$("dps-pick").addEventListener("change", async (e) => render(await api.setDps({ mode: "skill", skill: e.target.value })));
 $("cmp-character").addEventListener("click", async () => render(await api.setCompareWith("character")));
 $("cmp-guide").addEventListener("click", async () => render(await api.setCompareWith("guide")));
 $("engine-own").addEventListener("change", async (e) => {

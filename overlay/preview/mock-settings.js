@@ -129,6 +129,13 @@
     engine: { state: pobErr ? "error" : "ready", reason: "" },
     managed: { state: pobErr ? "error" : "ready", version: "0.24.0", message: pobErr ? "Download failed. Retrying in 10 minutes." : "" },
     engineSource: "managed",
+    // ?dps=skill / ?dps=missing: one skill picked (missing: not in this loadout).
+    dps: {
+      mode: q.get("dps") === "skill" || q.get("dps") === "missing" ? "skill" : "full",
+      ...(q.has("dps") ? { skill: q.get("dps") === "missing" ? "Cyclone" : "Ice Shot" } : {}),
+      skills: ["Ice Shot", "Lightning Rod", "Herald of Ice", "Escape Shot", "Barrage"],
+      ...(q.get("dps") === "missing" ? { found: false } : q.has("dps") ? { found: true } : {}),
+    },
     comparing: { kind: nochar ? "guide" : "character", mainSkill: "Ice Shot" },
     buildsDir: "C:/Users/you/Documents/Path of Building (PoE2)/Builds",
   };
@@ -168,6 +175,14 @@
       get: same,
       onState: () => {},
       onView: () => {},
+      setDps: async (focus) => {
+        const d = state.character.dps;
+        d.mode = focus.mode;
+        if (focus.skill) d.skill = focus.skill;
+        else if (focus.mode === "skill" && !d.skill) d.skill = d.skills[0];
+        d.found = d.mode === "skill" ? d.skills.includes(d.skill) : undefined;
+        return state;
+      },
       plannerList: async () => ({ available: poe2, folder: "C:/Users/you/Documents/My Games/Path of Exile 2/BuildPlanner", guides: [{ key: "k", name: "[1.0] Fubgun Ice Shot Deadeye", author: "Fubgun", variants: ["a", "b", "c", "d", "e", "f"], files: [1, 2, 3, 4, 5, 6], modified: 1 }] }),
       targets: async () => ({ mode: state.targets.mode, guideAvailable: !!guide, loadoutLabel: guide?.current.label, customCount: 0, slots: editorSlots }),
       catalog: async () => ({ stats: [], bases: [] }),

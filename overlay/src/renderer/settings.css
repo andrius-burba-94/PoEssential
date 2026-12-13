@@ -147,6 +147,7 @@ input[type="number"] { width: 84px; }
 .seg-btn:disabled { opacity: 0.45; cursor: default; }
 .seg-btn:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
 .seg.small .seg-btn { height: 30px; font-size: 14px; padding: 0 10px; }
+.dps-pick { width: 100%; margin-top: 6px; }
 
 /* Radio rows (loadouts, characters) */
 .list { display: flex; flex-direction: column; gap: 4px; }

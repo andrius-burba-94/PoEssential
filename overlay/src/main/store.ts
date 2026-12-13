@@ -46,6 +46,8 @@ export interface Settings {
   pobCompare?: "auto" | "character" | "guide";
   /** Calculations: PoEssential's own, auto-updated PoB copy ("managed", default) or the player's install. */
   pobEngine?: "managed" | "install";
+  /** What item comparisons count as DPS: every skill (default) or one skill, by name. */
+  pobDps?: { mode: "full" | "skill"; skill?: string };
   /** Loot filter generator options and the last file written. */
   lootFilter?: { folder?: string; base?: string; style?: string; fromGuide?: boolean; fromCharacter?: boolean; tiers?: 0 | 1 | 2; lastFile?: string; lastAt?: string };
   /** When the installer's choices file that was last applied was written (see applyInstallerChoices). */
@@ -176,6 +178,10 @@ export function validateSettings(raw: unknown): Settings {
   const pobDir = localFolder(r.pobDir);
   if (pobDir) s.pobDir = pobDir;
   if (r.pobEngine === "managed" || r.pobEngine === "install") s.pobEngine = r.pobEngine;
+  if (isObj(r.pobDps) && (r.pobDps.mode === "full" || r.pobDps.mode === "skill")) {
+    const skill = str(r.pobDps.skill, 100);
+    s.pobDps = { mode: r.pobDps.mode, ...(skill ? { skill } : {}) };
+  }
   if (r.pobCompare === "auto" || r.pobCompare === "character" || r.pobCompare === "guide") s.pobCompare = r.pobCompare;
   if (isObj(r.lootFilter)) {
     const l = r.lootFilter;

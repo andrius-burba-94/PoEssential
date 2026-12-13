@@ -65,14 +65,14 @@
       item: { name: "Doom Loop", baseType: "Sapphire Ring", rarity: "RARE", itemLevel: 84, quality: 0 },
       results: [ring, { ...ring, slot: "Ring 2", matched: 2 }],
       verdict: { action: "keep", title: "Keep", reason: "Strong match for your ring · +5.8% Full DPS", tone: "ok" },
-      pob: { state: "ready", comparing: "character", mainSkill: "Ice Shot", character: "Exile", impact: impactGood, others: [{ slot: "Ring 2", summary: "DPS +3.2%, Life +68" }] },
+      pob: { state: "ready", comparing: "character", mainSkill: "Ice Shot", dps: { mode: "full" }, character: "Exile", impact: impactGood, others: [{ slot: "Ring 2", summary: "DPS +3.2%, Life +68" }] },
     },
     skip: {
       ...base,
       item: { name: "Grim Shell", baseType: "Sacrificial Garb", rarity: "RARE", itemLevel: 79, sockets: "G-G-G-R", flags: ["Corrupted"] },
       results: [{ ...ring, slot: "Body Armour", matched: 1, total: 3, verdict: { level: "weak", label: "Weak" }, rows: ring.rows.slice(0, 3).map((r, i) => (i ? { ...r, status: "missing", value: undefined } : r)), extras: [], affixes: undefined }],
       verdict: { action: "skip", title: "Skip", reason: "fire res below cap", tone: "bad" },
-      pob: { state: "ready", comparing: "character", mainSkill: "Ice Shot", impact: impactBad },
+      pob: { state: "ready", comparing: "character", mainSkill: "Ice Shot", dps: { mode: "skill", skill: "Ice Shot", found: true }, impact: impactBad },
     },
     unique: {
       ...base,

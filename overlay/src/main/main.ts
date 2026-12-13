@@ -749,6 +749,12 @@ function registerIpc(): void {
     lastError = undefined;
     return fullState();
   });
+  handleSettings("settings:dps", async (focus: unknown) => {
+    const f = focus && typeof focus === "object" ? (focus as Record<string, unknown>) : {};
+    const skill = typeof f.skill === "string" && f.skill.length <= 100 ? f.skill : undefined;
+    character.setDpsFocus({ mode: f.mode === "skill" ? "skill" : "full", ...(skill ? { skill } : {}) });
+    return fullState();
+  });
   handleSettings("settings:engine-check", async () => {
     await character.checkEngineNow();
     return fullState();

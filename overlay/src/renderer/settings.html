@@ -236,6 +236,15 @@
               </div>
               <p id="compare-note" class="hint" hidden></p>
             </div>
+            <div id="dps-row" class="block compare-row" hidden>
+              <span id="dps-label" class="sub-title">DPS to compare</span>
+              <div class="seg small fill" role="radiogroup" aria-labelledby="dps-label">
+                <button id="dps-full" class="seg-btn" type="button" role="radio">Full DPS</button>
+                <button id="dps-skill" class="seg-btn" type="button" role="radio">Specific skill</button>
+              </div>
+              <select id="dps-pick" class="dps-pick" aria-label="Skill to compare" hidden></select>
+              <p id="dps-note" class="hint"></p>
+            </div>
             <div class="pob-line">
               <p id="pob-status" class="status"></p>
               <button id="pob-locate" class="btn" type="button" hidden>Locate Path of Building…</button>

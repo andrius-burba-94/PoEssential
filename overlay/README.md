@@ -43,7 +43,7 @@ Defaults and syncing:
   (Import/Export → Import character) and save, and the overlay reloads it on the next item check.
   Characters from a code or link are a snapshot.
 
-The overlay then adds a **"Your character · if equipped"** panel under the guide check:
+- **Stats:** DPS (Full DPS: every skill the build uses, or one skill picked under "DPS to compare"), DoT and hit DPS, life, ES, mana, EHP,
 - **Stats:** DPS (Full DPS when the build uses it), DoT and hit DPS, life, ES, mana, EHP,
   resistances, suppression, block, armour, evasion and movement speed. Each shows before → after
   with the change; rows that don't change are greyed out.

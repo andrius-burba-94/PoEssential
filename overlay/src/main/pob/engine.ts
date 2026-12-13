@@ -85,6 +85,8 @@ export class PobEngine {
   private nextId = 1;
   private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
   private loadedHash?: string;
+  /** The DPS choice applied to the loaded build, and PoB's answer. */
+  private dps?: { key: string; res: PobDps };
   /** Set when the child was stopped because a request hung. */
   private restarting = false;
   status: EngineStatus = { state: "off", reason: "No character imported yet." };
@@ -146,6 +148,7 @@ export class PobEngine {
         this.child = undefined;
         this.ready = undefined;
         this.loadedHash = undefined;
+        this.dps = undefined;
         reject(new Error(`Path of Building stopped (code ${code}). ${stderr.slice(-300)}`));
         // Stopped on purpose after a stuck request: not an error, the next item starts it again.
         if (this.restarting) {
@@ -180,10 +183,23 @@ export class PobEngine {
     });
   }
 
+  /**
+   * Which DPS comparisons use (see bridge.setDps): all skills (Full DPS) or one by name. Kept
+   * until the next build loads; asking again for the same choice costs nothing.
+   */
+  async applyDps(focus: DpsFocus): Promise<PobDps> {
+    const key = `${this.loadedHash}|${focus.mode}|${focus.skill ?? ""}`;
+    if (this.dps?.key === key) return this.dps.res;
+    const res = await this.request<PobDps>("bridge.setDps", [focus.mode, focus.skill ?? ""], 60_000);
+    if (res.ok) this.dps = { key, res };
+    return res;
+  }
+
   /** Loads the character's build (skips the work if this exact build is already loaded). */
   async loadCharacter(xml: string, hash: string, label: string, sets?: number[]): Promise<PobLoad> {
     if (this.loadedHash === hash && this.status.state === "ready") return { ok: true };
     this.setStatus({ state: "loading" });
+    this.dps = undefined;
     try {
       // The managed engine fetches any older passive tree version the build uses first.
       await this.prepareBuild?.(xml);
@@ -322,4 +338,22 @@ export interface TreeHover {
   base?: PobStats;
   node?: PobStats;
   path?: PobStats;
+}
+
+/** What comparisons count as DPS: every skill (PoB's Full DPS), or one skill by name. */
+export interface DpsFocus {
+  mode: "full" | "skill";
+  skill?: string;
+}
+
+export interface PobDps {
+  ok: boolean;
+  error?: string;
+  mode?: "full" | "skill";
+  /** mode "skill": whether the build (this loadout) has that skill. */
+  found?: boolean;
+  mainSkill?: string;
+  /** The active skills of the build's enabled skill groups, in PoB's order. */
+  skills?: string[];
+  stats?: PobStats;
 }
