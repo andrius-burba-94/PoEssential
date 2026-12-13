@@ -531,6 +531,20 @@ Launch-day audit (2026-12-11) of what 1.0 changed against every PoE2 source we u
   1.0.0 since app 0.6.4 and 1.0.0a since 0.6.10, with NeverSink's colour styles (all but
   CustomSounds, which needs sound files). FilterBlade serves 1.0.0a plus its own daily economy
   updates (version "1.0.0a.2026.346.5"), so a FilterBlade download is newer than what we bundle.
+- **Loot filter strictness (app 0.6.16):** NeverSink's GitHub files have the levelling hiders
+  (`$type->leveling->progressivehide`) switched off at every strictness; FilterBlade's builds
+  switch them on from Semi-strict (6 normal-item hiders) and Strict (6 more for magic). So with
+  the GitHub files every strictness acted like Regular in the campaign. Since 0.6.16 the PoE2
+  filters come from FilterBlade's build 1.0.0a.2026.347.13 (all seven strictnesses, Sunprism),
+  restyled into every other style by `overlay/scripts/build-poe2-filters.mjs`, which takes each
+  block's look from NeverSink's style files (both list the same 547 blocks in the same order;
+  the Sunprism rebuild comes out byte-identical). To update: download the seven strictnesses
+  from FilterBlade in one style, clone NeverSink-Filter-for-PoE2, run the script, then
+  `build-filter-bases.ts --game poe2`.
+- **Runeforged bases:** PoE2 1.0 adds Runeforged and Runemastered versions of most armour and
+  some weapon bases (tag `runeforged`, with ward). The "similar bases" ladder keeps them apart
+  from the plain ones; before 0.6.16 they sat in between, so Silk Robe's neighbours were its
+  Runeforged twins.
 
 Still to do when RePoE exports 1.0: refresh the data (`build-data.ts` and `build-art.ts`
 `--game poe2 --refresh`), check new item classes and slots against `slots.ts` /
