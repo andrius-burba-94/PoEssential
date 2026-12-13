@@ -83,7 +83,15 @@ export async function runEngineCheck(argv: string[], log: (event: string, detail
           for (let n = 1; n <= specs; n++) {
             const l = specs > 1 ? await engine.loadCharacter(xml, `${name}#${n}`, name, [n, n, n, 1]) : loaded;
             const st = l.stats ?? {};
-            checks.push({ name: `describe ${name} #${n}`, ok: true, detail: { life: st.Life, es: st.EnergyShield, dps: Math.round(Math.max(st.FullDPS ?? 0, st.CombinedDPS ?? 0, st.TotalDPS ?? 0)), mainSkill: l.mainSkill, ...(await engine.describe()) } });
+            // Each DPS choice: every skill (Full DPS), then each skill on its own.
+            const full = await engine.applyDps({ mode: "full" });
+            const perSkill: Record<string, number> = {};
+            for (const skill of (full.skills ?? []).slice(0, 40)) {
+              const one = await engine.applyDps({ mode: "skill", skill });
+              perSkill[skill] = Math.round(Math.max(one.stats?.CombinedDPS ?? 0, one.stats?.MinionCombinedDPS ?? 0));
+            }
+            await engine.applyDps({ mode: "full" });
+            checks.push({ name: `describe ${name} #${n}`, ok: true, detail: { life: st.Life, es: st.EnergyShield, dps: Math.round(Math.max(st.FullDPS ?? 0, st.CombinedDPS ?? 0, st.TotalDPS ?? 0)), mainSkill: l.mainSkill, fullDps: Math.round(full.stats?.FullDPS ?? 0), perSkill, ...(await engine.describe()) } });
           }
         }
         let compared = 0;

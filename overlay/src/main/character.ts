@@ -7,7 +7,7 @@ import type { FilterSources } from "./lootFilter.js";
 import { engineListUrl, previewManifestUrl } from "./config.js";
 import { game } from "./game.js";
 import { paths } from "./paths.js";
-import { findPobInstall, PobEngine, type EngineStatus } from "./pob/engine.js";
+import { findPobInstall, PobEngine, type DpsFocus, type EngineStatus } from "./pob/engine.js";
 import { EngineManager, type ManagedState } from "./pob/engineManager.js";
 import { impactFor, pickSlot, type Impact } from "./pob/impact.js";
 import { localFolder, type SettingsStore, type StoredCharacter } from "./store.js";
@@ -48,6 +48,8 @@ export interface PobSection {
   comparing?: "character" | "guide";
   /** The skill the DPS is for, e.g. "Cyclone". */
   mainSkill?: string;
+  /** What counts as DPS (Settings): all skills, or one skill and whether this build has it. */
+  dps?: { mode: "full" | "skill"; skill?: string; found?: boolean };
   character?: string;
   impact?: Impact;
   others?: { slot: string; summary: string }[];
@@ -61,6 +63,12 @@ export interface CharacterState {
   /** What items are compared against now, and the player's choice. */
   comparing?: { kind: "character" | "guide"; label: string; mainSkill?: string };
   compareWith: CompareWith;
+  /**
+   * What item comparisons count as DPS: every skill (Full DPS) or one skill. `skills`: the
+   * active skills of the build compared now (from PoB, once it has loaded it); `found`: whether
+   * that build has the chosen skill.
+   */
+  dps: { mode: "full" | "skill"; skill?: string; skills: string[]; found?: boolean; skipped?: string[] };
   /** The managed engine's download/update state. */
   managed: ManagedState;
   /** The player's own PoB install, if one was found (for the "use my install" option). */
@@ -146,6 +154,8 @@ export class Character {
   private guideSource?: () => GuidePobTarget | undefined;
   /** The main skill of the build loaded in PoB (from the last load or comparison). */
   private mainSkill?: string;
+  /** PoB's answer to the DPS choice for the build loaded now (its skills; whether it has the chosen one). */
+  private dpsInfo?: { skills: string[]; found?: boolean; skipped?: string[] };
 
   constructor(
     private readonly store: SettingsStore,
@@ -466,6 +476,30 @@ export class Character {
     void this.load();
   }
 
+  /** What item comparisons count as DPS (default: every skill, PoB's Full DPS). */
+  dpsFocus(): DpsFocus {
+    return this.store.get().pobDps ?? { mode: "full" };
+  }
+
+  setDpsFocus(focus: DpsFocus): void {
+    // "One skill" without a name yet: the build's main skill until one is picked.
+    const skill = focus.mode === "skill" ? (focus.skill ?? this.dpsFocus().skill ?? this.mainSkill) : this.dpsFocus().skill;
+    this.store.update({ pobDps: { mode: focus.mode, ...(skill ? { skill } : {}) } });
+    this.onChange();
+    void this.load();
+  }
+
+  /** Applies the DPS choice to the build PoB has loaded; keeps its skill list for Settings. */
+  private async applyDps(engine: PobEngine): Promise<void> {
+    const res = await engine.applyDps(this.dpsFocus());
+    if (!res.ok) return;
+    if (res.mainSkill) this.mainSkill = res.mainSkill;
+    const next = { skills: res.skills ?? [], ...(res.found !== undefined ? { found: res.found } : {}), ...(res.skipped?.length ? { skipped: res.skipped } : {}) };
+    const changed = JSON.stringify(next) !== JSON.stringify(this.dpsInfo);
+    this.dpsInfo = next;
+    if (changed) this.onChange();
+  }
+
   /** The guide or loadout changed: load the new build in the background if it's what's compared. */
   targetChanged(): void {
     if (this.target()?.kind === "guide") void this.load();
@@ -496,6 +530,7 @@ export class Character {
     try {
       const res = await engine.loadCharacter(t.xml, t.hash, t.label, t.sets);
       if (res.mainSkill) this.mainSkill = res.mainSkill;
+      await this.applyDps(engine);
     } catch (err) {
       this.log("character-load-failed", String(err));
     }
@@ -525,6 +560,12 @@ export class Character {
       engineSource: this.source(),
       ...(t ? { comparing: { kind: t.kind, label: t.label, ...(this.mainSkill ? { mainSkill: this.mainSkill } : {}) } } : {}),
       compareWith: this.compareWith(),
+      dps: {
+        ...this.dpsFocus(),
+        skills: this.dpsInfo?.skills ?? [],
+        ...(this.dpsInfo?.found !== undefined ? { found: this.dpsInfo.found } : {}),
+        ...(this.dpsInfo?.skipped ? { skipped: this.dpsInfo.skipped } : {}),
+      },
       managed: this.manager.state(),
       ...(install ? { install } : {}),
       engine: this.engineStatus,
@@ -578,9 +619,14 @@ export class Character {
     try {
       const loaded = await engine.loadCharacter(t.xml, t.hash, t.label, t.sets);
       if (loaded.mainSkill) this.mainSkill = loaded.mainSkill;
+      await this.applyDps(engine);
       const cmp = await engine.compare(itemText);
       if (cmp.mainSkill) this.mainSkill = cmp.mainSkill;
-      const skill = this.mainSkill ? { mainSkill: this.mainSkill } : {};
+      const focus = this.dpsFocus();
+      const skill = {
+        ...(this.mainSkill ? { mainSkill: this.mainSkill } : {}),
+        dps: { ...focus, ...(this.dpsInfo?.found !== undefined ? { found: this.dpsInfo.found } : {}) },
+      };
       if (!cmp.ok) return { ...who, ...skill, state: "error", message: friendlyPobError(cmp.error ?? "") };
       const chosen = pickSlot(cmp, preferredSlot);
       if (!chosen) return { ...who, ...skill, state: "error", message: noSlot };

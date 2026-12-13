@@ -55,8 +55,7 @@ jobs:
             if [ "$game" = "poe2" ]; then list=pob/engines-poe2.json; xml=pob/engine-preview-poe2.xml; else list=pob/engines.json; xml=pob/engine-preview.xml; fi
             commit=$(jq -r '.preview.commit // empty' "$list")
             [ -z "$commit" ] && continue
-            if ! echo "$commit" | grep -Eq '^[0-9a-f]{40}
-; then echo "Bad preview commit in $list"; exit 1; fi
+            if ! echo "$commit" | grep -Eq '^[0-9a-f]{40}$'; then echo "Bad preview commit in $list"; exit 1; fi
             want=$(jq -r '.preview.manifestSha256' "$list")
             have=$(sha256sum "$xml" | cut -d' ' -f1)
             if [ "$want" != "$have" ]; then echo "$xml doesn't match the preview pinned in $list"; exit 1; fi

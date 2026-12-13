@@ -135,6 +135,13 @@
       ...(q.has("preview") ? { preview: { base: "0.25.0", commit: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", approvedAt: "2026-12-13T12:00:00Z", on: q.get("preview") === "on", inUse: q.get("preview") === "on" } } : {}),
     },
     engineSource: "managed",
+    // ?dps=skill / ?dps=missing: one skill picked (missing: not in this loadout).
+    dps: {
+      mode: q.get("dps") === "skill" || q.get("dps") === "missing" ? "skill" : "full",
+      ...(q.has("dps") ? { skill: q.get("dps") === "missing" ? "Cyclone" : "Ice Shot" } : {}),
+      skills: ["Ice Shot", "Lightning Rod", "Herald of Ice", "Escape Shot", "Barrage"],
+      ...(q.get("dps") === "missing" ? { found: false } : q.has("dps") ? { found: true } : {}),
+    },
     comparing: { kind: nochar ? "guide" : "character", mainSkill: "Ice Shot" },
     buildsDir: "C:/Users/you/Documents/Path of Building (PoE2)/Builds",
   };
@@ -174,6 +181,14 @@
       get: same,
       onState: () => {},
       onView: () => {},
+      setDps: async (focus) => {
+        const d = state.character.dps;
+        d.mode = focus.mode;
+        if (focus.skill) d.skill = focus.skill;
+        else if (focus.mode === "skill" && !d.skill) d.skill = d.skills[0];
+        d.found = d.mode === "skill" ? d.skills.includes(d.skill) : undefined;
+        return state;
+      },
       setEnginePreview: async (on) => {
         Object.assign(state.character.managed.preview, { on, inUse: false });
         return state;

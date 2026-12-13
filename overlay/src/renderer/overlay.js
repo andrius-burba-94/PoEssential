@@ -86,9 +86,16 @@ function tilesCaption(pob) {
   const imp = pob.impact;
   const who = pob.comparing === "guide" ? "The guide build" : "Your character";
   const cap = el("p", "tiles-cap", who);
-  if (pob.mainSkill) {
+  if (pob.dps?.mode === "full") {
+    const sk = el("span", "", " (all skills)");
+    sk.title = "DPS is Path of Building's Full DPS: every skill the build uses, added up (Settings → DPS to compare)";
+    cap.append(sk);
+  } else if (pob.mainSkill) {
     const sk = el("span", "", ` (${pob.mainSkill})`);
-    sk.title = `DPS is for ${pob.mainSkill}, the build's main skill in Path of Building`;
+    sk.title =
+      pob.dps?.mode === "skill" && pob.dps.found !== false
+        ? `DPS is for ${pob.mainSkill}, the skill picked in Settings → DPS to compare`
+        : `DPS is for ${pob.mainSkill}, the build's main skill in Path of Building`;
     cap.append(sk);
   }
   cap.append(el("span", "sep", "·"), imp?.replacing ? `instead of ${imp.replacing}` : "in an empty slot");

@@ -83,15 +83,37 @@ local STAT_KEYS = {
 	"Spirit", "SpiritUnreserved", "DeflectChance", "DeflectionRating", "EvadeChance",
 }
 
+local function finite(v)
+	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+--- Full DPS without the skills PoB can't put a number on: one skill whose DPS comes out
+--- infinite or NaN (e.g. Living Bolt in PoB's 1.0 development code) makes PoB's whole Full DPS
+--- infinite. Adds up the others, as PoB does (DPS x count); nil when PoB's own is fine.
+local function fullDpsWithout(output)
+	if finite(output.FullDPS) or type(output.SkillDPS) ~= "table" then return nil, nil end
+	local sum, skipped = 0, {}
+	for _, s in ipairs(output.SkillDPS) do
+		if finite(s.dps) then
+			sum = sum + s.dps * (tonumber(s.count) or 1)
+		elseif s.name then
+			table.insert(skipped, tostring(s.name))
+		end
+	end
+	return sum, skipped
+end
+
 local function pick(output)
 	local out = {}
 	if not output then return out end
 	for _, k in ipairs(STAT_KEYS) do
 		local v = output[k]
-		if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then
+		if finite(v) then
 			out[k] = v
 		end
 	end
+	local full = fullDpsWithout(output)
+	if full then out.FullDPS = full end
 	if output.Minion and type(output.Minion.CombinedDPS) == "number" then
 		out.MinionCombinedDPS = output.Minion.CombinedDPS
 	end
@@ -113,6 +135,9 @@ local function mainSkillName()
 end
 
 bridge = {}
+
+-- The build's own main skill group, as loaded (bridge.setDps changes it; this puts it back).
+local ownMainGroup
 
 function bridge.ping()
 	return encode({ ok = true, version = launch and launch.versionNumber or "?" })
@@ -171,6 +196,7 @@ function bridge.load(xml)
 	if not build or not build.calcsTab or not build.calcsTab.mainOutput then
 		return encode({ ok = false, error = "The build didn't load." })
 	end
+	ownMainGroup = build.mainSocketGroup
 	local s = build.spec
 	return encode({
 		ok = true,
@@ -224,7 +250,60 @@ function bridge.setSets(specId, itemSetId, skillSetId, configSetId)
 	end
 	build.buildFlag = true
 	runCallback("OnFrame")
+	ownMainGroup = build.mainSocketGroup
 	return encode({ ok = true, mainSkill = mainSkillName(), stats = pick(build.calcsTab.mainOutput) })
+end
+
+--- The active skills of the enabled skill groups, in PoB's order: { name, group, index }.
+local function activeSkills()
+	local list, seen = {}, {}
+	for gi, g in ipairs(build.skillsTab.socketGroupList or {}) do
+		if g.enabled ~= false then
+			for si, sk in ipairs(g.displaySkillList or {}) do
+				local ge = sk.activeEffect and sk.activeEffect.grantedEffect
+				local name = ge and ge.name
+				if type(name) == "string" and not seen[name] then
+					seen[name] = true
+					table.insert(list, { name = name, group = gi, index = si })
+				end
+			end
+		end
+	end
+	return list
+end
+
+--- Which DPS comparisons use. mode "full": every enabled skill group counts towards PoB's
+--- Full DPS. mode "skill": only the named skill, as PoB's main skill (Full DPS off), or the
+--- build's own main skill when this loadout doesn't have it (found = false).
+function bridge.setDps(mode, skillName)
+	local groups = build.skillsTab.socketGroupList or {}
+	local skills = activeSkills()
+	local found = false
+	if mode == "skill" and type(skillName) == "string" then
+		for _, sk in ipairs(skills) do
+			if sk.name == skillName then
+				build.mainSocketGroup = sk.group
+				groups[sk.group].mainActiveSkill = sk.index
+				found = true
+				break
+			end
+		end
+	end
+	if not found and ownMainGroup and groups[ownMainGroup] then build.mainSocketGroup = ownMainGroup end
+	for _, g in ipairs(groups) do
+		g.includeInFullDPS = mode == "full" and g.enabled ~= false and g.displaySkillList ~= nil and #g.displaySkillList > 0
+	end
+	build.buildFlag = true
+	runCallback("OnFrame")
+	local names = {}
+	for _, sk in ipairs(skills) do table.insert(names, sk.name) end
+	local _, skipped = fullDpsWithout(build.calcsTab.mainOutput or {})
+	return encode({
+		ok = true, mode = mode, found = found, mainSkill = mainSkillName(), skills = names,
+		-- Full DPS: skills left out because PoB can't calculate them (see fullDpsWithout).
+		skipped = (mode == "full" and skipped and #skipped > 0) and skipped or nil,
+		stats = pick(build.calcsTab.mainOutput),
+	})
 end
 
 --- What equipping an item (pasted item text) would do, per slot it fits.

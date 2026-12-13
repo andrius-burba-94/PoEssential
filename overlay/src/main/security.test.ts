@@ -69,3 +69,10 @@ test("settings.json: bad values are dropped, good ones kept", () => {
   assert.equal(s.setupDone, true);
   assert.deepEqual(validateSettings("nope"), { hotkey: "Ctrl+D" });
 });
+
+test("settings.json: the DPS choice", () => {
+  assert.deepEqual(validateSettings({ pobDps: { mode: "skill", skill: "Cyclone" } }).pobDps, { mode: "skill", skill: "Cyclone" });
+  assert.deepEqual(validateSettings({ pobDps: { mode: "full", skill: 5 } }).pobDps, { mode: "full" });
+  assert.equal(validateSettings({ pobDps: { mode: "all" } }).pobDps, undefined);
+  assert.deepEqual(validateSettings({ pobDps: { mode: "skill", skill: "x".repeat(500) } }).pobDps, { mode: "skill" });
+});
