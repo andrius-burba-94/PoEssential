@@ -33,6 +33,12 @@
   },
   "overrides": {
     "tar": "^8.1.7",
-    "minimatch@>=7.0.0 <11.0.8": "^11.0.8"
+    "minimatch@>=7.0.0 <11.0.8": "^11.0.8",
+    "app-builder-lib": {
+      "@electron/asar": "^4.3.4"
+    },
+    "temp": {
+      "rimraf": "^6.1.5"
+    }
   }
 }

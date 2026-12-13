@@ -45,10 +45,12 @@ $env:POESSENTIAL_DEV_FLAGS = "1"
 `overlay/package.json` forces patched versions inside electron-builder's own dependencies
 (`overrides`), because electron-builder 26 still asks for vulnerable ones: `tar` 8 (high-severity
 fixes) and `minimatch` 11 for the affected 7.x to 11.0.7 range. These only run while building
-the installer; none of them ship in the app. `glob` 7 (used by `@electron/asar` and `rimraf`) is
-left as is: its fix is a rewrite that would break them, and its advisory (absolute ignore patterns
-in folders with braces in their name) doesn't apply to how they're used here. Drop the overrides
-once electron-builder updates these itself.
+the installer; none of them ship in the app. The vulnerable `glob` 7 (its `ignore` advisory) is
+replaced by moving the two packages that used it up a major: `@electron/asar` 4 (glob 14;
+electron-builder loads it with `import()`, so it being ESM-only is fine, and its API is the same)
+and, under `temp`, `rimraf` 6 (glob 15). `temp` is only used by the Squirrel target, which this
+app doesn't build. Checked with an installer build: `app.asar` held the same files as before.
+Drop the overrides once electron-builder updates these itself.
 
 ## Releasing
 
