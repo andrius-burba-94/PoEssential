@@ -127,7 +127,13 @@
     pobDir: pobErr ? undefined : "C:/pob",
     pobVersion: "0.24.0",
     engine: { state: pobErr ? "error" : "ready", reason: "" },
-    managed: { state: pobErr ? "error" : "ready", version: "0.24.0", message: pobErr ? "Download failed. Retrying in 10 minutes." : "" },
+    managed: {
+      state: pobErr ? "error" : "ready",
+      version: "0.24.0",
+      message: pobErr ? "Download failed. Retrying in 10 minutes." : "",
+      // ?preview: a PoB preview is available (?preview=on: and in use).
+      ...(q.has("preview") ? { preview: { base: "0.25.0", commit: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", approvedAt: "2026-12-13T12:00:00Z", on: q.get("preview") === "on", inUse: q.get("preview") === "on" } } : {}),
+    },
     engineSource: "managed",
     // ?dps=skill / ?dps=missing: one skill picked (missing: not in this loadout).
     dps: {
@@ -181,6 +187,10 @@
         if (focus.skill) d.skill = focus.skill;
         else if (focus.mode === "skill" && !d.skill) d.skill = d.skills[0];
         d.found = d.mode === "skill" ? d.skills.includes(d.skill) : undefined;
+        return state;
+      },
+      setEnginePreview: async (on) => {
+        Object.assign(state.character.managed.preview, { on, inUse: false });
         return state;
       },
       plannerList: async () => ({ available: poe2, folder: "C:/Users/you/Documents/My Games/Path of Exile 2/BuildPlanner", guides: [{ key: "k", name: "[1.0] Fubgun Ice Shot Deadeye", author: "Fubgun", variants: ["a", "b", "c", "d", "e", "f"], files: [1, 2, 3, 4, 5, 6], modified: 1 }] }),

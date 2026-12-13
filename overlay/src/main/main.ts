@@ -755,6 +755,10 @@ function registerIpc(): void {
     character.setDpsFocus({ mode: f.mode === "skill" ? "skill" : "full", ...(skill ? { skill } : {}) });
     return fullState();
   });
+  handleSettings("settings:engine-preview", async (on: unknown) => {
+    character.setEnginePreview(on === true);
+    return fullState();
+  });
   handleSettings("settings:engine-check", async () => {
     await character.checkEngineNow();
     return fullState();

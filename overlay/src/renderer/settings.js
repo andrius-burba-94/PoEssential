@@ -542,7 +542,8 @@ function renderDps(c) {
   const whose = c.comparing.kind === "guide" ? "the guide build" : "your character";
   $("dps-note").textContent =
     d.mode === "full"
-      ? `DPS changes add up every skill ${whose} uses (Path of Building's Full DPS), including ones you don't use at the same time.`
+      ? `DPS changes add up every skill ${whose} uses (Path of Building's Full DPS), including ones you don't use at the same time.` +
+        (d.skipped?.length ? ` Left out: ${d.skipped.join(", ")} (Path of Building can't calculate ${d.skipped.length > 1 ? "them" : "it"} yet).` : "")
       : !d.skill
         ? "Pick the skill whose DPS item comparisons show."
         : d.found === false
@@ -571,6 +572,18 @@ function renderEngine(c) {
   const note = $("engine-note");
   note.hidden = !notes.length;
   note.textContent = notes.join(" ");
+  // The preview: PoB's development branch at a commit PoEssential checked, while a game update
+  // waits for PoB's next release. Shown only while there is one (or it's on).
+  const p = m.preview;
+  $("engine-preview-row").hidden = own || !p;
+  if (p) {
+    $("engine-preview").checked = p.on;
+    const when = p.approvedAt ? ` from ${new Date(p.approvedAt).toLocaleDateString()}` : "";
+    $("engine-preview-hint").textContent =
+      `Path of Building's development version${when}: it has newer game data (skills, items) that isn't in a release yet. ` +
+      "PoEssential checks it before offering it, but it may still have bugs. Once the next release is out, PoEssential uses that instead." +
+      (p.on && !p.inUse ? " Switching to it…" : "");
+  }
   $("engine-own").checked = own;
   $("engine-own-hint").textContent =
     own && !c.install
@@ -1443,6 +1456,9 @@ $("dps-skill").addEventListener("click", async () => render(await api.setDps({ m
 $("dps-pick").addEventListener("change", async (e) => render(await api.setDps({ mode: "skill", skill: e.target.value })));
 $("cmp-character").addEventListener("click", async () => render(await api.setCompareWith("character")));
 $("cmp-guide").addEventListener("click", async () => render(await api.setCompareWith("guide")));
+$("engine-preview").addEventListener("change", async (e) => {
+  render(await api.setEnginePreview(e.target.checked));
+});
 $("engine-own").addEventListener("change", async (e) => {
   render(await api.setEngineSource(e.target.checked ? "install" : "managed"));
 });

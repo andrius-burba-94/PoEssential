@@ -355,5 +355,7 @@ export interface PobDps {
   mainSkill?: string;
   /** The active skills of the build's enabled skill groups, in PoB's order. */
   skills?: string[];
+  /** Full DPS: skills left out because PoB's numbers for them aren't finite. */
+  skipped?: string[];
   stats?: PobStats;
 }

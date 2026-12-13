@@ -48,6 +48,8 @@ export interface Settings {
   pobEngine?: "managed" | "install";
   /** What item comparisons count as DPS: every skill (default) or one skill, by name. */
   pobDps?: { mode: "full" | "skill"; skill?: string };
+  /** With the managed engine: use the preview (PoB's development branch) when there is one. */
+  pobPreview?: boolean;
   /** Loot filter generator options and the last file written. */
   lootFilter?: { folder?: string; base?: string; style?: string; fromGuide?: boolean; fromCharacter?: boolean; tiers?: 0 | 1 | 2; lastFile?: string; lastAt?: string };
   /** When the installer's choices file that was last applied was written (see applyInstallerChoices). */
@@ -182,6 +184,7 @@ export function validateSettings(raw: unknown): Settings {
     const skill = str(r.pobDps.skill, 100);
     s.pobDps = { mode: r.pobDps.mode, ...(skill ? { skill } : {}) };
   }
+  if (r.pobPreview === true) s.pobPreview = true;
   if (r.pobCompare === "auto" || r.pobCompare === "character" || r.pobCompare === "guide") s.pobCompare = r.pobCompare;
   if (isObj(r.lootFilter)) {
     const l = r.lootFilter;
