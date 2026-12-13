@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { compareVersions, mergeLists, validList, verifySignedList, type EngineList } from "./engineList.js";
-import { ensureTrees, installEngine, latestTrees, matchesSha1, needed, parseManifest, sourceUrl, treesInBuild, treeVersionsFrom } from "./managed.js";
+import { compareVersions, mergeLists, pickPreview, validList, verifySignedList, type EngineList } from "./engineList.js";
+import { EngineManager } from "./engineManager.js";
+import { ensureTrees, installEngine, previewDirName, latestTrees, matchesSha1, needed, parseManifest, sourceUrl, treesInBuild, treeVersionsFrom } from "./managed.js";
 import { luaLiteral } from "./luaHost.js";
 
 const sha1 = (s: string | Buffer) => createHash("sha1").update(s).digest("hex");
@@ -81,6 +82,18 @@ test("approved versions: bad entries dropped, newest first", () => {
   assert.equal(validList({ schema: 2, engines: [] }), undefined);
 });
 
+test("a preview entry: checked, and the newest one wins", () => {
+  const p = { base: "0.25.0", commit: "c".repeat(40), manifestSha256: "d".repeat(64), approvedAt: "2026-12-13T00:00:00Z" };
+  const l = validList({ schema: 1, engines: [], preview: p });
+  assert.deepEqual(l?.preview, p);
+  // Bad commits or hashes drop the preview, not the list.
+  assert.equal(validList({ schema: 1, engines: [], preview: { ...p, commit: "dev" } })?.preview, undefined);
+  assert.equal(validList({ schema: 1, engines: [], preview: { ...p, manifestSha256: "x" } })?.preview, undefined);
+  const older = validList({ schema: 1, engines: [], preview: { ...p, commit: "e".repeat(40), approvedAt: "2026-12-12T00:00:00Z" } });
+  assert.equal(pickPreview(older, l)?.commit, p.commit);
+  assert.equal(pickPreview(undefined, undefined), undefined);
+});
+
 /** A fake raw.githubusercontent.com serving one PoB tag. */
 function fakeRepo(files: Record<string, string>, tag = "v9.9.9") {
   const entries = Object.entries(files).map(([path, body]) => {
@@ -142,4 +155,109 @@ test("an update copies unchanged files from the previous version", async () => {
 
 test("luaLiteral still round-trips (bridge arguments)", () => {
   assert.equal(luaLiteral("x]"), "[=[\nx]]=]");
+});
+
+const COMMIT = "f".repeat(40);
+
+/** PoB's development branch at COMMIT (files at raw/<commit>/…) with a manifest made for it (version = base). */
+function fakePreview(files: Record<string, string>, base = "1.0.0") {
+  const entries = Object.entries(files).map(([path, body]) => {
+    const [part, name] = path.startsWith("runtime/") ? ["runtime", path.slice(8)] : ["program", path.slice(4)];
+    return `<File name="${name}" part="${part}" sha1="${sha1(body)}" />`;
+  });
+  const manifest = Buffer.from(`<PoBVersion><Version number="${base}" />\n${entries.join("\n")}\n</PoBVersion>`);
+  return { manifest, files, preview: { base, commit: COMMIT, manifestSha256: sha256(manifest), approvedAt: "2026-12-13T00:00:00Z" } };
+}
+
+/** One fetch for several fake tags/commits, plus a GitHub API that knows no releases. */
+function fakeGitHub(repos: { ref: string; served: Record<string, string | Buffer> }[]) {
+  const hits: string[] = [];
+  const fetchFn = (async (url: string) => {
+    const u = decodeURIComponent(String(url));
+    hits.push(u);
+    for (const r of repos) {
+      const prefix = `https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding/${r.ref}/`;
+      if (u.startsWith(prefix)) {
+        const body = r.served[u.slice(prefix.length)];
+        return body === undefined ? new Response("nope", { status: 404 }) : new Response(body);
+      }
+    }
+    return new Response("nope", { status: 404 });
+  }) as typeof fetch;
+  return { fetchFn, hits };
+}
+
+test("installs a preview: files from the commit, checked against the manifest made for it", async () => {
+  const p = fakePreview({ ...REPO, "src/Launch.lua": "-- launch (dev)\n" });
+  const gh = fakeGitHub([{ ref: COMMIT, served: p.files }]);
+  const enginesDir = mkdtempSync(join(tmpdir(), "eng-"));
+  const entry = { pob: p.preview.base, tag: COMMIT, manifestSha256: p.preview.manifestSha256 };
+  const dir = await installEngine({ entry, enginesDir, fetch: gh.fetchFn, preview: { commit: COMMIT, manifest: async () => p.manifest } });
+  assert.equal(dir, join(enginesDir, previewDirName(COMMIT)));
+  assert.equal(readFileSync(join(dir, "Launch.lua"), "utf8"), "-- launch (dev)\n");
+  assert.equal(JSON.parse(readFileSync(join(dir, "engine.json"), "utf8")).preview, COMMIT);
+  // Not the pinned manifest: refused.
+  await assert.rejects(
+    installEngine({ entry, enginesDir: mkdtempSync(join(tmpdir(), "eng-")), fetch: gh.fetchFn, preview: { commit: COMMIT, manifest: async () => Buffer.from("<PoBVersion/>") } }),
+    /doesn't match the approved one/,
+  );
+});
+
+test("the preview runs only when wanted, and only until a newer release is approved", async () => {
+  const release = fakeRepo(REPO, "v1.0.0");
+  const p = fakePreview({ ...REPO, "src/Launch.lua": "-- launch (dev)\n" }, "1.0.0");
+  const gh = fakeGitHub([
+    { ref: "v1.0.0", served: release.served },
+    { ref: COMMIT, served: p.files },
+  ]);
+  const enginesDir = mkdtempSync(join(tmpdir(), "eng-"));
+  const listPath = join(enginesDir, "..", `list-${Date.now()}-${Math.random()}.json`);
+  const writeList = (engines: unknown[]) => writeFileSync(listPath, JSON.stringify({ schema: 1, updatedAt: "", engines, preview: p.preview }));
+  writeList([release.entry]);
+  const previewManifest = join(enginesDir, "..", `preview-${Date.now()}-${Math.random()}.xml`);
+  writeFileSync(previewManifest, p.manifest);
+  let wanted = false;
+  const switched: string[] = [];
+  const make = () =>
+    new EngineManager({
+      enginesDir,
+      builtinListPath: listPath,
+      builtinPreviewPath: previewManifest,
+      fetch: gh.fetchFn,
+      previewWanted: () => wanted,
+      log: () => undefined,
+      onChange: () => undefined,
+      onSwitch: (_dir, version) => switched.push(version),
+      smokeTest: async () => undefined,
+    });
+  const m = make();
+  await m.check();
+  assert.deepEqual(m.current(), { dir: join(enginesDir, "1.0.0"), version: "1.0.0", preview: false });
+  assert.deepEqual(m.state().preview, { base: "1.0.0", commit: COMMIT, approvedAt: p.preview.approvedAt, on: false, inUse: false });
+
+  wanted = true;
+  await m.reconsider();
+  assert.equal(m.current()?.preview, true);
+  assert.equal(m.current()?.version, `1.0.0 preview (${COMMIT.slice(0, 7)})`);
+  assert.equal(readFileSync(join(m.current()!.dir, "Launch.lua"), "utf8"), "-- launch (dev)\n");
+  // On the next start, the installed preview is used straight away.
+  assert.equal(make().current()?.preview, true);
+
+  // Turned off: back to the release, which is still there (nothing downloaded).
+  wanted = false;
+  const before = gh.hits.length;
+  await m.reconsider();
+  assert.deepEqual(m.current(), { dir: join(enginesDir, "1.0.0"), version: "1.0.0", preview: false });
+  assert.equal(gh.hits.filter((u) => u.includes("raw.githubusercontent")).length, gh.hits.slice(0, before).filter((u) => u.includes("raw.githubusercontent")).length);
+
+  // A newer release replaces the preview even when it's wanted.
+  wanted = true;
+  const newer = fakeRepo(REPO, "v1.1.0");
+  const gh2 = fakeGitHub([{ ref: "v1.1.0", served: newer.served }]);
+  writeList([newer.entry, release.entry]);
+  const m2 = new EngineManager({ enginesDir, builtinListPath: listPath, builtinPreviewPath: previewManifest, fetch: gh2.fetchFn, previewWanted: () => wanted, log: () => undefined, onChange: () => undefined, onSwitch: () => undefined, smokeTest: async () => undefined });
+  await m2.check();
+  assert.equal(m2.current()?.version, "1.1.0");
+  assert.equal(m2.state().preview, undefined);
+  assert.deepEqual(switched, ["1.0.0", `1.0.0 preview (${COMMIT.slice(0, 7)})`, "1.0.0"]);
 });

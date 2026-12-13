@@ -1,6 +1,7 @@
 import { app } from "electron";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { game } from "./game.js";
@@ -12,6 +13,7 @@ import type { EngineEntry } from "./pob/engineList.js";
  * Approval test for a Path of Building release (run by CI, see .github/workflows/pob-engine.yml):
  *
  *   electron . --engine-check [v2.70.0] [--out result.json] [--fixtures dir] [--items dir]
+ *   electron . --engine-check <commit> --preview <manifest.xml>   (a preview, scripts/engine-preview.mjs)
  *
  * Installs the release exactly as players get it (managed.ts), then loads real builds and
  * compares real items through the bridge. Passing means the bridge works with that PoB version
@@ -34,22 +36,31 @@ export async function runEngineCheck(argv: string[], log: (event: string, detail
   let engine: PobEngine | undefined;
   try {
     let tag = opt("--engine-check");
+    const previewManifest = opt("--preview");
+    if (previewManifest && !/^[0-9a-f]{40}$/.test(tag ?? "")) throw new Error("--preview needs the full commit after --engine-check.");
     if (!tag) {
       const res = await fetch(`https://api.github.com/repos/${pobRepo()}/releases/latest`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "PoEssential CI" } });
       tag = ((await res.json()) as { tag_name?: string }).tag_name;
     }
-    if (!tag || !/^v?\d+(\.\d+)+$/.test(tag)) throw new Error(`No usable PoB release tag (${tag}).`);
-    const manifest = Buffer.from(await (await fetch(`https://raw.githubusercontent.com/${pobRepo()}/${tag}/manifest.xml`)).arrayBuffer());
+    if (!tag || (!previewManifest && !/^v?\d+(\.\d+)+$/.test(tag))) throw new Error(`No usable PoB release tag (${tag}).`);
+    const manifest = previewManifest
+      ? await readFile(previewManifest)
+      : Buffer.from(await (await fetch(`https://raw.githubusercontent.com/${pobRepo()}/${tag}/manifest.xml`)).arrayBuffer());
     const entry: EngineEntry = {
-      pob: tag.replace(/^v/, ""),
+      // A preview's manifest says the release it builds on, which is what PoB reports.
+      pob: previewManifest ? (/<Version\b[^>]*\bnumber="([^"]+)"/.exec(manifest.toString("utf8"))?.[1] ?? "") : tag.replace(/^v/, ""),
       tag,
       manifestSha256: createHash("sha256").update(manifest).digest("hex"),
       approvedAt: new Date().toISOString(),
     };
-    Object.assign(result, { entry });
+    Object.assign(result, { entry, ...(previewManifest ? { preview: tag } : {}) });
 
     const t0 = Date.now();
-    const dir = await installEngine({ entry, enginesDir: join(tmpdir(), `poessential-engine-check-${process.pid}`) });
+    const dir = await installEngine({
+      entry,
+      enginesDir: join(tmpdir(), `poessential-engine-check-${process.pid}`),
+      ...(previewManifest ? { preview: { commit: tag, manifest: async () => manifest } } : {}),
+    });
     checks.push({ name: "install", ok: true, detail: { ms: Date.now() - t0, dir } });
 
     engine = new PobEngine(dir, log, () => undefined, (xml) => ensureTrees(dir, xml).then(() => undefined));
