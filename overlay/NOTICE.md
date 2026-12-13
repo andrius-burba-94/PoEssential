@@ -21,7 +21,8 @@ Font License, Version 1.1. The licence text is in `src/renderer/fonts/OFL.txt`.
 
 `resources/filters/` and `resources/filters-poe2/` (with one subfolder per colour style) hold NeverSink's filters
 (https://github.com/NeverSinkDev/NeverSink-Filter and NeverSink-Filter-for-PoE2), MIT License. The licence text is next to them
-in `NeverSink-LICENSE.txt`.
+in `NeverSink-LICENSE.txt`. The PoE2 files are NeverSink's filter as FilterBlade (https://www.filterblade.xyz) builds it, with
+the colours of NeverSink's style presets (see `scripts/build-poe2-filters.mjs`).
 
 ## Electron and Chromium
 

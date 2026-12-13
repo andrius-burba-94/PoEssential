@@ -2,7 +2,20 @@ import { app } from "electron";
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { filterBaseList, gameData } from "@poe-build-checker/importer";
-import { bundledFilterPath, FILTER_MARKER, FILTER_STYLES, filterStyle, planFilter, renderFilter, type FilterPlan, type FilterSources } from "./lootFilter.js";
+import {
+  BUNDLED_FILTERS,
+  bundledFilterPath,
+  FILTER_MARKER,
+  FILTER_STYLES,
+  filterStyle,
+  gameColourName,
+  highlightColour,
+  MAX_TIERS,
+  planFilter,
+  renderFilter,
+  type FilterPlan,
+  type FilterSources,
+} from "./lootFilter.js";
 import { game } from "./game.js";
 import { paths } from "./paths.js";
 import { localFolder, type SettingsStore } from "./store.js";
@@ -12,13 +25,9 @@ export const OUTPUT_FILE = "PoEssential.filter";
 const COPY_MARKER = "# Copied by PoEssential";
 
 /** NeverSink's filters bundled with the app (MIT, see NeverSink-LICENSE.txt in resources/filters and resources/filters-poe2). */
-const BUNDLED_VERSION = { poe1: "NeverSink's filter 8.21.2", poe2: "NeverSink's filter for PoE2 1.0.0a" } as const;
-/** Same ids and file names for both games; each game's files are in its own folder (paths.filtersDir). */
-export const BUNDLED = [
-  { id: "neversink-1", label: "NeverSink's filter: Regular", file: "NeverSink-1-REGULAR.filter", copyAs: "PoEssential base - NeverSink Regular.filter" },
-  { id: "neversink-2", label: "NeverSink's filter: Semi-strict", file: "NeverSink-2-SEMI-STRICT.filter", copyAs: "PoEssential base - NeverSink Semi-strict.filter" },
-  { id: "neversink-3", label: "NeverSink's filter: Strict", file: "NeverSink-3-STRICT.filter", copyAs: "PoEssential base - NeverSink Strict.filter" },
-] as const;
+const BUNDLED_VERSION = { poe1: "NeverSink's filter 8.21.2", poe2: "NeverSink's filter for PoE2 1.0.0a (FilterBlade build 2026.347)" } as const;
+/** Area level where maps start: from here the base filters hide more, and our levelling blocks stop. */
+const MAPS_AREA_LEVEL = { poe1: 68, poe2: 65 } as const;
 
 export interface LootFilterOptions {
   folder?: string;
@@ -28,7 +37,9 @@ export interface LootFilterOptions {
   style: string;
   fromGuide: boolean;
   fromCharacter: boolean;
-  tiers: 0 | 1 | 2;
+  tiers: 0 | 1 | 2 | 3;
+  /** Highlight colour for build items, "#rrggbb". */
+  colour: string;
 }
 
 export interface LootFilterState {
@@ -41,6 +52,9 @@ export interface LootFilterState {
   /** The colour styles this game bundles (only "default" when there's no choice). */
   styles: { id: string; label: string }[];
   options: LootFilterOptions;
+  /** The game colour the beam and minimap icon get for options.colour (they only take a name). */
+  colourName: string;
+  maxTiers: number;
   plan: FilterPlan;
   sourceLabel: string;
   lastFile?: string;
@@ -85,11 +99,13 @@ export class LootFilters {
     const s = this.store.get().lootFilter ?? {};
     return {
       ...(s.folder ? { folder: s.folder } : {}),
-      base: s.base ?? "neversink-2",
+      // A strictness only the other game bundles (Soft, Very strict... are PoE2 only) falls back to Semi-strict.
+      base: s.base && (!/^neversink-\d$/.test(s.base) || BUNDLED_FILTERS[game().id].some((b) => b.id === s.base)) ? s.base : "neversink-2",
       style: filterStyle(game().id, s.style),
       fromGuide: s.fromGuide ?? true,
       fromCharacter: s.fromCharacter ?? false,
-      tiers: s.tiers ?? 1,
+      tiers: s.tiers ?? 2,
+      colour: highlightColour(s.colour),
     };
   }
 
@@ -105,7 +121,8 @@ export class LootFilters {
     if (typeof r.style === "string" && FILTER_STYLES[game().id].some((st) => st.id === r.style)) next.style = r.style;
     if (typeof r.fromGuide === "boolean") next.fromGuide = r.fromGuide;
     if (typeof r.fromCharacter === "boolean") next.fromCharacter = r.fromCharacter;
-    if (r.tiers === 0 || r.tiers === 1 || r.tiers === 2) next.tiers = r.tiers;
+    if (typeof r.tiers === "number" && Number.isInteger(r.tiers) && r.tiers >= 0 && r.tiers <= MAX_TIERS) next.tiers = r.tiers as LootFilterOptions["tiers"];
+    if (typeof r.colour === "string" && /^#[0-9a-f]{6}$/i.test(r.colour)) next.colour = r.colour.toLowerCase();
     this.store.update({ lootFilter: next });
     this.message = undefined;
   }
@@ -153,9 +170,11 @@ export class LootFilters {
       folder,
       folderLooksRight: existsSync(join(folder, CONFIG_FILE())),
       files,
-      bundled: BUNDLED.map(({ id, label: l }) => ({ id, label: l })),
+      bundled: BUNDLED_FILTERS[game().id].map(({ id, label: l }) => ({ id, label: l })),
       styles: FILTER_STYLES[game().id].map(({ id, label: l }) => ({ id, label: l })),
       options: o,
+      colourName: gameColourName(o.colour),
+      maxTiers: MAX_TIERS,
       plan,
       sourceLabel: label,
       ...(s.lastFile ? { lastFile: s.lastFile } : {}),
@@ -176,7 +195,7 @@ export class LootFilters {
     if (!plan.exact.length && !plan.uniques.length) return fail("Nothing to highlight yet: import a guide or add a character, and pick what to use.");
 
     let importFile: string;
-    const bundled = BUNDLED.find((b) => b.id === o.base);
+    const bundled = BUNDLED_FILTERS[game().id].find((b) => b.id === o.base);
     // PoE2: one self-contained file (our blocks + a copy of the base filter), no Import.
     const inlineBase = game().id === "poe2";
     let inline: { name: string; text: string } | undefined;
@@ -205,7 +224,7 @@ export class LootFilters {
       const at = new Date();
       writeAtomic(
         out,
-        renderFilter(plan, { source: label, ...(inline ? { inline } : { importFile }), generatedAt: at.toLocaleString(), tiers: o.tiers }),
+        renderFilter(plan, { source: label, ...(inline ? { inline } : { importFile }), generatedAt: at.toLocaleString(), tiers: o.tiers, colour: o.colour, endgameAreaLevel: MAPS_AREA_LEVEL[game().id] }),
       );
       this.store.update({ lootFilter: { ...(this.store.get().lootFilter ?? {}), lastFile: out, lastAt: at.toISOString() } });
       const again = inline ? " Make it again after your base filter changes too: it holds a copy of it." : "";

@@ -1389,6 +1389,12 @@ function renderLootFilter(s) {
     b.setAttribute("aria-checked", String(on));
     b.tabIndex = on ? 0 : -1;
   }
+  // The example matches the game: PoE2's bases, PoE1's.
+  $("filter-tiers-hint").textContent =
+    gameInfo.id === "poe2"
+      ? "Same item type and defence, a level step up or down: e.g. Silk Robe next to Bone Raiment and Keth Raiment. Runeforged bases only sit next to Runeforged ones. Rings, amulets and belts only use the exact base."
+      : "Same item type and defence, a level step up or down: e.g. Vaal Regalia next to Widowsilk Robe and Arcane Vestment. Rings, amulets and belts only use the exact base.";
+  showFilterColour(o.colour, s.colourName);
   // Base filter: NeverSink's (included) and the player's own filters in PoE's folder.
   const sel = $("filter-base");
   const opt = (value, label) => {
@@ -1438,7 +1444,23 @@ function renderLootFilter(s) {
   st.className = `status ${s.message?.tone ?? ""}`;
 }
 
+/** Shows the highlight colour: the picker, the sample labels and chips, and the beam's game colour. */
+function showFilterColour(hex, name) {
+  const view = $("view-filter");
+  const h = /^#[0-9a-f]{6}$/i.test(hex ?? "") ? hex : "#00dcdc";
+  if ($("filter-colour").value.toLowerCase() !== h.toLowerCase()) $("filter-colour").value = h;
+  view.style.setProperty("--hl-r", String(parseInt(h.slice(1, 3), 16)));
+  view.style.setProperty("--hl-g", String(parseInt(h.slice(3, 5), 16)));
+  view.style.setProperty("--hl-b", String(parseInt(h.slice(5, 7), 16)));
+  if (name) $("filter-colour-name").textContent = name;
+  $("filter-colour-reset").hidden = h.toLowerCase() === "#00dcdc";
+}
+
 const setFilter = async (patch) => renderLootFilter(await api.setFilterOptions(patch));
+// While dragging in the picker: only the samples follow; the choice is saved when it closes.
+$("filter-colour").addEventListener("input", (e) => showFilterColour(e.target.value));
+$("filter-colour").addEventListener("change", (e) => void setFilter({ colour: e.target.value }));
+$("filter-colour-reset").addEventListener("click", () => void setFilter({ colour: "#00dcdc" }));
 $("filter-guide").addEventListener("change", (e) => void setFilter({ fromGuide: e.target.checked }));
 $("filter-char").addEventListener("change", (e) => void setFilter({ fromCharacter: e.target.checked }));
 $("filter-base").addEventListener("change", (e) => void setFilter({ base: e.target.value }));

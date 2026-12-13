@@ -51,7 +51,7 @@ export interface Settings {
   /** With the managed engine: use the preview (PoB's development branch) when there is one. */
   pobPreview?: boolean;
   /** Loot filter generator options and the last file written. */
-  lootFilter?: { folder?: string; base?: string; style?: string; fromGuide?: boolean; fromCharacter?: boolean; tiers?: 0 | 1 | 2; lastFile?: string; lastAt?: string };
+  lootFilter?: { folder?: string; base?: string; style?: string; fromGuide?: boolean; fromCharacter?: boolean; tiers?: 0 | 1 | 2 | 3; colour?: string; lastFile?: string; lastAt?: string };
   /** When the installer's choices file that was last applied was written (see applyInstallerChoices). */
   installerChoicesAt?: number;
   /** The guide before the last import, so an import can be undone. */
@@ -197,7 +197,8 @@ export function validateSettings(raw: unknown): Settings {
     if (style && /^[a-z]+$/.test(style)) lf.style = style;
     if (typeof l.fromGuide === "boolean") lf.fromGuide = l.fromGuide;
     if (typeof l.fromCharacter === "boolean") lf.fromCharacter = l.fromCharacter;
-    if (l.tiers === 0 || l.tiers === 1 || l.tiers === 2) lf.tiers = l.tiers;
+    if (l.tiers === 0 || l.tiers === 1 || l.tiers === 2 || l.tiers === 3) lf.tiers = l.tiers;
+    if (typeof l.colour === "string" && /^#[0-9a-f]{6}$/i.test(l.colour)) lf.colour = l.colour.toLowerCase();
     const lastFile = str(l.lastFile, 1000);
     if (lastFile) lf.lastFile = lastFile;
     const lastAt = str(l.lastAt, 40);

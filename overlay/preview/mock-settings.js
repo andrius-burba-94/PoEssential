@@ -161,18 +161,30 @@
       : { id: "poe1", name: "Path of Exile", short: "PoE1", pob: "Path of Building Community", filterFolder: "Path of Exile", other: "Path of Exile 2" },
   };
   const same = async () => state;
-  const filterOptions = { fromGuide: true, fromCharacter: false, tiers: 1, base: "neversink-2", style: "default" };
+  const filterOptions = { fromGuide: true, fromCharacter: false, tiers: 2, base: "neversink-2", style: "default", colour: "#00dcdc" };
+  // A rough stand-in for gameColourName (lootFilter.ts): hue buckets are enough for the preview.
+  const colourName = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    if (max - min < 40) return max > 200 ? "White" : "Grey";
+    const h = (max === r ? ((g - b) / (max - min)) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4) * 60;
+    const hue = (h + 360) % 360;
+    return hue < 20 ? "Red" : hue < 45 ? "Orange" : hue < 70 ? "Yellow" : hue < 160 ? "Green" : hue < 200 ? "Cyan" : hue < 255 ? "Blue" : hue < 300 ? "Purple" : hue < 340 ? "Pink" : "Red";
+  };
+  const strictness = ["Soft", "Regular", "Semi-strict", "Strict", "Very strict", "Uber strict", "Uber plus strict"];
   const filterStyles = poe2
     ? ["Default", "Aura", "Cobalt", "Dark mode", "Mythic", "Nebula", "Sunprism", "Vaal", "Zen"].map((label) => ({ id: label.toLowerCase().replace(" ", ""), label }))
     : [{ id: "default", label: "Default" }];
   const filterMock = () => ({
     options: { ...filterOptions },
-    bundled: [1, 2, 3].map((n) => ({ id: `neversink-${n}`, label: `NeverSink's filter: ${["Regular", "Semi-strict", "Strict"][n - 1]}` })),
+    colourName: colourName(filterOptions.colour),
+    maxTiers: 3,
+    bundled: (poe2 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3]).map((n) => ({ id: `neversink-${n}`, label: `NeverSink's filter: ${strictness[n]}` })),
     styles: filterStyles,
     files: ["My FilterBlade.filter"],
     folderLooksRight: true,
     folder: `C:/Users/you/Documents/My Games/Path of Exile${poe2 ? " 2" : ""}`,
-    plan: { uniques: [{ name: "The Covenant", base: "Altar Robe" }], exact: ["Dualstring Bow", "Feathered Tiara"], similar: ["Recurve Bow"], unknown: [] },
+    plan: { uniques: [{ name: "The Covenant", base: "Altar Robe" }], exact: ["Dualstring Bow", "Feathered Tiara"], similar: filterOptions.tiers ? ["Recurve Bow", "Shortbow", "Silk Robe", "Keth Raiment"].slice(0, filterOptions.tiers + 1) : [], unknown: [] },
     sourceLabel: "the guide's gear",
   });
   const editorSlots = slots.slice(0, 15).map((s) => ({ slot: s.slot, status: "guide", target: { baseTypes: [], stats: [], niceAtLeast: 0 }, guideItem: s.item }));

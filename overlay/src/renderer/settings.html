@@ -80,7 +80,7 @@
     <section id="view-filter" class="view filter-view" aria-labelledby="filter-h" hidden>
       <div class="view-head">
         <h2 id="filter-h">Loot filter</h2>
-        <p class="hint">Highlights the bases and uniques your build uses, on top of a normal filter that handles everything else. Build items get a cyan border, beam and minimap icon.</p>
+        <p class="hint">Highlights the bases and uniques your build uses, on top of a normal filter that handles everything else at its own strictness. Build items always show, even where that filter would hide them, with a border, beam and minimap icon in your colour.</p>
       </div>
       <div class="filter-cols">
         <div class="col">
@@ -93,8 +93,20 @@
               <button class="seg-btn" type="button" role="radio" data-tiers="0">No</button>
               <button class="seg-btn" type="button" role="radio" data-tiers="1">1 tier above and below</button>
               <button class="seg-btn" type="button" role="radio" data-tiers="2">2 tiers</button>
+              <button class="seg-btn" type="button" role="radio" data-tiers="3">3 tiers</button>
             </div>
-            <p class="hint">Same item type and defence, a level step up or down: e.g. Vaal Regalia next to Widowsilk Robe and Arcane Vestment. Rings, amulets and belts only use the exact base.</p>
+            <p id="filter-tiers-hint" class="hint">Same item type and defence, a level step up or down: e.g. Vaal Regalia next to Widowsilk Robe and Arcane Vestment. Rings, amulets and belts only use the exact base.</p>
+            <label for="filter-colour" class="sub-title gap-top">Highlight colour</label>
+            <div class="filter-colour-row">
+              <input id="filter-colour" type="color" value="#00dcdc" aria-describedby="filter-colour-hint">
+              <div class="fl-samples" aria-hidden="true">
+                <span id="fl-sample-exact" class="fl-sample rare">Build base</span>
+                <span id="fl-sample-similar" class="fl-sample rare">Similar base</span>
+                <span id="fl-sample-normal" class="fl-sample">Build base</span>
+              </div>
+              <button id="filter-colour-reset" class="btn ghost" type="button">Reset</button>
+            </div>
+            <p id="filter-colour-hint" class="hint">Border and background take this colour. Beams and minimap icons only come in the game's own colours: they use <strong id="filter-colour-name">Cyan</strong>, the closest one.</p>
           </section>
           <section class="panel plate" aria-labelledby="filter-base-h">
             <h3 id="filter-base-h" class="panel-h">On top of</h3>

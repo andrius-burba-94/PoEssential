@@ -618,9 +618,19 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 .fp-title { margin: 0 0 4px; font-size: 14px; color: var(--note); }
 .fp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .fp-chip { padding: 2px 8px; font-size: 13px; background: #0b0907; border: 1px solid #3d3427; color: var(--text); }
-.fp-chip.exact { border-color: rgb(0 220 220 / 0.85); }
-.fp-chip.similar { border-color: rgb(0 170 170 / 0.55); color: var(--note); }
-.fp-chip.unique { border-color: rgb(0 220 220 / 0.85); color: #e0a35e; }
+/* --hl-r/g/b: the highlight colour, set by settings.js (default cyan) */
+.filter-view { --hl-r: 0; --hl-g: 220; --hl-b: 220; }
+.fp-chip.exact { border-color: rgb(var(--hl-r) var(--hl-g) var(--hl-b) / 0.85); }
+.fp-chip.similar { border-color: rgb(var(--hl-r) var(--hl-g) var(--hl-b) / 0.5); color: var(--note); }
+.fp-chip.unique { border-color: rgb(var(--hl-r) var(--hl-g) var(--hl-b) / 0.85); color: #e0a35e; }
+.filter-colour-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.filter-colour-row input[type="color"] { width: 44px; height: 32px; padding: 2px; background: #0b0907; border: 1px solid #3d3427; cursor: pointer; }
+.filter-colour-row input[type="color"]:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
+/* Roughly how the labels look in game: rare text on a dark tint of the colour, with its border */
+.fl-samples { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.fl-sample { padding: 3px 8px; font-size: 13px; color: #c8c8c8; border: 2px solid rgb(var(--hl-r) var(--hl-g) var(--hl-b)); background: rgb(calc(var(--hl-r) * 0.13) calc(var(--hl-g) * 0.13) calc(var(--hl-b) * 0.13)); }
+.fl-sample.rare { color: #ffff77; background: rgb(calc(var(--hl-r) * 0.2) calc(var(--hl-g) * 0.2) calc(var(--hl-b) * 0.2)); }
+#fl-sample-similar { border-color: rgb(var(--hl-r) var(--hl-g) var(--hl-b) / 0.67); background: rgb(calc(var(--hl-r) * 0.1) calc(var(--hl-g) * 0.1) calc(var(--hl-b) * 0.1)); }
 @media (max-width: 860px) { .filter-cols { grid-template-columns: 1fr; } }
 
 /* start screen */
