@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { encodeBuildCode, equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFile, setGame, guideFromBuildFiles, guideToPobXml, parseBuildXml, repairGuideXml } from "../src/index.js";
-import { formatMod, maxrollFromPlannerHtml } from "../src/guides/maxroll.js";
+import { attributePicks, formatMod, maxrollFromPlannerHtml, nodeList } from "../src/guides/maxroll.js";
+import { resolveAttributes } from "../src/guides/toPob.js";
 import { mobalyticsFromHtml } from "../src/guides/mobalytics.js";
 import { embeddedJson } from "../src/guides/pageData.js";
 import { gemSlug, guideData, nameFromSlug } from "../src/guides/data.js";
@@ -245,6 +246,54 @@ describe("guide imports (PoE2)", () => {
     expect(v.items[0]).toMatchObject({ slot: "Ring 1", base: "Gold Ring", name: "Doom Loop", explicits: ["+55 to maximum Life"], itemLevel: 81 });
     expect(v.items[1]).toMatchObject({ slot: "Belt", rarity: "UNIQUE", name: "Headhunter" });
     expect(v.skills[0]!.gems[0]).toEqual({ ref: "Metadata/Items/Gems/SkillGemIceShot", level: 19 });
+  });
+
+  it("imports every profile of a 2026 Maxroll planner, named by profile and step", () => {
+    const { evasion11, criticals13 } = guideData().passiveIds;
+    const profile = (name: string, steps: string[], history: unknown[]) => ({
+      name,
+      class: "DexIntFourb",
+      passives: { variants: [{ name: "Tree", history }] },
+      equipment: { variants: [{ name: "Gear", items: {} }] },
+      skills: { steps: steps.map((s) => ({ name: s, skills: [{ gems: [{ id: "Metadata/Items/Gems/SkillGemIceShot" }] }] })) },
+    });
+    const data = { activeProfile: 1, items: {}, profiles: [profile("Campaign", ["Act 1", "Act 2"], [evasion11]), profile("Endgame", ["Endgame"], [{ add: [evasion11, criticals13] }])] };
+    const ctx = { state: { loaderData: { "poe2-planner-by-id": { profile: { name: "Monk", data: JSON.stringify(data) } } } } };
+    const g = maxrollFromPlannerHtml(`<script>window.__remixContext = ${JSON.stringify(ctx)};</script>`, "https://maxroll.gg/poe2/planner/abc");
+    expect(g.variants.map((v) => v.title)).toEqual(["Campaign · Act 1", "Campaign · Act 2", "Endgame"]);
+    expect(g.variants[2]!.passives).toEqual([evasion11, criticals13]);
+    // No ascendancy: the class comes from the game's class code.
+    expect(g.className).toBe("Monk");
+    expect(parseBuildXml(guideToPobXml(g)).meta.className).toBe("Monk");
+  });
+
+  it("follows a Maxroll passive history, removals included", () => {
+    expect(nodeList([1, 2, { id: 3, set: 2 }, { remove: [2, 3] }, 4, 2])).toEqual({ set1: [1, 4, 2], set2: [] });
+    // 2026 planners: steps of { add, remove }.
+    expect(nodeList([{ add: [1, 2, { id: 3, set: 2 }] }, { remove: [2] }, { add: [{ id: 5, set: 2 }], remove: [3] }])).toEqual({ set1: [1], set2: [5] });
+  });
+
+  it("reads Maxroll's attribute picks (0 Str, 1 Dex, 2 Int) for allocated passives", () => {
+    expect(attributePicks({ "10": 0, "11": 1, "12": 2, "13": 1, "99": 0 }, [10, 11, 12, 13])).toEqual({ str: [10], dex: [11, 13], int: [12] });
+    expect(attributePicks({ "99": 0 }, [10])).toBeUndefined();
+    expect(attributePicks(undefined, [10])).toBeUndefined();
+  });
+
+  it("fills attribute passives a variant leaves open from the nearest variant, then the class's attribute", () => {
+    const attr = new Set([1, 2, 3, 4]);
+    const res = resolveAttributes(
+      [
+        { nodes: [1, 2, 3, 50] }, // no picks: takes them from the next variant
+        { nodes: [1, 2, 3, 4], attributes: { str: [1, 2], dex: [], int: [3, 99] } }, // 99 isn't allocated, 4 is open
+      ],
+      attr,
+      "dex",
+    );
+    expect(res[0]).toEqual({ str: [1, 2], dex: [], int: [3] });
+    // 4 is picked nowhere: the class's main attribute.
+    expect(res[1]).toEqual({ str: [1, 2], dex: [4], int: [3] });
+    // No picks anywhere: the class's main attribute.
+    expect(resolveAttributes([{ nodes: [1, 2] }], attr, "dex")[0]).toEqual({ str: [], dex: [1, 2], int: [] });
   });
 
   it("imports a Maxroll guide link through its planner", async () => {
