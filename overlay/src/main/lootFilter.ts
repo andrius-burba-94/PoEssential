@@ -9,6 +9,7 @@
  * cyan, which no common filter uses).
  * Pure functions: no Electron, no file system (see lootFilterFiles.ts for writing).
  */
+import { restyleFilter, type StyleTable } from "./filterStyles.js";
 
 export interface BaseInfo {
   /** Item class, e.g. "Body Armour". */
@@ -50,9 +51,10 @@ const DEFENCE_TAGS = ["str_armour", "dex_armour", "int_armour", "str_dex_armour"
 const OFF_LADDER = ["atlas_base_type", "demigods"];
 
 /**
- * NeverSink's colour styles bundled with the app (the same presets FilterBlade offers). "default"
- * is the plain filter in the game's filters folder; every other style has a folder named after its
- * id, holding the same file names. CustomSounds isn't bundled: it needs sound files next to it.
+ * NeverSink's colour styles bundled with the app (the same presets FilterBlade offers). PoE1 has
+ * only the filters' own colours. PoE2 has a table per style in its filters folder
+ * (styles/<id>.json, see filterStyles.ts), applied to the strictness file when the filter is
+ * written. CustomSounds isn't bundled: it needs sound files next to it.
  */
 export const FILTER_STYLES: Record<"poe1" | "poe2", readonly { id: string; label: string }[]> = {
   poe1: [{ id: "default", label: "Default" }],
@@ -97,9 +99,20 @@ export function filterStyle(game: "poe1" | "poe2", saved?: string): string {
   return FILTER_STYLES[game].some((s) => s.id === saved) ? saved! : "default";
 }
 
-/** A bundled filter's path inside the game's filters folder, for a style from FILTER_STYLES. */
-export function bundledFilterPath(style: string, file: string): string {
-  return style === "default" ? file : `${style}/${file}`;
+/** NeverSink's strictness number for a bundled filter (0 Soft ... 6 Uber plus strict). */
+export function strictnessLevel(b: BundledFilter): number {
+  return Number(b.id.slice("neversink-".length));
+}
+
+/**
+ * A bundled filter's text in a style: `read` gets a file from the game's filters folder (a
+ * strictness file, or styles/<id>.json). Without a table for the style (PoE1), the file as it is.
+ */
+export function bundledFilterText(b: BundledFilter, style: string, read: (file: string) => string | undefined): string {
+  const text = read(b.file);
+  if (text === undefined) throw new Error(`${b.file} is missing`);
+  const table = read(`styles/${style}.json`);
+  return table === undefined ? text : restyleFilter(text, JSON.parse(table) as StyleTable, strictnessLevel(b));
 }
 
 /**

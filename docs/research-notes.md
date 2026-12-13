@@ -531,15 +531,21 @@ Launch-day audit (2026-12-11) of what 1.0 changed against every PoE2 source we u
   1.0.0 since app 0.6.4 and 1.0.0a since 0.6.10, with NeverSink's colour styles (all but
   CustomSounds, which needs sound files). FilterBlade serves 1.0.0a plus its own daily economy
   updates (version "1.0.0a.2026.346.5"), so a FilterBlade download is newer than what we bundle.
-- **Loot filter strictness (app 0.6.16):** NeverSink's GitHub files have the levelling hiders
+- **Loot filter strictness (app 0.6.16; styles applied in the app since 0.6.18):** NeverSink's GitHub files have the levelling hiders
   (`$type->leveling->progressivehide`) switched off at every strictness; FilterBlade's builds
   switch them on from Semi-strict (6 normal-item hiders) and Strict (6 more for magic). So with
   the GitHub files every strictness acted like Regular in the campaign. Since 0.6.16 the PoE2
-  filters come from FilterBlade's build 1.0.0a.2026.347.13 (all seven strictnesses, Sunprism),
-  restyled into every other style by `overlay/scripts/build-poe2-filters.mjs`, which takes each
-  block's look from NeverSink's style files (both list the same 547 blocks in the same order;
-  the Sunprism rebuild comes out byte-identical). To update: download the seven strictnesses
-  from FilterBlade in one style, clone NeverSink-Filter-for-PoE2, run the script, then
+  filters come from FilterBlade's build 1.0.0a.2026.347.13 (all seven strictnesses, Sunprism).
+  The app ships those seven files once, plus a table per colour style
+  (`resources/filters-poe2/styles/<id>.json`: each block's look, with the 59 blocks whose look
+  changes with strictness listed per strictness), and applies the style when it writes the
+  filter (`overlay/src/main/filterStyles.ts`). All NeverSink filters list the same 547 blocks in
+  the same order, so block k takes the style's look for block k. A full copy per style and
+  strictness would be 63 files and about 18 MB; this is 3 MB. `overlay/scripts/build-poe2-filters.mjs`
+  makes the tables and checks that every style and strictness comes out the same as taking the
+  looks straight from NeverSink's style file, and that Sunprism leaves the download unchanged.
+  To update: download the seven strictnesses from FilterBlade in one style, clone
+  NeverSink-Filter-for-PoE2, `npm run build` in `overlay/`, run the script, then
   `build-filter-bases.ts --game poe2`.
 - **Runeforged bases:** PoE2 1.0 adds Runeforged and Runemastered versions of most armour and
   some weapon bases (tag `runeforged`, with ward). The "similar bases" ladder keeps them apart
