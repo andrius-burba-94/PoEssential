@@ -76,7 +76,10 @@ picks the set (`treeToggle(id, set)`, `treeHover(id, set)`) with PoB's rules (a 
 crosses the other set's passives; keystones, jewel sockets and ascendancy passives take normal
 points), and PoB then calculates with that weapon set (`treeWeaponSet`), since a set's passives
 only count while it's in use. The comparison passes the other tree's sets too. Nothing is
-saved. Test it with real PoB: `--self-test --tree` (with `--character` / `--guide`).
+saved. While the app window is open, the tree the tab opens on is loaded ahead of time in the
+background (`warmUp`: after an import, a loadout or character change, or when the window opens),
+so the tab opens without the cold PoB start. Test it with real PoB: `--self-test --tree` (with
+`--character` / `--guide`; add `--tree-warm` to load it the warmed-up way).
 
 Files:
 - `pob/bridge.lua`: the headless bridge, adapted from PoB's MIT-licensed

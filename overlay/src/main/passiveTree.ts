@@ -8,6 +8,9 @@ import type { PobEngine, PobStats, TreeHover, TreeNode, TreeSpec } from "./pob/e
  *
  * One build is loaded for editing at a time (the last one asked for); the other side of a
  * comparison is a snapshot of its tree and stats.
+ *
+ * Starting PoB and reading a tree takes seconds the first time, so while the app window is
+ * open the tree the view will open on is loaded ahead of time, quietly (warmUp).
  */
 export type TreeSource = "guide" | "character";
 export const isTreeSource = (v: unknown): v is TreeSource => v === "guide" || v === "character";
@@ -36,6 +39,10 @@ export class PassiveTreeService {
   /** The build loaded for editing, and its tree as loaded. */
   private editing?: { source: TreeSource; hash: string; label: string; nodes: TreeNode[]; base: NonNullable<TreeView["base"]> };
   private idle?: NodeJS.Timeout;
+  /** Loads run one after another, so a warm-up and the view never load builds at the same time. */
+  private queue: Promise<unknown> = Promise.resolve();
+  /** The tree the view showed last (it opens on that one again). */
+  private lastSource?: TreeSource;
 
   constructor(
     private readonly character: Character,
@@ -43,13 +50,46 @@ export class PassiveTreeService {
   ) {}
 
   /** Which trees can be shown, for the view's source switch. */
-  sources(): { guide?: { label: string; hash: string }; character?: { label: string; hash: string }; pob: boolean } {
+  sources(): { guide?: { label: string; hash: string }; character?: { label: string; hash: string }; pob: boolean; warm: boolean } {
     const t = this.character.treeTargets();
     return {
       ...(t.guide ? { guide: { label: t.guide.label, hash: t.guide.hash } } : {}),
       ...(t.character ? { character: { label: t.character.label, hash: t.character.hash } } : {}),
       pob: !!this.character.pobDir(),
+      // PoB is already running (or starting) for the tree: no cold start to warn about.
+      warm: !!this.engine,
     };
+  }
+
+  /** The tree the view will open on: the one it showed last, else the character's, else the guide's. */
+  private firstSource(): TreeSource | undefined {
+    const t = this.character.treeTargets();
+    if (this.lastSource && t[this.lastSource]) return this.lastSource;
+    return t.character ? "character" : t.guide ? "guide" : undefined;
+  }
+
+  /** Nothing to warm up: that build is loaded already, or another build is being edited (its edits stay). */
+  private warmEnough(source: TreeSource): boolean {
+    if (!this.editing) return false;
+    return this.editing.source !== source || this.editing.hash === this.character.treeTargets()[source]?.hash;
+  }
+
+  /** Loads the tree the view will open on, in the background, so opening the view is quick. */
+  warmUp(): Promise<void> {
+    const source = this.firstSource();
+    if (!source || !this.character.pobDir() || this.warmEnough(source)) return Promise.resolve();
+    const t0 = Date.now();
+    return this.run(async () => {
+      if (this.warmEnough(source)) return; // the view loaded it meanwhile
+      const r = await this.loadNow(source);
+      this.log("tree-warmed", { source, ok: r.ok, ms: Date.now() - t0, ...(r.ok ? {} : { error: r.error }) });
+    });
+  }
+
+  private run<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(fn, fn);
+    this.queue = next.catch(() => undefined);
+    return next;
   }
 
   private getEngine(): PobEngine | undefined {
@@ -73,7 +113,12 @@ export class PassiveTreeService {
   }
 
   /** Loads a build's tree (and makes it the one edits apply to). Edits so far are kept when it's the same build. */
-  async load(source: TreeSource): Promise<TreeView> {
+  load(source: TreeSource): Promise<TreeView> {
+    this.lastSource = source;
+    return this.run(() => this.loadNow(source));
+  }
+
+  private async loadNow(source: TreeSource): Promise<TreeView> {
     const target: PobTarget | undefined = this.character.treeTargets()[source];
     if (!target) return { ok: false, error: source === "guide" ? "Import a guide first." : "Add your character first." };
     const engine = this.getEngine();

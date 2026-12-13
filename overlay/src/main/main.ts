@@ -136,6 +136,7 @@ function openSettings(view?: "start" | "targets"): void {
     settings.show();
     settings.focus();
     if (view) settings.webContents.send("settings:view", view);
+    scheduleTreeWarmUp();
     return;
   }
   pendingView = view;
@@ -167,6 +168,8 @@ function openSettings(view?: "start" | "targets"): void {
     return { action: "deny" };
   });
   settings.on("closed", () => (settings = null));
+  settings.on("focus", () => scheduleTreeWarmUp());
+  scheduleTreeWarmUp();
 }
 
 function fullState() {
@@ -1022,7 +1025,19 @@ async function treeSelfTest(shots: string): Promise<Record<string, unknown>> {
   const out: Record<string, unknown> = { sources: t.sources() };
   const t0 = Date.now();
   const src = t.sources().character ? "character" : "guide";
+  // --tree-warm: as when the app window warmed the tree up before the tab was opened.
+  if (argv.includes("--tree-warm")) {
+    openSettings();
+    scheduleTreeWarmUp();
+    // Started by the window opening, once the hotkey's PoB is done; warmUp() waits for it.
+    for (let i = 0; i < 600 && !t.sources().warm; i++) await new Promise((r) => setTimeout(r, 100));
+    out.warmStarted = t.sources().warm;
+    await t.warmUp();
+    out.warmMs = Date.now() - t0;
+  }
+  const tLoad = Date.now();
   const view = await t.load(src);
+  out.viewLoadMs = Date.now() - tLoad;
   out.loadMs = Date.now() - t0;
   if (!view.ok || !view.nodes) return { ...out, error: view.error };
   const alloc = new Set(view.current?.allocated ?? []);
@@ -1195,6 +1210,25 @@ function chooseGame(last: GameId): Promise<GameId | undefined> {
 }
 
 // ---- Passive tree (see passiveTree.ts): a tab in the main window, and its own window.
+
+let treeWarmTimer: NodeJS.Timeout | undefined;
+/**
+ * While the app window is open, gets the tree's PoB ready in the background (after an import,
+ * a loadout or character change, or when the window opens), so the tab opens quickly.
+ * Waits while the hotkey's PoB is starting or loading, so the two don't slow each other down
+ * (that one says when it's done, which asks again).
+ */
+function scheduleTreeWarmUp(): void {
+  if ((SELF_TEST && !argv.includes("--tree-warm")) || !treeService) return;
+  if (treeWarmTimer) clearTimeout(treeWarmTimer);
+  treeWarmTimer = setTimeout(() => {
+    treeWarmTimer = undefined;
+    const open = [settings, treeWindow].some((w) => w && !w.isDestroyed() && w.isVisible());
+    const busy = ["starting", "loading"].includes(character.state().engine.state);
+    if (open && !busy) void treeService!.warmUp();
+  }, 1500);
+  treeWarmTimer.unref?.();
+}
 
 /** Opens the Passive tree in its own window (one at a time). */
 function openTreeWindow(): void {
@@ -1411,6 +1445,7 @@ app.whenReady().then(async () => {
       if (!character) return; // still starting up
       pushSettingsState();
       updateTray();
+      scheduleTreeWarmUp();
     },
     // Self-tests stay isolated from the user's own PoB builds unless asked.
     { autoPick: !SELF_TEST || argv.includes("--auto-character"), ...(enginesDir ? { enginesDir } : {}) },
