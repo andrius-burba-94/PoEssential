@@ -44,14 +44,44 @@ function classInfo(g: GuideBuild) {
   return c;
 }
 
+type Attr = "str" | "dex" | "int";
+
+/**
+ * Each variant's attribute passives (allocated ones only), each set to Str, Dex or Int. Guides
+ * often pick for some variants or passives only (a guide author sets the endgame tree, not every
+ * levelling step), so a passive the variant leaves open takes its pick from the nearest variant
+ * that has one (a later one on a tie). One no variant picks goes to the class's main attribute.
+ */
+export function resolveAttributes(variants: { nodes: number[]; attributes?: GuideVariant["attributes"] }[], attributeNodes: Set<number>, main: Attr): Record<Attr, number[]>[] {
+  const picks = variants.map((v) => {
+    const m = new Map<number, Attr>();
+    for (const k of ["str", "dex", "int"] as const) for (const n of v.attributes?.[k] ?? []) m.set(n, k);
+    return m;
+  });
+  return variants.map((v, i) => {
+    const out: Record<Attr, number[]> = { str: [], dex: [], int: [] };
+    for (const n of v.nodes) {
+      if (!attributeNodes.has(n) && !picks[i]!.has(n)) continue;
+      let k = picks[i]!.get(n);
+      for (let d = 1; !k && d < variants.length; d++) k = picks[i + d]?.get(n) ?? picks[i - d]?.get(n);
+      out[k ?? main].push(n);
+    }
+    return out;
+  });
+}
+
 /** PoB (PoE2) build XML for a guide; variants stay in the guide's order. */
 export function guideToPobXml(g: GuideBuild): string {
   if (!g.variants.length) throw new BuildImportError("NOT_A_BUILD", "That guide has no gear, skills or passives PoEssential can use.");
   const d = guideData();
   const cls = classInfo(g);
   const jewelSlots = new Set(d.jewelSlots);
-  const attributeNodes = new Set(d.attributeNodes);
-  const main = d.mainAttribute[cls.className] ?? "str";
+  const nodesOf = (v: GuideVariant) => [...new Set([...v.passives, ...(v.weaponSet1 ?? []), ...(v.weaponSet2 ?? [])])];
+  const attributes = resolveAttributes(
+    g.variants.map((v) => ({ nodes: nodesOf(v), attributes: v.attributes })),
+    new Set(d.attributeNodes),
+    d.mainAttribute[cls.className] ?? "str",
+  );
   const items: string[] = [];
   const specs: string[] = [];
   const itemSets: string[] = [];
@@ -85,7 +115,7 @@ export function guideToPobXml(g: GuideBuild): string {
       sockets.push(`<Socket nodeId="${j.node}" itemId="${itemId}"/>`);
       filled.add(j.node);
     }
-    const nodes = [...new Set([...v.passives, ...(v.weaponSet1 ?? []), ...(v.weaponSet2 ?? [])])];
+    const nodes = nodesOf(v);
     for (const n of nodes) if (jewelSlots.has(n) && !filled.has(n)) sockets.push(`<Socket nodeId="${n}" itemId="0"/>`);
     itemSets.push(`<ItemSet id="${i + 1}" title="${esc(title)}" useSecondWeaponSet="false">\n${slots.join("\n")}\n</ItemSet>`);
 
@@ -93,8 +123,7 @@ export function guideToPobXml(g: GuideBuild): string {
       .map((n) => ({ n, list: n === 1 ? v.weaponSet1 : v.weaponSet2 }))
       .filter((w) => w.list?.length)
       .map((w) => `<WeaponSet${w.n} nodes="${w.list!.join(",")}"/>`);
-    // Attribute passives the guide doesn't assign go to the class's main attribute.
-    const a = v.attributes ?? { str: [], dex: [], int: [], [main]: nodes.filter((n) => attributeNodes.has(n)) };
+    const a = attributes[i]!;
     specs.push(
       `<Spec title="${esc(title)}" treeVersion="${d.treeVersion}" classInternalId="${cls.integerId}" ascendancyInternalId="${esc(cls.ascendancy?.internalId ?? "")}" secondaryAscendClassId="0" nodes="${nodes.join(",")}" masteryEffects="">\n` +
         `${weaponSets.join("\n")}\n<Sockets>${sockets.join("")}</Sockets>\n` +

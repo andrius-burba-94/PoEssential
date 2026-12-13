@@ -80,8 +80,11 @@ function itemFrom(raw: Obj, slot: string): GuideItem | undefined {
   };
 }
 
-/** The planner from a planner page (old layout: data.planner; 2026+: data.profiles[activeProfile]). */
-function plannerFrom(html: string): { name?: string; planner: Obj; items: Obj } {
+/**
+ * The planner from a planner page: its profiles (2026+: data.profiles, one per stage such as
+ * Campaign, Mapping, Endgame; old layout: the one data.planner) and the active one's index.
+ */
+function plannerFrom(html: string): { name?: string; profiles: Obj[]; active: number; items: Obj } {
   const ctx = embeddedJson(html, "window.__remixContext");
   const loader = isObj(ctx) && isObj(ctx.state) && isObj((ctx.state as Obj).loaderData) ? ((ctx.state as Obj).loaderData as Obj) : undefined;
   const entry = loader?.["poe2-planner-by-id"];
@@ -95,35 +98,71 @@ function plannerFrom(html: string): { name?: string; planner: Obj; items: Obj } 
     throw new BuildImportError("NOT_A_BUILD", "Maxroll's planner data couldn't be read.", { cause });
   }
   if (!isObj(outer)) throw new BuildImportError("NOT_A_BUILD", "Maxroll's planner data couldn't be read.");
-  let planner = isObj(outer.planner) ? outer.planner : undefined;
-  if (!planner) {
-    const profiles = arr(outer.profiles).filter(isObj);
-    const idx = typeof outer.activeProfile === "number" ? outer.activeProfile : 0;
-    planner = profiles[idx] ?? profiles[0];
-  }
-  if (!planner) throw new BuildImportError("NOT_A_BUILD", "That Maxroll planner is empty.");
-  return { ...(text(profile!.name, 200) ? { name: text(profile!.name, 200)! } : {}), planner, items: isObj(outer.items) ? outer.items : {} };
+  const profiles = isObj(outer.planner) ? [outer.planner] : arr(outer.profiles).filter(isObj).slice(0, 20);
+  if (!profiles.length) throw new BuildImportError("NOT_A_BUILD", "That Maxroll planner is empty.");
+  const active = typeof outer.activeProfile === "number" && profiles[outer.activeProfile] ? outer.activeProfile : 0;
+  return { ...(text(profile!.name, 200) ? { name: text(profile!.name, 200)! } : {}), profiles, active, items: isObj(outer.items) ? outer.items : {} };
 }
 
-const nodeList = (history: unknown) => {
-  const set1: number[] = [];
-  const set2: number[] = [];
+/**
+ * The planner's passive history, in order. Steps are an id or { id, set } (allocates), or
+ * { remove: [ids], add: [ids or { id, set }] } (2026 planners; a respec takes passives off).
+ */
+export const nodeList = (history: unknown) => {
+  const set1 = new Set<number>();
+  const set2 = new Set<number>();
+  const id = (v: unknown) => {
+    const n = Number(isObj(v) ? v.id : v);
+    return Number.isInteger(n) && n > 0 ? n : undefined;
+  };
+  const add = (e: unknown) => {
+    const n = id(e);
+    if (n === undefined) return;
+    if (isObj(e) && e.set === 2) set2.add(n);
+    else set1.add(n);
+  };
   for (const e of arr(history).slice(0, 1000)) {
-    const id = isObj(e) ? Number(e.id) : Number(e);
-    if (!Number.isInteger(id) || id <= 0) continue;
-    if (isObj(e) && e.set === 2) set2.push(id);
-    else if (isObj(e) && e.set === 1) set1.push(id);
-    else set1.push(id);
+    if (isObj(e) && (Array.isArray(e.add) || Array.isArray(e.remove))) {
+      for (const r of arr(e.remove).slice(0, 1000)) {
+        const n = id(r);
+        if (n !== undefined) (set1.delete(n), set2.delete(n));
+      }
+      for (const a of arr(e.add).slice(0, 1000)) add(a);
+      continue;
+    }
+    add(e);
   }
-  return { set1, set2 };
+  return { set1: [...set1], set2: [...set2] };
 };
 
-export function maxrollFromPlannerHtml(html: string, url: string): GuideBuild {
-  const { name, planner, items } = plannerFrom(html);
+/** Maxroll's attribute picks: { passive id: option } with options in the tree's order (0 Str, 1 Dex, 2 Int). */
+const ATTRIBUTE_OPTIONS = ["str", "dex", "int"] as const;
+export function attributePicks(raw: unknown, allocated: number[]): GuideVariant["attributes"] {
+  if (!isObj(raw)) return undefined;
+  const taken = new Set(allocated);
+  const picks = { str: [] as number[], dex: [] as number[], int: [] as number[] };
+  for (const [node, option] of Object.entries(raw).slice(0, 2000)) {
+    const id = Number(node);
+    const k = typeof option === "number" ? ATTRIBUTE_OPTIONS[option] : undefined;
+    if (k && taken.has(id)) picks[k].push(id);
+  }
+  return picks.str.length + picks.dex.length + picks.int.length ? picks : undefined;
+}
+
+/** The game's class codes, which planners without an ascendancy give instead of a name. */
+const CLASS_CODES: Record<string, string> = {
+  StrFour: "Marauder", DexFour: "Ranger", IntFour: "Witch", StrDexFour: "Duelist", StrIntFour: "Templar", DexIntFour: "Shadow",
+  StrFourb: "Warrior", DexFourb: "Huntress", IntFourb: "Sorceress", StrDexFourb: "Mercenary", StrIntFourb: "Druid", DexIntFourb: "Monk",
+};
+
+/** One profile's variants: its passive trees, gear sets and skill steps, paired by position. */
+function profileVariants(planner: Obj, items: Obj, label: string | undefined): GuideVariant[] {
   const pv = arr(isObj(planner.passives) ? planner.passives.variants : undefined).filter(isObj);
   const ev = arr(isObj(planner.equipment) ? planner.equipment.variants : undefined).filter(isObj);
   const sv = arr(isObj(planner.skills) ? planner.skills.steps : undefined).filter(isObj);
-  const count = Math.max(pv.length, ev.length, sv.length);
+  const count = Math.min(Math.max(pv.length, ev.length, sv.length), 30);
+  // Names come from the list that has the steps (a profile can hold one tree and nine skill steps).
+  const named = [pv, ev, sv].reduce((a, b) => (b.length > a.length ? b : a));
   const variants: GuideVariant[] = [];
   for (let i = 0; i < count; i++) {
     const p = pv[i] ?? pv.at(-1) ?? {};
@@ -132,6 +171,7 @@ export function maxrollFromPlannerHtml(html: string, url: string): GuideBuild {
     const { set1, set2 } = nodeList(p.history);
     const passives = [...new Set([...set1, ...set2])];
     const weaponSet2 = set2.filter((n) => !set1.includes(n));
+    const attributes = attributePicks(p.attributes, passives);
 
     const gear: GuideItem[] = [];
     const slots = isObj(e.items) ? e.items : {};
@@ -163,13 +203,33 @@ export function maxrollFromPlannerHtml(html: string, url: string): GuideBuild {
           .filter((gem) => gem.ref),
       }))
       .filter((g) => g.gems.length);
-    const title = text(p.name, 80) ?? text(e.name, 80) ?? text(s.name, 80) ?? `Variant ${i + 1}`;
-    variants.push({ title, passives, ...(weaponSet2.length ? { weaponSet2 } : {}), items: gear, skills, ...(jewels.length ? { jewels } : {}) });
+    // "Campaign · Act 2"; a profile with one variant is named by the profile alone.
+    const own = text(named[i]?.name, 80) ?? text(p.name, 80) ?? text(e.name, 80) ?? text(s.name, 80);
+    const title = label && (count === 1 || !own || own === label) ? label : label && own ? `${label} · ${own}` : (own ?? `Variant ${i + 1}`);
+    variants.push({
+      title,
+      passives,
+      ...(weaponSet2.length ? { weaponSet2 } : {}),
+      ...(attributes ? { attributes } : {}),
+      items: gear,
+      skills,
+      ...(jewels.length ? { jewels } : {}),
+    });
   }
+  return variants;
+}
+
+/** Every profile of the planner (Campaign, Mapping, Endgame…), each as one or more loadouts, in the planner's order. */
+export function maxrollFromPlannerHtml(html: string, url: string): GuideBuild {
+  const { name, profiles, active, items } = plannerFrom(html);
+  const variants = profiles.flatMap((p, i) => profileVariants(p, items, profiles.length > 1 ? (text(p.name, 60) ?? `Profile ${i + 1}`) : undefined)).slice(0, 60);
   const usable = variants.filter((v) => v.items.length || v.passives.length || v.skills.length);
   if (!usable.length) throw new BuildImportError("NOT_A_BUILD", "That Maxroll planner has no gear, skills or passives PoEssential can read.");
-  const asc = text(planner.ascendancy, 60);
-  const cls = text(planner.class, 60);
+  // The class: the active profile's, else any profile's (they're one character).
+  const pick = (k: string) => [profiles[active]!, ...profiles].map((p) => text(p[k], 60)).find(Boolean);
+  const asc = pick("ascendancy");
+  const code = pick("class");
+  const cls = code ? (CLASS_CODES[code] ?? code) : undefined;
   return {
     name: name ?? "Maxroll build",
     link: url,
