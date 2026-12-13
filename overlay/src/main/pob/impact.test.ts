@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PobCompare } from "./engine.js";
-import { compact, headlineDps, impactFor, pickSlot } from "./impact.js";
+import { betterImpact, compact, headlineDps, impactFor, pickSlot } from "./impact.js";
 
 const base = {
   FullDPS: 0, CombinedDPS: 1_420_000, TotalDPS: 212_000, TotalDot: 1_210_000,
@@ -101,4 +101,18 @@ test("prefers the guide's slot, else the best DPS", () => {
   assert.equal(pickSlot(cmp, "Ring 1")!.slot, "Ring 1");
   assert.equal(pickSlot(cmp)!.slot, "Ring 2");
   assert.equal(pickSlot(cmp, "Helmet")!.slot, "Ring 2");
+});
+
+test("the better ring: no new problem first, then DPS, then EHP", () => {
+  const at = (slot: string, stats: Record<string, number>) => impactFor(base, result(stats, { slot }));
+  const left = at("Ring 1", { CombinedDPS: 1_100_000 });
+  const right = at("Ring 2", { CombinedDPS: 1_200_000 });
+  assert.equal(betterImpact(left, right).slot, "Ring 2");
+  assert.equal(betterImpact(right, left).slot, "Ring 2");
+  // More DPS, but the right ring's resistances drop below the cap.
+  const capped = at("Ring 2", { CombinedDPS: 1_500_000, FireResist: 60 });
+  assert.equal(betterImpact(left, capped).slot, "Ring 1");
+  // Same DPS: more EHP wins; all the same: the left ring.
+  assert.equal(betterImpact(at("Ring 1", {}), at("Ring 2", { TotalEHP: 42_000 })).slot, "Ring 2");
+  assert.equal(betterImpact(at("Ring 1", {}), at("Ring 2", {})).slot, "Ring 1");
 });

@@ -10,7 +10,7 @@ import { game } from "./game.js";
 import { paths } from "./paths.js";
 import { findPobInstall, PobEngine, type DpsFocus, type EngineStatus } from "./pob/engine.js";
 import { EngineManager, type ManagedState } from "./pob/engineManager.js";
-import { impactFor, pickSlot, type Impact } from "./pob/impact.js";
+import { betterImpact, impactFor, pickSlot, type Impact } from "./pob/impact.js";
 import { localFolder, type SettingsStore, type StoredCharacter } from "./store.js";
 
 /** Which Path of Building does the calculations: PoEssential's own copy, or the player's install. */
@@ -41,6 +41,9 @@ export interface PobTarget {
   loadout?: Loadout;
 }
 
+/** PoB's left and right ring slots (the game's "Ring" and "Ring2"). */
+const RING_PAIR = ["Ring 1", "Ring 2"];
+
 /** The "Your character · if equipped" part of the overlay. */
 export interface PobSection {
   state: "loading" | "ready" | "error" | "none";
@@ -53,6 +56,8 @@ export interface PobSection {
   dps?: { mode: "full" | "skill"; skill?: string; found?: boolean };
   character?: string;
   impact?: Impact;
+  /** A ring: what it does in the left ring (Ring 1) and in the right ring (Ring 2), in that order. `impact` is the better one. */
+  pair?: [Impact, Impact];
   others?: { slot: string; summary: string }[];
 }
 
@@ -732,9 +737,15 @@ export class Character {
       if (!cmp.ok) return { ...who, ...skill, state: "error", message: friendlyPobError(cmp.error ?? "") };
       const chosen = pickSlot(cmp, preferredSlot);
       if (!chosen) return { ...who, ...skill, state: "error", message: noSlot };
-      const impact = impactFor(cmp.base, chosen, this.socketInfo(t, itemText, chosen.slot));
-      const others = cmp.results.filter((r) => r !== chosen).map((r) => ({ slot: r.slot, summary: impactFor(cmp.base, r).summary }));
-      return { ...who, ...skill, state: "ready", impact, others };
+      const impactOf = (r: typeof chosen) => impactFor(cmp.base, r, this.socketInfo(t, itemText, r.slot));
+      // A ring can go in either hand, and each replaces a different ring: show both.
+      const [left, right] = RING_PAIR.map((s) => cmp.results.find((r) => r.slot === s));
+      const pair: [Impact, Impact] | undefined = left && right ? [impactOf(left), impactOf(right)] : undefined;
+      const impact = pair ? betterImpact(pair[0], pair[1]) : impactOf(chosen);
+      const others = cmp.results
+        .filter((r) => r.slot !== impact.slot && !(pair && RING_PAIR.includes(r.slot)))
+        .map((r) => ({ slot: r.slot, summary: impactFor(cmp.base, r).summary }));
+      return { ...who, ...skill, state: "ready", impact, ...(pair ? { pair } : {}), others };
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
       this.log("pob-compare-failed", raw);
