@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { equippedItems, getLoadout, importBuild, itemContext, parseBuildXml, parseItemText, skillsInSlot, type Loadout, type PobBuild } from "@poe-build-checker/importer";
+import { ACCOUNT_FILE, missingSkills, readAccountDownload, type AccountDownload } from "./accountImport.js";
 import type { FilterSources } from "./lootFilter.js";
 import { engineListUrl, previewManifestUrl } from "./config.js";
 import { game } from "./game.js";
@@ -79,7 +80,12 @@ export interface CharacterState {
   active?: { label: string; className?: string; ascendancy?: string; level?: number };
   /** The character removed last, for Undo. */
   lastRemoved?: string;
-  characters: { id: string; label: string; source: string; importedAt: string; synced: boolean; auto: boolean }[];
+  characters: { id: string; label: string; source: string; importedAt: string; synced: boolean; auto: boolean; missingSkills?: string[] }[];
+  /**
+   * PoE2: the character Path of Building downloaded from the player's account last (its saved
+   * answer, see accountImport.ts), which "Add from your account" imports with PoEssential's engine.
+   */
+  accountDownload?: { name: string; className?: string; level?: number; league?: string; at: string };
   builds: { name: string; file: string; modified: string }[];
   buildsDir: string;
 }
@@ -156,6 +162,11 @@ export class Character {
   private mainSkill?: string;
   /** PoB's answer to the DPS choice for the build loaded now (its skills; whether it has the chosen one). */
   private dpsInfo?: { skills: string[]; found?: boolean; skipped?: string[] };
+  /** Account re-imports that failed this session (download time + engine), so they aren't retried on every item. */
+  private accountFailed = new Set<string>();
+  private accountRefresh?: Promise<void>;
+  /** The last account download read, by file and time (the settings window asks often). */
+  private accountCache?: { file: string; mtime: number; download?: AccountDownload };
 
   constructor(
     private readonly store: SettingsStore,
@@ -308,7 +319,9 @@ export class Character {
     const build = parseBuildXml(xml);
     const hash = sha256(xml);
     const list = this.list();
-    const existing = list.find((c) => (extra.file && c.file === extra.file) || c.hash === hash);
+    const existing = list.find(
+      (c) => (extra.file && c.file === extra.file) || (extra.account && c.account?.file === extra.account.file && c.account.name === extra.account.name) || c.hash === hash,
+    );
     const entry: StoredCharacter = {
       ...(existing ?? {}),
       id: existing?.id ?? randomUUID(),
@@ -349,6 +362,88 @@ export class Character {
     const full = join(dir, file);
     if (relative(dir, full).startsWith("..")) throw new Error("That file isn't in the PoB builds folder.");
     await this.importFromFile(full);
+  }
+
+  /** The character Path of Building downloaded from the player's account last (PoE2), if any. */
+  private accountDownload(dir = findPobInstall(this.store.get().pobDir)?.dir): AccountDownload | undefined {
+    if (game().id !== "poe2") return undefined;
+    if (!dir) return undefined;
+    const file = join(dir, ACCOUNT_FILE);
+    let mtime: number;
+    try {
+      mtime = statSync(file).mtimeMs;
+    } catch {
+      return undefined;
+    }
+    if (this.accountCache?.file !== file || this.accountCache.mtime !== mtime) this.accountCache = { file, mtime, download: readAccountDownload(dir) };
+    return this.accountCache.download;
+  }
+
+  /** Which engine turns account downloads into builds: a different one (e.g. the preview) imports again. */
+  private engineKey(): string {
+    return this.pob ? `${this.pob.dir}|${this.pob.version ?? ""}` : "";
+  }
+
+  private async fromAccount(d: AccountDownload): Promise<Partial<StoredCharacter> & { xml: string }> {
+    const engine = this.getEngine();
+    if (!engine) throw new Error("Path of Building isn't ready yet. Try again once it's set up (Settings › Path of Building).");
+    const xml = await engine.importAccount(d.json);
+    const missing = missingSkills(d.json, xml);
+    return { xml, account: { file: d.file, name: d.name, mtime: d.mtime, engine: this.engineKey() }, missingSkills: missing.length ? missing : undefined };
+  }
+
+  /**
+   * From the player's account: the character Path of Building downloaded last, imported again by
+   * PoEssential's engine, so skills newer than the player's PoB come through. Kept in sync: when
+   * PoB downloads that character again, or the engine changes, it's imported again.
+   */
+  async importFromAccount(): Promise<void> {
+    const d = this.accountDownload();
+    if (!d) throw new Error("Path of Building hasn't downloaded a character yet. In Path of Building, import your character from your account (Import/Export Build), then try again.");
+    const { xml, ...extra } = await this.fromAccount(d);
+    this.add(xml, d.name, "", extra);
+    this.log("character-account-imported", { missing: extra.missingSkills?.length ?? 0 });
+    await this.load();
+  }
+
+  /**
+   * The active account character, imported again if Path of Building downloaded it again or the
+   * engine changed (a newer PoB, the preview switched on). Same character only: PoB's saved
+   * download is whatever it fetched last.
+   */
+  private refreshAccount(): Promise<void> {
+    this.accountRefresh ??= this.refreshAccountNow().finally(() => (this.accountRefresh = undefined));
+    return this.accountRefresh;
+  }
+
+  private async refreshAccountNow(): Promise<void> {
+    const c = this.active();
+    const a = c?.account;
+    if (!c || !a || !this.pob) return;
+    let mtime: number;
+    try {
+      mtime = statSync(a.file).mtimeMs;
+    } catch {
+      return;
+    }
+    if (mtime <= a.mtime && a.engine === this.engineKey()) return;
+    const key = `${mtime}|${this.engineKey()}`;
+    if (this.accountFailed.has(key)) return;
+    const d = this.accountDownload(dirname(a.file));
+    if (!d || d.file !== a.file || d.name !== a.name) return;
+    try {
+      const { xml, ...extra } = await this.fromAccount(d);
+      const build = parseBuildXml(xml);
+      const updated: StoredCharacter = { ...c, ...extra, missingSkills: extra.missingSkills, xml, hash: sha256(xml), sourceLabel: this.label(build, d.name), importedAt: new Date().toISOString() };
+      if (!updated.missingSkills) delete updated.missingSkills;
+      this.store.update({ characters: this.list().map((x) => (x.id === c.id ? updated : x)) });
+      this.builds.set(c.id, build);
+      this.log("character-account-refreshed", { missing: updated.missingSkills?.length ?? 0 });
+      this.onChange();
+    } catch (err) {
+      this.accountFailed.add(key);
+      this.log("character-account-refresh-failed", String(err));
+    }
   }
 
   async select(id: string): Promise<void> {
@@ -524,6 +619,7 @@ export class Character {
   }
 
   private async load(): Promise<void> {
+    await this.refreshAccount();
     const t = this.target();
     const engine = this.getEngine();
     if (!t || !engine) return;
@@ -575,11 +671,16 @@ export class Character {
       characters: this.list().map((c) => ({
         id: c.id,
         label: c.sourceLabel,
-        source: c.file ? basename(c.file) : c.input || "pasted PoB code",
+        source: c.account ? "your account, through Path of Building" : c.file ? basename(c.file) : c.input || "pasted PoB code",
         importedAt: c.importedAt,
-        synced: !!c.file,
+        synced: !!c.file || !!c.account,
         auto: !!c.auto,
+        ...(c.missingSkills?.length ? { missingSkills: c.missingSkills } : {}),
       })),
+      ...(() => {
+        const d = this.accountDownload();
+        return d ? { accountDownload: { name: d.name, ...(d.className ? { className: d.className } : {}), ...(d.level ? { level: d.level } : {}), ...(d.league ? { league: d.league } : {}), at: new Date(d.mtime).toISOString() } } : {};
+      })(),
       builds: listBuilds(pobBuildsDir())
         .slice(0, 200)
         .map(({ name, file, modified }) => ({ name, file, modified })),
@@ -611,6 +712,7 @@ export class Character {
   /** What equipping the item would do to the character (or the guide build), according to PoB. */
   async compare(itemText: string, preferredSlot?: string): Promise<PobSection> {
     this.syncFromFile();
+    await this.refreshAccount();
     const t = this.target();
     const engine = this.getEngine();
     if (!t || !engine) return { state: "none" };

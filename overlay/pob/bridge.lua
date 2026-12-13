@@ -208,6 +208,38 @@ function bridge.load(xml)
 	})
 end
 
+--- A character from the Path of Exile account API (the JSON Path of Building saves as
+-- poe_api_response.json when it imports one), turned into PoB XML by this PoB's own importer,
+-- the way its Import/Export tab does: passive tree and jewels, then items and skills. This PoB's
+-- game data decides which skills come through. The build is left loaded; call bridge.load with
+-- the XML before calculating with it.
+function bridge.importAccountJson(json)
+	local dkjson = require("dkjson")
+	local data = type(json) == "string" and dkjson.decode(json) or nil
+	local char = type(data) == "table" and data.character or nil
+	if type(char) ~= "table" or type(char.passives) ~= "table" or type(char.equipment) ~= "table" then
+		return encode({ ok = false, error = "That isn't a character download from your account." })
+	end
+	__mainObject__.main:SetMode("BUILD", false, "overlay")
+	runCallback("OnFrame")
+	local b = __mainObject__.main.modes["BUILD"]
+	if not b or not b.importTab then
+		return encode({ ok = false, error = "Path of Building couldn't start a new build." })
+	end
+	local ok, err = pcall(function()
+		b.importTab:ImportPassiveTreeAndJewels(char)
+		b.calcsTab:BuildOutput()
+		b.importTab:ImportItemsAndSkills(char)
+	end)
+	if not ok then
+		return encode({ ok = false, error = "Path of Building couldn't import the character: " .. tostring(err) })
+	end
+	runCallback("OnFrame")
+	build = b
+	ownMainGroup = b.mainSocketGroup
+	return encode({ ok = true, xml = b:SaveDB("overlay") })
+end
+
 --- What the loaded build has (for checks and troubleshooting): items, skills, passives.
 function bridge.describe()
 	local out = { items = {}, skills = {}, mainSkill = mainSkillName(), nodes = 0 }

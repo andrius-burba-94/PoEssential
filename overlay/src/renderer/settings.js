@@ -453,6 +453,26 @@ function renderCharacter(c, g) {
   );
   radioGroup(list);
 
+  // PoE2: the character Path of Building downloaded from the account last.
+  const d = c.accountDownload;
+  $("char-account").hidden = !d;
+  if (d) {
+    const when = new Date(d.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    $("char-account-text").textContent = [d.name, [d.className, d.level ? `Lv ${d.level}` : ""].filter(Boolean).join(" "), d.league, `downloaded ${when}`].filter(Boolean).join(" · ");
+  }
+  // Skills the active character has that this Path of Building doesn't know (account imports).
+  const active = c.characters.find((ch) => ch.id === c.activeId);
+  const missing = active?.missingSkills ?? [];
+  $("char-missing").hidden = !missing.length;
+  if (missing.length) {
+    const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`;
+    const p = c.managed?.preview;
+    const preview = c.engineSource === "managed" && p && !p.inUse;
+    $("char-missing").textContent =
+      `Left out: ${list}, with ${missing.length === 1 ? "its" : "their"} supports. This Path of Building doesn't know ${missing.length === 1 ? "it" : "them"} yet.` +
+      (preview ? ` ${p.on ? "The preview is being set up" : "Turn on the preview in Settings › Path of Building"}: your character is imported again with it.` : " A newer Path of Building will bring them in.");
+  }
+
   // Guide and character classes differ: say so (the numbers are still right for the character).
   const note = $("class-note");
   const a = c.active;
@@ -1354,6 +1374,7 @@ $("char-use-build").addEventListener("click", () => {
   if (file) characterAction($("char-use-build"), () => api.importCharacterFile(file));
 });
 $("char-open").addEventListener("click", () => characterAction($("char-open"), () => api.openCharacterFile()));
+$("char-account-add").addEventListener("click", () => characterAction($("char-account-add"), () => api.importCharacterFromAccount()));
 $("char-import").addEventListener("click", async () => {
   const input = $("char-input").value.trim();
   if (!input) {

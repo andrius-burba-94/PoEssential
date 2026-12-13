@@ -25,6 +25,14 @@ export interface StoredCharacter extends StoredGuide {
   fileMtime?: number;
   /** Picked automatically (latest PoB save) rather than by the user. */
   auto?: boolean;
+  /**
+   * From the player's account, through Path of Building's saved download (see accountImport.ts):
+   * that file, the character's name, the download's time and the engine (PoB folder) that turned
+   * it into XML. It's imported again when PoB downloads the character again or the engine changes.
+   */
+  account?: { file: string; name: string; mtime: number; engine: string };
+  /** Skills the character has that the engine importing it didn't know (left out of the build). */
+  missingSkills?: string[];
 }
 
 export type Selection = { kind: "loadout"; key: string } | { kind: "sets"; choice: SetChoice };
@@ -146,7 +154,21 @@ function validCharacter(v: unknown): StoredCharacter | undefined {
   if (!id) return undefined;
   const file = str(v.file, 1000);
   const fileMtime = typeof v.fileMtime === "number" && Number.isFinite(v.fileMtime) ? v.fileMtime : undefined;
-  return { ...g, id, ...(file ? { file } : {}), ...(fileMtime !== undefined ? { fileMtime } : {}), ...(v.auto === true ? { auto: true } : {}) };
+  const a = isObj(v.account) ? v.account : undefined;
+  const account =
+    a && str(a.file, 1000) && str(a.name, 100) && typeof a.mtime === "number" && Number.isFinite(a.mtime) && str(a.engine, 1000) !== undefined
+      ? { file: a.file as string, name: a.name as string, mtime: a.mtime, engine: a.engine as string }
+      : undefined;
+  const missingSkills = Array.isArray(v.missingSkills) ? v.missingSkills.map((x) => str(x, 100)).filter((x): x is string => !!x).slice(0, 30) : [];
+  return {
+    ...g,
+    id,
+    ...(file ? { file } : {}),
+    ...(fileMtime !== undefined ? { fileMtime } : {}),
+    ...(v.auto === true ? { auto: true } : {}),
+    ...(account ? { account } : {}),
+    ...(missingSkills.length ? { missingSkills } : {}),
+  };
 }
 
 function validTargets(v: unknown, source: "guide" | "custom"): Record<string, SlotTarget> {

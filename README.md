@@ -18,7 +18,9 @@ defences. It all happens in game, right next to your cursor.
    a Path of Building code. In Path of Exile 2 you can also pick a guide from the game's own
    Build Planner.
 2. **Add your character** from Path of Building (optional, but that's where the numbers come
-   from).
+   from). In Path of Exile 2, once Path of Building has imported your character from your account,
+   PoEssential can import it again with its own Path of Building, so skills newer than yours
+   come through.
 3. **In game, hover an item and press `Ctrl+D`.** You get an answer: **Keep**, **Craft**,
    **Maybe** or **Skip**, and why.
 

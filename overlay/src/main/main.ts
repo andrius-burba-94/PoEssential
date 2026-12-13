@@ -717,6 +717,8 @@ function registerIpc(): void {
   };
   handleSettings("settings:character-import", (input: string) => characterAction(() => character.importFromInput(String(input ?? ""))));
   handleSettings("settings:character-file", (file: string) => characterAction(() => character.importFromPobBuilds(String(file ?? ""))));
+  // PoE2: the character Path of Building downloaded from the account last (no input from the page).
+  handleSettings("settings:character-account", () => characterAction(() => character.importFromAccount()));
   handleSettings("settings:character-open", async () => {
     const opts: Electron.OpenDialogOptions = {
       title: "Open a Path of Building build",
