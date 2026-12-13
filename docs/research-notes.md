@@ -531,7 +531,7 @@ Launch-day audit (2026-12-11) of what 1.0 changed against every PoE2 source we u
   1.0.0 since app 0.6.4 and 1.0.0a since 0.6.10, with NeverSink's colour styles (all but
   CustomSounds, which needs sound files). FilterBlade serves 1.0.0a plus its own daily economy
   updates (version "1.0.0a.2026.346.5"), so a FilterBlade download is newer than what we bundle.
-- **Loot filter strictness (app 0.6.16):** NeverSink's GitHub files have the levelling hiders
+- **Loot filter strictness (app 0.6.16; styles applied in the app since 0.6.18):** NeverSink's GitHub files have the levelling hiders
   (`$type->leveling->progressivehide`) switched off at every strictness; FilterBlade's builds
   switch them on from Semi-strict (6 normal-item hiders) and Strict (6 more for magic). So with
   the GitHub files every strictness acted like Regular in the campaign. Since 0.6.16 the PoE2
