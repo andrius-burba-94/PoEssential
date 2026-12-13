@@ -36,7 +36,7 @@ export interface ImportOptions {
   timeoutMs?: number;
 }
 
-export const DEFAULT_USER_AGENT = "PoEBuildChecker/0.1.0 (build importer)";
+export const DEFAULT_USER_AGENT = "PoEssential (build importer; +https://github.com/andrius-burba-94/PoEssential)";
 
 type InputKind = "xml" | "url" | "code";
 
