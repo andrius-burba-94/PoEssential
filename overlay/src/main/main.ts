@@ -749,10 +749,6 @@ function registerIpc(): void {
     lastError = undefined;
     return fullState();
   });
-  handleSettings("settings:engine-preview", async (on: unknown) => {
-    character.setEnginePreview(on === true);
-    return fullState();
-  });
   handleSettings("settings:engine-check", async () => {
     await character.checkEngineNow();
     return fullState();
