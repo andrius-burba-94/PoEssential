@@ -232,6 +232,63 @@ test("guide updates: downloads the link again, at most so often, keeping edits a
   }
 });
 
+test("guide updates: Maxroll and Mobalytics guides are only checked by hand, and every link guide can be opened", async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const { SettingsStore } = await import("./store.js");
+  const { GuideState, GUIDE_AUTO_CHECK_MS, manualChecksOnly } = await import("./guide.js");
+  const fixture = fileURLToPath(new URL("../../../importer/tests/fixtures/pob-testbuilds/Generals-Perforate-Zerker.xml", import.meta.url));
+  const xml = readFileSync(fixture, "utf8");
+  const urls: string[] = [];
+  const fetch = (async (url: string) => {
+    urls.push(url);
+    return new Response(xml.replace('<Build level="93"', '<Build level="94"'), { status: 200 });
+  }) as unknown as typeof globalThis.fetch;
+  const dir = mkdtempSync(join(tmpdir(), "poess-guide-"));
+  const importedAt = "2026-12-01T00:00:00.000Z";
+  const later = Date.parse(importedAt) + 10 * GUIDE_AUTO_CHECK_MS;
+  try {
+    const store = new SettingsStore(dir);
+    // A guide saved earlier, as the app finds it on start.
+    const use = (input: string, sourceLabel: string) => {
+      store.update({ guide: { input, sourceLabel, xml, hash: "h", importedAt } });
+      return new GuideState(store, { fetch });
+    };
+
+    for (const [input, label, site] of [
+      ["https://mobalytics.gg/poe-2/builds/ice-shot", "Mobalytics guide", "Mobalytics"],
+      ["https://www.maxroll.gg/poe2/build-guides/ice-shot", "Maxroll guide", "Maxroll"],
+      ["https://maxroll.gg/poe/pob/abc123", "Maxroll", "Maxroll"],
+    ] as const) {
+      const guide = use(input, label);
+      assert.equal(manualChecksOnly(store.get().guide), true, input);
+      assert.equal(guide.autoUpdate(), true);
+      assert.equal(guide.dueForAutoCheck(later), false, input);
+      assert.equal((await guide.refetch(false, later)).status, "unavailable", input);
+      const view = guide.settingsState("Ctrl+D", false).guide!.update;
+      assert.deepEqual([view.available, view.manualOnly, view.site, view.page], [true, true, site, input]);
+    }
+    assert.deepEqual(urls, [], "no automatic download");
+
+    // By hand it still works (Maxroll's PoE1 PoB link, served as XML here).
+    assert.equal((await use("https://maxroll.gg/poe/pob/abc123", "Maxroll").refetch(true, later)).status, "updated");
+    assert.deepEqual(urls, ["https://maxroll.gg/poe/api/pob/abc123"]);
+
+    // Other sites keep their automatic checks; their page opens too.
+    const pobb = use("https://pobb.in/abc123", "pobb.in");
+    assert.equal(pobb.dueForAutoCheck(later), true);
+    const view = pobb.settingsState("Ctrl+D", false).guide!.update;
+    assert.deepEqual([view.manualOnly, view.site, view.page], [false, "pobb.in", "https://pobb.in/abc123"]);
+    // Look-alike hosts aren't Maxroll.
+    use("https://notmaxroll.gg/poe/pob/abc123", "Rentry");
+    assert.equal(manualChecksOnly(store.get().guide), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("guide updates: guides from a code or XML have no link to download", async () => {
   const { mkdtempSync, readFileSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
@@ -245,6 +302,7 @@ test("guide updates: guides from a code or XML have no link to download", async 
     const guide = new GuideState(new SettingsStore(dir), { fetch: (() => assert.fail("no download")) as unknown as typeof fetch });
     await guide.importGuide(readFileSync(fixture, "utf8"));
     assert.equal(guide.settingsState("Ctrl+D", false).guide!.update.available, false);
+    assert.equal(guide.settingsState("Ctrl+D", false).guide!.update.page, undefined);
     assert.equal(guide.dueForAutoCheck(Date.now() + 2 * GUIDE_AUTO_CHECK_MS), false);
     assert.equal((await guide.refetch(true, Date.now() + 2 * GUIDE_AUTO_CHECK_MS)).status, "unavailable");
   } finally {

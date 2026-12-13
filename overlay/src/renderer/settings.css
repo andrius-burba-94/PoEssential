@@ -280,7 +280,11 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 .guide-update .meta { flex: 1 1 auto; min-width: 0; }
 .guide-update .meta.bad { color: var(--bad); }
 .guide-update .btn.ghost { height: 26px; font-size: 14px; }
+.guide-update .btn.ghost[hidden], .guide-update .guide-auto[hidden], .guide-update .guide-manual[hidden] { display: none; }
+.guide-update .btn.ghost .icon { width: 13px; height: 13px; }
+.guide-update a.btn.ghost:not(:hover) { text-decoration: none; }
 .guide-update .guide-auto { flex-basis: 100%; min-height: 26px; font-size: 14px; }
+.guide-update .guide-manual { flex-basis: 100%; font-size: 14px; }
 .guide-update .guide-auto input { width: 16px; height: 16px; }
 .guide-title { font-family: var(--display); font-weight: 700; font-size: 18px; line-height: 1.2; color: #f6e7c1; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .planner { display: flex; flex-direction: column; gap: 6px; }

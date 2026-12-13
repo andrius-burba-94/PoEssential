@@ -105,7 +105,7 @@
         loadouts,
         canUndo: true,
         // ?guideupdate=found: "Check for updates" finds a newer version; =fail: it can't reach the site.
-        update: { available: true, auto: true, checking: false, checkedAt: new Date(Date.now() - 3 * 3600_000).toISOString(), updatedAt: "2026-12-10T18:00:00Z", nextManualAt: new Date(Date.now() - 1000).toISOString() },
+        update: { available: true, auto: true, manualOnly: poe2, site: poe2 ? "Mobalytics" : "pobb.in", page: poe2 ? "https://mobalytics.gg/poe-2/builds/ice-shot-deadeye" : "https://pobb.in/abc123", checking: false, checkedAt: new Date(Date.now() - 3 * 3600_000).toISOString(), updatedAt: "2026-12-10T18:00:00Z", nextManualAt: new Date(Date.now() - 1000).toISOString() },
         sets: { trees: [{ id: 1, title: "Endgame" }], items: [{ id: 1, title: "Endgame" }], skills: [{ id: 1, title: "Main" }], configs: [{ id: 1, title: "Default" }] },
         selection: { kind: "loadout", key: "3" },
         current: { key: "3", label: loadouts[2].label, treeSpecIndex: 1, itemSetId: 1, skillSetId: 1, configSetId: 1 },

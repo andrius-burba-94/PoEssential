@@ -659,7 +659,7 @@ function sourceLabel(src) {
   }
 }
 
-// ---- Guide updates: download the guide's link again (by hand, or on its own every few hours)
+// ---- Guide updates: download the guide's link again (by hand, or on its own every few hours except Maxroll and Mobalytics guides)
 /** "just now", "12 min ago", "3 h ago", "2 days ago". */
 function ago(iso) {
   const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
@@ -691,6 +691,19 @@ function renderGuideUpdate(g) {
   btn.disabled = u.checking || wait > 0;
   btn.title = wait > 0 ? `You can check again in ${Math.ceil(wait / 60000)} min.` : "Download the guide again and use its changes, if any.";
   $("guide-auto-update").checked = u.auto;
+  // Maxroll and Mobalytics guides are only checked by hand: no "on its own" switch for them.
+  $("guide-auto-update").closest("label").hidden = u.manualOnly;
+  const note = $("guide-manual-note");
+  note.hidden = !u.manualOnly;
+  note.textContent = u.manualOnly ? `${u.site} guides are checked only when you ask.` : "";
+  // The page the guide came from, opened in the browser (the window's open handler takes https links only).
+  const open = $("guide-open");
+  open.hidden = !u.page;
+  if (u.page) {
+    open.href = u.page;
+    open.title = u.page;
+    open.replaceChildren(document.createTextNode(`Open on ${u.site}`), svg("window"));
+  }
   // Redraw when the wait is over, and once a minute for the "checked … ago" text.
   guideUpdateTimer = setTimeout(() => lastGuide && renderGuideUpdate(lastGuide), wait > 0 ? Math.min(wait + 250, 60000) : 60000);
 }
