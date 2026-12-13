@@ -1168,7 +1168,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     if (!sources[source]) source = sources.character ? "character" : "guide";
     loading = true;
     renderControls();
-    showMessage(started ? "Loading the tree…" : "Starting Path of Building… The first time takes a few seconds.", "loading");
+    showMessage(started || sources.warm ? "Loading the tree…" : "Starting Path of Building… The first time takes a few seconds.", "loading");
     side.replaceChildren();
     try {
       if (mode === "compare") {
