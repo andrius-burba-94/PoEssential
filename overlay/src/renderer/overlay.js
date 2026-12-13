@@ -32,7 +32,8 @@ function head(p) {
   const slot = best?.slot ?? p.pob?.impact?.slot;
   const line = el("div", "head-line", svg("diamond", "icon sm chrome"));
   line.append(p.item ? el("span", `item-name ${rarityClass(p.item.rarity)}`, p.item.name) : el("span", "item-name", "Item"));
-  if (slot) line.append(el("span", "where", slotName(slot)));
+  // With your character, a ring is checked in both hands: name neither.
+  if (slot) line.append(el("span", "where", p.pob && /^Ring [12]$/.test(slot) ? "Ring" : slotName(slot)));
   h.append(line);
   const f = facts(p);
   if (f) h.append(f);
@@ -98,8 +99,108 @@ function tilesCaption(pob) {
         : `DPS is for ${pob.mainSkill}, the build's main skill in Path of Building`;
     cap.append(sk);
   }
+  if (pob.pair) {
+    // Each side says what it replaces; the caption says which is better.
+    if (samePair(pob.pair)) cap.append(el("span", "sep", "·"), "the same in either hand");
+    return cap;
+  }
   cap.append(el("span", "sep", "·"), imp?.replacing ? `instead of ${imp.replacing}` : "in an empty slot");
   return cap;
+}
+
+// ---- A ring: the left ring on the left, the right ring on the right
+/** Both sides change exactly the same (e.g. both ring slots empty). */
+function samePair([a, b]) {
+  const key = (i) => JSON.stringify([i.rows.map((r) => [r.key, r.after]), i.resistances, i.warnings.map((w) => w.text)]);
+  return key(a) === key(b);
+}
+
+/** The rows the pair's tiles show: the headline DPS, life or ES, EHP, then anything else, at most three. */
+function pairTileKeys(pair) {
+  const keys = [];
+  for (const imp of pair) for (const r of tileRows(imp)) if (!keys.includes(r.key)) keys.push(r.key);
+  const head = pair.map((i) => i.rows[0]?.key);
+  const rank = (k) => (head.includes(k) && /DPS/.test(k) ? 0 : k === "Life" || k === "EnergyShield" ? 1 : k === "TotalEHP" ? 2 : 3);
+  return keys.sort((a, b) => rank(a) - rank(b)).slice(0, 3);
+}
+
+function pairTiles(pob) {
+  const pair = pob.pair;
+  const best = samePair(pair) ? -1 : pair.indexOf(pair.find((i) => i.slot === pob.impact?.slot));
+  const grid = el("div", "pair");
+  grid.append(el("span", "pair-corner"));
+  pair.forEach((imp, i) => {
+    const side = el("div", `pair-side${i === best ? " best" : ""}`, el("span", "pair-name", slotName(imp.slot), i === best ? svg("check", "icon sm ok", "the better ring") : null));
+    side.append(el("span", "pair-sub", imp.replacing ? `instead of ${imp.replacing}` : "empty now"));
+    grid.append(side);
+  });
+  const keys = pairTileKeys(pair);
+  if (!keys.length) {
+    grid.append(el("span", "pair-label", ""), el("div", "tile dim pair-none", el("span", "tile-value", "No change to DPS, life or defences")));
+    return el("div", "tiles-wrap", grid, tilesCaption(pob));
+  }
+  for (const k of keys) {
+    const rows = pair.map((imp) => imp.rows.find((r) => r.key === k));
+    grid.append(el("span", "pair-label", rows.find(Boolean).label));
+    for (const r of rows) {
+      if (!r) {
+        grid.append(el("div", "tile dim", el("span", "tile-value", "0"), el("span", "tile-sub", "no change")));
+        continue;
+      }
+      const t = el("div", `tile ${dirClass(r.dir)}`, el("span", "tile-value", svg(r.dir > 0 ? "up" : "below", "icon sm", r.dir > 0 ? "better" : "worse"), r.delta), el("span", "tile-sub", `${r.before} → ${r.after}`));
+      t.title = `${r.label}: ${r.before} → ${r.after} (${r.delta})`;
+      grid.append(t);
+    }
+  }
+  return el("div", "tiles-wrap", grid, tilesCaption(pob));
+}
+
+/** "Also changes" for a ring: problems (saying which hand when only one has it), then a left | right table. */
+function pairChanges(pob) {
+  const pair = pob.pair;
+  const s = el("section", "sec col-char");
+  s.append(el("h2", "sec-head", el("span", "sec-title", "Also changes")));
+  const before = s.childNodes.length;
+  const shown = (w) => !(w.bad === false && !w.fix && !w.info && /requirements still met/.test(w.text));
+  const warnings = [];
+  for (const w of pair[0].warnings.filter(shown)) warnings.push({ ...w, text: pair[1].warnings.some((x) => x.text === w.text) ? w.text : `${slotName(pair[0].slot)}: ${w.text}` });
+  for (const w of pair[1].warnings.filter(shown)) if (!pair[0].warnings.some((x) => x.text === w.text)) warnings.push({ ...w, text: `${slotName(pair[1].slot)}: ${w.text}` });
+  warnings.sort((a, b) => Number(b.bad) - Number(a.bad));
+  if (warnings.length) {
+    const list = el("ul", "warnings");
+    for (const w of warnings) {
+      const icon = w.bad ? svg("warn", "icon warn", "Problem") : w.fix ? svg("craft", "icon warn", "Craftable") : w.info ? svg("info", "icon dim") : svg("check", "icon ok");
+      list.append(el("li", w.bad ? "bad" : w.fix ? "fix" : "note", icon, el("span", "", w.text)));
+    }
+    s.append(list);
+  }
+
+  const tiled = new Set(pairTileKeys(pair));
+  const keys = [];
+  for (const imp of pair) for (const r of imp.rows) if (!tiled.has(r.key) && !keys.includes(r.key)) keys.push(r.key);
+  const res = [];
+  for (const imp of pair) for (const r of imp.resistances) if (!res.includes(r.name)) res.push(r.name);
+  if (keys.length || res.length) {
+    const body = el("tbody");
+    body.append(el("tr", "pair-cols", el("th", ""), ...pair.map((i) => el("td", "", slotName(i.slot)))));
+    const cell = (r) => {
+      if (!r) return el("td", "num delta dim", "—");
+      const td = el("td", `num delta ${dirClass(r.dir)}`, r.delta);
+      td.title = `${r.before} → ${r.after}`;
+      return td;
+    };
+    for (const k of keys) {
+      const rows = pair.map((imp) => imp.rows.find((r) => r.key === k));
+      body.append(el("tr", "", el("th", "", rows.find(Boolean).label), ...rows.map(cell)));
+    }
+    for (const name of res) {
+      const rows = pair.map((imp) => imp.resistances.find((r) => r.name === name));
+      const th = el("th", "", el("span", `res-name ${RES_CLASS[name] || ""}`, name), " resistance");
+      body.append(el("tr", "", th, ...rows.map((r) => (r ? cell({ ...r, delta: `${r.after}%`, before: `${r.before}%`, after: `${r.after}%` }) : cell()))));
+    }
+    s.append(el("table", "impact pair-table", body));
+  }
+  return s.childNodes.length > before ? s : null;
 }
 
 function tiles(pob) {
@@ -112,6 +213,7 @@ function tiles(pob) {
   }
   const imp = pob.impact;
   if (pob.state !== "ready" || !imp) return null;
+  if (pob.pair) return pairTiles(pob);
   const rows = tileRows(imp);
   const grid = rows.length
     ? el(
@@ -233,6 +335,7 @@ function characterSection(pob) {
     s.append(el("p", `line msg ${cls}`, svg(pob.state === "error" ? "warn" : "info", `icon ${cls}`), el("span", "", pob.message || "Path of Building isn't available.")));
     return s;
   }
+  if (pob.pair) return pairChanges(pob);
   s.append(el("h2", "sec-head", el("span", "sec-title", "Also changes")));
   const before = s.childNodes.length;
 

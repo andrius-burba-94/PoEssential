@@ -34,9 +34,12 @@ export const rarityClass = (r) => ({ RARE: "rare", UNIQUE: "unique", RELIC: "uni
 /** The weapon set a slot belongs to: 2 for "Weapon 1 Swap" (and its sockets), 3 for PoE2's "Weapon 1 Set 3", else 1. */
 export const weaponSetOf = (slot) => (/^Weapon [12] ?Swap/.test(slot) ? 2 : /^Weapon [12] Set 3/.test(slot) ? 3 : 1);
 
-/** A slot as players say it: "Weapon 1 Swap" -> "Weapon 1 (set 2)", PoB's tree sockets ("Jewel 61666") -> "Tree jewel". */
+/** A slot as players say it: "Weapon 1 Swap" -> "Weapon 1 (set 2)", PoB's tree sockets ("Jewel 61666") -> "Tree jewel", "Ring 1" -> "Left ring". */
 export function slotName(slot) {
   if (/^Jewel \d+$/.test(slot)) return "Tree jewel";
+  // PoB's Ring 1 / Ring 2 are the game's left and right ring.
+  if (slot === "Ring 1") return "Left ring";
+  if (slot === "Ring 2") return "Right ring";
   const set = weaponSetOf(slot);
   if (set === 1) return slot;
   const plain = slot.replace(/^(Weapon [12])(?: ?Swap| Set 3)/, "$1");

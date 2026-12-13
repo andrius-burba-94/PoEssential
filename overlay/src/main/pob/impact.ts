@@ -276,6 +276,22 @@ export function impactFor(base: PobStats, result: PobCompare["results"][number],
   };
 }
 
+/**
+ * The better of two slots for the same item (left or right ring): no new problem first, then
+ * more DPS, then more EHP, then more life. A tie keeps the first.
+ */
+export function betterImpact(a: Impact, b: Impact): Impact {
+  const bad = (i: Impact) => i.warnings.some((w) => w.bad);
+  if (bad(a) !== bad(b)) return bad(a) ? b : a;
+  // null: DPS from nothing to something.
+  const dps = (i: Impact) => i.metrics.dpsPct ?? Infinity;
+  const ehp = (i: Impact) => i.metrics.ehpPct ?? Infinity;
+  const near = (x: number, y: number) => x === y || Math.abs(x - y) < 0.05;
+  if (!near(dps(a), dps(b))) return dps(b) > dps(a) ? b : a;
+  if (!near(ehp(a), ehp(b))) return ehp(b) > ehp(a) ? b : a;
+  return b.metrics.lifeDelta > a.metrics.lifeDelta ? b : a;
+}
+
 /** Picks the slot to show: the guide check's slot if PoB has it, else the best DPS change. */
 export function pickSlot(cmp: PobCompare, preferred?: string): PobCompare["results"][number] | undefined {
   if (!cmp.results.length) return undefined;

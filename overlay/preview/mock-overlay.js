@@ -67,6 +67,35 @@
       verdict: { action: "keep", title: "Keep", reason: "Strong match for your ring · +5.8% Full DPS", tone: "ok" },
       pob: { state: "ready", comparing: "character", mainSkill: "Ice Shot", dps: { mode: "full" }, character: "Exile", impact: impactGood, others: [{ slot: "Ring 2", summary: "DPS +3.2%, Life +68" }] },
     },
+    // A ring, checked in both hands: the left ring replaces a life ring, the right one a resistance ring.
+    rings: {
+      ...base,
+      item: { name: "Doom Loop", baseType: "Sapphire Ring", rarity: "RARE", itemLevel: 84, quality: 0 },
+      results: [ring, { ...ring, slot: "Ring 2", matched: 2 }],
+      verdict: { action: "keep", title: "Keep", reason: "Strong match for your ring · +5.8% Full DPS", tone: "ok" },
+      pob: {
+        state: "ready", comparing: "character", mainSkill: "Ice Shot", dps: { mode: "full" }, character: "Exile",
+        impact: impactGood,
+        pair: [
+          impactGood,
+          {
+            ...impactGood,
+            slot: "Ring 2",
+            replacing: "Storm Loop, Prismatic Ring",
+            rows: [
+              { key: "FullDPS", label: "Full DPS", before: "412.3k", after: "425.5k", delta: "+3.2%", dir: 1 },
+              { key: "Life", label: "Life", before: "4,812", after: "4,880", delta: "+68", dir: 1 },
+              { key: "TotalEHP", label: "EHP", before: "38.2k", after: "36.9k", delta: "−3.4%", dir: -1 },
+            ],
+            resistances: [{ name: "Fire", before: 75, after: 64, dir: -1 }, { name: "Cold", before: 75, after: 75, dir: 1 }],
+            warnings: [{ text: "Fire resistance drops below the cap: 75% → 64%.", bad: true }],
+            summary: "DPS +3.2%, Life +68",
+            metrics: { dpsLabel: "Full DPS", dpsPct: 3.2, ehpPct: -3.4, lifeDelta: 68 },
+          },
+        ],
+        others: [],
+      },
+    },
     skip: {
       ...base,
       item: { name: "Grim Shell", baseType: "Sacrificial Garb", rarity: "RARE", itemLevel: 79, sockets: "G-G-G-R", flags: ["Corrupted"] },
