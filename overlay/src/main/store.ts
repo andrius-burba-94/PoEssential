@@ -46,6 +46,8 @@ export interface Settings {
   pobCompare?: "auto" | "character" | "guide";
   /** Calculations: PoEssential's own, auto-updated PoB copy ("managed", default) or the player's install. */
   pobEngine?: "managed" | "install";
+  /** With the managed engine: use the preview (PoB's development branch) when there is one. */
+  pobPreview?: boolean;
   /** Loot filter generator options and the last file written. */
   lootFilter?: { folder?: string; base?: string; style?: string; fromGuide?: boolean; fromCharacter?: boolean; tiers?: 0 | 1 | 2; lastFile?: string; lastAt?: string };
   /** When the installer's choices file that was last applied was written (see applyInstallerChoices). */
@@ -176,6 +178,7 @@ export function validateSettings(raw: unknown): Settings {
   const pobDir = localFolder(r.pobDir);
   if (pobDir) s.pobDir = pobDir;
   if (r.pobEngine === "managed" || r.pobEngine === "install") s.pobEngine = r.pobEngine;
+  if (r.pobPreview === true) s.pobPreview = true;
   if (r.pobCompare === "auto" || r.pobCompare === "character" || r.pobCompare === "guide") s.pobCompare = r.pobCompare;
   if (isObj(r.lootFilter)) {
     const l = r.lootFilter;

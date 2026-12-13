@@ -37,6 +37,11 @@ export const paths = {
     const file = poe2() ? "engines-poe2.json" : "engines.json";
     return packaged() ? join(process.resourcesPath, file) : join(appDir(), "pob", file);
   },
+  /** The manifest of the built-in list's preview engine, if the app ships one (see PreviewEntry). */
+  builtinPreview: () => {
+    const file = poe2() ? "engine-preview-poe2.xml" : "engine-preview.xml";
+    return packaged() ? join(process.resourcesPath, file) : join(appDir(), "pob", file);
+  },
   /** Bundled base loot filters (NeverSink's, MIT). */
   filtersDir: () => {
     const dir = poe2() ? "filters-poe2" : "filters";

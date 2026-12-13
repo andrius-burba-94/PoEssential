@@ -81,6 +81,8 @@ await electronBuild({
       { from: "pob", to: "pob", filter: ["bridge.lua", "_SimpleGraphic.def.lua"] },
       { from: "pob/engines.json", to: "engines.json" },
       { from: "pob/engines-poe2.json", to: "engines-poe2.json" },
+      // A preview engine's manifest (scripts/engine-preview.mjs), when the lists have one.
+      { from: "pob", to: ".", filter: ["engine-preview*.xml"] },
       { from: "resources/filters", to: "filters" },
       { from: "resources/filters-poe2", to: "filters-poe2" },
       { from: "../importer/data/generated", to: "data", filter: ["*.json"] },

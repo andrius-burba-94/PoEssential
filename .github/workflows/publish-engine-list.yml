@@ -4,7 +4,8 @@
 # (normally a merged "Approve Path of Building x" pull request from pob-engine.yml). Both lists
 # are signed and uploaded each time: pob-engines.json and pob-engines-poe2.json. It runs no PoB or third-party code: it only
 # signs the JSON with ENGINE_SIGNING_KEY and uploads it to the releases repo, where installed
-# apps read it. Without the releases repo or the key configured, it does nothing.
+# apps read it. A list with a preview (scripts/engine-preview.mjs) also gets its manifest uploaded,
+# as pob-preview-<game>-<commit>.xml (the list pins its SHA-256; the upload is checked against it). Without the releases repo or the key configured, it does nothing.
 #
 # Setup (overlay/RELEASING.md): variable RELEASES_REPO, secrets ENGINE_SIGNING_KEY and
 # RELEASES_TOKEN. Optionally protect the "engine-list" environment with a required reviewer.
@@ -13,7 +14,7 @@ name: Publish engine list
 on:
   push:
     branches: [main]
-    paths: ["overlay/pob/engines.json", "overlay/pob/engines-poe2.json"]
+    paths: ["overlay/pob/engines.json", "overlay/pob/engines-poe2.json", "overlay/pob/engine-preview*.xml"]
   workflow_dispatch:
 
 permissions: {}
@@ -49,4 +50,17 @@ jobs:
             gh release create pob-engines --repo "$RELEASES_REPO" --title "Approved Path of Building versions" \
               --notes "Signed list read by PoEssential. Updated automatically." --prerelease
           fi
+          # Preview manifests first: an app that reads the new list must find its manifest.
+          for game in poe1 poe2; do
+            if [ "$game" = "poe2" ]; then list=pob/engines-poe2.json; xml=pob/engine-preview-poe2.xml; else list=pob/engines.json; xml=pob/engine-preview.xml; fi
+            commit=$(jq -r '.preview.commit // empty' "$list")
+            [ -z "$commit" ] && continue
+            if ! echo "$commit" | grep -Eq '^[0-9a-f]{40}
+; then echo "Bad preview commit in $list"; exit 1; fi
+            want=$(jq -r '.preview.manifestSha256' "$list")
+            have=$(sha256sum "$xml" | cut -d' ' -f1)
+            if [ "$want" != "$have" ]; then echo "$xml doesn't match the preview pinned in $list"; exit 1; fi
+            cp "$xml" "$RUNNER_TEMP/pob-preview-$game-$commit.xml"
+            gh release upload pob-engines "$RUNNER_TEMP/pob-preview-$game-$commit.xml" --repo "$RELEASES_REPO" --clobber
+          done
           gh release upload pob-engines "$RUNNER_TEMP/pob-engines.json" "$RUNNER_TEMP/pob-engines-poe2.json" --repo "$RELEASES_REPO" --clobber

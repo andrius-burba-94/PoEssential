@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { equippedItems, getLoadout, importBuild, itemContext, parseBuildXml, parseItemText, skillsInSlot, type Loadout, type PobBuild } from "@poe-build-checker/importer";
 import type { FilterSources } from "./lootFilter.js";
-import { engineListUrl } from "./config.js";
+import { engineListUrl, previewManifestUrl } from "./config.js";
 import { game } from "./game.js";
 import { paths } from "./paths.js";
 import { findPobInstall, PobEngine, type EngineStatus } from "./pob/engine.js";
@@ -157,6 +157,9 @@ export class Character {
       enginesDir: options.enginesDir ?? paths.enginesDir(),
       builtinListPath: paths.builtinEngines(),
       ...(engineListUrl() ? { remoteListUrl: engineListUrl() } : {}),
+      previewWanted: () => this.store.get().pobPreview === true,
+      previewManifestUrl: (commit) => previewManifestUrl(commit) ?? "",
+      builtinPreviewPath: paths.builtinPreview(),
       log,
       onChange: () => this.onChange(),
       onSwitch: () => this.retarget(),
@@ -188,6 +191,13 @@ export class Character {
     this.store.update({ pobEngine: source });
     this.retarget();
     this.startEngineUpdates();
+  }
+
+  /** Turns the preview engine (PoB's development branch) on or off; switches in the background. */
+  setEnginePreview(on: boolean): void {
+    this.store.update({ pobPreview: on });
+    this.onChange();
+    if (this.source() === "managed") void this.manager.reconsider();
   }
 
   private resolveTarget(): { dir: string; version?: string } | undefined {
@@ -510,7 +520,8 @@ export class Character {
     const t = this.target();
     return {
       pobDir: this.pob?.dir,
-      pobVersion: this.engine?.version ?? this.pob?.version,
+      // A preview reports the release it builds on: say which it is.
+      pobVersion: (this.source() === "managed" && this.manager.current()?.preview ? this.pob?.version : undefined) ?? this.engine?.version ?? this.pob?.version,
       engineSource: this.source(),
       ...(t ? { comparing: { kind: t.kind, label: t.label, ...(this.mainSkill ? { mainSkill: this.mainSkill } : {}) } } : {}),
       compareWith: this.compareWith(),

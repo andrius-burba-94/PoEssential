@@ -148,6 +148,28 @@ Run it by hand from the Actions page (pick the game, and optionally a tag), or l
 `npm run engine-check -- v2.70.0` (add `--game poe2` for PoE2; without a tag, PoB's latest).
 Merging an approval publishes both signed lists (`pob-engines.json`, `pob-engines-poe2.json`).
 
+### Preview engine (PoB's development branch)
+
+After a big game update, PoB's code often has the new skills and items days before its next
+release. A list can carry one **preview**: PoB's `dev` branch at a pinned commit, which players
+can opt into (Settings → Path of Building → "Use the Path of Building preview until its next
+release"). It's used only while no release newer than the one it builds on is approved: once
+the next release is approved, it replaces the preview on its own.
+
+PoB's `manifest.xml` on `dev` still lists the last release's SHA-1s, so the preview gets its own
+manifest, made by a script and pinned in the list by SHA-256 like a release's:
+
+1. `node scripts/engine-preview.mjs dev --game poe2` (or a commit instead of `dev`; set `GH_TOKEN`
+   to avoid GitHub's API limit). It checks that the commit descends from the latest release and
+   is on `dev`, keeps the release's SHA-1s for unchanged files and hashes the changed and new
+   ones, then writes `pob/engine-preview-poe2.xml` and the list's `preview` entry.
+2. Run the engine check on it:
+   `npx tsc -p tsconfig.json && npx electron . --game poe2 --engine-check <commit> --preview pob/engine-preview-poe2.xml`.
+3. Open a pull request with both files. Merging publishes the list, and the manifest as
+   `pob-preview-poe2-<commit>.xml` in the same release (the app also ships the manifest it was built with).
+
+To move the preview on, run the script again. `--clear` removes it.
+
 ## One-time setup for public releases
 
 Nothing here is needed to build installers for yourself. For other players:
