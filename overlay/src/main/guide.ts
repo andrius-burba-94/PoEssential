@@ -138,7 +138,8 @@ export function targetSummary(t: SlotTarget, edited: boolean): TargetSummary {
  * Guide updates. A guide imported from a link (pobb.in, poe.ninja, Maxroll, Mobalytics…) can be
  * downloaded again to pick up the author's changes. The sites aren't ours, so this stays rare:
  * on its own at most every few hours, and by hand at most every few minutes (any download,
- * even a failed one or the import itself, counts).
+ * even a failed one or the import itself, counts). Maxroll and Mobalytics guides are only
+ * checked by hand (see manualChecksOnly).
  */
 export const GUIDE_AUTO_CHECK_MS = 6 * 60 * 60 * 1000;
 export const GUIDE_MANUAL_CHECK_MS = 5 * 60 * 1000;
@@ -152,6 +153,33 @@ export interface RefetchResult {
 /** Guides that came from a link: codes, XML and Build Planner files have nothing to download. */
 export function refetchable(g: StoredGuide | undefined): g is StoredGuide {
   return !!g?.input && detectInputKind(g.input) === "url";
+}
+
+/**
+ * Sites whose guides are never downloaded again on their own, only when the player asks.
+ * Maxroll's robots.txt asks tools not to fetch its planner pages or scrape without permission,
+ * and both sites' guides are ad-supported pages. A check by hand is one download the player
+ * asked for; the guide's own page is a click away (GuideUpdateView.page).
+ */
+const MANUAL_ONLY_HOSTS = ["maxroll.gg", "mobalytics.gg"];
+
+/** The guide's link, when it's a web page the player can open (https only). */
+export function guidePage(g: StoredGuide | undefined): string | undefined {
+  if (!refetchable(g)) return undefined;
+  try {
+    const u = new URL(g.input.trim());
+    return u.protocol === "https:" ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The guide comes from a site that's only checked by hand (see MANUAL_ONLY_HOSTS). */
+export function manualChecksOnly(g: StoredGuide | undefined): boolean {
+  const page = guidePage(g);
+  if (!page) return false;
+  const host = new URL(page).hostname.toLowerCase();
+  return MANUAL_ONLY_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
 /** The site a guide came from, for messages ("Maxroll guide" -> "Maxroll"). */
@@ -168,6 +196,12 @@ export interface GuideUpdateView {
   /** The guide came from a link, so it can be checked. */
   available: boolean;
   auto: boolean;
+  /** The guide's site is only checked by hand: no automatic checks, whatever `auto` says. */
+  manualOnly: boolean;
+  /** The site's name ("Maxroll", "pobb.in"), for the buttons. */
+  site: string;
+  /** The guide's web page, to open in the browser. */
+  page?: string;
   checking: boolean;
   checkedAt?: string;
   updatedAt?: string;
@@ -362,10 +396,10 @@ export class GuideState {
     this.store.update({ guideAutoUpdate: on ? undefined : false });
   }
 
-  /** Time for an automatic check: it's on, the guide has a link, and the last download is a while ago. */
+  /** Time for an automatic check: it's on, the guide has a link from a site that allows it, and the last download is a while ago. */
   dueForAutoCheck(now = Date.now()): boolean {
     const g = this.store.get().guide;
-    return this.autoUpdate() && !this.checking && refetchable(g) && now - lastDownload(g) >= GUIDE_AUTO_CHECK_MS;
+    return this.autoUpdate() && !this.checking && refetchable(g) && !manualChecksOnly(g) && now - lastDownload(g) >= GUIDE_AUTO_CHECK_MS;
   }
 
   /**
@@ -378,6 +412,7 @@ export class GuideState {
     const g = this.store.get().guide;
     if (!refetchable(g)) return { status: "unavailable", message: "This guide wasn't imported from a link, so there's nothing to download again." };
     if (this.checking) return { status: "busy", message: "Already checking the guide for changes." };
+    if (!manual && manualChecksOnly(g)) return { status: "unavailable", message: `${siteOf(g)} guides are only checked when you ask.` };
     const wait = lastDownload(g) + (manual ? GUIDE_MANUAL_CHECK_MS : GUIDE_AUTO_CHECK_MS) - now;
     if (wait > 0) {
       const mins = Math.ceil(wait / 60_000);
@@ -435,9 +470,13 @@ export class GuideState {
   private updateView(): GuideUpdateView {
     const g = this.store.get().guide;
     const available = refetchable(g);
+    const page = guidePage(g);
     return {
       available,
       auto: this.autoUpdate(),
+      manualOnly: manualChecksOnly(g),
+      site: g ? siteOf(g) : "the site",
+      ...(page ? { page } : {}),
       checking: this.checking,
       ...(g?.checkedAt ? { checkedAt: g.checkedAt } : {}),
       ...(g?.updatedAt ? { updatedAt: g.updatedAt } : {}),
