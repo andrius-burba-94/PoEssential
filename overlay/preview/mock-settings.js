@@ -121,7 +121,13 @@
       { name: "Exile", file: "a.xml", modified: "2026-12-09T10:00:00Z" },
       { name: "Leaguestart Ice Shot", file: "b.xml", modified: "2026-12-01T10:00:00Z" },
     ],
-    characters: nochar ? [] : [{ id: "c1", label: "Exile · Martial Artist · Lv 86", source: "Exile.xml", synced: true, importedAt: "2026-12-09T10:00:00Z", auto: true }],
+    // ?account: Path of Building downloaded a character from the account (=missing: the account character lacks skills).
+    characters: nochar
+      ? []
+      : q.get("account") === "missing"
+        ? [{ id: "c1", label: "Garen · Duelist · Lv 23", source: "your account, through Path of Building", synced: true, importedAt: "2026-12-13T19:12:00Z", auto: false, missingSkills: ["Charged Slash", "Bloodied Blade"] }]
+        : [{ id: "c1", label: "Exile · Martial Artist · Lv 86", source: "Exile.xml", synced: true, importedAt: "2026-12-09T10:00:00Z", auto: true }],
+    ...(q.has("account") ? { accountDownload: { name: "Garen", className: "Duelist", level: 23, league: "Conquerors of Wraeclast", at: "2026-12-13T19:11:00Z" } } : {}),
     activeId: "c1",
     active: nochar ? undefined : { label: "Exile · Martial Artist · Lv 86", className: "Monk", ascendancy: "Martial Artist", level: 86 },
     pobDir: pobErr ? undefined : "C:/pob",

@@ -220,6 +220,19 @@ export class PobEngine {
     }
   }
 
+  /**
+   * PoB XML for a character from the Path of Exile account API (the JSON PoB saves when it imports
+   * one), made by this PoB's own importer, so skills only this PoB knows come through. It replaces
+   * the loaded build: the next loadCharacter loads again.
+   */
+  async importAccount(json: string): Promise<string> {
+    this.loadedHash = undefined;
+    this.dps = undefined;
+    const res = await this.request<{ ok: boolean; xml?: string; error?: string }>("bridge.importAccountJson", [json], 120_000);
+    if (!res.ok || !res.xml) throw new Error(res.error ?? "Path of Building couldn't import the character.");
+    return res.xml;
+  }
+
   /** What the loaded build has: items, skills, passives (checks and troubleshooting). */
   async describe(): Promise<Record<string, unknown>> {
     return this.request("bridge.describe", [], 30_000);

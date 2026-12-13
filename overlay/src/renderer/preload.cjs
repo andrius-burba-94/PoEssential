@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("poeSettings", {
   importCharacter: (input) => ipcRenderer.invoke("settings:character-import", input),
   importCharacterFile: (file) => ipcRenderer.invoke("settings:character-file", file),
   openCharacterFile: () => ipcRenderer.invoke("settings:character-open"),
+  importCharacterFromAccount: () => ipcRenderer.invoke("settings:character-account"),
   selectCharacter: (id) => ipcRenderer.invoke("settings:character-select", id),
   removeCharacter: (id) => ipcRenderer.invoke("settings:character-remove", id),
   locatePob: () => ipcRenderer.invoke("settings:pob-locate"),

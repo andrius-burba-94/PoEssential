@@ -293,6 +293,9 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 .pob-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .pob-line:not(:has(:not(:empty, [hidden]))) { display: none; }
 .add-block { margin-top: auto; padding-top: 14px; border-top: 1px solid #2b251c; }
+.add-block + .add-block { margin-top: 0; }
+.add-block[hidden] { display: none; }
+.account-line { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
 .more-ways { gap: 4px; margin-left: -6px; }
 .more-ways .btn.ghost { font-size: 14px; }
 

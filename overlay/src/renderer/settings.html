@@ -240,6 +240,7 @@
           <div class="pane-body">
             <div id="char-list" class="list scroll" role="radiogroup" aria-labelledby="char-h"></div>
             <p id="class-note" class="note-line" hidden></p>
+            <p id="char-missing" class="note-line" role="status" hidden></p>
             <div id="compare-row" class="block compare-row" hidden>
               <span id="compare-label" class="sub-title">DPS and defence numbers are for</span>
               <div class="seg small fill" role="radiogroup" aria-labelledby="compare-label">
@@ -260,6 +261,14 @@
             <div class="pob-line">
               <p id="pob-status" class="status"></p>
               <button id="pob-locate" class="btn" type="button" hidden>Locate Path of Building…</button>
+            </div>
+            <div id="char-account" class="block add-block" hidden>
+              <span id="char-account-label" class="sub-title">Add from your account</span>
+              <div class="inline">
+                <p id="char-account-text" class="account-line"></p>
+                <button id="char-account-add" class="btn primary" type="button" aria-describedby="char-account-text char-account-hint">Add</button>
+              </div>
+              <p id="char-account-hint" class="hint">Your Path of Building's last import from your account, read again by PoEssential's Path of Building so newer skills come through. Kept in sync.</p>
             </div>
             <div class="block add-block">
               <label for="char-builds" class="sub-title">Add from Path of Building</label>
