@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { filterBaseList, gameData, setGame } from "@poe-build-checker/importer";
 import {
   BUNDLED_FILTERS,
-  bundledFilterPath,
+  bundledFilterText,
   DEFAULT_HIGHLIGHT,
   FILTER_MARKER,
   FILTER_STYLES,
@@ -15,7 +15,9 @@ import {
   planFilter,
   renderFilter,
   similarBases,
+  strictnessLevel,
 } from "./lootFilter.js";
+import { restyleFilter } from "./filterStyles.js";
 
 const bases = gameData().bases;
 
@@ -80,45 +82,59 @@ test("names with quotes or newlines can't break out of the filter syntax", () =>
   assert.ok(text.includes("# Build highlights for: x  Show"));
 });
 
-test("filter styles: saved style if the game bundles it, every style's files are shipped", async () => {
-  const { existsSync } = await import("node:fs");
+/** Reads files from a game's bundled filters folder (resources/<dir>/), like the app does. */
+async function bundledReader(dir: "filters" | "filters-poe2") {
+  const { existsSync, readFileSync } = await import("node:fs");
   const { fileURLToPath } = await import("node:url");
+  // From dist/main/ (where the tests run) or src/main/: resources/ is two folders up.
+  const root = fileURLToPath(new URL(`../../resources/${dir}/`, import.meta.url));
+  return (file: string) => (existsSync(root + file) ? readFileSync(root + file, "utf8") : undefined);
+}
+
+test("filter styles: saved style if the game bundles it, every strictness and style is shipped", async () => {
   assert.equal(filterStyle("poe2", "sunprism"), "sunprism");
   assert.equal(filterStyle("poe2", "customsounds"), "default");
   assert.equal(filterStyle("poe2", undefined), "default");
   // PoE1 bundles only NeverSink's default colours: a style picked in PoE2 doesn't carry over.
   assert.equal(filterStyle("poe1", "sunprism"), "default");
-  assert.equal(bundledFilterPath("default", "NeverSink-2-SEMI-STRICT.filter"), "NeverSink-2-SEMI-STRICT.filter");
-  assert.equal(bundledFilterPath("zen", "NeverSink-2-SEMI-STRICT.filter"), "zen/NeverSink-2-SEMI-STRICT.filter");
-  // From dist/main/ (where the tests run) or src/main/: resources/ is two folders up.
-  const resources = fileURLToPath(new URL("../../resources/", import.meta.url));
-  for (const [gameId, dir] of [["poe1", "filters"], ["poe2", "filters-poe2"]] as const) {
-    for (const s of FILTER_STYLES[gameId]) {
-      for (const { file } of BUNDLED_FILTERS[gameId]) {
-        assert.ok(existsSync(`${resources}${dir}/${bundledFilterPath(s.id, file)}`), `${dir}/${bundledFilterPath(s.id, file)}`);
-      }
-    }
-  }
   assert.deepEqual(BUNDLED_FILTERS.poe1.map((b) => b.id), ["neversink-1", "neversink-2", "neversink-3"]);
-  assert.equal(BUNDLED_FILTERS.poe2.length, 7);
+  assert.deepEqual(BUNDLED_FILTERS.poe2.map(strictnessLevel), [0, 1, 2, 3, 4, 5, 6]);
+  const poe1 = await bundledReader("filters");
+  for (const b of BUNDLED_FILTERS.poe1) assert.equal(bundledFilterText(b, "default", poe1), poe1(b.file), "PoE1: the file as it is");
+  const poe2 = await bundledReader("filters-poe2");
+  for (const s of FILTER_STYLES.poe2) {
+    assert.ok(poe2(`styles/${s.id}.json`), `styles/${s.id}.json`);
+    for (const b of BUNDLED_FILTERS.poe2) assert.match(bundledFilterText(b, s.id, poe2), /^# STYLE:/m, `${s.id} ${b.file}`);
+  }
 });
 
 test("PoE2's bundled strictnesses hide what FilterBlade's do, in every style", async () => {
-  const { readFileSync } = await import("node:fs");
-  const { fileURLToPath } = await import("node:url");
-  const dir = fileURLToPath(new URL("../../resources/filters-poe2/", import.meta.url));
+  const read = await bundledReader("filters-poe2");
+  const text = (style: string, n: number) => bundledFilterText(BUNDLED_FILTERS.poe2[n]!, style, read);
   // Levelling hiders: from Semi-strict up, low normal gear; from Strict up, magic too. NeverSink's
   // GitHub files have them all switched off, which made every strictness act like Regular while levelling.
-  const hiders = (file: string) => (readFileSync(`${dir}${file}`, "utf8").match(/^Hide\b.*progressivehide/gm) ?? []).length;
+  const hiders = (t: string) => (t.match(/^Hide\b.*progressivehide/gm) ?? []).length;
+  // The styles differ in look only: Show/Hide lines and conditions are the strictness file's.
+  const rules = (t: string) => t.split(/\r?\n/).filter((l) => !/^#?\s*(Set|Play|Minimap|CustomAlert|# STYLE)/.test(l)).join("\n");
+  const looks = new Set<string>();
   for (const s of FILTER_STYLES.poe2) {
-    const path = (n: number) => bundledFilterPath(s.id, BUNDLED_FILTERS.poe2[n]!.file);
-    assert.equal(hiders(path(1)), 0, `${s.id} Regular`);
-    assert.equal(hiders(path(2)), 6, `${s.id} Semi-strict`);
-    assert.equal(hiders(path(3)), 12, `${s.id} Strict`);
+    assert.equal(hiders(text(s.id, 1)), 0, `${s.id} Regular`);
+    assert.equal(hiders(text(s.id, 2)), 6, `${s.id} Semi-strict`);
+    assert.equal(hiders(text(s.id, 3)), 12, `${s.id} Strict`);
+    for (const n of [0, 3, 6]) assert.equal(rules(text(s.id, n)), rules(read(BUNDLED_FILTERS.poe2[n]!.file)!), `${s.id} ${n}`);
+    looks.add(text(s.id, 3));
   }
-  // The styles differ in look only: Show/Hide lines and conditions match the default style's.
-  const rules = (file: string) => readFileSync(`${dir}${file}`, "utf8").split("\n").filter((l) => !/^#?\s*(Set|Play|Minimap|CustomAlert|# STYLE)/.test(l)).join("\n");
-  for (const s of FILTER_STYLES.poe2) assert.equal(rules(bundledFilterPath(s.id, "NeverSink-3-STRICT.filter")), rules("NeverSink-3-STRICT.filter"), s.id);
+  assert.equal(looks.size, FILTER_STYLES.poe2.length, "every style looks different");
+  // The strictness files are FilterBlade's Sunprism downloads: that style leaves them as they are.
+  for (const b of BUNDLED_FILTERS.poe2) assert.equal(bundledFilterText(b, "sunprism", read), read(b.file)!.split(/\r?\n/).join("\n"));
+});
+
+test("a style table for other blocks is refused, not half applied", () => {
+  const base = "# STYLE:    X\nShow # $type->a $tier->b\n\tRarity Rare\n\tSetFontSize 40\n";
+  const table = { styleLine: "# STYLE:    Y", blocks: [{ tag: "$type->a $tier->b", kind: "Show", looks: ["SetFontSize 45", "PlayEffect Red"] }] };
+  assert.equal(restyleFilter(base, table, 0), "# STYLE:    Y\nShow # $type->a $tier->b\n\tRarity Rare\n\tSetFontSize 45\n\tPlayEffect Red\n");
+  assert.throws(() => restyleFilter(base, { ...table, blocks: [{ ...table.blocks[0]!, tag: "$type->other" }] }, 0));
+  assert.throws(() => restyleFilter(base, { ...table, blocks: [] }, 0));
 });
 
 test("PoE2: Runeforged bases are a ladder of their own", () => {
