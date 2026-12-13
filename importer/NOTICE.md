@@ -90,7 +90,10 @@ Games and are used in accordance with GGG's terms of use.
 ## Path of Exile
 
 `data/*/art.json` only lists which game picture each item uses (from RePoE, above). The pictures
-themselves belong to Grinding Gear Games: none are shipped; the app downloads them from GGG's
-public image server on the player's PC.
+themselves belong to Grinding Gear Games: none are shipped. The app downloads them on the player's
+PC and keeps them there: Path of Exile 1's item pictures from GGG's public image server, Path of
+Exile 2's item pictures from poe2db.tw (GGG's server doesn't offer them by name), and the passive
+tree's icons from the fan sites poedb.tw (PoE1) and poe2db.tw (PoE2). Players can turn the
+pictures off in Settings.
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
