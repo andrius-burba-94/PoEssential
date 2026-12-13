@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { filterBaseList, gameData } from "@poe-build-checker/importer";
 import {
   BUNDLED_FILTERS,
-  bundledFilterPath,
+  bundledFilterText,
   FILTER_MARKER,
   FILTER_STYLES,
   filterStyle,
@@ -13,6 +13,7 @@ import {
   MAX_TIERS,
   planFilter,
   renderFilter,
+  type BundledFilter,
   type FilterPlan,
   type FilterSources,
 } from "./lootFilter.js";
@@ -201,16 +202,20 @@ export class LootFilters {
     let inline: { name: string; text: string } | undefined;
     // The bundled file in the chosen style, and how the copy names it ("Semi-strict, Sunprism style").
     const styleLabel = FILTER_STYLES[game().id].find((st) => st.id === o.style)?.label ?? "Default";
-    const bundledText = (file: string) => readFileSync(join(paths.filtersDir(), bundledFilterPath(o.style, file)), "utf8");
+    const bundledText = (b: BundledFilter) =>
+      bundledFilterText(b, o.style, (file) => {
+        const path = join(paths.filtersDir(), file);
+        return existsSync(path) ? readFileSync(path, "utf8") : undefined;
+      });
     const kind = (label: string) => `${label.replace(/^NeverSink's filter: /, "")}${o.style === "default" ? "" : `, ${styleLabel} style`}`;
     try {
       if (bundled && inlineBase) {
         importFile = bundled.copyAs;
-        inline = { name: `${BUNDLED_VERSION.poe2} (${kind(bundled.label)}, MIT licence, (c) NeverSink)`, text: bundledText(bundled.file) };
+        inline = { name: `${BUNDLED_VERSION.poe2} (${kind(bundled.label)}, MIT licence, (c) NeverSink)`, text: bundledText(bundled) };
       } else if (bundled) {
         const target = join(folder, bundled.copyAs);
         if (!ours(target)) return fail(`"${bundled.copyAs}" already exists and wasn't made by PoEssential, so it was left alone.`);
-        const text = bundledText(bundled.file);
+        const text = bundledText(bundled);
         writeAtomic(target, `${COPY_MARKER} from ${BUNDLED_VERSION.poe1} (${kind(bundled.label)}, MIT licence, (c) NeverSink). Don't edit: it's replaced.\r\n${text}`);
         importFile = bundled.copyAs;
       } else {
