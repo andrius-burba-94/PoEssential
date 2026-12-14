@@ -1,6 +1,6 @@
 // Item targets: the slot editor. Edit the guide's gear per slot, or build your own list.
 // Stat names come from the bundled game data (see importer/src/check/catalog.ts).
-import { fmt, rollSpan, slotName } from "./format.js";
+import { defenceShort, fmt, rollSpan, slotName } from "./format.js";
 import { svg } from "./icons.js";
 
 const api = window.poeSettings;
@@ -258,7 +258,8 @@ function renderEditor() {
     for (const b of catalog?.bases ?? []) {
       const o = el("option");
       o.value = b.name;
-      o.label = `Lv ${b.level}`;
+      // The base's own defences tell bases apart for players who don't know the names.
+      o.label = b.def ? `Lv ${b.level} · ${defenceShort(b.def)}` : `Lv ${b.level}`;
       dl.append(o);
     }
     const base = el("input");

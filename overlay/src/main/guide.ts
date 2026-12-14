@@ -9,11 +9,13 @@ import {
   getLoadout,
   importBuild,
   importBuildFiles,
+  itemBaseDefences,
   makeLoadout,
   parseBuildXml,
   repairGuideXml,
   setsForLevel,
   targetSetFromLoadout,
+  type BaseDefences,
   type CheckResult,
   type ImportOptions,
   type Loadout,
@@ -237,8 +239,8 @@ export interface SettingsState {
     };
     selection: Selection;
     current: { key: string; label: string; treeSpecIndex: number; itemSetId: number; skillSetId: number; configSetId: number };
-    /** `art`: the item's picture path (see itemArt.ts), when the game data knows it. */
-    slots: { slot: string; item: string; rarity: string; art?: string; target?: TargetSummary }[];
+    /** `art`: the item's picture path (see itemArt.ts), when the game data knows it. `def`: its base's own defences. */
+    slots: { slot: string; item: string; rarity: string; art?: string; def?: BaseDefences; target?: TargetSummary }[];
     /** The loadout's gem groups, drawn under the flasks in the gear view. */
     skills: SkillGroupView[];
     warnings: string[];
@@ -697,6 +699,7 @@ export class GuideState {
           item: item.parsed ? gearName(item.parsed) : "(unreadable)",
           rarity: item.parsed?.rarity ?? "?",
           ...(item.parsed && itemArtPath(item.parsed) ? { art: itemArtPath(item.parsed) } : {}),
+          ...(item.parsed && itemBaseDefences(item.parsed) ? { def: itemBaseDefences(item.parsed) } : {}),
           ...(guideSet[slot] ? { target: { ...targetSummary(guideSet[slot]!, slot in edits), ...(custom ? { reference: true } : {}) } } : {}),
         })),
         skills: skillGroups(b, l),

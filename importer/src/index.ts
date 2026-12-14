@@ -37,6 +37,7 @@ export {
 } from "./check/checkItem.js";
 export { classesForSlot, EDITOR_SLOTS, editorSlots, POE2_EDITOR_SLOTS, slotCatalog, type CatalogStat, type SlotCatalog } from "./check/catalog.js";
 export { baseRolls, type BaseRoll } from "./stats/baseRoll.js";
+export { baseDefences, itemBaseDefences, type BaseDefences } from "./stats/baseDefences.js";
 export { FRIENDLY, statName, type StatName } from "./stats/names.js";
 export {
   effectiveTargets,
