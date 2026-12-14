@@ -58,33 +58,25 @@ const refresh = process.argv.includes("--refresh");
 const bases = Object.values(await raw<Record<string, RawBase>>("base_items", refresh));
 const uniques = Object.values(await raw<Record<string, RawUnique>>("uniques", refresh));
 
+/** "Oisín's Oath" -> "Oisin's Oath": Path of Building spells some names without the accents. */
+const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+const released = (x: RawBase) => !x.release_state || x.release_state === "released";
+// Released items first; then gems RePoE lists as legacy or unreleased that Path of Building
+// still has ("Item Quantity", PoE1's "Blade Trap"), only where no released item has the name.
+const gem = (x: RawBase) => /Gem/.test(x.item_class);
 const b: Record<string, string> = {};
-for (const x of bases) {
-  if (x.release_state && x.release_state !== "released") continue;
+for (const x of [...bases.filter(released), ...bases.filter((x) => !released(x) && gem(x))]) {
   const p = artPath(x.visual_identity?.dds_file);
   if (!p || !x.name) continue;
-  b[x.name] ??= p;
+  const names = [x.name];
   // Path of Building names support gems without the word ("Added Fire Damage").
-  if (/Support/.test(x.item_class) && / Support$/.test(x.name)) b[x.name.replace(/ Support$/, "")] ??= p;
+  if (/Support/.test(x.item_class) && / Support$/.test(x.name)) names.push(x.name.replace(/ Support$/, ""));
+  for (const n of names) {
+    b[n] ??= p;
+    b[plain(n)] ??= p;
+  }
 }
-// PoE2 1.0 gems that RePoE's PoE2 export (still 0.5.5.10) doesn't have yet. Paths as poe2db.tw,
-// which reads the 1.0 game files, shows them on each gem's page (e.g. poe2db.tw/us/Freezing_Trap).
-// They replace RePoE's entry: Shroud was an unreleased gem with other art before 1.0.
-// Drop an entry once RePoE has the gem with the same path.
-const POE2_1_0_GEMS: Record<string, string> = {
-  "Cluster Trap": "Gems/New/ShadowClusterTrapSkillGem",
-  Conceal: "Gems/New/NewSupport/GainDarknessStealthSupportGem",
-  "Concussive Trap": "Gems/New/ShadowConcussiveTrapSkillGem",
-  Detonate: "Gems/New/ShadowMachinationsSkillGem",
-  "Electrocution Trap": "Gems/New/ShadowParalysisTrapSkillGem",
-  "Ethereal Knives": "Gems/New/ShadowEtherealKnivesSkillGem",
-  "Freezing Trap": "Gems/New/ShadowFreezingTrapSkillGem",
-  "Null Trap": "Gems/New/ShadowNullTrapSkillGem",
-  "Scrap Collector": "Gems/New/ShadowPartsScavengerSkillGem",
-  Shroud: "Gems/New/ShadowSmokeBombSkillGem",
-  "Viper Strike": "Gems/New/ShadowVirulentStrikeSkillGem",
-};
-if (POE2) for (const [name, p] of Object.entries(POE2_1_0_GEMS)) b[name] = p;
 
 const u: Record<string, string> = {};
 for (const x of uniques) {

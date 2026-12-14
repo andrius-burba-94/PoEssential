@@ -558,6 +558,29 @@ Still to do when RePoE exports 1.0: refresh the data (`build-data.ts` and `build
 newer PoB-PoE2 brings 1.0's items, gems and uniques, the engine workflow proposes it; then
 re-run `build-guide-data.ts --refresh`.
 
+**2026-12-14: RePoE (PoE2) exports 1.0.0.2.8.** `build-art.ts --game poe2 --refresh` now gives
+every gem in PoB-PoE2 0.26.0 a picture (1,247 names; 316 had none before, Charged Slash and
+Defensive Stance among them), so the hand-written table of 11 PoE2 1.0 gem pictures is gone:
+RePoE has the same paths. The art index also lists names without accents (PoB writes "Oisin's
+Oath", the game "Oisín's Oath") and, after released items, gems RePoE marks legacy or
+unreleased that PoB still has (PoE1 "Item Quantity", "Blade Trap"). Transfigured PoE1 gems
+("Fireball of Radiation") use their base gem's picture, as the game does. All 836 PoE1 gem
+names in PoB 2.69.1 have a picture too.
+
+Same day, `build-data.ts --game poe2 --refresh`: 1,875 bases (+114 such as Kopis, Claymore,
+Phantom Kris and 14 traps; -75, mostly `[DNT]` placeholders), 2,065 mods, 124 item classes.
+- **Stat texts not taken:** RePoE's 1.0 `stat_translations/stat_descriptions` has no English
+  text and no trade ids for any of its 11,375 entries (0.8 MB, was 3.3 MB), so it gave 0 stats.
+  `stats.json` stays the 0.5.5.10 one; check again on RePoE's next export. Of 535 stat ids
+  that 1.0 mods use, 76 have no text in it, so 1,913 of 2,065 mods can be read.
+- **Shields:** the one "Shield" class is now `TowerShield` (56 bases), `Targe` (43) and
+  `CrestShield` (45), as PoB-PoE2 0.26 splits them. `SHIELDS` in `stats/normalize.ts` lists
+  them for the off-hand slots, armour category, loot filter, and lets a shield of one kind
+  stand in for another (they were one class before).
+- **Traps** (`TrapTool`) are two-handed weapons, as in PoB; they fit no slot before.
+- `build-guide-data.ts` rebuilt against PoB 0.26.0 and the new RePoE files: 1,247 gems (was
+  971; Shroud and Conceal now get PoB's ids), 10,322 mod texts, 5,486 base ids, 550 implicits.
+
 ---
 
 ## 4. Suggested path

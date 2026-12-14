@@ -68,5 +68,12 @@ function withoutSuffix(base: string | undefined): string | undefined {
 /** A gem's picture, by the name Path of Building shows ("Ice Shot", "Added Fire Damage"). */
 export function gemArtPath(name: string): string | undefined {
   const i = index();
-  return i.b[name] ?? i.b[`${name} Support`];
+  const own = i.b[name] ?? i.b[`${name} Support`];
+  if (own) return own;
+  // A transfigured gem ("Fireball of Radiation") is its base gem's item, with its picture.
+  for (let at = name.indexOf(" of "); at > 0; at = name.indexOf(" of ", at + 1)) {
+    const base = i.b[name.slice(0, at)];
+    if (base?.startsWith("Gems/")) return base;
+  }
+  return undefined;
 }

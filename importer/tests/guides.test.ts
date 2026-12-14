@@ -191,9 +191,10 @@ describe("guide imports (PoE2)", () => {
     const xml = repairGuideXml(old);
     expect(xml).toMatch(/<Gem gemId="[^"]+" skillId="[^"]+" nameSpec="Brutality II" level="20" quality="0" enabled="true"\/>/);
     expect(xml).toContain(`<Gem nameSpec="Ruzhan's Trap" level="20"`);
-    expect(xml).toContain('<Gem nameSpec="Shroud" level="20"');
+    // Gems Path of Building knows get its ids too (Shroud and Conceal since PoB-PoE2 0.26.0).
+    expect(xml).toMatch(/<Gem gemId="[^"]+" skillId="[^"]+" nameSpec="Shroud" level="20"/);
     expect(xml).toContain('label="Conceal"');
-    expect(xml).toContain('<Gem nameSpec="Conceal" level="20"');
+    expect(xml).toMatch(/<Gem gemId="[^"]+" skillId="[^"]+" nameSpec="Conceal" level="20"/);
     expect(xml).toContain('nameSpec="Deliberation"');
     expect(repairGuideXml(xml)).toBe(xml);
     // A Path of Building file, or a guide that needs nothing, comes back as it was.

@@ -90,16 +90,14 @@ describe("Path of Exile 2", () => {
     expect(p.corrupted).toBe(true);
   });
 
-  it("maps item classes newer than the data (1.0's split shields) to the closest known one", () => {
+  it("knows 1.0's split shields, and maps a shield class newer than the data to one", () => {
     const shield = (cls: string) => parseItemText(`Item Class: ${cls}\nRarity: Rare\nDoom Ward\nSome New Shield Base\n--------\nItem Level: 80\n--------\n+80 to maximum Life`);
-    for (const cls of ["Tower Shields", "Crest Shields", "Targes"]) {
-      const ctx = itemContext(shield(cls));
-      expect(ctx.itemClass, cls).toBe("Shield");
+    for (const [cls, id] of [["Tower Shields", "TowerShield"], ["Crest Shields", "CrestShield"], ["Targes", "Targe"], ["Shields", "TowerShield"]]) {
+      const ctx = itemContext(shield(cls!));
+      expect(ctx.itemClass, cls).toBe(id);
       expect(slotsForItemClass(ctx.itemClass, ["Weapon 1", "Weapon 2", "Weapon 2 Swap"]), cls).toEqual(["Weapon 2", "Weapon 2 Swap"]);
     }
-    expect(classFromLine("Shields")).toBe("Shield");
     expect(classFromLine("Bucklers")).toBe("Buckler");
-    expect(classFromLine("Thrown Shields")).not.toBe("Shield");
     expect(classFromLine("Something Else Entirely")).toBeUndefined();
   });
 
@@ -149,7 +147,9 @@ describe("Path of Exile 2", () => {
     expect(classesForSlot("Charm 1")).toEqual(["UtilityFlask"]);
     expect(slotsForItemClass("UtilityFlask", ["Flask 1", "Flask 2", "Charm 1", "Charm 2"])).toEqual(["Charm 1", "Charm 2"]);
     const offHand = slotCatalog("Weapon 2").classes;
-    expect(offHand).toEqual(expect.arrayContaining(["Shield", "Buckler", "Focus", "Quiver"]));
+    expect(offHand).toEqual(expect.arrayContaining(["TowerShield", "Targe", "CrestShield", "Buckler", "Focus", "Quiver"]));
+    // 1.0's traps are two-handed weapons.
+    expect(slotsForItemClass("TrapTool", ["Weapon 1", "Weapon 2"])).toEqual(["Weapon 1"]);
     // No bench crafts to offer.
     expect(slotCatalog("Body Armour").stats.some((s) => s.craftedOnly)).toBe(false);
   });

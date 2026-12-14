@@ -77,8 +77,8 @@ test("a guide saved before 0.6.2 gets its gem names and pictures at start, keepi
     // What 0.6.1 saved: the slugs as names, no gem ids.
     const old = fresh
       .replace(/<Gem [^>]*nameSpec="Brutality II"/, '<Gem nameSpec="brutality-ii"')
-      .replace('nameSpec="Freezing Trap"', 'nameSpec="freezing-trap"')
-      .replace('nameSpec="Conceal"', 'nameSpec="conceal"');
+      .replace(/<Gem [^>]*nameSpec="Freezing Trap"/, '<Gem nameSpec="freezing-trap"')
+      .replace(/<Gem [^>]*nameSpec="Conceal"/, '<Gem nameSpec="conceal"');
     assert.notEqual(old, fresh);
     const store = new SettingsStore(dir);
     store.update({ guide: { input: "https://mobalytics.gg/poe-2/builds/x", sourceLabel: "Mobalytics guide", xml: old, hash: "saved-hash", importedAt: "2026-12-11T14:20:04.339Z" } });
