@@ -19,7 +19,6 @@ contextBridge.exposeInMainWorld("poeSettings", {
   locatePob: () => ipcRenderer.invoke("settings:pob-locate"),
   setEngineSource: (source) => ipcRenderer.invoke("settings:engine-source", source),
   setDps: (focus) => ipcRenderer.invoke("settings:dps", focus),
-  setEnginePreview: (on) => ipcRenderer.invoke("settings:engine-preview", on),
   setCompareWith: (v) => ipcRenderer.invoke("settings:compare-with", v),
   filterState: () => ipcRenderer.invoke("filter:state"),
   setFilterOptions: (opts) => ipcRenderer.invoke("filter:options", opts),

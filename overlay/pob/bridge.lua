@@ -87,22 +87,6 @@ local function finite(v)
 	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
---- Full DPS without the skills PoB can't put a number on: one skill whose DPS comes out
---- infinite or NaN (e.g. Living Bolt in PoB's 1.0 development code) makes PoB's whole Full DPS
---- infinite. Adds up the others, as PoB does (DPS x count); nil when PoB's own is fine.
-local function fullDpsWithout(output)
-	if finite(output.FullDPS) or type(output.SkillDPS) ~= "table" then return nil, nil end
-	local sum, skipped = 0, {}
-	for _, s in ipairs(output.SkillDPS) do
-		if finite(s.dps) then
-			sum = sum + s.dps * (tonumber(s.count) or 1)
-		elseif s.name then
-			table.insert(skipped, tostring(s.name))
-		end
-	end
-	return sum, skipped
-end
-
 local function pick(output)
 	local out = {}
 	if not output then return out end
@@ -112,8 +96,6 @@ local function pick(output)
 			out[k] = v
 		end
 	end
-	local full = fullDpsWithout(output)
-	if full then out.FullDPS = full end
 	if output.Minion and type(output.Minion.CombinedDPS) == "number" then
 		out.MinionCombinedDPS = output.Minion.CombinedDPS
 	end
@@ -329,11 +311,8 @@ function bridge.setDps(mode, skillName)
 	runCallback("OnFrame")
 	local names = {}
 	for _, sk in ipairs(skills) do table.insert(names, sk.name) end
-	local _, skipped = fullDpsWithout(build.calcsTab.mainOutput or {})
 	return encode({
 		ok = true, mode = mode, found = found, mainSkill = mainSkillName(), skills = names,
-		-- Full DPS: skills left out because PoB can't calculate them (see fullDpsWithout).
-		skipped = (mode == "full" and skipped and #skipped > 0) and skipped or nil,
 		stats = pick(build.calcsTab.mainOutput),
 	})
 end

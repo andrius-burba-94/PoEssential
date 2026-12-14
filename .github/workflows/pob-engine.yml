@@ -176,8 +176,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
-          # The list, and a preview manifest the approval retired (engine-approve.mjs).
-          git add -A -- "$POB_LIST" overlay/pob
+          git add "$POB_LIST"
           git commit -m "Approve $name for the managed engine"
           git push --force origin "$branch"
           if ! gh pr view "$branch" > /dev/null 2>&1; then

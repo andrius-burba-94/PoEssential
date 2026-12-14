@@ -44,13 +44,3 @@ export function engineListUrl(): string | undefined {
   if (!url || game().id === "poe1") return url;
   return url.replace(/(\.json)?$/, (ext) => `-poe2${ext || ""}`);
 }
-
-/**
- * Where a preview engine's manifest is published: next to the online list, named by game and
- * commit ("pob-preview-poe2-<commit>.xml"). The list pins its SHA-256, so the source needn't be trusted.
- */
-export function previewManifestUrl(commit: string): string | undefined {
-  const url = appConfig().engineListUrl;
-  if (!url) return undefined;
-  return url.replace(/[^/]*$/, `pob-preview-${game().id}-${commit}.xml`);
-}

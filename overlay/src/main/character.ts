@@ -5,7 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { equippedItems, getLoadout, importBuild, itemContext, parseBuildXml, parseItemText, skillsInSlot, type Loadout, type PobBuild } from "@poe-build-checker/importer";
 import { ACCOUNT_FILE, missingSkills, readAccountDownload, type AccountDownload } from "./accountImport.js";
 import type { FilterSources } from "./lootFilter.js";
-import { engineListUrl, previewManifestUrl } from "./config.js";
+import { engineListUrl } from "./config.js";
 import { game } from "./game.js";
 import { paths } from "./paths.js";
 import { findPobInstall, PobEngine, type DpsFocus, type EngineStatus } from "./pob/engine.js";
@@ -74,7 +74,7 @@ export interface CharacterState {
    * active skills of the build compared now (from PoB, once it has loaded it); `found`: whether
    * that build has the chosen skill.
    */
-  dps: { mode: "full" | "skill"; skill?: string; skills: string[]; found?: boolean; skipped?: string[] };
+  dps: { mode: "full" | "skill"; skill?: string; skills: string[]; found?: boolean };
   /** The managed engine's download/update state. */
   managed: ManagedState;
   /** The player's own PoB install, if one was found (for the "use my install" option). */
@@ -166,7 +166,7 @@ export class Character {
   /** The main skill of the build loaded in PoB (from the last load or comparison). */
   private mainSkill?: string;
   /** PoB's answer to the DPS choice for the build loaded now (its skills; whether it has the chosen one). */
-  private dpsInfo?: { skills: string[]; found?: boolean; skipped?: string[] };
+  private dpsInfo?: { skills: string[]; found?: boolean };
   /** Account re-imports that failed this session (download time + engine), so they aren't retried on every item. */
   private accountFailed = new Set<string>();
   private accountRefresh?: Promise<void>;
@@ -183,9 +183,6 @@ export class Character {
       enginesDir: options.enginesDir ?? paths.enginesDir(),
       builtinListPath: paths.builtinEngines(),
       ...(engineListUrl() ? { remoteListUrl: engineListUrl() } : {}),
-      previewWanted: () => this.store.get().pobPreview === true,
-      previewManifestUrl: (commit) => previewManifestUrl(commit) ?? "",
-      builtinPreviewPath: paths.builtinPreview(),
       log,
       onChange: () => this.onChange(),
       onSwitch: () => this.retarget(),
@@ -217,13 +214,6 @@ export class Character {
     this.store.update({ pobEngine: source });
     this.retarget();
     this.startEngineUpdates();
-  }
-
-  /** Turns the preview engine (PoB's development branch) on or off; switches in the background. */
-  setEnginePreview(on: boolean): void {
-    this.store.update({ pobPreview: on });
-    this.onChange();
-    if (this.source() === "managed") void this.manager.reconsider();
   }
 
   private resolveTarget(): { dir: string; version?: string } | undefined {
@@ -413,7 +403,7 @@ export class Character {
 
   /**
    * The active account character, imported again if Path of Building downloaded it again or the
-   * engine changed (a newer PoB, the preview switched on). Same character only: PoB's saved
+   * engine changed (a newer PoB). Same character only: PoB's saved
    * download is whatever it fetched last.
    */
   private refreshAccount(): Promise<void> {
@@ -594,7 +584,7 @@ export class Character {
     const res = await engine.applyDps(this.dpsFocus());
     if (!res.ok) return;
     if (res.mainSkill) this.mainSkill = res.mainSkill;
-    const next = { skills: res.skills ?? [], ...(res.found !== undefined ? { found: res.found } : {}), ...(res.skipped?.length ? { skipped: res.skipped } : {}) };
+    const next = { skills: res.skills ?? [], ...(res.found !== undefined ? { found: res.found } : {}) };
     const changed = JSON.stringify(next) !== JSON.stringify(this.dpsInfo);
     this.dpsInfo = next;
     if (changed) this.onChange();
@@ -656,8 +646,7 @@ export class Character {
     const t = this.target();
     return {
       pobDir: this.pob?.dir,
-      // A preview reports the release it builds on: say which it is.
-      pobVersion: (this.source() === "managed" && this.manager.current()?.preview ? this.pob?.version : undefined) ?? this.engine?.version ?? this.pob?.version,
+      pobVersion: this.engine?.version ?? this.pob?.version,
       engineSource: this.source(),
       ...(t ? { comparing: { kind: t.kind, label: t.label, ...(this.mainSkill ? { mainSkill: this.mainSkill } : {}) } } : {}),
       compareWith: this.compareWith(),
@@ -665,7 +654,6 @@ export class Character {
         ...this.dpsFocus(),
         skills: this.dpsInfo?.skills ?? [],
         ...(this.dpsInfo?.found !== undefined ? { found: this.dpsInfo.found } : {}),
-        ...(this.dpsInfo?.skipped ? { skipped: this.dpsInfo.skipped } : {}),
       },
       managed: this.manager.state(),
       ...(install ? { install } : {}),
