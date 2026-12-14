@@ -1,5 +1,5 @@
 import { currentGame, onGameChange } from "../game.js";
-import { gameData, type GameData, type ModDef, type StatDef } from "../stats/data.js";
+import { gameData, type BaseDef, type GameData, type ModDef, type StatDef } from "../stats/data.js";
 import { statName } from "../stats/names.js";
 import { ONE_HAND, SHIELDS, TWO_HAND } from "../stats/normalize.js";
 import { PSEUDO_STATS } from "../stats/pseudo.js";
@@ -33,7 +33,8 @@ export interface CatalogStat {
 export interface SlotCatalog {
   slot: string;
   classes: string[];
-  bases: { name: string; level: number; itemClass: string }[];
+  /** `def`: the base's own armour / evasion / energy shield / ward, [min, max], when it has any. */
+  bases: { name: string; level: number; itemClass: string; def?: NonNullable<BaseDef["p"]> }[];
   stats: CatalogStat[];
 }
 
@@ -103,7 +104,7 @@ export function slotCatalog(slot: string, data: GameData = gameData()): SlotCata
   const classes = classesForSlot(slot).filter((c) => data.classes[c]);
   const bases = Object.entries(data.bases)
     .filter(([, b]) => classes.includes(b.c))
-    .map(([name, b]) => ({ name, level: b.r?.[0] ?? 1, itemClass: b.c }))
+    .map(([name, b]) => ({ name, level: b.r?.[0] ?? 1, itemClass: b.c, ...(b.p ? { def: b.p } : {}) }))
     .sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
 
   // Distinct tag sets per class (bases share most), plus each with one influence tag added.

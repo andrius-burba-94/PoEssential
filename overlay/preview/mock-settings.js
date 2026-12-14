@@ -60,6 +60,11 @@
   // ?jewels=N: N tree jewels in all (fills the second jewel row and the "+N more" cell).
   for (let i = slots.filter((x) => x.slot.startsWith("Jewel")).length; i < Number(q.get("jewels") ?? 0); i++) slots.push({ slot: `Jewel ${50000 + i}`, item: i % 2 ? "Crimson Jewel" : "Medium Cluster Jewel", rarity: "RARE", target: target([], []) });
   if (!q.has("noart")) for (const s of slots) s.art = ART[s.item.split(", ")[0]];
+  // Base defences, as the app sends them (from bases.json): PoE2 bases have one value, PoE1's a range.
+  const DEF = poe2
+    ? { "Feathered Tiara": { es: [54, 54] }, "Altar Robe": { es: [95, 95] }, "Silk Robe": { es: [64, 64] }, "Keth Raiment": { es: [74, 74] }, "Gauze Wraps": { ev: [9, 9], es: [6, 6] } }
+    : { "Lion Pelt": { ev: [380, 437] }, "Assassin's Garb": { ev: [737, 811] }, "Slink Gloves": { ev: [242, 278] }, "Two-Toned Boots": { ev: [126, 145], es: [26, 30] }, "Silk Robe": { es: [69, 80] } };
+  for (const s of slots) if (DEF[s.item.split(", ").pop()]) s.def = DEF[s.item.split(", ").pop()];
   const gem = (name, support = true, level = 20, quality = 0) => ({ name, support, level, quality, enabled: true });
   const skills = poe2
     ? [
@@ -203,7 +208,7 @@
       },
       plannerList: async () => ({ available: poe2, folder: "C:/Users/you/Documents/My Games/Path of Exile 2/BuildPlanner", guides: [{ key: "k", name: "[1.0] Fubgun Ice Shot Deadeye", author: "Fubgun", variants: ["a", "b", "c", "d", "e", "f"], files: [1, 2, 3, 4, 5, 6], modified: 1 }] }),
       targets: async () => ({ mode: state.targets.mode, guideAvailable: !!guide, loadoutLabel: guide?.current.label, customCount: 0, slots: editorSlots }),
-      catalog: async () => ({ stats: [], bases: [] }),
+      catalog: async () => ({ stats: [], bases: Object.entries(DEF).map(([name, def], i) => ({ name, level: 60 - i * 5, itemClass: "Body Armour", def })) }),
       // ?update=found: the check finds 0.6.0; otherwise it's up to date.
       checkUpdates: async () => {
         await new Promise((r) => setTimeout(r, 900));

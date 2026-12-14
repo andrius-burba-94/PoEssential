@@ -28,6 +28,20 @@ export function statLabel(req) {
   return { name, unit };
 }
 
+/** A base's own defences ({ ar, ev, es, wd }: [min, max] each), in the game's order. */
+const DEFENCES = [
+  ["ar", "AR", "Armour"],
+  ["ev", "EV", "Evasion Rating"],
+  ["es", "ES", "Energy Shield"],
+  ["wd", "Ward", "Ward"],
+];
+const range = ([lo, hi]) => (lo === hi ? String(lo) : `${lo}–${hi}`);
+const has = (def) => DEFENCES.filter(([k]) => Array.isArray(def?.[k]));
+/** "171–197 ES", "57 AR · 40 ES" (PoE2 bases have one value, PoE1's roll in a range); "" for none. */
+export const defenceShort = (def) => has(def).map(([k, short]) => `${range(def[k])} ${short}`).join(" · ");
+/** [["Armour", "64"], ["Evasion Rating", "45"]]: a line each, as the game's tooltip shows them. */
+export const defenceLines = (def) => has(def).map(([k, , name]) => [name, range(def[k])]);
+
 export const fmt = (n) => (n === undefined || n === null ? "" : Number.isInteger(n) ? String(n) : n.toFixed(1));
 export const rarityClass = (r) => ({ RARE: "rare", UNIQUE: "unique", RELIC: "unique", MAGIC: "magic" })[r] || "normal";
 

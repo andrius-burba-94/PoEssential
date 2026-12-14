@@ -1,5 +1,5 @@
 // Settings window. Text from builds (titles, item names) is inserted with textContent only.
-import { slotName, weaponSetOf } from "./format.js";
+import { defenceLines, slotName, weaponSetOf } from "./format.js";
 import { svg } from "./icons.js";
 import { mountTree } from "./tree.js";
 
@@ -1156,6 +1156,10 @@ function placeTip(anchor, parts) {
 function showSlotTip(anchor, s) {
   const t = s.target;
   const parts = [el("p", "tip-head", el("span", `name ${rarityClass(s.rarity)}`, s.item), el("span", "tip-slot", slotLabel(s.slot)))];
+  // What kind of base it is, for players who don't know the name: its own defences, a line each as
+  // in the game's tooltip (before quality and mods).
+  const defs = defenceLines(s.def);
+  if (defs.length) parts.push(el("div", "tip-defs", ...defs.map(([name, value]) => el("p", "tip-def", `${name}: `, el("span", "tip-def-value", value)))));
   if (t.unique) parts.push(el("p", "tip-line", "Wanted: ", el("strong", "", t.unique), " (unique)"));
   if (t.bases?.length) parts.push(el("p", "tip-line", `Base${t.bases.length > 1 ? "s" : ""}: ${t.bases.join(", ")}`));
   if (t.minItemLevel) parts.push(el("p", "tip-line", `Item level ${t.minItemLevel}+`));

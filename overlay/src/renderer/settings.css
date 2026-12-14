@@ -448,6 +448,10 @@ button.ready-cell:focus-visible { outline: 2px solid var(--select-line); outline
 .tip-head { display: flex; align-items: baseline; gap: 10px; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid #3a3023; font-family: var(--display); font-size: 15px; }
 .tip-slot { margin-left: auto; font-family: var(--body); font-size: 13px; color: var(--dim); white-space: nowrap; }
 .tip-line { color: var(--note); line-height: 1.45; }
+/* The base's own defences, a line each, coloured like the game's tooltip: grey name, blue value. */
+.tip-defs { margin: 2px 0 4px; }
+.tip-def { color: #8f8f8f; line-height: 1.4; }
+.tip-def-value { color: #8888ff; font-variant-numeric: tabular-nums; }
 .tip-sub { margin-top: 6px !important; font-family: var(--display); font-size: 13px; color: var(--chrome); letter-spacing: 0.03em; }
 .tip-list { margin: 2px 0 0; padding-left: 16px; color: var(--text); line-height: 1.45; }
 .tip-list .support { color: var(--note); }
