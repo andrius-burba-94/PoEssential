@@ -88,7 +88,7 @@ local function finite(v)
 end
 
 --- Full DPS without the skills PoB can't put a number on: one skill whose DPS comes out
---- infinite or NaN (e.g. Living Bolt in PoB's 1.0 development code) makes PoB's whole Full DPS
+--- infinite or NaN (e.g. Living Bolt, from the Living Lightning support, in PoB-PoE2 0.26.0) makes PoB's whole Full DPS
 --- infinite. Adds up the others, as PoB does (DPS x count); nil when PoB's own is fine.
 local function fullDpsWithout(output)
 	if finite(output.FullDPS) or type(output.SkillDPS) ~= "table" then return nil, nil end

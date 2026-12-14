@@ -1,7 +1,13 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-13T17:31:21.777Z",
+  "updatedAt": "2026-12-14T10:50:23.773Z",
   "engines": [
+    {
+      "pob": "0.26.0",
+      "tag": "v0.26.0",
+      "manifestSha256": "71d39f077de8300bac9d2b3d5d03333996f4fd19921c06345b8d47d0e2d1f8b0",
+      "approvedAt": "2026-12-14T10:50:23.773Z"
+    },
     {
       "pob": "0.25.0",
       "tag": "v0.25.0",
@@ -20,11 +26,5 @@
       "manifestSha256": "81fc7b0f38a755f05a1c01057be6ab9d4f7ef42f3bf04686498293d041843e98",
       "approvedAt": "2026-12-07T00:00:00Z"
     }
-  ],
-  "preview": {
-    "base": "0.25.0",
-    "commit": "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9",
-    "manifestSha256": "dd23fa1594decdd9fb1062939726c8bb5518fef220d97315fc08a5c15e1095a3",
-    "approvedAt": "2026-12-13T17:31:21.777Z"
-  }
+  ]
 }

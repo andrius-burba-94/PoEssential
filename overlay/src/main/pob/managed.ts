@@ -38,8 +38,6 @@ export interface EngineInfo {
   /** Passive tree versions downloaded so far. */
   trees: string[];
   installedAt: string;
-  /** A preview (PoB's development branch): the commit. `tag` is the commit too. */
-  preview?: string;
 }
 
 /** A relative path that stays inside the engine folder. */
@@ -155,7 +153,7 @@ export function matchesSha1(data: Buffer, expected: string): boolean {
 }
 
 /** GET with a timeout and a size cap; returns the body. */
-export async function fetchBytes(url: string, fetchFn: FetchFn, maxBytes: number, timeoutMs = 60_000): Promise<Buffer> {
+async function fetchBytes(url: string, fetchFn: FetchFn, maxBytes: number, timeoutMs = 60_000): Promise<Buffer> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -188,15 +186,7 @@ export interface InstallOptions {
   previousDir?: string;
   fetch?: FetchFn;
   onProgress?: (done: number, total: number) => void;
-  /**
-   * A preview (see PreviewEntry): files come from this commit, the manifest from `manifest`
-   * (still checked against entry.manifestSha256), and it goes in <enginesDir>/<previewDirName>.
-   */
-  preview?: { commit: string; manifest: () => Promise<Buffer> };
 }
-
-/** The folder name of a preview engine. */
-export const previewDirName = (commit: string): string => `preview-${commit.slice(0, 12)}`;
 
 export function engineDir(enginesDir: string, pob: string): string {
   return join(enginesDir, pob);
@@ -250,15 +240,14 @@ async function fetchFiles(files: ManifestFile[], tag: string, target: string, op
  */
 export async function installEngine(o: InstallOptions): Promise<string> {
   const fetchFn = o.fetch ?? globalThis.fetch;
-  const dir = o.preview ? join(o.enginesDir, previewDirName(o.preview.commit)) : engineDir(o.enginesDir, o.entry.pob);
+  const dir = engineDir(o.enginesDir, o.entry.pob);
   const existing = await readEngineInfo(dir);
   if (existing && existing.manifestSha256 === o.entry.manifestSha256) return dir;
-  const ref = o.preview?.commit ?? o.entry.tag;
 
-  // 1. PoB's manifest for the tag (or the one made for a preview commit), pinned by the approved list.
-  const manifestBytes = o.preview ? await o.preview.manifest() : await fetchBytes(`${raw()}/${encodeURIComponent(o.entry.tag)}/manifest.xml`, fetchFn, 4 * 1024 * 1024);
+  // 1. PoB's manifest for the tag, pinned by the approved list.
+  const manifestBytes = await fetchBytes(`${raw()}/${encodeURIComponent(o.entry.tag)}/manifest.xml`, fetchFn, 4 * 1024 * 1024);
   if (sha256(manifestBytes) !== o.entry.manifestSha256) {
-    throw new Error(`PoB ${o.entry.pob}${o.preview ? " preview" : ""}'s file list doesn't match the approved one; not installing it.`);
+    throw new Error(`PoB ${o.entry.pob}'s file list doesn't match the approved one; not installing it.`);
   }
   const manifest = parseManifest(manifestBytes.toString("utf8"));
   if (manifest.version !== o.entry.pob) throw new Error(`Expected PoB ${o.entry.pob}, the manifest says ${manifest.version}.`);
@@ -281,24 +270,17 @@ export async function installEngine(o: InstallOptions): Promise<string> {
   // 2. GameVersions.lua first: it says which tree versions exist and which is current.
   const gv = manifest.files.find((f) => f.name === "GameVersions.lua");
   if (!gv) throw new Error("PoB's manifest has no GameVersions.lua.");
-  await fetchFiles([gv], ref, partial, common);
+  await fetchFiles([gv], o.entry.tag, partial, common);
   const allTrees = treeVersionsFrom(await readFile(join(partial, "GameVersions.lua"), "utf8"));
   const trees = latestTrees(allTrees);
 
   // 3. Everything else the headless engine needs.
   const all = new Set(allTrees);
   const want = manifest.files.filter((f) => f !== gv && needed(f, new Set(trees), all));
-  await fetchFiles(want, ref, partial, { ...common, onProgress: o.onProgress });
+  await fetchFiles(want, o.entry.tag, partial, { ...common, onProgress: o.onProgress });
 
   await writeFile(join(partial, "manifest.xml"), manifestBytes);
-  const info: EngineInfo = {
-    pob: o.entry.pob,
-    tag: ref,
-    manifestSha256: o.entry.manifestSha256,
-    trees,
-    installedAt: new Date().toISOString(),
-    ...(o.preview ? { preview: o.preview.commit } : {}),
-  };
+  const info: EngineInfo = { pob: o.entry.pob, tag: o.entry.tag, manifestSha256: o.entry.manifestSha256, trees, installedAt: new Date().toISOString() };
   await writeFile(join(partial, "engine.json"), JSON.stringify(info, null, 2));
   await rm(dir, { recursive: true, force: true });
   await rename(partial, dir);

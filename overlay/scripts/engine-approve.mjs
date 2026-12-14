@@ -8,7 +8,7 @@
 // The tag is validated here and the manifest hash is recomputed from GitHub; if it differs
 // from what the check job saw, nothing is approved.
 import { createHash } from "node:crypto";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -58,17 +58,6 @@ if (existing && existing.manifestSha256 === manifestSha256) {
 const entry = { pob: version, tag, manifestSha256, approvedAt: new Date().toISOString() };
 list.engines = [entry, ...list.engines.filter((e) => e.pob !== version)].slice(0, 10);
 list.updatedAt = entry.approvedAt;
-// A preview built on an older release is done: this release replaces it (apps already ignore it).
-const older = (a, b) => {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) < (pb[i] ?? 0);
-  return false;
-};
-if (list.preview && older(list.preview.base, version)) {
-  delete list.preview;
-  rmSync(join(dirname(listPath), gameId === "poe2" ? "engine-preview-poe2.xml" : "engine-preview.xml"), { force: true });
-}
 writeFileSync(listPath, `${JSON.stringify(list, null, 2)}\n`);
 console.log("changed=true");
 console.log(`version=${version}`);

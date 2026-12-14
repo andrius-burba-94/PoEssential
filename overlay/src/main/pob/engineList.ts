@@ -22,30 +22,11 @@ export interface EngineEntry {
   approvedAt?: string;
 }
 
-/**
- * A preview: PoB's development branch at one commit, for players who opt in while a game update
- * waits for PoB's next release (e.g. new skills already in PoB's code but not released yet).
- * PoB's own manifest.xml on that branch still lists the last release's checksums, so we build
- * one for the commit (scripts/engine-preview.mjs) and pin it here by SHA-256, the same way a
- * release's manifest is pinned. It is used only while no release newer than `base` is approved.
- */
-export interface PreviewEntry {
-  /** The PoB release the commit builds on (what PoB reports as its version), e.g. "0.25.0". */
-  base: string;
-  /** Full commit SHA in PoB's repository. */
-  commit: string;
-  /** SHA-256 (hex) of the manifest made for that commit. */
-  manifestSha256: string;
-  approvedAt?: string;
-}
-
 export interface EngineList {
   schema: 1;
   updatedAt: string;
   /** Approved versions; order doesn't matter (the newest version wins). */
   engines: EngineEntry[];
-  /** Optional preview (apps before 0.6.13 ignore it). */
-  preview?: PreviewEntry;
 }
 
 /** The project's engine-list signing key (public half; the private half is a CI secret). */
@@ -57,21 +38,6 @@ MCowBQYDK2VwAyEAbR6+OqM1Cz53Ynr4jU24qEJMtCf3+F5MwDFe+rbr5fo=
 const VERSION = /^\d{1,4}(\.\d{1,4}){1,3}$/;
 const TAG = /^v?\d{1,4}(\.\d{1,4}){1,3}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
-const COMMIT = /^[0-9a-f]{40}$/;
-
-function validPreview(raw: unknown): PreviewEntry | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
-  const o = raw as Record<string, unknown>;
-  if (typeof o.base !== "string" || !VERSION.test(o.base)) return undefined;
-  if (typeof o.commit !== "string" || !COMMIT.test(o.commit)) return undefined;
-  if (typeof o.manifestSha256 !== "string" || !SHA256.test(o.manifestSha256)) return undefined;
-  return {
-    base: o.base,
-    commit: o.commit,
-    manifestSha256: o.manifestSha256,
-    ...(typeof o.approvedAt === "string" ? { approvedAt: o.approvedAt.slice(0, 40) } : {}),
-  };
-}
 
 /** A well-formed list, or undefined. Bad entries are dropped. */
 export function validList(raw: unknown): EngineList | undefined {
@@ -92,8 +58,7 @@ export function validList(raw: unknown): EngineList | undefined {
       ...(typeof o.approvedAt === "string" ? { approvedAt: o.approvedAt.slice(0, 40) } : {}),
     });
   }
-  const preview = validPreview(r.preview);
-  return { schema: 1, updatedAt: typeof r.updatedAt === "string" ? r.updatedAt.slice(0, 40) : "", engines, ...(preview ? { preview } : {}) };
+  return { schema: 1, updatedAt: typeof r.updatedAt === "string" ? r.updatedAt.slice(0, 40) : "", engines };
 }
 
 /** The signed form published online: the list's exact JSON bytes (base64) and their signature. */
@@ -138,14 +103,4 @@ export function mergeLists(...lists: (EngineList | undefined)[]): EngineEntry[] 
   const byVersion = new Map<string, EngineEntry>();
   for (const l of lists) for (const e of l?.engines ?? []) if (!byVersion.has(e.pob)) byVersion.set(e.pob, e);
   return [...byVersion.values()].sort((a, b) => compareVersions(b.pob, a.pob));
-}
-
-/** The newest preview among several lists (by approval time; the first list wins a tie). */
-export function pickPreview(...lists: (EngineList | undefined)[]): PreviewEntry | undefined {
-  let best: PreviewEntry | undefined;
-  for (const l of lists) {
-    const p = l?.preview;
-    if (p && (!best || (p.approvedAt ?? "") > (best.approvedAt ?? ""))) best = p;
-  }
-  return best;
 }

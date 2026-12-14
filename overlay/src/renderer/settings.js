@@ -466,11 +466,9 @@ function renderCharacter(c, g) {
   $("char-missing").hidden = !missing.length;
   if (missing.length) {
     const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`;
-    const p = c.managed?.preview;
-    const preview = c.engineSource === "managed" && p && !p.inUse;
     $("char-missing").textContent =
       `Left out: ${list}, with ${missing.length === 1 ? "its" : "their"} supports. This Path of Building doesn't know ${missing.length === 1 ? "it" : "them"} yet.` +
-      (preview ? ` ${p.on ? "The preview is being set up" : "Turn on the preview in Settings › Path of Building"}: your character is imported again with it.` : " A newer Path of Building will bring them in.");
+      " A newer Path of Building will bring them in.";
   }
 
   // Guide and character classes differ: say so (the numbers are still right for the character).
@@ -592,18 +590,6 @@ function renderEngine(c) {
   const note = $("engine-note");
   note.hidden = !notes.length;
   note.textContent = notes.join(" ");
-  // The preview: PoB's development branch at a commit PoEssential checked, while a game update
-  // waits for PoB's next release. Shown only while there is one (or it's on).
-  const p = m.preview;
-  $("engine-preview-row").hidden = own || !p;
-  if (p) {
-    $("engine-preview").checked = p.on;
-    const when = p.approvedAt ? ` from ${new Date(p.approvedAt).toLocaleDateString()}` : "";
-    $("engine-preview-hint").textContent =
-      `Path of Building's development version${when}: it has newer game data (skills, items) that isn't in a release yet. ` +
-      "PoEssential checks it before offering it, but it may still have bugs. Once the next release is out, PoEssential uses that instead." +
-      (p.on && !p.inUse ? " Switching to it…" : "");
-  }
   $("engine-own").checked = own;
   $("engine-own-hint").textContent =
     own && !c.install
@@ -1512,9 +1498,6 @@ $("dps-skill").addEventListener("click", async () => render(await api.setDps({ m
 $("dps-pick").addEventListener("change", async (e) => render(await api.setDps({ mode: "skill", skill: e.target.value })));
 $("cmp-character").addEventListener("click", async () => render(await api.setCompareWith("character")));
 $("cmp-guide").addEventListener("click", async () => render(await api.setCompareWith("guide")));
-$("engine-preview").addEventListener("change", async (e) => {
-  render(await api.setEnginePreview(e.target.checked));
-});
 $("engine-own").addEventListener("change", async (e) => {
   render(await api.setEngineSource(e.target.checked ? "install" : "managed"));
 });
