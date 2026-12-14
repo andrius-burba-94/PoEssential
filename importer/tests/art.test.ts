@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { gemArtPath, itemArtPath, knownArtPaths } from "../src/index.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { gemArtPath, itemArtPath, knownArtPaths, setGame } from "../src/index.js";
 
 describe("item and gem pictures (data/generated/art.json)", () => {
   it("uses a unique's own art, and the base's art for rares", () => {
@@ -20,6 +20,32 @@ describe("item and gem pictures (data/generated/art.json)", () => {
     expect(gemArtPath("Added Fire Damage")).toMatch(/^Gems\/Support\//);
     expect(gemArtPath("Tornado Shot")).toMatch(/^Gems\//);
     expect(gemArtPath("Not A Gem")).toBeUndefined();
+  });
+
+  it("gives a transfigured gem its base gem's picture", () => {
+    expect(gemArtPath("Fireball of Radiation")).toBe(gemArtPath("Fireball"));
+    expect(gemArtPath("Summon Skeletons of Archers")).toBe(gemArtPath("Summon Skeletons"));
+    expect(gemArtPath("Herald of Ash")).not.toBe(gemArtPath("Herald"));
+    expect(gemArtPath("Nothing of Note")).toBeUndefined();
+  });
+
+  it("knows gems RePoE lists as legacy or unreleased that Path of Building still has", () => {
+    expect(gemArtPath("Item Quantity")).toMatch(/^Gems\//);
+    expect(gemArtPath("Blade Trap of Greatswords")).toMatch(/^Gems\//);
+  });
+
+  describe("PoE2", () => {
+    beforeAll(() => setGame("poe2"));
+    afterAll(() => setGame("poe1"));
+
+    it("knows the 1.0 gems", () => {
+      for (const n of ["Charged Slash", "Bloodied Blade", "Defensive Stance", "Ancestral Advantage", "Cyclone", "Freezing Trap"]) expect(gemArtPath(n), n).toMatch(/^Gems\//);
+    });
+
+    it("finds names Path of Building spells without accents", () => {
+      expect(gemArtPath("Oisin's Oath")).toMatch(/^Gems\//);
+      expect(gemArtPath("Morrigan's Insight")).toMatch(/^Gems\//);
+    });
   });
 
   it("only holds safe relative paths", () => {

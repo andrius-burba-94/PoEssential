@@ -3,7 +3,7 @@ import { parseItemText } from "../item.js";
 import type { Loadout, ParsedItem, PobBuild } from "../model.js";
 import { craftableAs, identifyAffix, summarizeAffixes, type AffixInfo, type AffixSummary } from "../stats/affixes.js";
 import { gameData, type GameData } from "../stats/data.js";
-import { isOneHand, isTwoHand, normalizeItem, statDefByKey, type NormalizedItem, type NormalizedMod } from "../stats/normalize.js";
+import { SHIELDS, isOneHand, isTwoHand, normalizeItem, statDefByKey, type NormalizedItem, type NormalizedMod } from "../stats/normalize.js";
 import { PSEUDO_STATS, isPseudoKey, statValue } from "../stats/pseudo.js";
 import { baseRolls, type BaseRoll } from "../stats/baseRoll.js";
 import { PSEUDO_SHARE_PER_TIER, tierAllowance } from "../stats/tiers.js";
@@ -230,7 +230,7 @@ const SLOT_BY_CLASS: Record<string, string[]> = {
   "Body Armour": ["Body Armour"],
   Gloves: ["Gloves"],
   Boots: ["Boots"],
-  Shield: OFFHAND_SLOTS,
+  ...Object.fromEntries(SHIELDS.map((c) => [c, OFFHAND_SLOTS])),
   Quiver: OFFHAND_SLOTS,
   Buckler: OFFHAND_SLOTS,
   Focus: OFFHAND_SLOTS,
@@ -256,6 +256,7 @@ function compatible(candidateClass: string | undefined, guideBase: string | unde
   if (candidateClass === guideClass) return true;
   if (isOneHand(candidateClass) && isOneHand(guideClass)) return true;
   if (isTwoHand(candidateClass) && isTwoHand(guideClass)) return true;
+  if (SHIELDS.includes(candidateClass) && SHIELDS.includes(guideClass)) return true;
   if (/Flask$/.test(candidateClass) && /Flask$/.test(guideClass)) return currentGame() !== "poe2" || (candidateClass === "UtilityFlask") === (guideClass === "UtilityFlask");
   return false;
 }

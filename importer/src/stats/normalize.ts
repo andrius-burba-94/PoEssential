@@ -36,8 +36,10 @@ const LOCAL_CATEGORIES = new Set(["Weapon", "Armour", "Shield", "Quiver", "Flask
 // Both games' classes (each game's data only has its own): PoE2 adds spears, flails, crossbows,
 // talismans, bucklers and foci.
 export const ONE_HAND = new Set(["Claw", "Dagger", "Rune Dagger", "One Hand Sword", "Thrusting One Hand Sword", "One Hand Axe", "One Hand Mace", "Sceptre", "Wand", "Spear", "Flail"]);
-export const TWO_HAND = new Set(["Bow", "Staff", "Warstaff", "Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "FishingRod", "Crossbow", "Talisman"]);
-const ARMOUR = new Set(["Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Buckler", "Focus"]);
+export const TWO_HAND = new Set(["Bow", "Staff", "Warstaff", "Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "FishingRod", "Crossbow", "Talisman", "TrapTool"]);
+/** PoE1's one shield class, and PoE2 1.0's three. Any of them can stand in for another. */
+export const SHIELDS = ["Shield", "TowerShield", "Targe", "CrestShield"];
+const ARMOUR = new Set(["Helmet", "Body Armour", "Gloves", "Boots", ...SHIELDS, "Buckler", "Focus"]);
 
 /** Which broad category an item class belongs to (for local vs global stats). */
 export function classCategory(itemClass?: string): string | undefined {
@@ -74,7 +76,7 @@ export function classFromLine(name: string, data: GameData = gameData()): string
   const n = name.trim().toLowerCase();
   const known = data.classByName.get(n) ?? data.classByName.get(n.replace(/s$/, ""));
   if (known) return known;
-  if (/\b(shields?|targes?)\b/.test(n)) return data.classByName.get("shields") ?? data.classByName.get("shield");
+  if (/\b(shields?|targes?)\b/.test(n)) return data.classByName.get("shields") ?? data.classByName.get("tower shields");
   return undefined;
 }
 

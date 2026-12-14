@@ -37,7 +37,8 @@ export interface FilterPlan {
   unknown: string[];
 }
 
-const ARMOUR = new Set(["Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Buckler", "Focus"]);
+// "Shield" in PoE1; PoE2 1.0 splits shields into Tower Shields, Targes and Crest Shields.
+const ARMOUR = new Set(["Helmet", "Body Armour", "Gloves", "Boots", "Shield", "TowerShield", "Targe", "CrestShield", "Buckler", "Focus"]);
 const WEAPONS = new Set([
   "Claw", "Dagger", "Rune Dagger", "Wand", "One Hand Sword", "Thrusting One Hand Sword", "One Hand Axe", "One Hand Mace",
   "Sceptre", "Bow", "Staff", "Warstaff", "Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "Fishing Rod",

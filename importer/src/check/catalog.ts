@@ -1,7 +1,7 @@
 import { currentGame, onGameChange } from "../game.js";
 import { gameData, type GameData, type ModDef, type StatDef } from "../stats/data.js";
 import { statName } from "../stats/names.js";
-import { ONE_HAND, TWO_HAND } from "../stats/normalize.js";
+import { ONE_HAND, SHIELDS, TWO_HAND } from "../stats/normalize.js";
 import { PSEUDO_STATS } from "../stats/pseudo.js";
 import { mainWeaponSlot } from "../slots.js";
 
@@ -52,7 +52,7 @@ export function classesForSlot(slot: string): string[] {
   if (/^Flask \d$/.test(s)) return poe2 ? ["LifeFlask", "ManaFlask"] : FLASKS;
   if (/^Charm \d$/.test(s)) return poe2 ? ["UtilityFlask"] : [];
   if (s === "Weapon 1") return [...ONE_HAND, ...TWO_HAND].filter((c) => c !== "FishingRod");
-  if (s === "Weapon 2") return [...ONE_HAND, "Shield", "Quiver", "Buckler", "Focus"];
+  if (s === "Weapon 2") return [...ONE_HAND, ...SHIELDS, "Quiver", "Buckler", "Focus"];
   if (["Amulet", "Belt", "Helmet", "Body Armour", "Gloves", "Boots"].includes(s)) return [s];
   return [];
 }
