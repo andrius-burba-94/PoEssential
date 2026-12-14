@@ -74,7 +74,7 @@ export interface CharacterState {
    * active skills of the build compared now (from PoB, once it has loaded it); `found`: whether
    * that build has the chosen skill.
    */
-  dps: { mode: "full" | "skill"; skill?: string; skills: string[]; found?: boolean; skipped?: string[] };
+  dps: { mode: "full" | "skill"; skill?: string; skills: string[]; found?: boolean };
   /** The managed engine's download/update state. */
   managed: ManagedState;
   /** The player's own PoB install, if one was found (for the "use my install" option). */
@@ -166,7 +166,7 @@ export class Character {
   /** The main skill of the build loaded in PoB (from the last load or comparison). */
   private mainSkill?: string;
   /** PoB's answer to the DPS choice for the build loaded now (its skills; whether it has the chosen one). */
-  private dpsInfo?: { skills: string[]; found?: boolean; skipped?: string[] };
+  private dpsInfo?: { skills: string[]; found?: boolean };
   /** Account re-imports that failed this session (download time + engine), so they aren't retried on every item. */
   private accountFailed = new Set<string>();
   private accountRefresh?: Promise<void>;
@@ -584,7 +584,7 @@ export class Character {
     const res = await engine.applyDps(this.dpsFocus());
     if (!res.ok) return;
     if (res.mainSkill) this.mainSkill = res.mainSkill;
-    const next = { skills: res.skills ?? [], ...(res.found !== undefined ? { found: res.found } : {}), ...(res.skipped?.length ? { skipped: res.skipped } : {}) };
+    const next = { skills: res.skills ?? [], ...(res.found !== undefined ? { found: res.found } : {}) };
     const changed = JSON.stringify(next) !== JSON.stringify(this.dpsInfo);
     this.dpsInfo = next;
     if (changed) this.onChange();
@@ -654,7 +654,6 @@ export class Character {
         ...this.dpsFocus(),
         skills: this.dpsInfo?.skills ?? [],
         ...(this.dpsInfo?.found !== undefined ? { found: this.dpsInfo.found } : {}),
-        ...(this.dpsInfo?.skipped ? { skipped: this.dpsInfo.skipped } : {}),
       },
       managed: this.manager.state(),
       ...(install ? { install } : {}),

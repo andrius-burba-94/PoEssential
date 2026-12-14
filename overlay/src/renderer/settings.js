@@ -560,8 +560,7 @@ function renderDps(c) {
   const whose = c.comparing.kind === "guide" ? "the guide build" : "your character";
   $("dps-note").textContent =
     d.mode === "full"
-      ? `DPS changes add up every skill ${whose} uses (Path of Building's Full DPS), including ones you don't use at the same time.` +
-        (d.skipped?.length ? ` Left out: ${d.skipped.join(", ")} (Path of Building can't calculate ${d.skipped.length > 1 ? "them" : "it"} yet).` : "")
+      ? `DPS changes add up every skill ${whose} uses (Path of Building's Full DPS), including ones you don't use at the same time.`
       : !d.skill
         ? "Pick the skill whose DPS item comparisons show."
         : d.found === false
