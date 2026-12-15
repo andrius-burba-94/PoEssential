@@ -5,12 +5,15 @@ import { gameDataDirOverride } from "./stats/data.js";
 
 /**
  * Which game picture an item or gem uses: a path under Art/2DItems/ without the extension
- * ("Rings/Ring6"), from data/generated(-poe2)/art.json (scripts/build-art.ts). The app turns it
+ * ("Rings/Ring6"), or for a PoE2 gem with no picture of its own its skill icon's full path
+ * ("Art/2DArt/SkillIcons/VesselofWrath"), from data/generated(-poe2)/art.json (scripts/build-art.ts). The app turns it
  * into a picture it downloads once and caches; this package never downloads anything.
  */
 interface ArtIndex {
   b: Record<string, string>;
   u: Record<string, string>;
+  /** PoE2 gems by the skill they grant (Path of Building's skillId). */
+  s?: Record<string, string>;
 }
 
 let cached: ArtIndex | undefined;
@@ -33,7 +36,7 @@ function index(): ArtIndex {
 /** Every path in the index (the only pictures the app may download). */
 export function knownArtPaths(): Set<string> {
   const i = index();
-  return new Set([...Object.values(i.b), ...Object.values(i.u)]);
+  return new Set([...Object.values(i.b), ...Object.values(i.u), ...Object.values(i.s ?? {})]);
 }
 
 /** A worn item's picture: the unique's own art, else its base's. */
@@ -65,10 +68,14 @@ function withoutSuffix(base: string | undefined): string | undefined {
   return open > 0 && !base.slice(open + 2, -1).includes(")") ? base.slice(0, open) : base;
 }
 
-/** A gem's picture, by the name Path of Building shows ("Ice Shot", "Added Fire Damage"). */
-export function gemArtPath(name: string): string | undefined {
+/**
+ * A gem's picture, by the name Path of Building shows ("Ice Shot", "Added Fire Damage"), else by
+ * the skill it grants: builds saved by an older Path of Building keep names it has since changed
+ * ("Living Lightning", now "Living Lightning I"); a gem's first tier also by its name without the "I".
+ */
+export function gemArtPath(name: string, skillId?: string): string | undefined {
   const i = index();
-  const own = i.b[name] ?? i.b[`${name} Support`];
+  const own = i.b[name] ?? i.b[`${name} Support`] ?? (skillId ? i.s?.[skillId] : undefined) ?? i.b[`${name} I`];
   if (own) return own;
   // A transfigured gem ("Fireball of Radiation") is its base gem's item, with its picture.
   for (let at = name.indexOf(" of "); at > 0; at = name.indexOf(" of ", at + 1)) {

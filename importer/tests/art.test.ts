@@ -42,6 +42,22 @@ describe("item and gem pictures (data/generated/art.json)", () => {
       for (const n of ["Charged Slash", "Bloodied Blade", "Defensive Stance", "Ancestral Advantage", "Cyclone", "Freezing Trap"]) expect(gemArtPath(n), n).toMatch(/^Gems\//);
     });
 
+    it("shows a gem's skill icon where its item has only the game's placeholder picture", () => {
+      for (const n of ["Molten Crash", "Purity of Fire", "Shield Throw", "Consecrate", "Minion Pact I"]) expect(gemArtPath(n), n).toMatch(/^Art\/2DArt\/(SkillIcons|BuffIcons)\//);
+      expect(gemArtPath("Ball Lightning")).toMatch(/^Gems\//);
+    });
+
+    it("finds gems older Path of Building versions named differently", () => {
+      // PoB 0.26 renamed it "Living Lightning I"; the skill it grants kept its id.
+      expect(gemArtPath("Living Lightning", "SupportLivingLightningPlayer")).toBe(gemArtPath("Living Lightning I"));
+      expect(gemArtPath("Living Lightning I")).toMatch(/^Gems\//);
+      expect(gemArtPath("Living Lightning")).toBe(gemArtPath("Living Lightning I")); // as guide sites name it, with no skill id
+      expect(gemArtPath("Living Lightning II")).toMatch(/^Gems\//);
+      // 1.0 merged the penetration supports and swapped two ammo gems' names.
+      expect(gemArtPath("Cold Penetration")).toBe(gemArtPath("Elemental Penetration"));
+      expect(gemArtPath("Shockburst Rounds")).toBe(gemArtPath("Galvanic Rounds"));
+    });
+
     it("finds names Path of Building spells without accents", () => {
       expect(gemArtPath("Oisin's Oath")).toMatch(/^Gems\//);
       expect(gemArtPath("Morrigan's Insight")).toMatch(/^Gems\//);

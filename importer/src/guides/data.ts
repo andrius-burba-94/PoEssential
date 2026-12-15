@@ -58,6 +58,15 @@ export function guideData(): GuideData & { gemIndex: Map<string, GuideData["gems
       if (!gemIndex.has(key)) gemIndex.set(key, g);
     }
   }
+  // A gem's first tier by its name without the "I", as guides and older Path of Building name
+  // it ("living-lightning", "Living Lightning": PoB-PoE2 0.26 calls it "Living Lightning I").
+  for (const g of d.gems) {
+    if (!g.name.endsWith(" I")) continue;
+    for (const k of [g.name.slice(0, -2), gemSlug(g.name.slice(0, -2))]) {
+      const key = k.toLowerCase();
+      if (!gemIndex.has(key)) gemIndex.set(key, g);
+    }
+  }
   cached = { ...d, gemIndex };
   return cached;
 }

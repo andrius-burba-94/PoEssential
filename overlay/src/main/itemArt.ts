@@ -18,10 +18,13 @@ export const ART_SCHEME = "poess-art";
 
 const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 
-/** Where each game's pictures come from (same Art/2DItems layout; PoE2's as WebP). */
+/** "Rings/Ring6" -> "Art/2DItems/Rings/Ring6"; a PoE2 gem's skill icon already has its full path ("Art/2DArt/SkillIcons/…"). */
+const artFile = (path: string) => (path.startsWith("Art/") ? path : `Art/2DItems/${path}`);
+
+/** Where each game's pictures come from (same Art/ layout; PoE2's as WebP). */
 export const ART_SOURCES: Record<"poe1" | "poe2", ((path: string) => string) | undefined> = {
-  poe1: (path) => `https://web.poecdn.com/image/Art/2DItems/${encodePath(path)}.png`,
-  poe2: (path) => `https://cdn.poe2db.tw/image/Art/2DItems/${encodePath(path)}.webp`,
+  poe1: (path) => `https://web.poecdn.com/image/${encodePath(artFile(path))}.png`,
+  poe2: (path) => `https://cdn.poe2db.tw/image/${encodePath(artFile(path))}.webp`,
 };
 
 /** The passive tree's icons and group emblems, by their full art path. GGG's server doesn't offer them by name, so both games' come from poedb's sites. */

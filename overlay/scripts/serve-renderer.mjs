@@ -24,8 +24,9 @@ async function art(path, res) {
   if (!/^[A-Za-z0-9_\-/ ']+$/.test(path) || path.includes("..")) return void res.writeHead(400).end();
   let hit = artCache.get(path);
   if (!hit) {
-    const enc = path.split("/").map(encodeURIComponent).join("/");
-    for (const url of [`https://cdn.poe2db.tw/image/Art/2DItems/${enc}.webp`, `https://web.poecdn.com/image/Art/2DItems/${enc}.png`]) {
+    // A PoE2 gem's skill icon keeps its full path ("Art/2DArt/SkillIcons/…"), as in itemArt.ts.
+    const enc = (path.startsWith("Art/") ? path : `Art/2DItems/${path}`).split("/").map(encodeURIComponent).join("/");
+    for (const url of [`https://cdn.poe2db.tw/image/${enc}.webp`, `https://web.poecdn.com/image/${enc}.png`]) {
       const r = await fetch(url).catch(() => undefined);
       if (r?.ok) {
         hit = { type: r.headers.get("content-type") ?? "image/png", body: Buffer.from(await r.arrayBuffer()) };

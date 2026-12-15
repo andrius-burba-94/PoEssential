@@ -575,6 +575,25 @@ unreleased that PoB still has (PoE1 "Item Quantity", "Blade Trap"). Transfigured
 ("Fireball of Radiation") use their base gem's picture, as the game does. All 836 PoE1 gem
 names in PoB 2.69.1 have a picture too.
 
+**2026-12-15: gem pictures checked by what shows, not just by name.** "A picture" above counted
+222 PoE2 gems whose item art is the game's placeholder (`Gems/New/BlankGem`, a plain grey gem:
+Purity of Fire, Molten Crash, Sword Slash, Parry...), and names from older builds missed.
+- **Skill icons:** where a gem's item has only a `Blank*Gem` picture, `build-art.ts` takes
+  its skill icon from RePoE's `skill_gems.json` (`icon_dds_file`), stored with its full path
+  (`Art/2DArt/SkillIcons/VesselofWrath`). poe2db serves those without the `4k/` folder. Only
+  "Spreading Frost" and "Removed Skill" have no icon (neither is in PoB).
+- **Older names:** builds from PoB-PoE2 0.25 and older name 60 gems differently ("Living
+  Lightning", now "Living Lightning I"). `art.json`'s `s` finds a gem by PoB's `skillId`,
+  which 55 of them kept. The other 5 are written into `build-art.ts` as 1.0 renames
+  (Cold/Lightning/Fire Penetration → Elemental Penetration; Galvanic Shards ↔ Shockburst
+  Rounds swapped names).
+- **Guide sites** name a gem's first tier without the "I" (Mobalytics `living-lightning`), so
+  those gems went into the guide XML by name alone, and Path of Building couldn't read them
+  either. `findGem` accepts the unnumbered name now, and `repairGuideXml` gives saved guides'
+  readable names PoB's ids once the data knows them ("Sword Slash" and "Parry" since 0.26).
+- Checked: every gem name in PoB-PoE2 0.23.1–0.26.0 and PoB 2.69.0–2.69.1 gets its own
+  picture, and all 1,619 of those pictures download (poe2db / GGG's server, HTTP 200).
+
 Same day, `build-data.ts --game poe2 --refresh`: 1,875 bases (+114 such as Kopis, Claymore,
 Phantom Kris and 14 traps; -75, mostly `[DNT]` placeholders), 2,065 mods, 124 item classes.
 - **Stat texts not taken:** RePoE's 1.0 `stat_translations/stat_descriptions` has no English
