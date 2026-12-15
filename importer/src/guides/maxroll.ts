@@ -1,6 +1,6 @@
 import { BuildImportError } from "../errors.js";
 import { findClass, guideData } from "./data.js";
-import type { GuideBuild, GuideItem, GuideSkill, GuideVariant } from "./model.js";
+import { splitWeaponSets, WEAPON_SETS, type GuideBuild, type GuideItem, type GuideSkill, type GuideVariant } from "./model.js";
 import { arr, embeddedJson, isObj, text, type Obj } from "./pageData.js";
 
 /**
@@ -107,10 +107,11 @@ function plannerFrom(html: string): { name?: string; profiles: Obj[]; active: nu
 /**
  * The planner's passive history, in order. Steps are an id or { id, set } (allocates), or
  * { remove: [ids], add: [ids or { id, set }] } (2026 planners; a respec takes passives off).
+ * `set` is the weapon set (1, 2, or 3 since PoE2 1.0); without one the passive is in the main tree.
+ * Returns each allocated passive with the sets it was taken in (0: the main tree), in order.
  */
-export const nodeList = (history: unknown) => {
-  const set1 = new Set<number>();
-  const set2 = new Set<number>();
+export const nodeList = (history: unknown): Map<number, Set<number>> => {
+  const modes = new Map<number, Set<number>>();
   const id = (v: unknown) => {
     const n = Number(isObj(v) ? v.id : v);
     return Number.isInteger(n) && n > 0 ? n : undefined;
@@ -118,21 +119,23 @@ export const nodeList = (history: unknown) => {
   const add = (e: unknown) => {
     const n = id(e);
     if (n === undefined) return;
-    if (isObj(e) && e.set === 2) set2.add(n);
-    else set1.add(n);
+    const set = isObj(e) && (WEAPON_SETS as readonly unknown[]).includes(e.set) ? (e.set as number) : 0;
+    let s = modes.get(n);
+    if (!s) modes.set(n, (s = new Set()));
+    s.add(set);
   };
   for (const e of arr(history).slice(0, 1000)) {
     if (isObj(e) && (Array.isArray(e.add) || Array.isArray(e.remove))) {
       for (const r of arr(e.remove).slice(0, 1000)) {
         const n = id(r);
-        if (n !== undefined) (set1.delete(n), set2.delete(n));
+        if (n !== undefined) modes.delete(n);
       }
       for (const a of arr(e.add).slice(0, 1000)) add(a);
       continue;
     }
     add(e);
   }
-  return { set1: [...set1], set2: [...set2] };
+  return modes;
 };
 
 /** Maxroll's attribute picks: { passive id: option } with options in the tree's order (0 Str, 1 Dex, 2 Int). */
@@ -168,9 +171,8 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
     const p = pv[i] ?? pv.at(-1) ?? {};
     const e = ev[i] ?? ev.at(-1) ?? {};
     const s = sv[i] ?? sv.at(-1) ?? {};
-    const { set1, set2 } = nodeList(p.history);
-    const passives = [...new Set([...set1, ...set2])];
-    const weaponSet2 = set2.filter((n) => !set1.includes(n));
+    const tree = splitWeaponSets(nodeList(p.history));
+    const { passives } = tree;
     const attributes = attributePicks(p.attributes, passives);
 
     const gear: GuideItem[] = [];
@@ -208,8 +210,7 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
     const title = label && (count === 1 || !own || own === label) ? label : label && own ? `${label} · ${own}` : (own ?? `Variant ${i + 1}`);
     variants.push({
       title,
-      passives,
-      ...(weaponSet2.length ? { weaponSet2 } : {}),
+      ...tree,
       ...(attributes ? { attributes } : {}),
       items: gear,
       skills,

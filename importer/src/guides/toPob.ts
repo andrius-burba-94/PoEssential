@@ -1,6 +1,6 @@
 import { BuildImportError } from "../errors.js";
 import { findClass, findGem, gemSlug, guideData, isGemSlug, nameFromSlug } from "./data.js";
-import type { GuideBuild, GuideItem, GuideVariant } from "./model.js";
+import { WEAPON_SETS, type GuideBuild, type GuideItem, type GuideVariant } from "./model.js";
 
 /**
  * Turns a guide (any source) into Path of Building (PoE2) build XML, so everything downstream
@@ -76,7 +76,7 @@ export function guideToPobXml(g: GuideBuild): string {
   const d = guideData();
   const cls = classInfo(g);
   const jewelSlots = new Set(d.jewelSlots);
-  const nodesOf = (v: GuideVariant) => [...new Set([...v.passives, ...(v.weaponSet1 ?? []), ...(v.weaponSet2 ?? [])])];
+  const nodesOf = (v: GuideVariant) => [...new Set([...v.passives, ...WEAPON_SETS.flatMap((n) => v[`weaponSet${n}`] ?? [])])];
   const attributes = resolveAttributes(
     g.variants.map((v) => ({ nodes: nodesOf(v), attributes: v.attributes })),
     new Set(d.attributeNodes),
@@ -119,8 +119,8 @@ export function guideToPobXml(g: GuideBuild): string {
     for (const n of nodes) if (jewelSlots.has(n) && !filled.has(n)) sockets.push(`<Socket nodeId="${n}" itemId="0"/>`);
     itemSets.push(`<ItemSet id="${i + 1}" title="${esc(title)}" useSecondWeaponSet="false">\n${slots.join("\n")}\n</ItemSet>`);
 
-    const weaponSets = ([1, 2] as const)
-      .map((n) => ({ n, list: n === 1 ? v.weaponSet1 : v.weaponSet2 }))
+    // <WeaponSet1/2/3 nodes="…">: PoB allocates those passives to that weapon set only.
+    const weaponSets = WEAPON_SETS.map((n) => ({ n, list: v[`weaponSet${n}`] }))
       .filter((w) => w.list?.length)
       .map((w) => `<WeaponSet${w.n} nodes="${w.list!.join(",")}"/>`);
     const a = attributes[i]!;

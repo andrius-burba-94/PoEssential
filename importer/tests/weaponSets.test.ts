@@ -13,6 +13,7 @@ import {
   slotsForItemClass,
   weaponSetOf,
 } from "../src/index.js";
+import { guideData } from "../src/guides/data.js";
 import { LEGION_SWORD, RARE_RING, makeBuildXml } from "./helpers/makeBuild.js";
 
 // PoE2 1.0 added a third weapon set. Path of Building (PoE2) 0.25 names its slots
@@ -100,5 +101,17 @@ describe("item jewel sockets (PoE2)", () => {
       ],
     });
     expect(parseBuildFile(file, "x.build").variant.items.map((i) => i.slot)).toEqual(["Weapon 1", "Weapon 1 Set 3", "Weapon 2 Set 3"]);
+  });
+
+  it("keeps the Build Planner's third weapon set passives", () => {
+    const file = JSON.stringify({
+      name: "Three sets",
+      passives: [{ id: "evasion11" }, { id: "evasion12", weapon_set: 1 }, { id: "daze_7", weapon_set: 2 }, { id: "criticals13", weapon_set: 3 }, { id: "evasion11", weapon_set: 3 }],
+    });
+    const ids = guideData().passiveIds;
+    const v = parseBuildFile(file, "x.build").variant;
+    expect(v.passives).toEqual([ids.evasion11, ids.evasion12, ids.daze_7, ids.criticals13]);
+    // evasion11 is in the main tree too: a normal passive.
+    expect(v).toMatchObject({ weaponSet1: [ids.evasion12], weaponSet2: [ids.daze_7], weaponSet3: [ids.criticals13] });
   });
 });

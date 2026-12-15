@@ -1,6 +1,6 @@
 import { BuildImportError } from "../errors.js";
 import { guideData } from "./data.js";
-import type { GuideBuild, GuideItem, GuideSkill, GuideVariant } from "./model.js";
+import { splitWeaponSets, WEAPON_SETS, weaponSetSlot, type GuideBuild, type GuideItem, type GuideSkill, type GuideVariant } from "./model.js";
 import { arr, embeddedJson, findKey, isObj, text, type Obj } from "./pageData.js";
 
 /**
@@ -53,9 +53,20 @@ function itemFrom(raw: Obj, slot: string, extra: { runes?: unknown; anointment?:
 function variantFrom(v: Obj, title: string): GuideVariant {
   const tree = isObj(v.passiveTree) ? v.passiveTree : {};
   const group = (k: string) => (isObj(tree[k]) ? (tree[k] as Obj).selectedSlugs : undefined);
-  const weaponSet1 = nodeIds(group("set1Tree"));
-  const weaponSet2 = nodeIds(group("set2Tree"));
-  const passives = [...new Set([...nodeIds(group("mainTree")), ...nodeIds(group("ascendancyTree")), ...weaponSet1, ...weaponSet2])];
+  // The main tree and ascendancy, then each weapon set's own passives ("set1Tree"… "set3Tree").
+  const modes = new Map<number, Set<number>>();
+  const take = (ids: number[], set: number) => {
+    for (const n of ids) {
+      let s = modes.get(n);
+      if (!s) modes.set(n, (s = new Set()));
+      s.add(set);
+    }
+  };
+  take(nodeIds(group("mainTree")), 0);
+  take(nodeIds(group("ascendancyTree")), 0);
+  for (const n of WEAPON_SETS) take(nodeIds(group(`set${n}Tree`)), n);
+  const passiveTree = splitWeaponSets(modes);
+  const { passives } = passiveTree;
 
   const attributes = { str: [] as number[], dex: [] as number[], int: [] as number[] };
   for (const a of arr(tree.attributeNodes)) {
@@ -70,12 +81,14 @@ function variantFrom(v: Obj, title: string): GuideVariant {
   for (const [key, slot] of Object.entries(SLOTS)) {
     const s = equipment[key];
     if (!isObj(s)) continue;
-    const sets = "set1" in s || "set2" in s ? (["set1", "set2"] as const).map((k, i) => ({ inner: s[k], swap: i === 1 })) : [{ inner: s, swap: false }];
-    for (const { inner, swap } of sets) {
+    // Weapons come per weapon set ({ set1, set2, set3 }); other slots hold the item itself.
+    const perSet = WEAPON_SETS.some((n) => `set${n}` in s);
+    const sets = perSet ? WEAPON_SETS.map((n) => ({ inner: s[`set${n}`], set: n })) : [{ inner: s, set: 1 as const }];
+    for (const { inner, set } of sets) {
       if (!isObj(inner)) continue;
       const raw = inner.commonItem ?? inner.uniqueItem;
       if (!isObj(raw)) continue;
-      const it = itemFrom(raw, swap ? `${slot} Swap` : slot, { runes: inner.runes, anointment: inner.anointment });
+      const it = itemFrom(raw, weaponSetSlot(slot, set), { runes: inner.runes, anointment: inner.anointment });
       if (it) items.push(it);
     }
   }
@@ -111,9 +124,7 @@ function variantFrom(v: Obj, title: string): GuideVariant {
   const hasAttributes = attributes.str.length + attributes.dex.length + attributes.int.length > 0;
   return {
     title,
-    passives,
-    ...(weaponSet1.length ? { weaponSet1 } : {}),
-    ...(weaponSet2.length ? { weaponSet2 } : {}),
+    ...passiveTree,
     ...(hasAttributes ? { attributes } : {}),
     items,
     skills,

@@ -31,7 +31,8 @@ defences. It all happens in game, right next to your cursor.
   you could add at the crafting bench.
 - **Real numbers.** DPS, life and EHP before and after, calculated by Path of Building itself.
 - **Your guide at a glance.** Every gear slot, flask, jewel and gem, laid out like your
-  inventory, with the guide's second weapon set (weapon swap) one click away.
+  inventory, with the guide's other weapon sets (weapon swap, and Path of Exile 2's third set) one
+  click away.
 - **Leveling to endgame.** Guides with several stages (campaign, early maps, endgame) just work.
 - **Guides stay up to date.** A guide added from a link picks up the author's changes when you
   click **Check for updates**, and on its own every few hours. Maxroll and Mobalytics guides
@@ -42,10 +43,10 @@ defences. It all happens in game, right next to your cursor.
 - **Passive tree.** Your character's and the guide's trees, side by side if you like, in the
   main window or a window of its own. Step through the guide's sets (acts, early maps, endgame)
   right there. Click passives to try changes and see what they do to your DPS, life and defences.
-  In Path of Exile 2, weapon set passives show in their set's colour (set I red, set II green),
-  and you can allocate into either set. Nothing is saved to your build.
+  In Path of Exile 2, weapon set passives show in their set's colour (set I red, set II green,
+  set III blue), and you can allocate into any set. Nothing is saved to your build.
 - **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
-  use.
+  use, the weapons of every weapon set included.
 - **Ready for Path of Exile 2 1.0.** The 1.0 passive tree and the new Duelist and Shadow
   classes, with their ascendancies.
 

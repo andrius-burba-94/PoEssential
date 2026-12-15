@@ -96,7 +96,7 @@ test("a guide saved before 0.6.2 gets its gem names and pictures at start, keepi
   }
 });
 
-test("weapon set 2 is part of the guide: shown on Home, checked and in the loot filter", async () => {
+test("weapon sets 2 and 3 are part of the guide: shown on Home, checked and in the loot filter", async () => {
   const { mkdtempSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
@@ -107,14 +107,16 @@ test("weapon set 2 is part of the guide: shown on Home, checked and in the loot 
   setGame("poe2");
   const dir = mkdtempSync(join(tmpdir(), "poess-guide-"));
   try {
-    // Like Mobalytics' Shadow starter: a trap in set 1, a dagger in each hand in set 2.
+    // Like Mobalytics' Shadow starter: a trap in set 1, a dagger in each hand in set 2; plus
+    // PoE2 1.0's third set: a bow and quiver.
     const rare = (slot: string, base: string) => ({ slot, rarity: "RARE" as const, base, implicits: [], explicits: ["+20% to Critical Hit Chance"] });
+    const items = [rare("Weapon 1", "Clay Trap"), rare("Weapon 1 Swap", "Crone Knife"), rare("Weapon 2 Swap", "Crone Knife"), rare("Weapon 1 Set 3", "Warmonger Bow"), rare("Weapon 2 Set 3", "Sacral Quiver"), rare("Helmet", "Face Mask")];
     const xml = guideToPobXml({
       name: "Shadow starter",
       source: "Mobalytics",
       className: "Shadow",
       ascendancy: "Shadow2",
-      variants: [{ title: "lvl 1-5", passives: [], items: [rare("Weapon 1", "Clay Trap"), rare("Weapon 1 Swap", "Crone Knife"), rare("Weapon 2 Swap", "Crone Knife"), rare("Helmet", "Face Mask")], skills: [] }],
+      variants: [{ title: "lvl 1-5", passives: [], items, skills: [] }],
     });
     const store = new SettingsStore(dir);
     store.update({ guide: { input: "", sourceLabel: "Mobalytics guide", xml, hash: "h", importedAt: "2026-12-12T00:00:00.000Z" } });
@@ -124,13 +126,16 @@ test("weapon set 2 is part of the guide: shown on Home, checked and in the loot 
     assert.deepEqual(slots.filter((s) => s.slot.startsWith("Weapon")).map((s) => [s.slot, s.item, !!s.target]), [
       ["Weapon 1", "Clay Trap", true],
       ["Weapon 1 Swap", "Crone Knife", true],
+      ["Weapon 1 Set 3", "Warmonger Bow", true],
       ["Weapon 2 Swap", "Crone Knife", true],
+      ["Weapon 2 Set 3", "Sacral Quiver", true],
     ]);
 
     const { sources } = guide.filterSources()!;
     assert.ok(sources.bases.includes("Crone Knife"));
+    assert.ok(sources.bases.includes("Warmonger Bow"));
     const plan = planFilter(sources, gameData().bases, 1, filterBaseList());
-    assert.deepEqual(plan.exact, ["Clay Trap", "Crone Knife", "Face Mask"]);
+    assert.deepEqual(plan.exact, ["Clay Trap", "Crone Knife", "Face Mask", "Sacral Quiver", "Warmonger Bow"]);
     assert.deepEqual(plan.unknown, []);
   } finally {
     setGame("poe1");
