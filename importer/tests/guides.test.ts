@@ -3,6 +3,7 @@ import { encodeBuildCode, equippedItems, getLoadout, importBuild, importBuildFil
 import { attributePicks, formatMod, maxrollFromPlannerHtml, nodeList } from "../src/guides/maxroll.js";
 import { resolveAttributes } from "../src/guides/toPob.js";
 import { mobalyticsFromHtml } from "../src/guides/mobalytics.js";
+import { splitWeaponSets } from "../src/guides/model.js";
 import { embeddedJson } from "../src/guides/pageData.js";
 import { gemSlug, guideData, nameFromSlug } from "../src/guides/data.js";
 
@@ -127,6 +128,44 @@ describe("guide imports (PoE2)", () => {
       expect.objectContaining({ slot: "Belt", rarity: "UNIQUE", name: "Headhunter" }),
     ]);
     expect(guideToPobXml(res.guide)).toContain('nameSpec="Fork"');
+  });
+
+  it("reads Mobalytics' weapon sets, the third included", () => {
+    const { evasion11, evasion12, criticals13, daze_7 } = guideData().passiveIds;
+    const bow = (n: number) => ({ commonItem: { name: `Warmonger Bow`, isUnique: false, explicitDescriptions: [{ description: `+${n}% to Critical Hit Chance` }] } });
+    const state = {
+      userGeneratedDocumentBySlug: {
+        data: {
+          data: {
+            name: "Three sets",
+            buildVariants: {
+              values: [
+                {
+                  id: "v1",
+                  equipment: {
+                    mainHand: { set1: bow(1), set2: bow(2), set3: bow(3) },
+                    offHand: { set3: { commonItem: { name: "Sacral Quiver", isUnique: false } } },
+                  },
+                  passiveTree: {
+                    mainTree: { selectedSlugs: [`node-${evasion11}`] },
+                    set1Tree: { selectedSlugs: [`node-${evasion12}`] },
+                    set2Tree: { selectedSlugs: [`node-${daze_7}`] },
+                    set3Tree: { selectedSlugs: [`node-${criticals13}`] },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+    const html = `<script>window.__PRELOADED_STATE__=${JSON.stringify(state)};</script>`;
+    const res = mobalyticsFromHtml(html, "https://mobalytics.gg/poe-2/builds/three-sets");
+    if (res.kind !== "guide") throw new Error("not a guide");
+    const v = res.guide.variants[0]!;
+    expect(v.items.map((i) => i.slot)).toEqual(["Weapon 1", "Weapon 1 Swap", "Weapon 1 Set 3", "Weapon 2 Set 3"]);
+    expect(v.passives).toEqual([evasion11, evasion12, daze_7, criticals13]);
+    expect(v).toMatchObject({ weaponSet1: [evasion12], weaponSet2: [daze_7], weaponSet3: [criticals13] });
   });
 
   it("reads Mobalytics' name slugs (PoE2 1.0) and names gems PoB doesn't know yet", () => {
@@ -269,9 +308,40 @@ describe("guide imports (PoE2)", () => {
   });
 
   it("follows a Maxroll passive history, removals included", () => {
-    expect(nodeList([1, 2, { id: 3, set: 2 }, { remove: [2, 3] }, 4, 2])).toEqual({ set1: [1, 4, 2], set2: [] });
+    expect(splitWeaponSets(nodeList([1, 2, { id: 3, set: 2 }, { remove: [2, 3] }, 4, 2]))).toEqual({ passives: [1, 4, 2] });
     // 2026 planners: steps of { add, remove }.
-    expect(nodeList([{ add: [1, 2, { id: 3, set: 2 }] }, { remove: [2] }, { add: [{ id: 5, set: 2 }], remove: [3] }])).toEqual({ set1: [1], set2: [5] });
+    expect(splitWeaponSets(nodeList([{ add: [1, 2, { id: 3, set: 2 }] }, { remove: [2] }, { add: [{ id: 5, set: 2 }], remove: [3] }]))).toEqual({ passives: [1, 5], weaponSet2: [5] });
+  });
+
+  it("reads Maxroll's three weapon sets: set 1, 2 and 3 passives, and Weapon3 gear", () => {
+    // PoE2 1.0 planners mark each weapon set's passives { id, set: 1 | 2 | 3 }; a passive taken in
+    // the main tree, or in two sets, is a normal one.
+    const history = [10, { id: 11, set: 1 }, { id: 12, set: 2 }, { id: 13, set: 3 }, { id: 14, set: 3 }, { id: 15, set: 1 }, { id: 15, set: 2 }, 16, { id: 16, set: 3 }];
+    expect(splitWeaponSets(nodeList(history))).toEqual({ passives: [10, 11, 12, 13, 14, 15, 16], weaponSet1: [11], weaponSet2: [12], weaponSet3: [13, 14] });
+
+    const { evasion11, criticals13 } = guideData().passiveIds;
+    const swordPath = Object.entries(guideData().baseIds).find(([, n]) => n === "Shortsword")![0];
+    const planner = {
+      planner: {
+        ascendancy: "Duelist1",
+        passives: { variants: [{ name: "Endgame", history: [evasion11, { id: criticals13, set: 3 }] }] },
+        equipment: { variants: [{ name: "Endgame", items: { Weapon: 1, Weapon2: 2, Weapon3: 3, Offhand3: 4 } }] },
+        skills: { steps: [] },
+      },
+      items: Object.fromEntries([1, 2, 3, 4].map((i) => [String(i), { name: `Blade ${i}`, rarity: "rare", base: swordPath, mods: {} }])),
+    };
+    const ctx = { state: { loaderData: { "poe2-planner-by-id": { profile: { name: "Three sets", data: JSON.stringify(planner) } } } } };
+    const g = maxrollFromPlannerHtml(`<script>window.__remixContext = ${JSON.stringify(ctx)};</script>`, "https://maxroll.gg/poe2/planner/abc");
+    const v = g.variants[0]!;
+    expect(v.items.map((i) => i.slot)).toEqual(["Weapon 1", "Weapon 1 Swap", "Weapon 1 Set 3", "Weapon 2 Set 3"]);
+    expect(v.weaponSet3).toEqual([criticals13]);
+    expect(v.weaponSet1).toBeUndefined();
+    // PoB gets the third set's passives as <WeaponSet3> and its weapons in the Set 3 slots.
+    const xml = guideToPobXml(g);
+    expect(xml).toContain(`<WeaponSet3 nodes="${criticals13}"/>`);
+    const b = parseBuildXml(xml);
+    const all = equippedItems(b, getLoadout(b)!, { includeSwap: true }).map((e) => e.slot);
+    expect(all).toEqual(["Weapon 1", "Weapon 1 Swap", "Weapon 1 Set 3", "Weapon 2 Set 3"]);
   });
 
   it("reads Maxroll's attribute picks (0 Str, 1 Dex, 2 Int) for allocated passives", () => {

@@ -40,9 +40,10 @@ export interface GuideVariant {
   title: string;
   /** Allocated passives (Path of Building's numeric ids), weapon-set ones included. */
   passives: number[];
-  /** Passives that belong to weapon set 1 or 2 only. */
+  /** Passives that belong to one weapon set only (PoE2 1.0 added a third set). */
   weaponSet1?: number[];
   weaponSet2?: number[];
+  weaponSet3?: number[];
   /** Attribute passives set to a fixed attribute (Mobalytics, Maxroll). */
   attributes?: { str: number[]; dex: number[]; int: number[] };
   items: GuideItem[];
@@ -65,4 +66,28 @@ export interface GuideBuild {
   ascendancy?: string;
   variants: GuideVariant[];
   notes?: string;
+}
+
+/** PoE2's weapon sets: 1 and 2 (weapon swap), and 3 since PoE2 1.0. */
+export const WEAPON_SETS = [1, 2, 3] as const;
+export type WeaponSetNumber = (typeof WEAPON_SETS)[number];
+
+/**
+ * A guide's passives from each one's weapon sets (0: the main tree). A passive in one weapon set
+ * only belongs to that set; one in the main tree or in more than one set is a normal passive,
+ * which Path of Building keeps whichever weapon set is used. Empty lists are left out.
+ */
+export function splitWeaponSets(modes: Map<number, Set<number>>): Pick<GuideVariant, "passives" | "weaponSet1" | "weaponSet2" | "weaponSet3"> {
+  const only = (n: WeaponSetNumber) => [...modes].filter(([, s]) => s.size === 1 && s.has(n)).map(([node]) => node);
+  const out: Pick<GuideVariant, "passives" | "weaponSet1" | "weaponSet2" | "weaponSet3"> = { passives: [...modes.keys()] };
+  for (const n of WEAPON_SETS) {
+    const list = only(n);
+    if (list.length) out[`weaponSet${n}`] = list;
+  }
+  return out;
+}
+
+/** A weapon slot in a weapon set: "Weapon 1" -> "Weapon 1 Swap" (set 2) or "Weapon 1 Set 3". */
+export function weaponSetSlot(slot: string, set: WeaponSetNumber): string {
+  return set === 2 ? `${slot} Swap` : set === 3 ? `${slot} Set 3` : slot;
 }

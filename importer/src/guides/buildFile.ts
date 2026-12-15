@@ -1,6 +1,6 @@
 import { BuildImportError } from "../errors.js";
 import { guideData } from "./data.js";
-import type { GuideBuild, GuideItem, GuideSkill, GuideVariant } from "./model.js";
+import { splitWeaponSets, WEAPON_SETS, type GuideBuild, type GuideItem, type GuideSkill, type GuideVariant } from "./model.js";
 
 /**
  * PoE2's in-game Build Planner files (Documents\My Games\Path of Exile 2\BuildPlanner\*.build):
@@ -88,8 +88,8 @@ export function parseBuildFile(text: string, fileName = "build"): BuildFile {
     items.push({ slot, rarity: explicits.length ? "RARE" : "NORMAL", base, explicits, ...(levelRange ? { levelRange } : {}) });
   }
 
-  // Each passive once; weapon_set 1 or 2 marks a weapon-set passive. A passive listed for both
-  // sets (or once without a set) is a normal one: PoB keeps it whichever weapon set is used.
+  // Each passive once; weapon_set 1, 2 or 3 marks a weapon-set passive. A passive listed for
+  // several sets (or once without a set) is a normal one: PoB keeps it whichever weapon set is used.
   const sets = new Map<number, Set<number>>();
   let unknownPassives = 0;
   for (const p of (Array.isArray(raw.passives) ? raw.passives : []).slice(0, 1000)) {
@@ -99,16 +99,11 @@ export function parseBuildFile(text: string, fileName = "build"): BuildFile {
       unknownPassives++;
       continue;
     }
-    const set = isObj(p) && (p.weapon_set === 1 || p.weapon_set === 2) ? p.weapon_set : 0;
+    const set = isObj(p) && (WEAPON_SETS as readonly unknown[]).includes(p.weapon_set) ? (p.weapon_set as number) : 0;
     let s = sets.get(node);
     if (!s) sets.set(node, (s = new Set()));
     s.add(set);
   }
-  const passives = [...sets.keys()];
-  const only = (n: 1 | 2) => [...sets].filter(([, s]) => s.size === 1 && s.has(n)).map(([node]) => node);
-  const weaponSet1 = only(1);
-  const weaponSet2 = only(2);
-
   const skills: GuideSkill[] = [];
   for (const sk of (Array.isArray(raw.skills) ? raw.skills : []).slice(0, 40)) {
     if (!isObj(sk)) continue;
@@ -129,9 +124,7 @@ export function parseBuildFile(text: string, fileName = "build"): BuildFile {
     ...(str(raw.ascendancy, 60) ? { ascendancy: str(raw.ascendancy, 60)! } : {}),
     variant: {
       title: name,
-      passives,
-      ...(weaponSet1.length ? { weaponSet1 } : {}),
-      ...(weaponSet2.length ? { weaponSet2 } : {}),
+      ...splitWeaponSets(sets),
       items,
       skills,
     },

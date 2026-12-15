@@ -500,6 +500,14 @@ What we changed:
   `useSecondWeaponSet`. The importer reads both (`PobItemSet.weaponSet`), treats Set 3 slots as
   alternate weapon slots, offers them to weapons, and maps the Build Planner's `Weapon3` /
   `Offhand3`. `overlay/pob/bridge.lua` compares in the weapon set PoB shows (number or flag).
+- Third weapon set in guides (app 0.6.24, checked 2026-12-15 against 40 live Maxroll planners):
+  Maxroll's passive history marks each weapon set's passives `{ id, set: 1 | 2 | 3 }` (one
+  planner, Eviscerate Master at Arms, uses all three: 25 passives each) and its gear `Weapon3`.
+  Before 0.6.24 set 1 and set 3 passives went into the main tree (PoB counted 144 normal points
+  instead of 94); now every source (Maxroll, Mobalytics `set3Tree` / `set3` gear, Build Planner
+  `weapon_set: 3`) gives `weaponSet1..3`, written as PoB's `<WeaponSet1..3 nodes>`. A passive in
+  the main tree or in two sets stays a normal passive. Mobalytics' third set follows its first
+  two (`setN`); its pages sit behind Cloudflare, so that shape isn't checked against a live page.
 - PoE2 item jewel sockets (`Ring 1 Jewel Socket 1`, already in PoB-PoE2 v0.24.0) now count as sockets in
   their item, like PoE1's abyssal sockets.
 
