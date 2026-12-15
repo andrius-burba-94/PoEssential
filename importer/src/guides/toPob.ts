@@ -12,6 +12,7 @@ import { WEAPON_SETS, type GuideBuild, type GuideItem, type GuideVariant } from 
  */
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 /** Guide text comes from web pages: no control characters, one line, bounded. */
 const line = (s: string, max = 300) => s.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max);
 
@@ -168,9 +169,11 @@ export function guideToPobXml(g: GuideBuild): string {
 /**
  * Guides are converted once, when imported, and saved as PoB XML. Before 0.6.2 Mobalytics' new gem
  * slugs ("brutality-ii") went into that XML as the gem's name, with no gem id, so Path of Building
- * didn't know the gem and the app showed the slug. This rewrites those gems (and skill labels) the
- * way an import does now; anything else is returned unchanged. Only PoEssential's own guide XML is
- * touched: Path of Building writes a gemId on known gems and never lower-case slug names.
+ * didn't know the gem and the app showed the slug. Gems our data didn't know yet when the guide
+ * was imported ("Sword Slash" before PoB-PoE2 0.26, "Living Lightning", now "Living Lightning I")
+ * went in by name alone too. This rewrites those gems (and slug skill labels) the way an import
+ * does now; anything else is returned unchanged. Only PoEssential's own guide XML is touched: Path
+ * of Building writes a gemId on every gem it knows.
  */
 export function repairGuideXml(xml: string): string {
   if (!xml.startsWith('<?xml') || !xml.includes("<PathOfBuilding2>") || !xml.includes("Imported by PoEssential from")) return xml;
@@ -181,8 +184,10 @@ export function repairGuideXml(xml: string): string {
   const nameOf = (slug: string) => named.get(slug) ?? nameFromSlug(slug);
   const gems = xml.replace(/<Gem ([^<>]*)\/>/g, (whole, attrs: string) => {
     const nameSpec = attr(attrs, "nameSpec");
-    if (attr(attrs, "gemId") !== undefined || !nameSpec || !isGemSlug(nameSpec)) return whole;
-    const known = findGem(nameSpec);
+    if (attr(attrs, "gemId") !== undefined || !nameSpec) return whole;
+    const slug = isGemSlug(nameSpec);
+    const known = findGem(slug ? nameSpec : unesc(nameSpec));
+    if (!known && !slug) return whole;
     const named = known
       ? `gemId="${esc(known.gameId)}" skillId="${esc(known.skillId)}" nameSpec="${esc(known.name)}"`
       : `nameSpec="${nameOf(nameSpec)}"`;

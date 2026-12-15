@@ -65,7 +65,16 @@
     ? { "Feathered Tiara": { es: [54, 54] }, "Altar Robe": { es: [95, 95] }, "Silk Robe": { es: [64, 64] }, "Keth Raiment": { es: [74, 74] }, "Gauze Wraps": { ev: [9, 9], es: [6, 6] } }
     : { "Lion Pelt": { ev: [380, 437] }, "Assassin's Garb": { ev: [737, 811] }, "Slink Gloves": { ev: [242, 278] }, "Two-Toned Boots": { ev: [126, 145], es: [26, 30] }, "Silk Robe": { es: [69, 80] } };
   for (const s of slots) if (DEF[s.item.split(", ").pop()]) s.def = DEF[s.item.split(", ").pop()];
-  const gem = (name, support = true, level = 20, quality = 0) => ({ name, support, level, quality, enabled: true });
+  // Gem pictures as art.json has them: the gem item's, or for a PoE2 gem whose item has only the
+  // game's placeholder its skill icon (full Art/2DArt path).
+  const GEM_ART = {
+    "Ice Shot": "Gems/New/IceShotSkillGem", Fork: "Gems/New/NewSupport/ForkSupportGem", "Frost Bomb": "Gems/New/FrostBombSkillGem",
+    "Concentrated Area": "Gems/New/NewSupport/ConcentratedEffectSupportGem", "Escape Shot": "Gems/New/FrostEscapeSkillGem",
+    "Herald of Ice": "Gems/New/HeraldofIceSkillGem", "Cold Exposure": "Gems/New/NewSupport/ColdExposureSupportGem",
+    "Wind Dancer": "Gems/New/WindDancerSkillGem", "Sniper's Mark": "Gems/New/SnipersMarkSkillGem",
+    "Purity of Ice": "Art/2DArt/SkillIcons/PurityofColdWeaponSkill", "Living Lightning I": "Gems/New/NewSupport/LivingLightningSupportGem",
+  };
+  const gem = (name, support = true, level = 20, quality = 0) => ({ name, support, level, quality, enabled: true, ...(poe2 && !q.has("noart") && GEM_ART[name] ? { art: GEM_ART[name] } : {}) });
   const skills = poe2
     ? [
         { label: "Ice Shot", slot: "Weapon 1", gems: [gem("Ice Shot", false), gem("Fork"), gem("Pierce"), gem("Cold Infusion"), gem("Primal Armament")] },
@@ -74,6 +83,7 @@
         { label: "Herald of Ice", slot: "Body Armour", gems: [gem("Herald of Ice", false), gem("Cold Exposure")] },
         { label: "Wind Dancer", gems: [gem("Wind Dancer", false)] },
         { label: "Sniper's Mark", slot: "Boots", gems: [gem("Sniper's Mark", false), gem("Mark for Death")] },
+        { label: "Purity of Ice", gems: [gem("Purity of Ice", false), gem("Living Lightning I", true, 1)] },
       ]
     : [
         { label: "Tornado Shot", slot: "Body Armour", gems: [gem("Tornado Shot", false, 21, 20), gem("Greater Volley"), gem("Mirage Archer"), gem("Elemental Damage with Attacks"), gem("Inspiration"), gem("Trinity")] },

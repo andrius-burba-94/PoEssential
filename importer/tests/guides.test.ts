@@ -221,6 +221,9 @@ describe("guide imports (PoE2)", () => {
       "</Skill>",
       '<Skill enabled="true" label="Ruzhan\'s Trap" mainActiveSkill="1" mainActiveSkillCalcs="1">',
       '<Gem nameSpec="conceal" level="20" quality="0" enabled="true"/>',
+      // Readable names our data didn't know when the guide was imported (PoB-PoE2 0.25's data).
+      '<Gem nameSpec="Living Lightning" level="20" quality="0" enabled="true"/>',
+      '<Gem nameSpec="Sword Slash" level="20" quality="0" enabled="true"/>',
       "</Skill>",
       "</SkillSet>",
       "</Skills>",
@@ -235,6 +238,8 @@ describe("guide imports (PoE2)", () => {
     expect(xml).toContain('label="Conceal"');
     expect(xml).toMatch(/<Gem gemId="[^"]+" skillId="[^"]+" nameSpec="Conceal" level="20"/);
     expect(xml).toContain('nameSpec="Deliberation"');
+    expect(xml).toMatch(/<Gem gemId="[^"]+" skillId="SupportLivingLightningPlayer" nameSpec="Living Lightning I" level="20"/);
+    expect(xml).toMatch(/<Gem gemId="[^"]+" skillId="[^"]+" nameSpec="Sword Slash" level="20"/);
     expect(repairGuideXml(xml)).toBe(xml);
     // A Path of Building file, or a guide that needs nothing, comes back as it was.
     const pob = old.replace("Imported by PoEssential from Mobalytics.", "");

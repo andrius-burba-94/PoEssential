@@ -85,7 +85,7 @@ export function skillGroups(b: PobBuild, l: Loadout): SkillGroupView[] {
           ...(g.level ? { level: g.level } : {}),
           ...(g.quality ? { quality: g.quality } : {}),
           enabled: g.enabled,
-          ...(gemArtPath(cleanLabel(g.nameSpec)) ? { art: gemArtPath(cleanLabel(g.nameSpec)) } : {}),
+          ...(gemArtPath(cleanLabel(g.nameSpec), g.skillId) ? { art: gemArtPath(cleanLabel(g.nameSpec), g.skillId) } : {}),
         }));
       const main = gems.find((g) => !g.support) ?? gems[0]!;
       return { label: cleanLabel(s.label ?? "").slice(0, 80) || main.name, ...(s.slot ? { slot: s.slot } : {}), gems };

@@ -116,6 +116,12 @@ test("item pictures: PoE2's come from poe2db as WebP and are served as WebP", as
   }
 });
 
+test("item pictures: a gem's skill icon keeps its full art path", () => {
+  assert.equal(ART_SOURCES.poe2!("Art/2DArt/SkillIcons/VesselofWrath"), "https://cdn.poe2db.tw/image/Art/2DArt/SkillIcons/VesselofWrath.webp");
+  assert.equal(ART_SOURCES.poe2!("Gems/New/BallLightningSkillGem"), "https://cdn.poe2db.tw/image/Art/2DItems/Gems/New/BallLightningSkillGem.webp");
+  assert.equal(ART_SOURCES.poe1!("Rings/Ring6"), "https://web.poecdn.com/image/Art/2DItems/Rings/Ring6.png");
+});
+
 test("passive icons: their own host, only paths from a loaded tree (the set grows as trees load), from poedb's sites", async () => {
   const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBPVP8 "), Buffer.alloc(32)]);
   const dir = mkdtempSync(join(tmpdir(), "poess-art-"));
