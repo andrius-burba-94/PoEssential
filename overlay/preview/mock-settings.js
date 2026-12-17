@@ -190,24 +190,135 @@
   const filterStyles = poe2
     ? ["Default", "Aura", "Cobalt", "Dark mode", "Mythic", "Nebula", "Sunprism", "Vaal", "Zen"].map((label) => ({ id: label.toLowerCase().replace(" ", ""), label }))
     : [{ id: "default", label: "Default" }];
+  // The plan as lootFilter.ts's planFilter makes it from the mock gear: uniques with their bases,
+  // the other gear's bases (no flasks, charms or jewels), and "similar" from made-up ladders
+  // (nearest first). ?filterskip=1 adds names that aren't base types; ?nofolder=1 a wrong folder.
+  const LADDERS = poe2
+    ? { "Dualstring Bow": ["Composite Bow", "Cultist Bow", "Recurve Bow", "Zealot Bow", "Warden Bow", "Artillery Bow"], "Feathered Tiara": ["Chain Tiara", "Gold Circlet", "Beaded Circlet", "Coral Circlet", "Wicker Tiara", "Jade Tiara"], "Gauze Wraps": ["Linen Wraps", "Spiral Wraps", "Wrapped Mitts", "Adorned Gloves", "Rope Cuffs", "Furtive Wraps"], "Leatherbound Boots": ["Laced Boots", "Embossed Boots", "Rawhide Boots", "Lizardscale Boots", "Drakeskin Boots", "Dragonscale Boots"], "Crone Knife": ["Pronged Knife", "Parrying Dagger", "Glass Shank", "Hollowpoint Dagger", "Simple Dagger", "Bloodletting Dagger"] }
+    : { "Spine Bow": ["Harbinger Bow", "Maraketh Bow", "Imperial Bow", "Citadel Bow", "Assassin Bow", "Ranger Bow"], "Lion Pelt": ["Ursine Pelt", "Silken Hood", "Sinner Tricorne", "Hunter Hood", "Noble Tricorne", "Leather Hood"], "Assassin's Garb": ["Zodiac Leather", "Exquisite Leather", "Destiny Leather", "Frontier Leather", "Sharkskin Tunic", "Glorious Leather"], "Slink Gloves": ["Sharkskin Gloves", "Gripped Gloves", "Stealth Gloves", "Spiked Gloves", "Eelskin Gloves", "Fingerless Silk Gloves"] };
+  const filterPlan = () => {
+    const uniques = [];
+    const exact = new Set();
+    if (filterOptions.fromGuide && guide)
+      for (const s of slots) {
+        if (/^(Flask|Charm|Jewel)/.test(s.slot) && s.rarity !== "UNIQUE") continue;
+        const [name, base] = s.item.split(", ");
+        if (s.rarity === "UNIQUE") uniques.push({ name, base });
+        else for (const b of s.target?.bases ?? [name]) exact.add(b);
+      }
+    if (filterOptions.fromCharacter && !nochar) for (const b of poe2 ? ["Wrapped Quarterstaff", "Quilted Vest"] : ["Hubris Circlet"]) exact.add(b);
+    const similar = new Set();
+    for (const b of exact) for (const x of (LADDERS[b] ?? []).slice(0, filterOptions.tiers * 2)) if (!exact.has(x)) similar.add(x);
+    const byName = (a, b) => a.localeCompare(b);
+    return { uniques: uniques.sort((a, b) => a.name.localeCompare(b.name)), exact: [...exact].sort(byName), similar: [...similar].sort(byName), unknown: q.has("filterskip") ? ["Greentusk", "heart-of-the-well"] : [] };
+  };
+  const filterSource = () =>
+    [filterOptions.fromGuide && guide ? `the guide's "${guide.current.label}" gear (${guide.title})` : "", filterOptions.fromCharacter && !nochar ? `your character (${character.active.label})` : ""].filter(Boolean).join(" + ") || "nothing selected";
+  const filterRun = { folderOk: !q.has("nofolder") };
   const filterMock = () => ({
     options: { ...filterOptions },
     colourName: colourName(filterOptions.colour),
     maxTiers: 3,
     bundled: (poe2 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3]).map((n) => ({ id: `neversink-${n}`, label: `NeverSink's filter: ${strictness[n]}` })),
     styles: filterStyles,
-    files: ["My FilterBlade.filter"],
-    folderLooksRight: true,
-    folder: `C:/Users/you/Documents/My Games/Path of Exile${poe2 ? " 2" : ""}`,
-    plan: { uniques: [{ name: "The Covenant", base: "Altar Robe" }], exact: ["Dualstring Bow", "Feathered Tiara"], similar: filterOptions.tiers ? ["Recurve Bow", "Shortbow", "Silk Robe", "Keth Raiment"].slice(0, filterOptions.tiers + 1) : [], unknown: [] },
-    sourceLabel: "the guide's gear",
+    files: filterRun.folderOk ? ["My FilterBlade.filter"] : [],
+    folderLooksRight: filterRun.folderOk,
+    folder: filterRun.folderOk ? `C:/Users/you/Documents/My Games/Path of Exile${poe2 ? " 2" : ""}` : "C:/Users/you/Documents/My Games/Path of Exile Old",
+    plan: filterPlan(),
+    sourceLabel: filterSource(),
+    ...(filterRun.lastAt ? { lastAt: filterRun.lastAt } : {}),
+    ...(filterRun.message ? { message: filterRun.message } : {}),
   });
-  const editorSlots = slots.slice(0, 15).map((s) => ({ slot: s.slot, status: "guide", target: { baseTypes: [], stats: [], niceAtLeast: 0 }, guideItem: s.item }));
+  // ---- Item targets editor (targets.js): the guide's gear as targets, edits, own list, a stat catalog.
+  const CAT = [
+    ["pseudo_life", "+# total maximum Life", "Total maximum Life", "", { pseudo: true }],
+    ["pseudo_eleres", "+#% total Elemental Resistance", "Total Elemental Resistance", "%", { pseudo: true }],
+    ["life", "+# to maximum Life", "Maximum Life", "", { affix: "prefix", best: 119, tiers: 10 }],
+    ["phys", "#% increased Physical Damage", "Increased Physical Damage", "%", { affix: "prefix", best: 179, tiers: 8 }],
+    ["addphys", "Adds # to # Physical Damage", "Added Physical Damage", "", { affix: "prefix", best: 68.5, tiers: 9 }],
+    ["leech", "#% of Physical Attack Damage Leeched as Life", "Physical Damage Leeched as Life", "%", { affix: "suffix", best: 9.9, tiers: 4 }],
+    ["aspd", "#% increased Attack Speed", "Increased Attack Speed", "%", { affix: "suffix", best: 27, tiers: 8 }],
+    ["cold", "+#% to Cold Resistance", "Cold Resistance", "%", { affix: "suffix", best: 48, tiers: 8 }],
+    ["fire", "+#% to Fire Resistance", "Fire Resistance", "%", { affix: "suffix", best: 48, tiers: 8 }],
+    ["light", "+#% to Lightning Resistance", "Lightning Resistance", "%", { affix: "suffix", best: 48, tiers: 8 }],
+    ["chaos", "+#% to Chaos Resistance", "Chaos Resistance", "%", { affix: "suffix", best: 35, tiers: 6 }],
+    ["ms", "#% increased Movement Speed", "Movement Speed", "%", { affix: "prefix", best: 35, tiers: 6 }],
+    ["proj", "+# to Level of all Projectile Skills", "Level of all Projectile Skills", "", { affix: "suffix", best: 3, tiers: 3 }],
+    ["dex", "+# to Dexterity", "Dexterity", "", { affix: "suffix", best: 55, tiers: 9 }],
+    ["es", "+# to maximum Energy Shield", "Maximum Energy Shield", "", { affix: "both", best: 64, tiers: 11 }],
+    ["mana", "+# to maximum Mana", "Maximum Mana", "", { affix: "prefix", best: 79, tiers: 10 }],
+    ["recov", "#% increased Recovery rate", "Increased Recovery Rate", "%", { affix: "prefix", best: 70, tiers: 5 }],
+    ["eldritch", "#% increased Attack Speed (Eldritch)", "Attack Speed (implicit)", "%", { craftedOnly: true, best: 8 }],
+  ].map(([key, label, name, unit, extra]) => ({ key, label, name, unit, ...extra }));
+  const catStat = Object.fromEntries(CAT.map((c) => [c.key, c]));
+  const req = ([key, v, priority = "must"]) => ({ key, label: catStat[key].label, name: catStat[key].name, unit: catStat[key].unit, priority, min: v, guideValue: v });
+  const TGT = {
+    "Weapon 1": [["phys", 155], ["addphys", 28.5], ["leech", 7, "nice"], ["aspd", 10, "nice"]],
+    "Weapon 2": [["proj", 1], ["dex", 30, "nice"]],
+    Boots: [["ms", 30], ["life", 70], ["chaos", 15, "nice"]],
+    Gloves: [["life", 60], ["aspd", 8], ["fire", 25, "nice"]],
+    Belt: [["life", 70], ["es", 30, "nice"]],
+    "Flask 1": [["recov", 20, "nice"]],
+  };
+  const guideTargets = {};
+  for (const s of slots) {
+    if (!s.target) continue;
+    const [name, base] = s.item.split(", ");
+    const guideItem = { name, baseType: base ?? name, rarity: s.rarity, ...(s.slot === "Body Armour" ? { baseRolls: [{ label: "Energy Shield", pct: 0.84 }] } : {}) };
+    const stats = (TGT[s.slot] ?? (/^(Flask|Charm|Jewel)/.test(s.slot) ? [] : [["life", 70], ["cold", 30, "nice"], ["light", 30, "nice"]])).map(req);
+    guideTargets[s.slot] = s.target.unique
+      ? { slot: s.slot, source: "guide", unique: s.target.unique, stats: [], niceAtLeast: 0, guideItem }
+      : { slot: s.slot, source: "guide", baseTypes: [base ?? name], stats, niceAtLeast: stats.some((x) => x.priority === "nice") ? 1 : 0, guideItem };
+  }
+  // One edited slot and one that isn't checked, so the doll shows every mark.
+  const targetEdits = guide ? { "Weapon 1": { ...structuredClone(guideTargets["Weapon 1"]), minItemLevel: 82 }, "Flask 2": null } : {};
+  let customTargets = custom ? Object.fromEntries(["Weapon 1", "Helmet", "Gloves", "Boots"].map((k) => [k, { ...structuredClone(guideTargets[k] ?? { stats: [], niceAtLeast: 0 }), slot: k, source: "custom" }])) : {};
+  const STANDARD = poe2 ? ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt", "Flask 1", "Flask 2", "Charm 1", "Charm 2", "Charm 3"] : ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt", "Flask 1", "Flask 2", "Flask 3", "Flask 4", "Flask 5"];
+  const editorState = () => {
+    const mode = state.targets.mode;
+    const own = mode === "custom";
+    const g = guide ? guideTargets : {};
+    const names = [...STANDARD, ...Object.keys(own ? customTargets : g).filter((k) => !STANDARD.includes(k))];
+    return {
+      mode,
+      guideAvailable: !!guide,
+      loadoutLabel: guide?.current.label,
+      customCount: Object.keys(customTargets).length,
+      slots: names.map((slot) => {
+        if (own) return { slot, status: customTargets[slot] ? "custom" : "empty", ...(customTargets[slot] ? { target: customTargets[slot] } : {}), ...(g[slot] ? { guideTarget: g[slot] } : {}) };
+        const e = targetEdits[slot];
+        if (e === null) return { slot, status: "removed", ...(g[slot] ? { guideTarget: g[slot] } : {}) };
+        if (e) return { slot, status: "edited", target: e, ...(g[slot] ? { guideTarget: g[slot] } : {}) };
+        return g[slot] ? { slot, status: "guide", target: g[slot], guideTarget: g[slot] } : { slot, status: "empty" };
+      }),
+    };
+  };
+  const targetsApi = {
+    targets: async () => editorState(),
+    catalog: async () => ({ stats: CAT, bases: Object.entries(DEF).map(([name, def], i) => ({ name, level: 60 - i * 5, itemClass: "Body Armour", def })) }),
+    setSlot: async (slot, t) => {
+      if (state.targets.mode === "custom") customTargets[slot] = { ...structuredClone(t), slot, source: "custom" };
+      else targetEdits[slot] = { ...structuredClone(t), slot, source: "guide", ...(guideTargets[slot]?.guideItem ? { guideItem: guideTargets[slot].guideItem } : {}) };
+      return editorState();
+    },
+    resetSlot: async (slot) => (delete targetEdits[slot], editorState()),
+    clearSlot: async (slot) => {
+      if (state.targets.mode === "custom") delete customTargets[slot];
+      else targetEdits[slot] = null;
+      return editorState();
+    },
+    setTargetMode: async (mode) => ((state.targets.mode = mode), editorState()),
+    copyGuideToCustom: async () => {
+      customTargets = Object.fromEntries(Object.entries(guideTargets).map(([k, t]) => [k, { ...structuredClone(t), source: "custom" }]));
+      return editorState();
+    },
+  };
   window.poeSettings = new Proxy(
     {
       get: same,
       onState: () => {},
-      onView: () => {},
+      // window.__view("tree") switches the view, as the app menu or the self-test would.
+      onView: (cb) => (window.__view = cb),
       setDps: async (focus) => {
         const d = state.character.dps;
         d.mode = focus.mode;
@@ -217,8 +328,7 @@
         return state;
       },
       plannerList: async () => ({ available: poe2, folder: "C:/Users/you/Documents/My Games/Path of Exile 2/BuildPlanner", guides: [{ key: "k", name: "[1.0] Fubgun Ice Shot Deadeye", author: "Fubgun", variants: ["a", "b", "c", "d", "e", "f"], files: [1, 2, 3, 4, 5, 6], modified: 1 }] }),
-      targets: async () => ({ mode: state.targets.mode, guideAvailable: !!guide, loadoutLabel: guide?.current.label, customCount: 0, slots: editorSlots }),
-      catalog: async () => ({ stats: [], bases: Object.entries(DEF).map(([name, def], i) => ({ name, level: 60 - i * 5, itemClass: "Body Armour", def })) }),
+      ...targetsApi,
       // ?update=found: the check finds 0.6.0; otherwise it's up to date.
       checkUpdates: async () => {
         await new Promise((r) => setTimeout(r, 900));
@@ -249,6 +359,24 @@
       filterState: async () => filterMock(),
       setFilterOptions: async (patch) => {
         Object.assign(filterOptions, patch);
+        filterRun.message = undefined;
+        return filterMock();
+      },
+      // Mirrors LootFilters.write's messages (lootFilterFiles.ts).
+      writeFilter: async () => {
+        const p = filterPlan();
+        if (!filterRun.folderOk) filterRun.message = { text: `That folder doesn't exist. Pick ${state.game.name}'s folder (Documents\\My Games\\${state.game.filterFolder}).`, tone: "bad" };
+        else if (!p.exact.length && !p.uniques.length) filterRun.message = { text: "Nothing to highlight yet: import a guide or add a character, and pick what to use.", tone: "bad" };
+        else {
+          filterRun.lastAt = new Date().toISOString();
+          filterRun.message = { text: `Saved PoEssential.filter. In game: Options > Game > Item Filter > PoEssential (press Reload after making it again).${poe2 ? " Make it again after your base filter changes too: it holds a copy of it." : ""}`, tone: "ok" };
+        }
+        return filterMock();
+      },
+      openFilterFolder: async () => filterMock(),
+      locateFilterFolder: async () => {
+        filterRun.folderOk = true;
+        filterRun.message = undefined;
         return filterMock();
       },
     },

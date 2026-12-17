@@ -457,6 +457,29 @@ local function weaponSetNodes(spec)
 	return any and sets or nil
 end
 
+--- PoE2's "+5 to any Attribute" passives: the attribute each allocated one gives, for the tree's
+-- colours. PoB keeps the choice as a node override (spec.hashOverrides[id], named Strength,
+-- Dexterity or Intelligence; the build XML saves it as <AttributeOverride strNodes dexNodes
+-- intNodes>) and copies it onto the allocated node. { str = { ids }, dex = …, int = … }, or nil
+-- (PoE1 has no such passives; other choices, like Damage, are left out).
+local ATTRIBUTE_KEYS = { Strength = "str", Dexterity = "dex", Intelligence = "int" }
+local function attributeNodes(spec)
+	local out, any = {}, false
+	for id, node in pairs(spec.allocNodes) do
+		if type(id) == "number" and node.isAttribute then
+			local over = spec.hashOverrides and spec.hashOverrides[id]
+			local key = ATTRIBUTE_KEYS[(over and over.dn) or node.dn]
+			if key then
+				out[key] = out[key] or {}
+				table.insert(out[key], id)
+				any = true
+			end
+		end
+	end
+	for _, list in pairs(out) do table.sort(list) end
+	return any and out or nil
+end
+
 --- The weapon set PoB calculates with: its weapons, and that set's weapon set passives.
 local function activeWeaponSet()
 	local set = build.itemsTab and build.itemsTab.activeItemSet and build.itemsTab.activeItemSet.weaponSet
@@ -472,8 +495,10 @@ local function specState()
 		end
 	end
 	table.sort(alloc)
+	local okAttr, attributes = pcall(attributeNodes, spec)
 	return {
 		ok = true,
+		attributes = okAttr and attributes or nil,
 		treeVersion = spec.treeVersion,
 		className = spec.curClassName,
 		ascendancy = spec.curAscendClassName,

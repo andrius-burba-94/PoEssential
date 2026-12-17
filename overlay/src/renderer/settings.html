@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="tree.css">
+<link rel="stylesheet" href="targets.css">
+<link rel="stylesheet" href="filter.css">
 </head>
 <body class="stone-bg">
 <div class="app">
@@ -21,10 +23,127 @@
       <button id="tab-filter" class="tab" type="button">Loot filter</button>
     </nav>
     <div class="appbar-end">
-      <span id="game-name" class="game-badge">Path of Exile</span>
+      <div class="pop-wrap">
+        <button id="game-pick" class="game-pick" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="game-menu">
+          <span id="game-dot" class="dot" aria-hidden="true"></span><span id="game-name">PoE</span><span class="chev" data-icon="chevron"></span>
+        </button>
+        <div id="game-menu" class="menu menu-right plate" role="dialog" aria-label="Game" hidden>
+          <p id="game-status" class="menu-status"></p>
+          <button id="game-switch" class="btn wide" type="button">Switch game</button>
+          <p class="hint">Each game keeps its own guides, characters and settings. Switching restarts PoEssential.</p>
+          <button id="game-trouble" class="btn ghost" type="button">Hotkey not working? Troubleshooting…</button>
+        </div>
+      </div>
       <button id="open-settings" class="btn square" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog"></button>
     </div>
   </header>
+
+  <!-- The guide, its loadout and the character: picked here, once, for every page -->
+  <div id="ctx" class="ctx plate">
+    <div class="pop-wrap ctx-slot">
+      <button id="guide-pick" class="ctx-pick" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="guide-menu">
+        <span class="ctx-icon" data-icon="book"></span>
+        <span class="ctx-text"><span class="ctx-k">Guide</span><span id="guide-pick-v" class="ctx-v">Import a guide</span></span>
+        <span class="chev" data-icon="chevron"></span>
+      </button>
+      <div id="guide-menu" class="menu plate scroll-panel" role="dialog" aria-label="Guide" hidden>
+        <div id="guide-card" class="guide-card" hidden>
+              <div id="guide-title" class="guide-title"></div>
+              <div id="guide-meta" class="meta"></div>
+              <div id="guide-update" class="guide-update" hidden>
+                <span id="guide-update-status" class="meta" role="status"></span>
+                <button id="guide-refetch" class="btn ghost" type="button">Check for updates</button>
+                <a id="guide-open" class="btn ghost" target="_blank" rel="noreferrer" hidden></a>
+                <span id="guide-manual-note" class="meta guide-manual" hidden></span>
+                <label class="check guide-auto" title="Downloads the guide's link again every few hours and uses the author's changes. Your loadout and gear edits stay; Undo puts the earlier version back."><input id="guide-auto-update" type="checkbox"><span>Update on its own</span></label>
+              </div>
+            </div>
+        <div id="loadout-block" class="block" hidden>
+          <div class="sub-head">
+            <span id="loadout-h" class="sub-title">Compare items against</span>
+            <button id="sets-open" class="btn ghost" type="button" aria-haspopup="dialog">Choose sets…</button>
+          </div>
+          <div id="loadouts" class="list" role="radiogroup" aria-labelledby="loadout-h"></div>
+          <button id="match-level" class="btn wide" type="button" hidden></button>
+          <p id="loadout-status" class="status" role="status"></p>
+        </div>
+            <div class="block import-block">
+              <button id="import-toggle" class="btn ghost import-toggle" type="button" aria-expanded="false" aria-controls="import-body" hidden>Import a different guide…</button>
+              <div id="import-body" class="import-body">
+              <label for="guide-input" class="sub-title" id="guide-input-label">Import a guide</label>
+              <div class="inline">
+                <input id="guide-input" type="text" placeholder="Guide link or PoB code" autocomplete="off" spellcheck="false" aria-describedby="guide-hint">
+                <button id="import" class="btn primary" type="button">Import</button>
+              </div>
+              <p id="guide-hint" class="hint">From <span id="guide-sites">pobb.in, pob.codes, poe.ninja, Maxroll, pastebin, rentry or poedb</span>, or a <span class="game-pob">Path of Building</span> code.</p>
+              <div class="planner" data-planner hidden>
+                <label for="planner-select" class="sub-title">Or from the Build Planner folder</label>
+                <div class="inline">
+                  <select id="planner-select" aria-label="Build Planner guides" title="Guide sites' “Download Build File” saves .build files there. Files of one guide become its loadouts."></select>
+                  <button id="planner-go" class="btn" type="button">Import</button>
+                  <button id="planner-open" class="btn square" type="button" aria-label="Open the Build Planner folder" title="Open the Build Planner folder"></button>
+                </div>
+              </div>
+              </div>
+              <p id="import-status" class="status" role="status"></p>
+            </div>
+      </div>
+    </div>
+    <div class="pop-wrap ctx-slot">
+      <button id="char-pick" class="ctx-pick" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="char-menu">
+        <span class="ctx-icon" data-icon="person"></span>
+        <span class="ctx-text"><span class="ctx-k">Your character</span><span id="char-pick-v" class="ctx-v">Add your character</span></span>
+        <span class="chev" data-icon="chevron"></span>
+      </button>
+      <div id="char-menu" class="menu plate scroll-panel" role="dialog" aria-label="Your character" hidden>
+        <div class="block">
+          <span id="char-h" class="sub-title">Your characters</span>
+          <div id="char-list" class="list" role="radiogroup" aria-labelledby="char-h"></div>
+          <p id="class-note" class="note-line" hidden></p>
+          <p id="char-missing" class="note-line" role="status" hidden></p>
+          <div class="pob-line">
+            <p id="pob-status" class="status"></p>
+            <button id="pob-locate" class="btn" type="button" hidden>Locate Path of Building…</button>
+          </div>
+        </div>
+        <div class="block add-section">
+          <span class="sub-title">Add a character</span>
+          <div id="char-account" class="add-row" hidden>
+            <span class="add-k">From your account<span id="char-account-tip"></span></span>
+            <div class="inline">
+              <p id="char-account-text" class="account-line"></p>
+              <button id="char-account-add" class="btn primary" type="button" aria-describedby="char-account-text">Add</button>
+            </div>
+          </div>
+          <div class="add-row">
+            <label for="char-builds" class="add-k">From Path of Building</label>
+            <div class="inline">
+              <select id="char-builds" title="Builds saved in Path of Building. They stay in sync: save in PoB and PoEssential picks it up."></select>
+              <button id="char-use-build" class="btn primary" type="button">Add</button>
+            </div>
+          </div>
+          <div class="inline more-ways">
+            <button id="char-open" class="btn ghost" type="button">Open a PoB file…</button>
+            <button id="char-code-toggle" class="btn ghost" type="button" aria-expanded="false" aria-controls="char-code">Paste a PoB code…</button>
+          </div>
+          <div id="char-code" class="inline" hidden>
+            <input id="char-input" type="text" placeholder="PoB code or link" autocomplete="off" spellcheck="false" aria-label="PoB code or link for a character">
+            <button id="char-import" class="btn" type="button">Import</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="ctx-status">
+      <span class="has-tip">
+        <button id="pob-chip" class="ctx-chip" type="button" aria-describedby="pob-chip-tip"><span id="pob-dot" class="dot" aria-hidden="true"></span><span class="lbl">Path of Building</span><span id="pob-chip-v"></span></button>
+        <span id="pob-chip-tip" class="tip right" role="tooltip"></span>
+      </span>
+      <span class="has-tip">
+        <button id="hotkey-chip" class="ctx-chip" type="button" aria-describedby="hotkey-chip-tip"><span class="lbl">Hotkey</span><span id="hotkey-chip-v" class="kbd"></span></button>
+        <span id="hotkey-chip-tip" class="tip right" role="tooltip"></span>
+      </span>
+    </div>
+  </div>
 
   <main class="main">
     <!-- Start screen: what the app can do -->
@@ -73,75 +192,29 @@
 
     <!-- Loot filter: highlight the build's bases and uniques on top of a normal filter -->
     <!-- Passive tree: the guide's and the character's, editable, with PoB's numbers (tree.js) -->
-    <section id="view-tree" class="view tree-view" aria-label="Passive tree" hidden>
+    <section id="view-tree" class="view tree-view" aria-labelledby="tree-h" hidden>
+      <div class="page-head">
+        <h1 id="tree-h" class="page-title">Passive tree</h1>
+        <p class="purpose">Try passives on your tree and see what Path of Building says they change. <strong>Nothing is saved to your build.</strong></p>
+      </div>
       <div id="tree-root"></div>
     </section>
 
     <section id="view-filter" class="view filter-view" aria-labelledby="filter-h" hidden>
-      <div class="view-head">
-        <h2 id="filter-h">Loot filter</h2>
-        <p class="hint">Highlights the bases and uniques your build uses, on top of a normal filter that handles everything else at its own strictness. Build items always show, even where that filter would hide them, with a border, beam and minimap icon in your colour.</p>
+      <div class="page-head">
+        <h1 id="filter-h" class="page-title">Loot filter</h1>
+        <p class="purpose">Make the game highlight your build's items when they drop.</p>
       </div>
-      <div class="filter-cols">
-        <div class="col">
-          <section class="panel plate" aria-labelledby="filter-from-h">
-            <h3 id="filter-from-h" class="panel-h">Highlight items from</h3>
-            <label class="check"><input id="filter-guide" type="checkbox"><span id="filter-guide-label">The guide's gear</span></label>
-            <label class="check"><input id="filter-char" type="checkbox"><span id="filter-char-label">My character's gear</span></label>
-            <label for="filter-tiers" class="sub-title gap-top">Also highlight similar bases</label>
-            <div id="filter-tiers" class="seg small" role="radiogroup" aria-label="Also highlight similar bases">
-              <button class="seg-btn" type="button" role="radio" data-tiers="0">No</button>
-              <button class="seg-btn" type="button" role="radio" data-tiers="1">1 tier above and below</button>
-              <button class="seg-btn" type="button" role="radio" data-tiers="2">2 tiers</button>
-              <button class="seg-btn" type="button" role="radio" data-tiers="3">3 tiers</button>
-            </div>
-            <p id="filter-tiers-hint" class="hint">Same item type and defence, a level step up or down: e.g. Vaal Regalia next to Widowsilk Robe and Arcane Vestment. Rings, amulets and belts only use the exact base.</p>
-            <label for="filter-colour" class="sub-title gap-top">Highlight colour</label>
-            <div class="filter-colour-row">
-              <input id="filter-colour" type="color" value="#00dcdc" aria-describedby="filter-colour-hint">
-              <div class="fl-samples" aria-hidden="true">
-                <span id="fl-sample-exact" class="fl-sample rare">Build base</span>
-                <span id="fl-sample-similar" class="fl-sample rare">Similar base</span>
-                <span id="fl-sample-normal" class="fl-sample">Build base</span>
-              </div>
-              <button id="filter-colour-reset" class="btn ghost" type="button">Reset</button>
-            </div>
-            <p id="filter-colour-hint" class="hint">Border and background take this colour. Beams and minimap icons only come in the game's own colours: they use <strong id="filter-colour-name">Cyan</strong>, the closest one.</p>
-          </section>
-          <section class="panel plate" aria-labelledby="filter-base-h">
-            <h3 id="filter-base-h" class="panel-h">On top of</h3>
-            <select id="filter-base" aria-labelledby="filter-base-h"></select>
-            <label id="filter-style-label" for="filter-style" class="sub-title gap-top" hidden>Colour style</label>
-            <select id="filter-style" hidden></select>
-            <p id="filter-style-hint" class="hint" hidden>NeverSink's styles, the same ones FilterBlade offers. Your own filters keep their own colours.</p>
-            <p class="hint">Your own filters are listed from <span class="game-name">Path of Exile</span>'s folder. Filters synced from the website can't be used here; download yours from FilterBlade, or use NeverSink's (included, MIT licence).</p>
-            <div class="pob-line">
-              <p id="filter-folder" class="hint"></p>
-              <button id="filter-locate" class="btn ghost" type="button">Change folder…</button>
-            </div>
-          </section>
-        </div>
-        <div class="col">
-          <section class="panel plate" aria-labelledby="filter-preview-h">
-            <h3 id="filter-preview-h" class="panel-h">What gets highlighted</h3>
-            <div id="filter-preview" class="filter-preview"></div>
-            <div class="inline gap-top">
-              <button id="filter-write" class="btn primary" type="button">Create loot filter</button>
-              <button id="filter-open" class="btn ghost" type="button">Open filter folder</button>
-            </div>
-            <p id="filter-status" class="status" role="status"></p>
-            <p class="hint">In game: Options › Game › Item Filter › <strong>PoEssential</strong>. After you change your build, create it again here and press Reload next to the filter list.</p>
-          </section>
-        </div>
-      </div>
+      <div id="filter-root"></div>
     </section>
 
     <!-- Item targets: the slot editor -->
     <section id="view-targets" class="view targets-view" aria-labelledby="targets-h" hidden>
       <div class="targets-top">
-        <div>
-          <h2 id="targets-h">Item targets</h2>
-          <p id="targets-sub" class="hint">What each slot is checked against.</p>
+        <div class="page-head">
+          <h1 id="targets-h" class="page-title">Item targets</h1>
+          <p class="purpose">Decide what counts as a <strong>good item</strong> for each slot. The in-game check uses these rules.</p>
+          <span id="targets-sub" hidden></span>
         </div>
         <div class="seg" role="radiogroup" aria-label="Check items against">
           <button id="mode-guide" class="seg-btn" type="button" role="radio">Guide's gear</button>
@@ -154,141 +227,81 @@
       </div>
     </section>
 
-    <!-- Home: readiness at a glance, then guide | gear | character -->
+    <!-- Home: the guide's gear, then flasks/charms/jewels, the in-game numbers and the gems -->
     <div id="view-setup" class="view home">
-      <ul id="ready" class="ready plate" aria-label="Setup status"></ul>
-
-      <div class="home-grid">
-        <!-- Guide -->
-        <section class="pane plate pane-guide" aria-labelledby="guide-h">
-          <header class="pane-head"><h2 id="guide-h">Guide</h2></header>
-          <div class="pane-body">
-            <div id="guide-card" class="guide-card" hidden>
-              <div id="guide-title" class="guide-title"></div>
-              <div id="guide-meta" class="meta"></div>
-              <div id="guide-update" class="guide-update" hidden>
-                <span id="guide-update-status" class="meta" role="status"></span>
-                <button id="guide-refetch" class="btn ghost" type="button">Check for updates</button>
-                <a id="guide-open" class="btn ghost" target="_blank" rel="noreferrer" hidden></a>
-                <span id="guide-manual-note" class="meta guide-manual" hidden></span>
-                <label class="check guide-auto" title="Downloads the guide's link again every few hours and uses the author's changes. Your loadout and gear edits stay; Undo puts the earlier version back."><input id="guide-auto-update" type="checkbox"><span>Update on its own</span></label>
-              </div>
-            </div>
-            <div id="loadout-block" class="block" hidden>
-              <div class="sub-head">
-                <span id="loadout-h" class="sub-title">Compare against</span>
-                <button id="sets-open" class="btn ghost" type="button" aria-haspopup="dialog">Choose sets…</button>
-              </div>
-              <div id="loadouts" class="list scroll" role="radiogroup" aria-labelledby="loadout-h"></div>
-              <button id="match-level" class="btn wide" type="button" hidden></button>
-              <p id="loadout-status" class="status" role="status"></p>
-            </div>
-            <!-- The loadout's gem groups, like a build page: skill first, supports under it -->
-            <div id="skills-block" class="block skills-block" hidden>
-              <div class="sub-head">
-                <button id="skills-toggle" class="sub-toggle" type="button" aria-expanded="true" aria-controls="skills-list">
-                  <span class="sub-title">Skill gems</span><span id="skills-count" class="meta"></span>
-                </button>
-                <button id="skills-expand" class="btn ghost" type="button" aria-haspopup="dialog">View all</button>
-              </div>
-              <div id="skills-list" class="skills-list"></div>
-            </div>
-            <div class="block import-block">
-              <button id="import-toggle" class="btn ghost import-toggle" type="button" aria-expanded="false" aria-controls="import-body" hidden>Import a different guide…</button>
-              <div id="import-body" class="import-body">
-              <label for="guide-input" class="sub-title" id="guide-input-label">Import a guide</label>
-              <div class="inline">
-                <input id="guide-input" type="text" placeholder="Guide link or PoB code" autocomplete="off" spellcheck="false" aria-describedby="guide-hint">
-                <button id="import" class="btn primary" type="button">Import</button>
-              </div>
-              <p id="guide-hint" class="hint">From <span id="guide-sites">pobb.in, pob.codes, poe.ninja, Maxroll, pastebin, rentry or poedb</span>, or a <span class="game-pob">Path of Building</span> code.</p>
-              <div class="planner" data-planner hidden>
-                <label for="planner-select" class="sub-title">Or from the Build Planner folder</label>
-                <div class="inline">
-                  <select id="planner-select" aria-label="Build Planner guides" title="Guide sites' “Download Build File” saves .build files there. Files of one guide become its loadouts."></select>
-                  <button id="planner-go" class="btn" type="button">Import</button>
-                  <button id="planner-open" class="btn square" type="button" aria-label="Open the Build Planner folder" title="Open the Build Planner folder"></button>
-                </div>
-              </div>
-              </div>
-              <p id="import-status" class="status" role="status"></p>
-            </div>
-          </div>
-        </section>
-
-        <!-- Gear: the guide's items in their slots, flasks, then the tree's jewels -->
+      <div class="page-head">
+        <h1 class="page-title">Your guide's gear</h1>
+        <p class="purpose">PoEssential checks every item you find against this gear. <strong>In game: hover an item, press <span class="kbd hotkey-text">Ctrl+D</span>, and see if it's worth keeping.</strong></p>
+      </div>
+      <div class="home-tabs seg small" role="tablist" aria-label="Show">
+        <button class="seg-btn" type="button" role="tab" data-home-tab="gear" aria-selected="true">Gear</button>
+        <button class="seg-btn" type="button" role="tab" data-home-tab="gems" aria-selected="false">Skill gems</button>
+        <button class="seg-btn" type="button" role="tab" data-home-tab="nums" aria-selected="false">In-game numbers</button>
+      </div>
+      <div id="home-grid" class="home-grid" data-tab="gear">
         <section class="pane plate pane-gear" aria-labelledby="gear-h">
           <header class="pane-head">
             <h2 id="gear-h">Guide gear</h2>
             <span id="gear-loadout" class="pane-meta"></span>
+            <span id="gear-info"></span>
             <button id="notes-btn" class="notes-btn" type="button" hidden aria-describedby="gear-tip"></button>
             <div id="weapon-sets" class="seg small weapon-sets" role="radiogroup" aria-label="Weapon set shown" hidden></div>
-            <button id="edit-targets" class="btn ghost" type="button">Edit item targets</button>
           </header>
           <div class="pane-body gear-body">
             <div class="doll-wrap">
               <div id="doll" class="doll" aria-label="Guide items by slot"></div>
-              <div id="flasks" class="flasks" aria-label="Flasks"></div>
-              <div id="jewels" class="jewels" aria-label="Jewels in the passive tree"></div>
-              <p id="gear-empty" class="gear-empty" hidden></p>
+              <div id="gear-empty" class="gear-empty" hidden>
+                <p id="gear-empty-text"></p>
+                <button id="gear-import" class="btn primary" type="button">Import a guide</button>
+              </div>
             </div>
             <div id="extras" class="extras" hidden></div>
           </div>
         </section>
 
-        <!-- Character -->
-        <section class="pane plate pane-char" aria-labelledby="char-h">
-          <header class="pane-head"><h2 id="char-h">Your character</h2></header>
-          <div class="pane-body">
-            <div id="char-list" class="list scroll" role="radiogroup" aria-labelledby="char-h"></div>
-            <p id="class-note" class="note-line" hidden></p>
-            <p id="char-missing" class="note-line" role="status" hidden></p>
-            <div id="compare-row" class="block compare-row" hidden>
-              <span id="compare-label" class="sub-title">DPS and defence numbers are for</span>
-              <div class="seg small fill" role="radiogroup" aria-labelledby="compare-label">
-                <button id="cmp-character" class="seg-btn" type="button" role="radio">My character</button>
-                <button id="cmp-guide" class="seg-btn" type="button" role="radio">The guide build</button>
-              </div>
-              <p id="compare-note" class="hint" hidden></p>
-            </div>
-            <div id="dps-row" class="block compare-row" hidden>
-              <span id="dps-label" class="sub-title">DPS to compare</span>
-              <div class="seg small fill" role="radiogroup" aria-labelledby="dps-label">
-                <button id="dps-full" class="seg-btn" type="button" role="radio">Full DPS</button>
-                <button id="dps-skill" class="seg-btn" type="button" role="radio">Specific skill</button>
-              </div>
-              <select id="dps-pick" class="dps-pick" aria-label="Skill to compare" hidden></select>
-              <p id="dps-note" class="hint"></p>
-            </div>
-            <div class="pob-line">
-              <p id="pob-status" class="status"></p>
-              <button id="pob-locate" class="btn" type="button" hidden>Locate Path of Building…</button>
-            </div>
-            <div id="char-account" class="block add-block" hidden>
-              <span id="char-account-label" class="sub-title">Add from your account</span>
-              <div class="inline">
-                <p id="char-account-text" class="account-line"></p>
-                <button id="char-account-add" class="btn primary" type="button" aria-describedby="char-account-text char-account-hint">Add</button>
-              </div>
-              <p id="char-account-hint" class="hint">Your Path of Building's last import from your account, read again by PoEssential's Path of Building so newer skills come through. Kept in sync.</p>
-            </div>
-            <div class="block add-block">
-              <label for="char-builds" class="sub-title">Add from Path of Building</label>
-              <div class="inline">
-                <select id="char-builds" title="Builds saved in Path of Building. They stay in sync: save in PoB and PoEssential picks it up."></select>
-                <button id="char-use-build" class="btn primary" type="button">Add</button>
-              </div>
-              <div class="inline more-ways">
-                <button id="char-open" class="btn ghost" type="button">Open a PoB file…</button>
-                <button id="char-code-toggle" class="btn ghost" type="button" aria-expanded="false" aria-controls="char-code">Paste a PoB code…</button>
-              </div>
-              <div id="char-code" class="inline" hidden>
-                <input id="char-input" type="text" placeholder="PoB code or link" autocomplete="off" spellcheck="false" aria-label="PoB code or link for a character">
-                <button id="char-import" class="btn" type="button">Import</button>
-              </div>
-            </div>
+        <section class="pane plate pane-equip" aria-labelledby="equip-h">
+          <header class="pane-head"><h2 id="equip-h">Flasks · charms · jewels</h2></header>
+          <div id="equip" class="equip scroll-panel" tabindex="0" aria-labelledby="equip-h">
+            <h3 class="sec-h"><span id="flasks-k">Flasks</span> <b id="flasks-n"></b></h3>
+            <div id="flasks" class="equip-list"></div>
+            <h3 id="charms-h" class="sec-h">Charms <b id="charms-n"></b></h3>
+            <div id="charms" class="equip-list"></div>
+            <h3 id="jewels-h" class="sec-h">Jewels <b id="jewels-n"></b></h3>
+            <div id="jewels" class="equip-list"></div>
           </div>
         </section>
+
+        <div class="home-side">
+          <!-- What the in-game panel's numbers are for: whose build, which DPS -->
+          <section class="pane plate pane-nums" aria-labelledby="nums-h">
+            <header class="pane-head"><h2 id="nums-h">In-game numbers</h2><span id="nums-info"></span></header>
+            <div class="pane-body">
+              <div id="compare-row" class="block compare-row" hidden>
+                <span id="compare-label" class="field-k">Numbers are for</span>
+                <div class="seg small fill" role="radiogroup" aria-labelledby="compare-label">
+                  <button id="cmp-character" class="seg-btn" type="button" role="radio">My character</button>
+                  <button id="cmp-guide" class="seg-btn" type="button" role="radio">The guide build</button>
+                </div>
+              </div>
+              <div id="dps-row" class="block compare-row" hidden>
+                <span id="dps-label" class="field-k">DPS to compare</span>
+                <div class="seg small fill" role="radiogroup" aria-labelledby="dps-label">
+                  <button id="dps-full" class="seg-btn" type="button" role="radio">Full DPS</button>
+                  <button id="dps-skill" class="seg-btn" type="button" role="radio">One skill</button>
+                </div>
+                <select id="dps-pick" class="dps-pick" aria-label="Skill to compare" hidden></select>
+                <p id="dps-note" class="note-line" hidden></p>
+              </div>
+              <p id="nums-empty" class="hint" hidden>Import a guide or add your character to see what items do to DPS, life and defences.</p>
+            </div>
+          </section>
+
+          <!-- The loadout's gems, every group: main skill first, supports under it -->
+          <section class="pane plate pane-gems" aria-labelledby="skills-h">
+            <header class="pane-head"><h2 id="skills-h">Skill gems</h2><span id="skills-count" class="pane-meta"></span></header>
+            <div id="skills-list" class="skills-list scroll-panel" tabindex="0" aria-labelledby="skills-h"></div>
+          </section>
+        </div>
       </div>
     </div>
   </main>
@@ -331,13 +344,6 @@
             <button id="record-hotkey" class="btn" type="button">Change…</button>
           </div>
           <p id="hotkey-problem" class="status bad" role="alert"></p>
-        </div>
-        <div class="setting">
-          <div class="setting-text">
-            <h3>Game</h3>
-            <p class="hint">Each game keeps its own guides, characters and settings. Switching restarts PoEssential.</p>
-          </div>
-          <div class="setting-ctl"><button id="game-switch" class="btn" type="button">Switch game</button></div>
         </div>
         <div class="setting">
           <div class="setting-text">
@@ -448,16 +454,6 @@
       </section>
     </div>
   </div>
-</dialog>
-
-<!-- Every gem group of the loadout, full size -->
-<dialog id="skills-dialog" class="modal wide plate" aria-labelledby="skills-h">
-  <header class="modal-head">
-    <h2 id="skills-h">Skill gems</h2>
-    <span id="skills-dialog-meta" class="pane-meta"></span>
-    <button id="skills-close" class="btn square" type="button" aria-label="Close" title="Close (Esc)"></button>
-  </header>
-  <div id="skills-grid" class="skills-grid"></div>
 </dialog>
 
 <!-- Pick a guide's tree, items and skills by hand -->

@@ -1,7 +1,9 @@
 // Settings window. Text from builds (titles, item names) is inserted with textContent only.
 import { defenceLines, slotName, weaponSetOf } from "./format.js";
 import { svg } from "./icons.js";
+import { infoTip, watchScroll } from "./ui.js";
 import { mountTree } from "./tree.js";
+import { mountFilter } from "./filter.js";
 
 const api = window.poeSettings;
 const $ = (id) => document.getElementById(id);
@@ -24,7 +26,7 @@ $("open-settings").append(svg("cog", "icon"));
 $("planner-open").append(svg("folder", "icon"));
 $("settings-close").append(svg("remove", "icon"));
 $("sets-close").append(svg("remove", "icon"));
-$("skills-close").append(svg("remove", "icon"));
+for (const e of document.querySelectorAll("[data-icon]")) e.append(svg(e.dataset.icon, "icon"));
 
 // ---- Settings dialog: everything that isn't needed every day, in six sections.
 const settingsDialog = $("settings-dialog");
@@ -66,7 +68,10 @@ for (const d of [settingsDialog, $("sets-dialog")]) {
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
   });
 }
-$("sets-open").addEventListener("click", () => $("sets-dialog").showModal());
+$("sets-open").addEventListener("click", () => {
+  closeMenus(false);
+  $("sets-dialog").showModal();
+});
 $("sets-close").addEventListener("click", () => $("sets-dialog").close());
 /** The player opened "Import a different guide…" (kept open across re-renders until an import). */
 let importOpened = false;
@@ -77,6 +82,77 @@ $("import-toggle").addEventListener("click", () => {
   $("import-toggle").setAttribute("aria-expanded", String(open));
   if (open) $("guide-input").focus();
 });
+// ---- Pop-up menus (game, guide, character): one open at a time; Esc or a click outside closes it.
+const MENUS = { game: ["game-pick", "game-menu"], guide: ["guide-pick", "guide-menu"], char: ["char-pick", "char-menu"] };
+let openMenu = null;
+function showMenu(name) {
+  closeMenus(false);
+  const [b, m] = MENUS[name];
+  $(m).hidden = false;
+  $(b).setAttribute("aria-expanded", "true");
+  openMenu = name;
+  if ($(m).classList.contains("scroll-panel")) watchScroll($(m));
+  ($(m).querySelector('[aria-checked="true"]') ?? $(m).querySelector("button:not([hidden]), input, select"))?.focus({ preventScroll: true });
+}
+function closeMenus(returnFocus) {
+  if (!openMenu) return;
+  const [b, m] = MENUS[openMenu];
+  $(m).hidden = true;
+  $(b).setAttribute("aria-expanded", "false");
+  openMenu = null;
+  if (returnFocus) $(b).focus();
+}
+/** Closes the open menu after a pick made with the mouse (keyboard users keep it open and press Esc). */
+const closeOnPointer = (e) => e?.detail > 0 && closeMenus(false);
+for (const [name, [b]] of Object.entries(MENUS)) $(b).addEventListener("click", () => (openMenu === name ? closeMenus(false) : showMenu(name)));
+document.addEventListener("pointerdown", (e) => {
+  if (openMenu && !e.target.closest?.(".pop-wrap")) closeMenus(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && openMenu && !document.querySelector("dialog[open]")) {
+    e.preventDefault();
+    closeMenus(true);
+  }
+});
+$("game-trouble").addEventListener("click", () => {
+  closeMenus(false);
+  openSettings("trouble");
+});
+$("gear-import").addEventListener("click", () => {
+  showMenu("guide");
+  $("guide-input").focus();
+});
+
+// ---- Home on small windows: one panel at a time (Gear / Skill gems / In-game numbers)
+const homeTabs = [...document.querySelectorAll("[data-home-tab]")];
+function setHomeTab(tab) {
+  $("home-grid").dataset.tab = tab;
+  for (const b of homeTabs) {
+    const on = b.dataset.homeTab === tab;
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+}
+for (const b of homeTabs) b.addEventListener("click", () => setHomeTab(b.dataset.homeTab));
+setHomeTab("gear");
+
+// ---- Explanations, in tooltips
+$("gear-info").replaceWith(
+  infoTip("About the guide gear", [
+    el("strong", "", "Click a slot"),
+    " to see or change what PoEssential looks for on that item (its item targets). ",
+    el("strong", "", "“4 must”"),
+    " means four stats an item needs to count as a match.",
+  ]),
+);
+const numsTipText = el("span", "");
+$("nums-info").replaceWith(infoTip("About the in-game numbers", numsTipText, { side: "right" }));
+$("char-account-tip").replaceWith(
+  infoTip("About adding from your account", "Your Path of Building's last import from your account, read again by PoEssential's Path of Building so newer skills come through. Kept in sync.", { side: "right" }),
+);
+watchScroll($("equip"));
+watchScroll($("skills-list"));
+
 $("char-code-toggle").addEventListener("click", () => {
   const box = $("char-code");
   box.hidden = !box.hidden;
@@ -93,7 +169,8 @@ const SITES = {
 function renderGame(g) {
   if (!g) return;
   gameInfo = g;
-  $("game-name").textContent = g.name;
+  $("game-name").textContent = g.short;
+  $("equip-h").textContent = g.id === "poe2" ? "Flasks · charms · jewels" : "Flasks · jewels";
   $("game-switch").textContent = `Switch to ${g.other}`;
   document.documentElement.dataset.game = g.id;
   for (const e of document.querySelectorAll(".game-name")) e.textContent = g.name;
@@ -156,6 +233,7 @@ async function importPlanner(selectId, buttonId, statusId, place) {
       render(state);
       toast(`Imported ${state.guide?.title ?? "the guide"}.`, state.guide?.canUndo ? () => api.undoGuide() : null);
       collapseImport();
+      closeMenus(false);
     }
   } finally {
     $(buttonId).disabled = false;
@@ -170,6 +248,7 @@ $("tier-slack").addEventListener("change", async () => render(await api.setTierS
 
 $("game-switch").addEventListener("click", () => {
   $("game-switch").disabled = true;
+  closeMenus(false);
   void api.switchGame();
 });
 
@@ -189,7 +268,7 @@ function showView(view, slot) {
   }
   hideGearTip();
   if (view === "targets") document.dispatchEvent(new CustomEvent("view:targets", { detail: slot ? { slot } : undefined }));
-  if (view === "filter") void loadFilter();
+  if (view === "filter") void filterView.activate();
   if (view === "tree") void treeView.activate();
   document.querySelector(".main").classList.toggle("fill", view === "tree");
   document.querySelector(".main").scrollTop = 0;
@@ -202,7 +281,6 @@ $("tab-start").addEventListener("click", () => {
   settingsDialog.close();
   showView("start");
 });
-$("edit-targets").addEventListener("click", () => showView("targets"));
 api.onView(showView);
 document.addEventListener("view:setup", () => showView("setup"));
 
@@ -284,16 +362,6 @@ function renderStart(state) {
   $("start-custom-copy").hidden = !state.guide;
 }
 
-function renderTargetsSummary(state) {
-  const t = state.targets;
-  $("edit-targets").title =
-    t.mode === "custom"
-      ? `Items are checked against your own list (${t.customCount} slot${t.customCount === 1 ? "" : "s"}). The guide's gear below is for reference.`
-      : t.editedCount
-        ? `Items are checked against this gear, with ${t.editedCount} slot${t.editedCount === 1 ? "" : "s"} you edited.`
-        : "Items are checked against this gear. Edit it to add, change or drop stats per slot.";
-}
-
 /** Network and parser errors in words a player can act on. */
 function friendly(msg) {
   if (!msg) return "";
@@ -350,56 +418,63 @@ $("toast-undo").addEventListener("click", async () => {
   if (toastUndo) render(await toastUndo());
 });
 
-// ---- Setup status strip
-function renderReady(state) {
+// ---- Context bar: the guide (and its loadout), the character, Path of Building and the hotkey
+function renderContext(state) {
   const c = state.character;
   const g = state.guide;
   const e = c?.engine;
-  const pobOk = !!c?.pobDir && e?.state !== "error";
-  const t = state.targets;
-  const pobBad = c?.engine?.state === "error" || (!c?.pobDir && (c?.engineSource === "install" || c?.managed?.state === "error"));
-  // [label, value, state ("ok" | "todo" | "bad"), settings pane opened on click]
-  const items = [
-    t.mode === "custom"
-      ? ["Targets", `Your own list · ${t.customCount} slot${t.customCount === 1 ? "" : "s"}`, t.customCount > 0 ? "ok" : "todo"]
-      : ["Guide", g ? `${g.title}${t.editedCount ? ` · ${t.editedCount} edited` : ""}` : "Not imported yet", g ? "ok" : "todo"],
-    ["Character", c?.active ? c.active.label.replace(/^PoB (XML|code) · /, "") : "Not added yet", c?.active ? "ok" : "todo"],
-    [
-      "Path of Building",
-      !c?.pobDir
-        ? c?.engineSource === "install"
-          ? "Not found"
-          : c?.managed?.state === "downloading"
-            ? `Setting up · ${Math.round((c.managed.progress ?? 0) * 100)}%`
-            : c?.managed?.state === "error"
-              ? "Couldn't set up"
-              : "Setting up…"
-        : e?.state === "error"
-          ? "Couldn't start"
-          : e?.state === "ready"
-            ? `Ready${c.pobVersion ? ` · ${c.pobVersion}` : ""}`
-            : "Starting…",
-      pobOk ? "ok" : pobBad ? "bad" : "todo",
-      "pob",
-    ],
-    ["Hotkey", state.hotkey, state.diag?.hotkeyError ? "bad" : "ok", "general"],
-    ["Game", state.poeActive ? `${gameInfo.short} is active` : `Waiting for ${gameInfo.short}`, state.poeActive ? "ok" : "todo", "trouble"],
-  ];
-  const ICON = { ok: ["check", "ok"], todo: ["info", "dim"], bad: ["warn", "bad"] };
-  $("ready").replaceChildren(
-    ...items.map(([k, v, st, pane]) => {
-      const [icon, cls] = ICON[st];
-      const cell = el(pane ? "button" : "div", "ready-cell", el("span", "ready-mark", svg(icon, `icon ${cls}`)), el("span", "ready-k", k), el("span", "ready-v", v));
-      cell.title = `${k}: ${v}`;
-      if (pane) {
-        cell.type = "button";
-        cell.title += " · open settings";
-        cell.addEventListener("click", () => openSettings(pane));
-      }
-      return el("li", `is-${st}`, cell);
-    }),
+  $("guide-pick-v").replaceChildren(...(g ? [g.title, el("span", "sep", "·"), el("span", "note", g.current.label)] : ["Import a guide"]));
+  $("guide-pick").classList.toggle("todo", !g);
+  $("guide-pick").title = g ? `${g.title} · ${g.current.label}` : "";
+  const a = c?.active;
+  $("char-pick-v").textContent = a ? a.label.replace(/^PoB (XML|code) · /, "") : "Add your character";
+  $("char-pick").classList.toggle("todo", !a);
+  $("char-pick").title = a ? a.label : "";
+
+  // Path of Building: ready, setting up, or a problem (its settings open on click).
+  const pobOk = !!c?.pobDir && e?.state === "ready";
+  const pobBad = e?.state === "error" || (!c?.pobDir && (c?.engineSource === "install" || c?.managed?.state === "error"));
+  const short = !c?.pobDir
+    ? c?.engineSource === "install"
+      ? "not found"
+      : c?.managed?.state === "downloading"
+        ? `setting up ${Math.round((c.managed.progress ?? 0) * 100)}%`
+        : c?.managed?.state === "error"
+          ? "problem"
+          : "setting up…"
+    : e?.state === "error"
+      ? "problem"
+      : e?.state === "ready"
+        ? (c.pobVersion ?? "ready")
+        : "starting…";
+  $("pob-chip-v").textContent = short;
+  $("pob-dot").className = `dot ${pobOk ? "ok" : pobBad ? "bad" : "busy"}`;
+  $("pob-chip").classList.toggle("bad", pobBad);
+  const pobTip = $("pob-chip-tip");
+  pobTip.replaceChildren(
+    el("strong", "", pobOk ? `Path of Building ${c.pobVersion ?? ""} is ready.` : pobBad ? "Path of Building has a problem." : "Path of Building is getting ready."),
+    " ",
+    pobBad ? ($("pob-status").textContent || c?.managed?.message || "") : "It calculates the DPS, life and defence numbers. PoEssential keeps its own copy up to date.",
+    el("p", "", "Click for its settings."),
   );
+
+  // Hotkey
+  $("hotkey-chip-v").textContent = state.hotkey;
+  const hkBad = !!state.diag?.hotkeyError;
+  $("hotkey-chip").classList.toggle("bad", hkBad);
+  $("hotkey-chip-tip").replaceChildren(
+    hkBad ? el("strong", "", state.diag.hotkeyError) : el("span", "", "In game, hover an item and press ", el("strong", "", state.hotkey), " to check it."),
+    el("p", "", "Click to change it."),
+  );
+  for (const x of document.querySelectorAll(".hotkey-text")) x.textContent = state.hotkey;
+
+  // The game: running or not
+  $("game-dot").className = `dot ${state.poeActive ? "ok" : ""}`;
+  $("game-status").textContent = state.poeActive ? `${gameInfo.name} is running. Hover an item and press ${state.hotkey}.` : `Waiting for ${gameInfo.name}. It has to be the active window.`;
+  $("game-pick").setAttribute("aria-label", `Game: ${gameInfo.name}, ${state.poeActive ? "running" : "waiting for the game"}`);
 }
+$("pob-chip").addEventListener("click", () => openSettings("pob"));
+$("hotkey-chip").addEventListener("click", () => openSettings("general"));
 
 function renderDiag(d, state) {
   if (!d) return;
@@ -436,7 +511,10 @@ function renderCharacter(c, g) {
       ? c.characters.map((ch) => {
           const row = el("div", "char-row");
           const sub = [ch.source, ch.synced ? "kept in sync" : `imported ${new Date(ch.importedAt).toLocaleDateString()}`, ch.auto ? "picked automatically" : ""].filter(Boolean).join(" · ");
-          const pick = radio(ch.id === c.activeId, ch.label, sub, async () => render(await api.selectCharacter(ch.id)));
+          const pick = radio(ch.id === c.activeId, ch.label, sub, async (e) => {
+            closeOnPointer(e);
+            render(await api.selectCharacter(ch.id));
+          });
           const remove = el("button", "btn square danger", svg("remove", "icon"));
           remove.type = "button";
           remove.setAttribute("aria-label", `Remove ${ch.label}`);
@@ -507,17 +585,16 @@ function renderCharacter(c, g) {
   renderEngine(c);
   renderCompare(c, g);
   renderDps(c);
+  renderNumsTip(c);
 }
 
-/** "Compare items with: My character | The guide build" (only when there's a guide). */
+/** "Numbers are for: My character | The guide build" (only when there's a guide). */
+let compareText = "";
 function renderCompare(c, g) {
   const row = $("compare-row");
-  const note = $("compare-note");
   row.hidden = !g;
-  if (!g) {
-    note.hidden = true;
-    return;
-  }
+  compareText = "";
+  if (!g) return;
   const kind = c.comparing?.kind;
   const hasChar = c.characters.length > 0;
   for (const [id, k] of [["cmp-character", "character"], ["cmp-guide", "guide"]]) {
@@ -527,8 +604,7 @@ function renderCompare(c, g) {
   }
   $("cmp-character").disabled = !hasChar;
   const skill = c.comparing?.mainSkill && c.dps?.mode !== "full" ? ` Main skill: ${c.comparing.mainSkill}.` : "";
-  note.hidden = false;
-  note.textContent =
+  compareText =
     kind === "guide"
       ? `${hasChar ? "" : "No character added, so "}DPS, life and defence changes are for the guide build: its gear, tree and skills for the gear you picked.${skill}`
       : `DPS, life and defence changes are for your character.${skill}`;
@@ -539,6 +615,7 @@ function renderDps(c) {
   const d = c.dps;
   const row = $("dps-row");
   row.hidden = !c.comparing || !d;
+  dpsText = "";
   if (row.hidden) return;
   for (const [id, k] of [["dps-full", "full"], ["dps-skill", "skill"]]) {
     const b = $(id);
@@ -558,6 +635,9 @@ function renderDps(c) {
   pick.value = d.skill ?? "";
   pick.disabled = !names.length;
   const whose = c.comparing.kind === "guide" ? "the guide build" : "your character";
+  // A problem shows under the choice; the rest is the panel's tooltip.
+  const warn = d.mode === "skill" && (!d.skill || d.found === false);
+  $("dps-note").hidden = !warn;
   $("dps-note").textContent =
     d.mode === "full"
       ? `DPS changes add up every skill ${whose} uses (Path of Building's Full DPS), including ones you don't use at the same time.`
@@ -568,6 +648,16 @@ function renderDps(c) {
           : !d.skills.length
             ? `DPS changes are for ${d.skill}. The skill list appears once Path of Building has loaded ${whose}.`
             : `DPS changes are for ${d.skill} only.`;
+  dpsText = warn ? "" : $("dps-note").textContent;
+}
+let dpsText = "";
+function renderNumsTip(c) {
+  numsTipText.replaceChildren(
+    el("strong", "", "When you press the hotkey"),
+    ", the panel shows what the item would do to DPS, life and defences, calculated by Path of Building.",
+    ...[compareText, dpsText].filter(Boolean).map((t) => el("p", "", t)),
+  );
+  $("nums-empty").hidden = !$("compare-row").hidden || !$("dps-row").hidden;
 }
 
 /** Which Path of Building does the numbers, and whether it's current. */
@@ -727,7 +817,12 @@ function renderGuide(g, state) {
   renderGuideUpdate(g);
 
   const list = $("loadouts");
-  const radios = g.loadouts.map((l) => radio(g.selection.kind === "loadout" && g.selection.key === l.key, l.label, lv(l), async () => render(await api.select({ kind: "loadout", key: l.key }))));
+  const radios = g.loadouts.map((l) =>
+    radio(g.selection.kind === "loadout" && g.selection.key === l.key, l.label, lv(l), async (e) => {
+      closeOnPointer(e);
+      render(await api.select({ kind: "loadout", key: l.key }));
+    }),
+  );
   if (g.selection.kind === "sets") radios.push(radio(true, g.current.label, "picked sets", () => undefined));
   list.replaceChildren(...radios);
   radioGroup(list);
@@ -736,7 +831,7 @@ function renderGuide(g, state) {
   const level = state.character?.active?.level;
   const hasLevels = g.loadouts.some((l) => l.levelRange);
   $("match-level").hidden = !(level && hasLevels);
-  if (level) $("match-level").textContent = `Match my character (Lv ${level})`;
+  if (level) $("match-level").textContent = `Match my character's level (Lv ${level})`;
 
   fillSelect($("set-tree"), g.sets.trees, g.current.treeSpecIndex);
   fillSelect($("set-items"), g.sets.items, g.current.itemSetId);
@@ -868,7 +963,7 @@ function addArt(cell, frame, path) {
 
 /** Hover or focus shows what the slot is checked against; click or Enter edits it. */
 function wireSlot(cell, s) {
-  cell.classList.add("has-tip");
+  cell.classList.add("has-card");
   cell.tabIndex = 0;
   cell.setAttribute("role", "button");
   cell.setAttribute("aria-describedby", "gear-tip");
@@ -943,33 +1038,23 @@ function renderGear(g, state) {
   });
   $("doll").replaceChildren(...cells);
   const flaskSlots = FLASKS[gameInfo.id] ?? FLASKS.poe1;
-  $("flasks").replaceChildren(
-    ...flaskSlots.map((name) => {
-      placed.add(name);
-      return slotCell(name, null, name.startsWith("Charm") ? "charm" : "flask", "mini", bySlot.get(name));
-    }),
-  );
-
-  // The passive tree's jewels: one row under the flasks (two at most), the rest in "+N more".
+  const row = (name, glyph, s, label) => {
+    placed.add(name);
+    return slotCell(name, null, glyph, "row", s, label);
+  };
+  const flasks = flaskSlots.filter((n) => n.startsWith("Flask"));
+  const charms = flaskSlots.filter((n) => n.startsWith("Charm"));
+  $("flasks").replaceChildren(...flasks.map((n) => row(n, "flask", bySlot.get(n))));
+  $("charms").replaceChildren(...charms.map((n) => row(n, "charm", bySlot.get(n))));
+  // The passive tree's jewels: every one, the panel scrolls when a build has many.
   const jewels = (g?.slots ?? []).filter((s) => /^Jewel \d+$/.test(s.slot));
-  for (const s of jewels) placed.add(s.slot);
-  const JEWEL_CELLS = 10;
-  const shownJewels = jewels.length > JEWEL_CELLS ? jewels.slice(0, JEWEL_CELLS - 1) : jewels;
-  const jewelCells = shownJewels.map((s) => slotCell(s.slot, null, "jewel", "jewel", s, "Jewel"));
-  if (shownJewels.length < jewels.length) {
-    const rest = jewels.slice(shownJewels.length);
-    const more = el("button", "gslot jewel more", el("span", "gslot-frame", svg("jewel", "gslot-glyph")), el("span", "gslot-text", el("span", "gslot-name", "More jewels"), el("span", "gslot-item", `+${rest.length}`)));
-    more.type = "button";
-    more.setAttribute("aria-describedby", "gear-tip");
-    const open = () => placeTip(more, [el("p", "tip-head", el("span", "", "More jewels"), el("span", "tip-slot", `${rest.length}`)), el("ul", "tip-list", ...rest.map((s) => el("li", rarityClass(s.rarity), s.item)))]);
-    more.addEventListener("mouseenter", open);
-    more.addEventListener("focus", open);
-    more.addEventListener("mouseleave", hideGearTip);
-    more.addEventListener("blur", hideGearTip);
-    jewelCells.push(more);
-  }
-  $("jewels").hidden = !jewelCells.length;
-  $("jewels").replaceChildren(...jewelCells);
+  $("jewels").replaceChildren(...jewels.map((s) => row(s.slot, "jewel", s, "Jewel")));
+  const count = (names) => `${names.filter((n) => bySlot.has(n)).length}/${names.length}`;
+  $("flasks-n").textContent = count(flasks);
+  $("charms-n").textContent = count(charms);
+  $("jewels-n").textContent = String(jewels.length);
+  $("charms-h").hidden = $("charms").hidden = !charms.length;
+  $("jewels-h").hidden = $("jewels").hidden = !jewels.length;
 
   // Anything else without a place (weapon swap, abyss sockets…): a short line of chips.
   const extras = (g?.slots ?? []).filter((s) => !placed.has(s.slot));
@@ -986,10 +1071,10 @@ function renderGear(g, state) {
   const custom = t.mode === "custom";
   $("gear-h").textContent = "Guide gear";
   $("gear-loadout").textContent = g ? (custom ? `${g.current.label} · for reference` : g.current.label) : "";
-  $("edit-targets").textContent = custom ? "Edit my list" : "Edit item targets";
   const empty = $("gear-empty");
   empty.hidden = !!g?.slots.length;
-  empty.textContent = custom
+  $("gear-import").hidden = !!g;
+  $("gear-empty-text").textContent = custom
     ? g
       ? "This gear has no items. Your own list is what items are checked against."
       : "Your own list is what items are checked against. Import a guide to see its gear here too."
@@ -1003,7 +1088,7 @@ function renderGear(g, state) {
   $("notes-btn").replaceChildren(svg("warn", "icon sm"), `${importNotes.length} import note${importNotes.length === 1 ? "" : "s"}`);
 
   if (focused) document.querySelector(`.gslot[data-slot="${CSS.escape(focused)}"], .extra[data-slot="${CSS.escape(focused)}"]`)?.focus();
-  const reopen = tipSlot && bySlot.get(tipSlot)?.target ? document.querySelector(`[data-slot="${CSS.escape(tipSlot)}"].has-tip`) : null;
+  const reopen = tipSlot && bySlot.get(tipSlot)?.target ? document.querySelector(`[data-slot="${CSS.escape(tipSlot)}"].has-card`) : null;
   if (reopen) showSlotTip(reopen, bySlot.get(tipSlot));
   else hideGearTip();
 }
@@ -1058,45 +1143,12 @@ function skillCard(grp, mainSkill) {
   return card;
 }
 
-let skillsCollapsed = false;
-try {
-  skillsCollapsed = localStorage.getItem("skills-collapsed") === "1";
-} catch {
-  /* storage unavailable: start open */
-}
-function applySkillsCollapsed() {
-  $("skills-toggle").setAttribute("aria-expanded", String(!skillsCollapsed));
-  $("skills-list").hidden = skillsCollapsed;
-  $("skills-block").classList.toggle("collapsed", skillsCollapsed);
-}
-$("skills-toggle").addEventListener("click", () => {
-  skillsCollapsed = !skillsCollapsed;
-  try {
-    localStorage.setItem("skills-collapsed", skillsCollapsed ? "1" : "0");
-  } catch {
-    /* fine: it just isn't remembered */
-  }
-  applySkillsCollapsed();
-});
-$("skills-expand").addEventListener("click", () => $("skills-dialog").showModal());
-$("skills-close").addEventListener("click", () => $("skills-dialog").close());
-$("skills-dialog").addEventListener("click", (e) => {
-  const d = $("skills-dialog");
-  if (e.target !== d) return;
-  const r = d.getBoundingClientRect();
-  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
-});
 
 function renderSkills(g, state) {
   const groups = g?.skills ?? [];
   const mainSkill = state.character?.comparing?.mainSkill;
-  $("skills-block").hidden = !g;
   $("skills-count").textContent = groups.length ? `${groups.length} group${groups.length === 1 ? "" : "s"}` : "";
-  $("skills-expand").hidden = !groups.length;
-  $("skills-list").replaceChildren(...(groups.length ? groups.map((grp) => skillCard(grp, mainSkill)) : [el("p", "hint", "No gems in this skill set.")]));
-  $("skills-grid").replaceChildren(...groups.map((grp) => skillCard(grp, mainSkill)));
-  $("skills-dialog-meta").textContent = g ? `${g.current.label} · ${groups.length} group${groups.length === 1 ? "" : "s"}` : "";
-  applySkillsCollapsed();
+  $("skills-list").replaceChildren(...(groups.length ? groups.map((grp) => skillCard(grp, mainSkill)) : [el("p", "hint", g ? "No gems in this skill set." : "Import a guide to see its skill gems.")]));
 }
 
 // ---- Hover cards: what a slot is checked against, and a gem group's gems
@@ -1191,13 +1243,13 @@ let recording = false;
 let errorPlace = "guide";
 
 let firstRender = true;
+let lastTargetsKey = null;
 
 function render(state) {
   // A new guide, loadout or character while the tree is open: show the new builds.
   if (currentView === "tree") void treeView.activate();
   artOn = !!(state.itemArt?.available && state.itemArt?.enabled);
   renderStart(state);
-  renderTargetsSummary(state);
   if (firstRender) {
     firstRender = false;
     const fromHash = location.hash.replace("#", "");
@@ -1207,9 +1259,13 @@ function render(state) {
   }
   renderGame(state.game);
   void refreshPlanner();
+  // A different guide, loadout or target mode while Item targets is open: reload its editor.
+  const targetsKey = JSON.stringify([state.guide?.title, state.guide?.current, state.targets.mode]);
+  if (targetsKey !== lastTargetsKey && lastTargetsKey !== null && currentView === "targets") document.dispatchEvent(new CustomEvent("view:targets"));
+  lastTargetsKey = targetsKey;
   if (state.tierSlack !== undefined && document.activeElement !== $("tier-slack")) $("tier-slack").value = String(state.tierSlack);
-  renderReady(state);
   renderCharacter(state.character, state.guide);
+  renderContext(state);
   renderGuide(state.guide, state);
   if (!recording) {
     $("hotkey-display").textContent = state.hotkey;
@@ -1250,6 +1306,7 @@ $("import").addEventListener("click", async () => {
       $("import-status").textContent = "";
       toast(`Imported ${state.guide?.title ?? "the guide"}.`, state.guide?.canUndo ? () => api.undoGuide() : null);
       collapseImport();
+      closeMenus(false);
     }
   } finally {
     $("import").disabled = false;
@@ -1260,7 +1317,10 @@ $("guide-input").addEventListener("keydown", (e) => {
 });
 
 // ---- Loadout
-$("match-level").addEventListener("click", async () => render(await api.levelFromCharacter()));
+$("match-level").addEventListener("click", async (e) => {
+  closeOnPointer(e);
+  render(await api.levelFromCharacter());
+});
 $("apply-sets").addEventListener("click", async () => {
   const num = (id) => Number($(id).value);
   render(await api.select({ kind: "sets", choice: { treeSpecIndex: num("set-tree"), itemSetId: num("set-items"), skillSetId: num("set-skills"), configSetId: num("set-config") } }));
@@ -1365,7 +1425,7 @@ async function characterAction(button, fn) {
     if (state.lastError) {
       $("pob-status").textContent = friendly(state.lastError);
       $("pob-status").className = "status bad";
-    }
+    } else closeMenus(false);
     return state;
   } finally {
     button.disabled = false;
@@ -1398,103 +1458,8 @@ $("pob-locate").addEventListener("click", async () => {
     $("pob-status").className = "status bad";
   }
 });
-// ---- Loot filter tab
-async function loadFilter() {
-  renderLootFilter(await api.filterState());
-}
-
-function renderLootFilter(s) {
-  const o = s.options;
-  $("filter-guide").checked = o.fromGuide;
-  $("filter-char").checked = o.fromCharacter;
-  for (const b of $("filter-tiers").querySelectorAll(".seg-btn")) {
-    const on = Number(b.dataset.tiers) === o.tiers;
-    b.setAttribute("aria-checked", String(on));
-    b.tabIndex = on ? 0 : -1;
-  }
-  // The example matches the game: PoE2's bases, PoE1's.
-  $("filter-tiers-hint").textContent =
-    gameInfo.id === "poe2"
-      ? "Same item type and defence, a level step up or down: e.g. Silk Robe next to Bone Raiment and Keth Raiment. Runeforged bases only sit next to Runeforged ones. Rings, amulets and belts only use the exact base."
-      : "Same item type and defence, a level step up or down: e.g. Vaal Regalia next to Widowsilk Robe and Arcane Vestment. Rings, amulets and belts only use the exact base.";
-  showFilterColour(o.colour, s.colourName);
-  // Base filter: NeverSink's (included) and the player's own filters in PoE's folder.
-  const sel = $("filter-base");
-  const opt = (value, label) => {
-    const x = el("option", "", label);
-    x.value = value;
-    return x;
-  };
-  const groups = [el("optgroup", "", ...s.bundled.map((b) => opt(b.id, `${b.label} (included)`)))];
-  groups[0].label = "Included";
-  if (s.files.length) {
-    const g = el("optgroup", "", ...s.files.map((f) => opt(f, f.replace(/\.filter$/i, ""))));
-    g.label = "Your filters";
-    groups.push(g);
-  }
-  sel.replaceChildren(...groups);
-  if (![...sel.options].some((x) => x.value === o.base)) sel.append(opt(o.base, `${o.base} (not found)`));
-  sel.value = o.base;
-
-  // Colour style: only for the included filters, and only where the game bundles more than one.
-  const styled = s.styles.length > 1 && s.bundled.some((b) => b.id === o.base);
-  for (const id of ["filter-style-label", "filter-style", "filter-style-hint"]) $(id).hidden = !styled;
-  const styleSel = $("filter-style");
-  styleSel.replaceChildren(...s.styles.map((x) => opt(x.id, x.label)));
-  styleSel.value = o.style;
-
-  $("filter-folder").textContent = s.folderLooksRight ? `Folder: ${s.folder}` : `${gameInfo.name}'s folder wasn't found at ${s.folder}. Pick it (Documents › My Games › ${gameInfo.filterFolder}).`;
-  $("filter-folder").className = s.folderLooksRight ? "hint" : "status bad";
-
-  const p = s.plan;
-  const box = $("filter-preview");
-  const group = (title, items, cls, empty) => {
-    const g = el("div", "fp-group", el("p", "fp-title", `${title} `, el("span", "dim", `(${items.length})`)));
-    g.append(items.length ? el("div", "fp-chips", ...items.map((x) => el("span", `fp-chip ${cls}`, x))) : el("p", "hint", empty));
-    return g;
-  };
-  box.replaceChildren(
-    el("p", "hint", `From ${s.sourceLabel}.`),
-    group("Build uniques", p.uniques.map((u) => `${u.name} (${u.base})`), "unique", "None."),
-    group("Build bases", p.exact, "exact", "None: import a guide or add a character."),
-    group("Similar bases", p.similar, "similar", o.tiers ? "None for these bases." : "Off."),
-    ...(p.unknown.length ? [el("p", "hint", `Not real base types, left out: ${p.unknown.join(", ")}.`)] : []),
-    ...(p.uniques.length ? [el("p", "hint", "Filters can't tell uniques apart by name, so other uniques on the same bases light up too.")] : []),
-  );
-  $("filter-write").disabled = !p.exact.length && !p.uniques.length;
-  const st = $("filter-status");
-  st.textContent = s.message ? s.message.text : s.lastAt ? `Last created ${new Date(s.lastAt).toLocaleString()}.` : "";
-  st.className = `status ${s.message?.tone ?? ""}`;
-}
-
-/** Shows the highlight colour: the picker, the sample labels and chips, and the beam's game colour. */
-function showFilterColour(hex, name) {
-  const view = $("view-filter");
-  const h = /^#[0-9a-f]{6}$/i.test(hex ?? "") ? hex : "#00dcdc";
-  if ($("filter-colour").value.toLowerCase() !== h.toLowerCase()) $("filter-colour").value = h;
-  view.style.setProperty("--hl-r", String(parseInt(h.slice(1, 3), 16)));
-  view.style.setProperty("--hl-g", String(parseInt(h.slice(3, 5), 16)));
-  view.style.setProperty("--hl-b", String(parseInt(h.slice(5, 7), 16)));
-  if (name) $("filter-colour-name").textContent = name;
-  $("filter-colour-reset").hidden = h.toLowerCase() === "#00dcdc";
-}
-
-const setFilter = async (patch) => renderLootFilter(await api.setFilterOptions(patch));
-// While dragging in the picker: only the samples follow; the choice is saved when it closes.
-$("filter-colour").addEventListener("input", (e) => showFilterColour(e.target.value));
-$("filter-colour").addEventListener("change", (e) => void setFilter({ colour: e.target.value }));
-$("filter-colour-reset").addEventListener("click", () => void setFilter({ colour: "#00dcdc" }));
-$("filter-guide").addEventListener("change", (e) => void setFilter({ fromGuide: e.target.checked }));
-$("filter-char").addEventListener("change", (e) => void setFilter({ fromCharacter: e.target.checked }));
-$("filter-base").addEventListener("change", (e) => void setFilter({ base: e.target.value }));
-$("filter-style").addEventListener("change", (e) => void setFilter({ style: e.target.value }));
-for (const b of $("filter-tiers").querySelectorAll(".seg-btn")) b.addEventListener("click", () => void setFilter({ tiers: Number(b.dataset.tiers) }));
-$("filter-write").addEventListener("click", async () => {
-  $("filter-write").disabled = true;
-  renderLootFilter(await api.writeFilter());
-});
-$("filter-open").addEventListener("click", async () => renderLootFilter(await api.openFilterFolder()));
-$("filter-locate").addEventListener("click", async () => renderLootFilter(await api.locateFilterFolder()));
+// ---- Loot filter tab (filter.js)
+const filterView = mountFilter($("filter-root"), api, () => gameInfo);
 
 $("dps-full").addEventListener("click", async () => render(await api.setDps({ mode: "full" })));
 $("dps-skill").addEventListener("click", async () => render(await api.setDps({ mode: "skill" })));

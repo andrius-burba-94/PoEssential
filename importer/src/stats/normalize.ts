@@ -205,6 +205,11 @@ export function normalizeItem(item: ParsedItem, data: GameData = gameData()): No
   return { item, ctx, mods: activeMods(item).map((m) => normalizeMod(m, ctx, data)) };
 }
 
+/** Converts a raw stat value from mod data to the value the game shows (990 -> 9.9 for "divide_by_one_hundred"). */
+export function rawToDisplay(value: number, handler?: string): number {
+  return value / displayToRaw(1, handler);
+}
+
 /** Converts a shown value back to the raw stat value used in mod data. */
 export function displayToRaw(value: number, handler?: string): number {
   switch (handler) {

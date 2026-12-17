@@ -83,3 +83,18 @@ describe("slot catalogue", () => {
     expect(phys?.tiers).toBeGreaterThan(5);
   });
 });
+
+describe("catalog best roll", () => {
+  it("is the value the game shows, not the raw mod value", async () => {
+    const { setGame } = await import("../src/index.js");
+    setGame("poe2");
+    try {
+      // PoE2 weapon leech is stored as 990 (per ten thousand) and shown as 9.9%.
+      const leech = slotCatalog("Weapon 1").stats.find((s) => s.label.startsWith("Leeches #% of Physical Damage as Life"));
+      expect(leech?.best).toBeGreaterThan(1);
+      expect(leech!.best!).toBeLessThan(20);
+    } finally {
+      setGame("poe1");
+    }
+  });
+});

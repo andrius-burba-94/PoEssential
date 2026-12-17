@@ -30,31 +30,35 @@ defences. It all happens in game, right next to your cursor.
 - **Your guide's wishlist, checked.** Which stats the item has, which it's missing, and what
   you could add at the crafting bench.
 - **Real numbers.** DPS, life and EHP before and after, calculated by Path of Building itself.
-- **Your guide at a glance.** Every gear slot, flask, jewel and gem, laid out like your
-  inventory, with the guide's other weapon sets (weapon swap, and Path of Exile 2's third set) one
-  click away.
+- **Your guide at a glance.** Every gear slot, flask, jewel and gem on one screen, laid out like
+  your inventory, with the guide's other weapon sets (weapon swap, and Path of Exile 2's third set)
+  one click away. The guide, its stage and your character are picked in one place at the top of
+  the window.
 - **Leveling to endgame.** Guides with several stages (campaign, early maps, endgame) just work.
 - **Guides stay up to date.** A guide added from a link picks up the author's changes when you
   click **Check for updates**, and on its own every few hours. Maxroll and Mobalytics guides
   are checked only when you click, and **Open on Maxroll** (or Mobalytics, pobb.in…) takes you
   to the guide's page. Your picked stage and gear edits stay, and **Undo** puts the earlier
   version back.
-- **No guide? No problem.** Make your own wishlist of stats per slot.
+- **Your rules, per slot.** Click a slot to change what counts as a good item there: must-have
+  and nice-to-have stats, the base, or a specific unique. No guide? Make your own wishlist.
 - **Passive tree.** Your character's and the guide's trees, side by side if you like, in the
-  main window or a window of its own. Step through the guide's sets (acts, early maps, endgame)
-  right there. Click passives to try changes and see what they do to your DPS, life and defences.
-  In Path of Exile 2, weapon set passives show in their set's colour (set I red, set II green,
-  set III blue), and you can allocate into any set. Nothing is saved to your build.
+  main window or a window of its own. Click passives to try changes and see what they do to your
+  DPS, life and defences. Attribute passives show Path of Building's Strength, Dexterity and
+  Intelligence colours. In Path of Exile 2, weapon set passives show in their set's colour (set I
+  turquoise, set II pink, set III lemon), and you can allocate into any set. Nothing is saved to
+  your build.
 - **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
-  use, the weapons of every weapon set included.
+  use, the weapons of every weapon set included. A preview shows how your drops will look on the
+  ground before you create it.
 - **Ready for Path of Exile 2 1.0.** The 1.0 passive tree and the new Duelist and Shadow
   classes, with their ascendancies.
 
-![The main window: the guide's gear, skill gems and your character](docs/home.png)
+![The main window: the guide's gear, flasks, charms, jewels and skill gems](docs/home.png)
+
+![Item targets: pick a slot and decide what counts as a good item there](docs/item-targets.png)
 
 ![The passive tree: click passives to try changes, and Path of Building shows what they do](docs/passive-tree.png)
-
-![Every skill gem group of the guide](docs/skill-gems.png)
 
 ## Installing
 

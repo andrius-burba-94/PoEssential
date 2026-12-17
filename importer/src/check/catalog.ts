@@ -1,7 +1,7 @@
 import { currentGame, onGameChange } from "../game.js";
 import { gameData, type BaseDef, type GameData, type ModDef, type StatDef } from "../stats/data.js";
 import { statName } from "../stats/names.js";
-import { ONE_HAND, SHIELDS, TWO_HAND } from "../stats/normalize.js";
+import { ONE_HAND, rawToDisplay, SHIELDS, TWO_HAND } from "../stats/normalize.js";
 import { PSEUDO_STATS } from "../stats/pseudo.js";
 import { mainWeaponSlot } from "../slots.js";
 
@@ -98,6 +98,12 @@ function statsForId(id: string, data: GameData): StatDef[] {
 
 const cache = new Map<string, SlotCatalog>();
 
+/** The display handler ("divide_by_one_hundred"…) the stat's text applies to its id at `index`. */
+function displayHandler(def: StatDef, index: number): string | undefined {
+  for (const v of def.v) for (const arg of v.a) if (arg.i === index && arg.h) return arg.h;
+  return undefined;
+}
+
 export function slotCatalog(slot: string, data: GameData = gameData()): SlotCatalog {
   const hit = cache.get(slot);
   if (hit) return hit;
@@ -140,7 +146,8 @@ export function slotCatalog(slot: string, data: GameData = gameData()): SlotCata
     for (const def of defs) {
       const vals = def.ids.map((id) => mod.st.find(([sid]) => sid === id)).filter((x): x is [string, number, number] => !!x);
       if (!vals.length) continue;
-      const best = vals.reduce((s, [, , max]) => s + max, 0) / vals.length;
+      // The best roll as the game shows it: mod data holds raw values (leech 990 means 9.9%).
+      const best = vals.reduce((s, [id, , max]) => s + rawToDisplay(max, displayHandler(def, def.ids.indexOf(id))), 0) / vals.length;
       const label = def.tpl.replace(/ \(Local\)$/, "");
       let e = byKey.get(def.k);
       if (!e) {
