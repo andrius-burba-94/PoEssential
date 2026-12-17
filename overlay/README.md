@@ -70,7 +70,7 @@ removes a passive with PoB's own pathing (`spec:AllocNode` / `DeallocNode`); hov
 what PoB's tooltip would (`GetMiscCalculator` with `addNodes` / `removeNodes`); "Compare side
 by side" shows both trees and what the character would get from the guide's passives. The guide's loadout is picked in the
 window's Guide menu, the same choice the overlay follows. PoE2's weapon
-set passives follow PoB (`allocMode`): set I turquoise, set II pink, set III lemon (red, green and
+set passives follow PoB (`allocMode`): set I turquoise, set II pink, set III violet (red, green and
 blue belong to Strength, Dexterity and Intelligence: allocated attribute passives take PoB's
 colours, read from `spec.hashOverrides` by the bridge's `attributeNodes`); "Clicks allocate to"
 picks the set (`treeToggle(id, set)`, `treeHover(id, set)`) with PoB's rules (a set's path never

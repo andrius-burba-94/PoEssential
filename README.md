@@ -46,7 +46,7 @@ defences. It all happens in game, right next to your cursor.
   main window or a window of its own. Click passives to try changes and see what they do to your
   DPS, life and defences. Attribute passives show Path of Building's Strength, Dexterity and
   Intelligence colours. In Path of Exile 2, weapon set passives show in their set's colour (set I
-  turquoise, set II pink, set III lemon), and you can allocate into any set. Nothing is saved to
+  turquoise, set II pink, set III violet), and you can allocate into any set. Nothing is saved to
   your build.
 - **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
   use, the weapons of every weapon set included. A preview shows how your drops will look on the

@@ -164,7 +164,7 @@
     let editing;
     let current;
     const base = {};
-    // PoE2 weapon set passives: node id -> set (1, 2). The guide puts its last few passives into sets.
+    // PoE2 weapon set passives: node id -> set (1-3). The guide puts its last few passives into sets.
     let modes = new Map();
     let weaponSet = 1;
     const baseModes = {};
@@ -172,17 +172,17 @@
       const m = new Map();
       if (src !== "guide" || poe1) return m;
       const leaves = [...alloc].filter((id) => byId.get(id)?.t === "n").slice(-10);
-      leaves.forEach((id, i) => m.set(id, i < 6 ? 1 : 2));
+      leaves.forEach((id, i) => m.set(id, i < 4 ? 1 : i < 7 ? 2 : 3));
       return m;
     };
     const spec = (src, alloc) => {
       const sets = {};
       for (const [id, m] of modes) if (alloc.has(id)) (sets[m] ??= []).push(id);
-      const ws = [sets[1]?.length ?? 0, sets[2]?.length ?? 0, 0];
+      const ws = [sets[1]?.length ?? 0, sets[2]?.length ?? 0, sets[3]?.length ?? 0];
       const attributes = {};
       for (const nid of alloc) if (byId.get(nid)?.attr) (attributes[{ Strength: "str", Dexterity: "dex", Intelligence: "int" }[attrOf(nid)]] ??= []).push(nid);
       if (poe1) return { ok: true, hash: builds[src].hash, className: builds[src].cls, ascendancy: builds[src].asc, allocated: [...alloc], points: { used: alloc.size - 1, ascendancy: 6 }, mainSkill: "Tornado Shot", stats: statsFor(alloc) };
-      return { ok: true, attributes, hash: builds[src].hash, className: builds[src].cls, ascendancy: builds[src].asc, allocated: [...alloc], points: { used: alloc.size - 1, ascendancy: 6, normal: alloc.size - 1 - ws[0] - ws[1], weaponSets: ws, weaponSetMax: 24, weaponSetCount: 2 }, weaponSets: sets, weaponSetsOn: true, activeWeaponSet: weaponSet, mainSkill: "Ice Shot", stats: statsFor(alloc) };
+      return { ok: true, attributes, hash: builds[src].hash, className: builds[src].cls, ascendancy: builds[src].asc, allocated: [...alloc], points: { used: alloc.size - 1, ascendancy: 6, normal: alloc.size - 1 - ws[0] - ws[1] - ws[2], weaponSets: ws, weaponSetMax: 24, weaponSetCount: 3 }, weaponSets: sets, weaponSetsOn: true, activeWeaponSet: weaponSet, mainSkill: "Ice Shot", stats: statsFor(alloc) };
     };
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const listeners = [];

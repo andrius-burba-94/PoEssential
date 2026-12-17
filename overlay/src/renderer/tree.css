@@ -1,7 +1,7 @@
 /* Passive tree view (tree.js): the main window's "Passive tree" tab and the tree's own window.
    The tree fills the page; the tools, the numbers card, the change bar and the key float over it.
    Colours: small attribute passives take PoB's attribute colours (Strength #E05030, Dexterity
-   #70FF70, Intelligence #7070FF), so weapon sets are turquoise / pink / lemon, "added by you" bright
+   #70FF70, Intelligence #7070FF), so weapon sets are turquoise / pink / violet (never gold: that is a normal allocated passive), "added by you" bright
    white, "removed" a dashed grey ring and "only in the other tree" amber. */
 .tree-app { position: relative; min-height: 0; height: 100%; container: tree / size; }
 .tree-app [hidden] { display: none !important; }
@@ -41,7 +41,7 @@
 .tree-app .sw.jewel { border-radius: 0; width: 10px; height: 10px; margin: 0 1px; transform: rotate(45deg); background: #17150f; box-shadow: 0 0 0 1.5px #8c8578; }
 .tree-app .sw.set1 { background: #3fd6c8; box-shadow: 0 0 0 1.5px #c9f6f1; }
 .tree-app .sw.set2 { background: #ff8fcf; box-shadow: 0 0 0 1.5px #ffd9ee; }
-.tree-app .sw.set3 { background: #f5f07a; box-shadow: 0 0 0 1.5px #fffbd0; }
+.tree-app .sw.set3 { background: #c084fc; box-shadow: 0 0 0 1.5px #ecdcff; }
 .tree-app .sw.str { background: #e05030; box-shadow: 0 0 0 1.5px #ffc4b4; }
 .tree-app .sw.dex { background: #70ff70; box-shadow: 0 0 0 1.5px #d4ffd4; }
 .tree-app .sw.int { background: #7070ff; box-shadow: 0 0 0 1.5px #d6d6ff; }
@@ -116,14 +116,14 @@
 .hud-wset .mk { display: inline-block; width: 7px; height: 7px; margin-right: 6px; transform: rotate(45deg); }
 .hud-wset .mk.set1 { background: #3fd6c8; }
 .hud-wset .mk.set2 { background: #ff8fcf; }
-.hud-wset .mk.set3 { background: #f5f07a; }
+.hud-wset .mk.set3 { background: #c084fc; }
 .hud-wset .cnt { display: inline-flex; align-items: center; gap: 2px; margin-left: 5px; font-size: 12.5px; color: var(--dim); }
 .hud-wset [aria-checked="true"] .cnt { color: var(--note); }
 .hud-wset .cnt.over { color: var(--bad); }
 .hud-wset .cnt .icon { width: 11px; height: 11px; }
 .tree-app .hud-wset .seg-btn.set1[aria-checked="true"] { background: linear-gradient(180deg, #123a37, #0a2120); border-color: #3fd6c8; color: #c9f6f1; }
 .tree-app .hud-wset .seg-btn.set2[aria-checked="true"] { background: linear-gradient(180deg, #3d1830, #22101b); border-color: #ff8fcf; color: #ffd9ee; }
-.tree-app .hud-wset .seg-btn.set3[aria-checked="true"] { background: linear-gradient(180deg, #38361a, #1f1e0e); border-color: #f5f07a; color: #fffbd0; }
+.tree-app .hud-wset .seg-btn.set3[aria-checked="true"] { background: linear-gradient(180deg, #2e1a44, #1a0f27); border-color: #c084fc; color: #ecdcff; }
 .hud-cmp-counts { display: flex; align-items: center; flex-wrap: wrap; margin: 0 0 4px; font-size: 13.5px; color: var(--note); }
 .hud-cmp-counts .sw { margin-right: 7px; }
 .hud-note { margin: 0; font-size: 13.5px; color: var(--dim); }
@@ -164,7 +164,7 @@
 .tree-tip-type { font-size: 13px; color: var(--note); white-space: nowrap; }
 .tree-tip-type.set1 { color: #8be8df; }
 .tree-tip-type.set2 { color: #ffb3de; }
-.tree-tip-type.set3 { color: #f5f07a; }
+.tree-tip-type.set3 { color: #c084fc; }
 .tree-tip-stats { margin: 0; padding: 8px 12px; list-style: none; color: #a9a9ff; line-height: 1.35; }
 .tree-tip-other { margin: 0; padding: 0 12px 8px; color: #f2c27a; font-style: italic; }
 .tree-tip-impact:empty { display: none; }
