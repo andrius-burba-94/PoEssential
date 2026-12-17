@@ -1,17 +1,14 @@
-// Item targets: the slot editor. Edit the guide's gear per slot, or build your own list.
+// Item targets: pick a slot on a small paper doll (the same shape as Home's gear view), then edit
+// what counts as a good item there. Edits the guide's gear per slot, or the player's own list.
 // Stat names come from the bundled game data (see importer/src/check/catalog.ts).
-import { defenceShort, fmt, rollSpan, slotName } from "./format.js";
+import { defenceShort, fmt, rarityClass, rollSpan, slotName, weaponSetOf } from "./format.js";
 import { svg } from "./icons.js";
+import { el, infoTip, watchScroll } from "./ui.js";
 
 const api = window.poeSettings;
 const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
 
-function el(tag, cls, ...children) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  for (const c of children) if (c !== undefined && c !== null && c !== false) e.append(c);
-  return e;
-}
 function button(text, cls, onClick, attrs = {}) {
   const b = el("button", cls, text);
   b.type = "button";
@@ -19,6 +16,18 @@ function button(text, cls, onClick, attrs = {}) {
   b.addEventListener("click", onClick);
   return b;
 }
+/** An icon icons.js doesn't have, drawn the same way (16 grid). */
+function pathIcon(paths, cls = "icon") {
+  const s = svg("", cls);
+  for (const d of paths) {
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", d);
+    s.append(p);
+  }
+  return s;
+}
+const banIcon = (cls) => pathIcon(["M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12z", "M3.8 3.8l8.4 8.4"], cls);
+const downIcon = (cls) => pathIcon(["M4 6l4 4 4-4"], cls);
 
 let state = null; // { mode, guideAvailable, loadoutLabel, customCount, slots: EditorSlot[] }
 let selected = null;
@@ -27,39 +36,59 @@ let catalog = null;
 const catalogs = new Map();
 let saveTimer = null;
 let query = "";
+/** The guide's gear from the settings state, for item pictures ({ slot, item, rarity, art }). */
+let gear = new Map();
+let artOn = false;
+/** The weapon set the doll shows (1, 2 = weapon swap, 3 = PoE2's third set), like Home's doll. */
+let shownSet = 1;
 
-const STATUS = { guide: "Guide", edited: "Edited", removed: "Not checked", custom: "Yours", empty: "Not set" };
-
-/** Loads the editor; `slot` (from a click on the gear view) picks that slot when it exists. */
+/** Loads the editor; `slot` (from a click on Home's gear view) picks that slot when it exists. */
 async function load(slot) {
-  state = await api.targets();
+  const [editor, full] = await Promise.all([api.targets(), api.get().catch(() => null)]);
+  state = editor;
+  artOn = !!(full?.itemArt?.available && full?.itemArt?.enabled);
+  gear = new Map((full?.guide?.slots ?? []).map((s) => [s.slot, s]));
   if (slot && state.slots.some((s) => s.slot === slot)) selected = slot;
   if (!selected || !state.slots.some((s) => s.slot === selected)) selected = (state.slots.find((s) => s.target) ?? state.slots[0])?.slot;
   renderTop();
   await selectSlot(selected);
 }
 document.addEventListener("view:targets", (e) => void load(e.detail?.slot));
+// settings.js may have opened this page (#targets) before this module ran.
+queueMicrotask(() => {
+  if (!$("view-targets").hidden && !state) void load();
+});
 
-// ---- Mode and explanation
+// ---- Page head: Guide's gear / My own list, its explanation in a tooltip, and the copy action
+let modeExtras = null;
 function renderTop() {
   const custom = state.mode === "custom";
   $("mode-guide").setAttribute("aria-checked", String(!custom));
   $("mode-custom").setAttribute("aria-checked", String(custom));
+  $("mode-guide").tabIndex = custom ? -1 : 0;
+  $("mode-custom").tabIndex = custom ? 0 : -1;
   $("mode-guide").disabled = !state.guideAvailable;
   $("mode-guide").title = state.guideAvailable ? "" : "Import a guide first";
-  const sub = $("targets-sub");
-  sub.replaceChildren(
-    custom
-      ? "Items are checked against your own list. Pick a slot, then add the stats you want."
-      : `Items are checked against the guide's "${state.loadoutLabel ?? ""}" gear. Your edits are saved for this gear and kept if you re-import the guide.`,
+  if (!modeExtras) {
+    modeExtras = el("div", "tg-mode-extras");
+    $("mode-custom").parentElement.after(modeExtras);
+  }
+  const loadout = state.loadoutLabel ? ` (now ${state.loadoutLabel})` : "";
+  const tip = infoTip(
+    "About Guide's gear and My own list",
+    [
+      el("p", "", el("strong", "", "Guide's gear"), ` starts from the guide's items for the loadout picked in the Guide menu${loadout}. Your edits are kept if you re-import the guide.`),
+      el("p", "", el("strong", "", "My own list"), " is yours alone: start empty, or copy the guide's gear into it."),
+    ],
+    { side: "right" },
   );
+  modeExtras.replaceChildren(tip);
   if (custom && state.guideAvailable) {
-    sub.append(
-      " ",
-      button("Copy the guide's gear into my list", "btn ghost inline-btn", async () => {
+    modeExtras.append(
+      button("Copy the guide's gear into my list", "btn ghost", async () => {
         if (state.customCount && !window.confirm("Replace your list with the guide's gear? Your current list will be lost.")) return;
         state = await api.copyGuideToCustom();
-        await load();
+        await load(selected);
       }),
     );
   }
@@ -67,7 +96,7 @@ function renderTop() {
 async function setMode(mode) {
   if (mode === state.mode) return;
   state = await api.setTargetMode(mode);
-  await load();
+  await load(selected);
 }
 $("mode-guide").addEventListener("click", () => void setMode("guide"));
 $("mode-custom").addEventListener("click", () => void setMode("custom"));
@@ -80,32 +109,259 @@ $("mode-guide").parentElement.addEventListener("keydown", (e) => {
   }
 });
 
-// ---- Slot list
-function slotSummary(s) {
-  const t = s.target;
-  if (!t) return STATUS[s.status];
-  const what = t.unique ? `unique: ${t.unique}` : `${t.stats.length} stat${t.stats.length === 1 ? "" : "s"}`;
-  return `${STATUS[s.status]} · ${what}`;
+// ---- The paper doll: [slot, grid area, glyph, shape], as on Home (rings and amulet one unit tall)
+const DOLL = [
+  ["Weapon 1", "w1", "weapon", "tall"],
+  ["Helmet", "hl", "helmet", "tall"],
+  ["Weapon 2", "w2", "weapon", "tall"],
+  ["Amulet", "am", "amulet", "compact"],
+  ["Ring 1", "r1", "ring", "compact"],
+  ["Body Armour", "bd", "body", "tall"],
+  ["Ring 2", "r2", "ring", "compact"],
+  ["Gloves", "gl", "gloves", "wide"],
+  ["Belt", "bt", "belt", "compact"],
+  ["Boots", "bo", "boots", "wide"],
+];
+const SHORT = { "Body Armour": "Body", "Ring 1": "Ring 1", "Ring 2": "Ring 2" };
+const isWeapon = (slot) => /^Weapon [12](?: ?Swap| Set 3)?$/.test(slot);
+const weaponIn = (slot, set) => (set === 2 ? `${slot} Swap` : set === 3 ? `${slot} Set 3` : slot);
+
+/** What the slot shows: the guide's item (guide mode) or the wanted unique / base (own list). */
+function itemOf(s) {
+  if (state.mode === "custom") {
+    const t = s.target;
+    const name = t?.unique || t?.baseTypes?.[0];
+    return name ? { name, rarity: t.unique ? "UNIQUE" : "" } : null;
+  }
+  const g = s.target?.guideItem ?? s.guideTarget?.guideItem;
+  const worn = gear.get(s.slot);
+  if (!g && !worn) return null;
+  const name = g?.name ?? worn.item.split(", ")[0];
+  return { name, base: g?.baseType, rarity: g?.rarity ?? worn?.rarity, art: worn?.art };
 }
+
+/** The slot's mark: stat count, unique, not checked or not set; "edited" adds a pencil. Words for screen readers. */
+function badgeOf(s) {
+  const t = s.target;
+  const foot = el("span", "tg-foot");
+  const words = [];
+  if (s.status === "edited") {
+    foot.append(svg("edit", "icon tg-mark"));
+    words.push("edited");
+  }
+  if (s.status === "removed") {
+    foot.append(banIcon("icon tg-mark"), el("span", "tg-long", "Not checked"));
+    words.push("not checked");
+  } else if (!t) {
+    foot.append(el("span", "tg-long dim", "Not set"), el("span", "tg-short dim", "–"));
+    words.push("no targets");
+  } else if (t.unique) {
+    foot.append(el("span", "tg-udia"), el("span", "tg-long", "Unique"));
+    words.push(`the unique ${t.unique}`);
+  } else {
+    const n = t.stats.length;
+    foot.append(el("span", "tg-long", `${n} stat${n === 1 ? "" : "s"}`), el("span", "tg-short", String(n)));
+    words.push(`${n} stat${n === 1 ? "" : "s"}`);
+  }
+  return { foot, words };
+}
+
+// Item pictures (poess-art://, downloaded once by the app and cached; same approach as settings.js)
+const artLoaded = new Map();
+const artUrl = (path) => `poess-art://item/${path.split("/").map(encodeURIComponent).join("/")}`;
+/** Flasks are three layers side by side (glass, ornament, liquid), to be stacked. */
+function stripLayers(path, w, h) {
+  if (path.startsWith("Flasks/") && w * 2 === h * 3) return [0, 2, 1];
+  return null;
+}
+function artElement(img, path, size) {
+  const order = stripLayers(path, size.w, size.h);
+  if (!order) return img;
+  const box = el("span", "tg-img tg-stack");
+  box.style.aspectRatio = `${size.w / 3} / ${size.h}`;
+  for (const i of order) {
+    const layer = el("span", "tg-layer");
+    layer.style.backgroundImage = `url("${img.src}")`;
+    layer.style.backgroundPosition = `${i * 50}% 0`;
+    box.append(layer);
+  }
+  return box;
+}
+/** The picture over the outline icon; the icon stays if the picture can't be loaded. */
+function addArt(cell, frame, path) {
+  const img = el("img", "tg-img");
+  img.alt = "";
+  img.decoding = "async";
+  img.draggable = false;
+  img.src = artUrl(path);
+  const known = artLoaded.get(path);
+  if (known) {
+    frame.append(artElement(img, path, known));
+    cell.classList.add("has-art");
+    return;
+  }
+  img.addEventListener("load", () => {
+    const size = { w: img.naturalWidth, h: img.naturalHeight };
+    artLoaded.set(path, size);
+    img.replaceWith(artElement(img, path, size));
+    cell.classList.add("has-art");
+  });
+  img.addEventListener("error", () => img.remove());
+  frame.append(img);
+}
+
+/** One slot on the doll. `label` is the short name shown; the full name goes to screen readers. */
+function slotButton(s, area, glyph, shape, label) {
+  if (!s) {
+    // A weapon-set slot the guide leaves empty: shown so the doll keeps its shape.
+    const cell = el("div", `tg-slot ${shape} is-none`, el("span", "tg-name", label), el("span", "tg-art", svg(glyph, "tg-glyph")));
+    if (area) cell.style.gridArea = area;
+    return cell;
+  }
+  const view = itemOf(s);
+  const on = s.slot === selected;
+  const b = button("", `tg-slot ${shape} is-${s.status}`, () => void pickSlot(s.slot), { "aria-pressed": String(on) });
+  b.dataset.slot = s.slot;
+  b.tabIndex = on ? 0 : -1;
+  if (area) b.style.gridArea = area;
+  const frame = el("span", "tg-art", svg(glyph, "tg-glyph"));
+  if (artOn && view?.art) addArt(b, frame, view.art);
+  const { foot, words } = badgeOf(s);
+  b.append(el("span", "tg-name", label), view ? el("span", `tg-item ${rarityClass(view.rarity)}`, view.name) : el("span", "tg-item"), frame, foot);
+  b.setAttribute("aria-label", [slotName(s.slot), view?.name, ...words].filter(Boolean).join(", "));
+  b.title = view?.base && view.base !== view.name ? `${view.name}, ${view.base}` : (view?.name ?? "");
+  return b;
+}
+
 function renderList() {
   const list = $("slot-list");
-  list.replaceChildren(
-    ...state.slots.map((s) => {
-      const b = button("", `slot-item is-${s.status}`, () => void selectSlot(s.slot, true), { role: "option", "aria-selected": String(s.slot === selected) });
-      b.tabIndex = s.slot === selected ? 0 : -1;
-      b.dataset.slot = s.slot;
-      b.append(el("span", "slot-name", slotName(s.slot)), el("span", "slot-sub", slotSummary(s)));
-      return b;
-    }),
+  list.className = "tg-dollpanel plate";
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-labelledby", "tg-doll-h");
+  const bySlot = new Map(state.slots.map((s) => [s.slot, s]));
+  const placed = new Set();
+
+  // Weapon sets the guide fills (set 1 always): the doll shows one set at a time, as the game does.
+  const sets = [1, ...[2, 3].filter((n) => state.slots.some((s) => isWeapon(s.slot) && weaponSetOf(s.slot) === n))];
+  if (isWeapon(selected) && sets.includes(weaponSetOf(selected))) shownSet = weaponSetOf(selected);
+  if (!sets.includes(shownSet)) shownSet = 1;
+  for (const s of state.slots) if (isWeapon(s.slot)) placed.add(s.slot);
+
+  const head = el("div", "tg-panel-head", el("h2", "", "Pick a slot"));
+  head.querySelector("h2").id = "tg-doll-h";
+  if (sets.length > 1) {
+    const seg = el("div", "seg small tg-sets");
+    seg.setAttribute("role", "radiogroup");
+    seg.setAttribute("aria-label", "Weapon set");
+    for (const n of sets) {
+      const b = button(`Set ${n}`, "seg-btn", () => {
+        shownSet = n;
+        renderList();
+        $("slot-list").querySelector(".tg-sets [aria-checked='true']")?.focus();
+      }, { role: "radio", "aria-checked": String(n === shownSet) });
+      b.title = n === 1 ? "The weapons you hold" : `The guide's weapon set ${n} (weapon swap)`;
+      b.tabIndex = n === shownSet ? 0 : -1;
+      seg.append(b);
+    }
+    seg.addEventListener("keydown", (e) => {
+      const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      shownSet = sets[(sets.indexOf(shownSet) + step + sets.length) % sets.length];
+      renderList();
+      $("slot-list").querySelector(".tg-sets [aria-checked='true']")?.focus();
+    });
+    head.append(seg);
+  }
+
+  const doll = el("div", "tg-doll");
+  for (const [name, area, glyph, shape] of DOLL) {
+    placed.add(name);
+    if (name.startsWith("Weapon ")) {
+      const slot = weaponIn(name, shownSet);
+      doll.append(slotButton(bySlot.get(slot), area, glyph, shape, name));
+    } else doll.append(slotButton(bySlot.get(name), area, glyph, shape, SHORT[name] ?? name));
+  }
+  const flaskNames = state.slots.map((s) => s.slot).filter((n) => /^(Flask|Charm) \d$/.test(n));
+  const flasks = el("div", "tg-flasks");
+  for (const n of flaskNames) {
+    placed.add(n);
+    flasks.append(slotButton(bySlot.get(n), null, n.startsWith("Charm") ? "charm" : "flask", "mini", n));
+  }
+  // Tree jewels and anything else without a place on the doll (abyss sockets…): small cells, scrolling when many.
+  let jewelNo = 0;
+  const extras = state.slots.filter((s) => !placed.has(s.slot));
+  const extraRow = el("div", "tg-extras scroll-panel");
+  for (const s of extras) {
+    const jewel = /^Jewel \d+$/.test(s.slot);
+    extraRow.append(slotButton(s, null, jewel ? "jewel" : "ring", "chip", jewel ? `Jewel ${++jewelNo}` : slotName(s.slot)));
+  }
+
+  const legend = el(
+    "p",
+    "tg-legend",
+    el("span", "", "Number = stats checked"),
+    el("span", "", el("span", "tg-udia"), "unique"),
+    el("span", "", svg("edit", "icon tg-mark"), "edited"),
+    el("span", "", banIcon("icon tg-mark"), "not checked"),
   );
+  legend.setAttribute("aria-hidden", "true"); // each slot's own label says the same in words
+
+  const body = el("div", "tg-doll-body", doll, flasks);
+  if (extras.length) body.append(extraRow);
+  body.append(legend);
+  list.replaceChildren(head, body);
+  // Keep the doll reachable by Tab when the picked slot is in another weapon set.
+  if (!list.querySelector("button.tg-slot[tabindex='0']")) list.querySelector("button.tg-slot")?.setAttribute("tabindex", "0");
+  if (flaskNames.length) flasks.style.setProperty("--n", String(flaskNames.length));
+  if (extras.length) watchScroll(extraRow);
+
   list.onkeydown = (e) => {
-    const i = state.slots.findIndex((s) => s.slot === selected);
-    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const next = state.slots[(i + step + state.slots.length) % state.slots.length];
-    void selectSlot(next.slot, true);
+    if (!e.target.closest?.(".tg-slot")) return;
+    const btns = [...list.querySelectorAll("button.tg-slot")];
+    const i = btns.indexOf(document.activeElement);
+    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      void pickSlot(btns[e.key === "Home" ? 0 : btns.length - 1].dataset.slot, true);
+    } else if (step && i >= 0) {
+      e.preventDefault();
+      void pickSlot(btns[(i + step + btns.length) % btns.length].dataset.slot, true);
+    }
   };
+}
+
+// ---- Small windows: the doll folds into the slot button in the editor head, opening as a popover
+const targetsBox = () => $("slot-list").parentElement;
+function setDollOpen(open, refocus = true) {
+  const box = targetsBox();
+  if (box.classList.contains("doll-open") === open) return;
+  box.classList.toggle("doll-open", open);
+  $("tg-slot-btn")?.setAttribute("aria-expanded", String(open));
+  if (open) $("slot-list").querySelector("button.tg-slot[aria-pressed='true']")?.focus();
+  else if (refocus) $("tg-slot-btn")?.focus();
+}
+document.addEventListener("pointerdown", (e) => {
+  const box = $("slot-list")?.parentElement;
+  if (box?.classList.contains("doll-open") && !e.target.closest("#slot-list, #tg-slot-btn")) setDollOpen(false, false);
+});
+$("slot-list").addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && targetsBox().classList.contains("doll-open")) {
+    e.preventDefault();
+    setDollOpen(false);
+  }
+});
+
+/** A click or arrow key on the doll. The popover closes on a pick and gives focus back to its button. */
+async function pickSlot(slot, keyboard = false) {
+  const popover = targetsBox().classList.contains("doll-open");
+  if (popover && !keyboard) {
+    targetsBox().classList.remove("doll-open");
+    await selectSlot(slot);
+    $("tg-slot-btn")?.focus();
+    return;
+  }
+  await selectSlot(slot, keyboard);
 }
 
 async function selectSlot(slot, focus = false) {
@@ -114,14 +370,14 @@ async function selectSlot(slot, focus = false) {
   const info = state.slots.find((s) => s.slot === slot);
   draft = info?.target ? structuredClone(info.target) : null;
   query = "";
-  if (!catalogs.has(slot)) catalogs.set(slot, await api.catalog(slot));
+  if (slot && !catalogs.has(slot)) catalogs.set(slot, await api.catalog(slot));
   catalog = catalogs.get(slot);
   renderList();
   renderEditor();
   if (focus) $("slot-list").querySelector(`[data-slot="${CSS.escape(slot)}"]`)?.focus();
 }
 
-// ---- Saving (automatic, debounced)
+// ---- Saving (automatic, debounced); the head's small status says when it's done
 function scheduleSave() {
   setSaveStatus("Saving…");
   clearTimeout(saveTimer);
@@ -133,22 +389,27 @@ async function flushSave() {
   if (!draft || !selected) return;
   state = await api.setSlot(selected, draft);
   renderList();
+  renderHead();
   setSaveStatus("Saved");
 }
 function setSaveStatus(text) {
   const s = $("save-status");
-  if (s) s.textContent = text;
+  if (!s) return;
+  s.classList.toggle("busy", text !== "Saved");
+  s.querySelector(".tg-saved-text").textContent = text;
 }
 
 // ---- Editor
 const catalogStat = (key) => catalog?.stats.find((s) => s.key === key);
+const bestText = (s) => (s.best !== undefined ? `${fmt(Math.round(s.best * 10) / 10)}${s.unit}` : "");
 
+/** A dense one-line summary, for the Add a stat results. */
 function statMeta(s) {
   if (!s) return "";
   if (s.pseudo) return "total of every line on the item";
   return [
     s.affix === "both" ? "prefix or suffix" : s.affix,
-    s.best !== undefined ? `up to ${fmt(Math.round(s.best * 10) / 10)}${s.unit}` : "",
+    s.best !== undefined ? `up to ${bestText(s)}` : "",
     s.tiers ? `${s.tiers} tier${s.tiers === 1 ? "" : "s"}` : "",
     s.craftedOnly ? "bench craft only" : "",
     s.influenceOnly ? "needs an influence" : "",
@@ -157,8 +418,29 @@ function statMeta(s) {
     .join(" · ");
 }
 
+/** The P / S badge before a stat: prefix or suffix, tiers and best roll live in its tooltip. */
+function affixBadge(c, name, guide) {
+  if (!c) return el("span", "tg-afx-none");
+  const letter = c.pseudo ? "Total" : c.affix === "prefix" ? "P" : c.affix === "suffix" ? "S" : c.affix === "both" ? "P/S" : "C";
+  const kind = c.pseudo ? "Total" : c.affix === "both" ? "Prefix or suffix" : c.affix === "prefix" ? "Prefix" : c.affix === "suffix" ? "Suffix" : "Bench craft";
+  const facts = [c.tiers ? `${c.tiers} tier${c.tiers === 1 ? "" : "s"}` : "", c.best !== undefined ? `best roll ${bestText(c)}` : ""].filter(Boolean);
+  const lines = [el("p", "", el("strong", "", kind), facts.length ? ` · ${facts.join(" · ")}` : "")];
+  if (c.pseudo) lines.push(el("p", "", "Adds up every line on the item that gives this, e.g. all resistances."));
+  else lines.push(el("p", "", "An item has room for 3 prefixes and 3 suffixes. Higher tiers roll bigger numbers and need a higher item level."));
+  if (c.craftedOnly) lines.push(el("p", "", "Only from the crafting bench."));
+  if (c.influenceOnly) lines.push(el("p", "", "Needs an influenced item (Shaper, Elder, a Conqueror…)."));
+  // The Guide column folds away on small windows; the guide's value stays here.
+  if (guide) lines.push(el("p", "", "Guide item: ", el("strong", "", guide)));
+  const b = el("button", `tg-afx${letter.length > 1 ? " wide" : ""}`, letter);
+  b.type = "button";
+  b.setAttribute("aria-label", `${kind}${facts.length ? `, ${facts.join(", ")}` : ""}: ${name}`);
+  const tip = el("span", "tip", ...lines);
+  tip.setAttribute("role", "tooltip");
+  return el("span", "has-tip tg-afx-wrap", b, tip);
+}
+
 function numberInput(value, label, onChange, placeholder = "any") {
-  const i = el("input", "num-input");
+  const i = el("input", "tg-num");
   i.type = "number";
   i.step = "any";
   i.placeholder = placeholder;
@@ -172,35 +454,140 @@ function numberInput(value, label, onChange, placeholder = "any") {
   return i;
 }
 
-function renderEditor() {
-  const box = $("slot-editor");
-  const info = state.slots.find((s) => s.slot === selected);
-  if (!info) {
-    box.replaceChildren(el("p", "hint", "Pick a slot."));
-    return;
+/** A two-way switch (radio pair): click either, or arrow keys to flip. `focusKey` keeps focus over re-renders. */
+function twoWay(label, options, value, onPick, cls = "") {
+  const seg = el("div", `seg small ${cls}`);
+  seg.setAttribute("role", "radiogroup");
+  seg.setAttribute("aria-label", label);
+  for (const o of options) {
+    const on = o.value === value;
+    const b = button(o.text, `seg-btn ${o.cls ?? ""}`, () => on || onPick(o.value), { role: "radio", "aria-checked": String(on) });
+    if (o.icon) b.prepend(o.icon);
+    b.tabIndex = on ? 0 : -1;
+    b.dataset.focusKey = o.focusKey;
+    seg.append(b);
   }
+  seg.addEventListener("keydown", (e) => {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const other = options.find((o) => o.value !== value);
+    if (!other) return;
+    onPick(other.value);
+    // Focus follows the choice, as in any radio group.
+    document.querySelector(`#slot-editor [data-focus-key="${CSS.escape(other.focusKey)}"]`)?.focus();
+  });
+  return seg;
+}
+const dia = () => el("span", "tg-dia");
+
+/** Re-renders the editor and puts focus back on the control that had it. */
+function rerender() {
+  const key = document.activeElement?.dataset?.focusKey;
+  renderEditor();
+  if (key) document.querySelector(`#slot-editor [data-focus-key="${CSS.escape(key)}"]`)?.focus();
+}
+
+function renderHead() {
+  const head = $("tg-ed-head");
+  const info = state.slots.find((s) => s.slot === selected);
+  if (!head || !info) return;
   const guideMode = state.mode === "guide";
-  const head = el("div", "ed-head", el("h3", "", slotName(info.slot)), el("span", `chip is-${info.status}`, STATUS[info.status]));
-  const actions = el("div", "ed-actions");
-  if (guideMode && (info.status === "edited" || info.status === "removed"))
-    actions.append(button("Reset to guide", "btn ghost", async () => {
+  const view = itemOf(info);
+  const g = draft?.guideItem ?? info.guideTarget?.guideItem;
+
+  // Small windows: the slot name is the button that opens the doll.
+  const open = targetsBox().classList.contains("doll-open");
+  const slotBtn = button("", "tg-slot-btn", () => setDollOpen(!targetsBox().classList.contains("doll-open")), {
+    "aria-haspopup": "true",
+    "aria-expanded": String(open),
+    "aria-controls": "slot-list",
+    "aria-label": `Slot: ${slotName(info.slot)}${view ? `, ${view.name}` : ""}. Pick another slot`,
+  });
+  slotBtn.id = "tg-slot-btn";
+  slotBtn.append(el("span", "tg-slot-btn-text", slotName(info.slot), view ? el("span", "tg-sep", " · ") : null, view ? el("span", rarityClass(view.rarity), view.name) : null), downIcon("icon sm"));
+
+  const title = el("h2", "tg-ed-title", el("span", "", slotName(info.slot)));
+  title.id = "tg-ed-h";
+  if (view) {
+    const item = el("span", `tg-ed-item ${rarityClass(view.rarity)}`, view.name);
+    if (view.base && view.base !== view.name) item.title = `${view.name}, ${view.base}`;
+    title.append(el("span", "tg-sep", "·"), item);
+  }
+  const parts = [slotBtn, title];
+  // Own list: the guide's item for this slot stays at hand, for reference.
+  if (!guideMode && g) title.title = `The guide has: ${g.baseType && g.baseType !== g.name ? `${g.name}, ${g.baseType}` : g.name}`;
+  // The guide item's base rolls (armour, evasion…), as a quality number.
+  if (guideMode && g?.baseRolls?.length) {
+    const rolls = el("span", "tg-rolls");
+    for (const r of g.baseRolls) rolls.append(el("span", "", `${r.label} roll `, rollSpan(r.pct)));
+    rolls.title = "How well the guide item's base defences rolled";
+    parts.push(rolls);
+  }
+  if (info.status === "edited") parts.push(el("span", "tg-chip edited", svg("edit", "icon"), "Edited"));
+  if (info.status === "removed") parts.push(el("span", "tg-chip", banIcon("icon"), "Not checked"));
+  if (draft) {
+    const saved = el("span", "tg-saved", svg("check", "icon"), el("span", "tg-saved-text", "Saved"));
+    saved.id = "save-status";
+    saved.setAttribute("role", "status");
+    saved.title = "Changes save automatically";
+    parts.push(saved);
+  }
+  const actions = el("div", "tg-ed-actions");
+  if (guideMode && (info.status === "edited" || info.status === "removed")) {
+    const b = button("", "btn ghost", async () => {
+      clearTimeout(saveTimer);
+      saveTimer = null;
       state = await api.resetSlot(info.slot);
       await selectSlot(info.slot);
-    }));
-  if (draft)
-    actions.append(button("Stop checking this slot", "btn ghost", async () => {
+    }, { "aria-label": "Reset to guide", title: "Put the guide's targets back for this slot" });
+    b.append(svg("undo", "icon"), el("span", "tg-lbl", "Reset to guide"));
+    actions.append(b);
+  }
+  if (draft) {
+    const b = button("", "btn ghost", async () => {
       clearTimeout(saveTimer);
       saveTimer = null;
       state = await api.clearSlot(info.slot);
       await selectSlot(info.slot);
-    }));
-  head.append(actions);
-  const parts = [head];
+    }, { "aria-label": "Stop checking this slot", title: "Items for this slot are ignored until you set targets again" });
+    b.append(banIcon("icon"), el("span", "tg-lbl", "Stop checking"));
+    actions.append(b);
+  }
+  parts.push(actions);
+  head.replaceChildren(...parts);
+}
+
+let results = null; // the Add a stat popover (lives on <body> so no panel clips it)
+function closeResults() {
+  results?.remove();
+  results = null;
+  $("stat-search")?.setAttribute("aria-expanded", "false");
+  $("stat-search")?.removeAttribute("aria-activedescendant");
+}
+
+function renderEditor() {
+  closeResults();
+  const box = $("slot-editor");
+  box.className = "tg-editor plate";
+  box.setAttribute("aria-labelledby", "tg-ed-h");
+  box.removeAttribute("aria-live");
+  const info = state.slots.find((s) => s.slot === selected);
+  const head = el("div", "tg-panel-head tg-ed-head");
+  head.id = "tg-ed-head";
+  const body = el("div", "tg-ed-body scroll-panel");
+  box.replaceChildren(head, body);
+  if (!info) {
+    body.append(el("p", "hint", "Pick a slot."));
+    return;
+  }
+  renderHead();
+  watchScroll(body);
 
   if (!draft) {
-    parts.push(el("p", "hint", info.status === "removed" ? "This slot isn't checked: items for it are ignored." : "No targets for this slot yet."));
-    parts.push(
-      button(`Set targets for ${info.slot}`, "btn primary", async () => {
+    const empty = el("div", "tg-empty");
+    empty.append(
+      el("p", "hint", info.status === "removed" ? "This slot isn't checked: items for it are ignored." : "No targets for this slot yet."),
+      button(`Set targets for ${slotName(info.slot)}`, "btn primary", async () => {
         draft = { stats: [], niceAtLeast: 0 };
         renderEditor();
         await flushSave();
@@ -208,39 +595,27 @@ function renderEditor() {
         $("stat-search")?.focus();
       }),
     );
-    box.replaceChildren(...parts);
+    body.append(empty);
     return;
   }
 
-  // What the guide had, for reference.
-  const g = draft.guideItem ?? info.guideTarget?.guideItem;
-  if (g) {
-    const line = el("p", "hint", `Guide item: ${g.baseType && g.baseType !== g.name ? `${g.name}, ${g.baseType}` : g.name}`);
-    for (const r of g.baseRolls ?? []) line.append(` · ${r.label} base roll `, rollSpan(r.pct));
-    parts.push(line);
-  }
-
-  // Kind: rare with stats, or a specific unique
+  // What you want: a rare with stats, or a specific unique; then its base and item level.
   const isUnique = draft.unique !== undefined;
-  const kind = el("div", "seg small");
-  kind.setAttribute("role", "radiogroup");
-  kind.setAttribute("aria-label", "What you want in this slot");
-  kind.replaceChildren(
-    button("Rare or magic with these stats", "seg-btn", () => {
-      delete draft.unique;
-      scheduleSave();
-      renderEditor();
-    }, { role: "radio", "aria-checked": String(!isUnique) }),
-    button("A specific unique", "seg-btn", () => {
-      draft.unique = draft.unique ?? "";
-      scheduleSave();
-      renderEditor();
-      $("unique-name")?.focus();
-    }, { role: "radio", "aria-checked": String(isUnique) }),
-  );
-  parts.push(kind);
-
-  const fields = el("div", "ed-fields");
+  const what = el("div", "tg-what");
+  const kindK = el("span", "tg-k", "Looking for");
+  kindK.id = "tg-kind-k";
+  const kind = twoWay("Looking for", [
+    { value: "rare", text: "Rare or magic", focusKey: "kind-rare" },
+    { value: "unique", text: "A specific unique", focusKey: "kind-unique" },
+  ], isUnique ? "unique" : "rare", (v) => {
+    if (v === "rare") delete draft.unique;
+    else draft.unique = draft.unique ?? "";
+    scheduleSave();
+    rerender();
+  });
+  kind.removeAttribute("aria-label");
+  kind.setAttribute("aria-labelledby", "tg-kind-k");
+  what.append(el("div", "tg-field", kindK, kind));
   if (isUnique) {
     const u = el("input");
     u.id = "unique-name";
@@ -251,7 +626,7 @@ function renderEditor() {
       draft.unique = u.value;
       scheduleSave();
     });
-    fields.append(el("label", "field", el("span", "field-label", "Unique name"), u));
+    what.append(el("label", "tg-field grow", el("span", "tg-k", "Unique name"), u));
   } else {
     const dl = el("datalist");
     dl.id = "bases-list";
@@ -273,122 +648,221 @@ function renderEditor() {
       else delete draft.baseTypes;
       scheduleSave();
     });
-    fields.append(el("label", "field grow", el("span", "field-label", "Base type"), base), dl);
+    what.append(el("label", "tg-field grow", el("span", "tg-k", "Base type"), base), dl);
   }
   const ilvl = numberInput(draft.minItemLevel, "Minimum item level", (v) => {
     if (v === undefined) delete draft.minItemLevel;
     else draft.minItemLevel = v;
-  }, "any");
+  });
   ilvl.min = "1";
   ilvl.max = "100";
-  fields.append(el("label", "field", el("span", "field-label", "Min item level"), ilvl));
-  parts.push(fields);
+  ilvl.classList.add("tg-ilvl");
+  what.append(el("label", "tg-field", el("span", "tg-k", "Min item level"), ilvl));
+  body.append(what);
 
   // Stats
-  parts.push(el("h4", "ed-sub", isUnique ? "Rolls to check (optional)" : "Stats", el("span", "dim", ` ${draft.stats.length}`)));
   if (draft.stats.length) {
-    const table = el("div", "stat-table");
+    const hasGuide = draft.stats.some((s) => s.guideValue !== undefined);
+    const table = el("div", `tg-stats${hasGuide ? "" : " no-guide"}`);
     table.setAttribute("role", "table");
-    table.setAttribute("aria-label", "Stats for this slot");
-    const headRow = el("div", "st-row st-head", el("span", "", "Stat"), el("span", "", "Min"), el("span", "", "Max"), el("span", "", "Needed"), el("span", ""));
+    table.setAttribute("aria-label", `Stats for ${slotName(info.slot)}`);
+    const needTip = infoTip("Must or nice to have?", [
+      el("p", "", el("strong", "", "Must"), ": an item without this stat is not a match."),
+      el("p", "", el("strong", "", "Nice"), ": a bonus. Set below how many of them a match needs."),
+    ], { side: "right" });
+    const cell = (cls, ...c) => {
+      const x = el("span", cls, ...c);
+      x.setAttribute("role", "columnheader");
+      return x;
+    };
+    const headRow = el("div", "tg-row tg-row-head", cell("", isUnique ? "Rolls to check" : "Stat"), cell("tg-col-guide", "Guide"), cell("", "Min"), cell("", "Max"), cell("tg-need-h", "Needed", needTip), el("span", ""));
     headRow.setAttribute("role", "row");
     table.append(headRow);
     draft.stats.forEach((s, idx) => {
       const c = catalogStat(s.key);
       const name = s.name ?? c?.name ?? s.label;
       const unit = s.unit ?? c?.unit ?? "";
-      const meta = [s.guideValue !== undefined ? `guide ${fmt(s.guideValue)}${unit}` : "", statMeta(c)].filter(Boolean).join(" · ");
-      const nameCell = el("div", "st-name", el("span", "", name), meta ? el("span", "st-meta", meta) : null);
-      nameCell.title = s.label;
+      const label = el("span", "tg-stat-name", name);
+      label.title = s.label;
+      const guideText = s.guideValue !== undefined ? `${fmt(s.guideValue)}${unit}` : "";
+      const nameCell = el("span", "tg-name-cell", affixBadge(c, name, guideText), label);
+      const guide = el("span", "tg-col-guide", guideText || "–");
+      if (s.guideValue === undefined) guide.classList.add("dim");
       const min = numberInput(s.min, `Minimum ${name}`, (v) => (v === undefined ? delete s.min : (s.min = v)));
       const max = numberInput(s.max, `Maximum ${name}`, (v) => (v === undefined ? delete s.max : (s.max = v)), "");
-      const must = s.priority !== "nice";
-      const pri = button(must ? "Must have" : "Nice to have", `pri ${must ? "is-must" : "is-nice"}`, () => {
-        s.priority = must ? "nice" : "must";
+      const need = twoWay(`${name}: needed`, [
+        { value: "must", text: "Must", cls: "tg-must", icon: dia(), focusKey: `need-${s.key}-must` },
+        { value: "nice", text: "Nice", cls: "tg-nice", icon: dia(), focusKey: `need-${s.key}-nice` },
+      ], s.priority === "nice" ? "nice" : "must", (v) => {
+        s.priority = v;
         draft.niceAtLeast = Math.min(draft.niceAtLeast ?? 0, draft.stats.filter((x) => x.priority === "nice").length);
         scheduleSave();
-        renderEditor();
-      }, { "aria-pressed": String(must), "aria-label": `${name}: ${must ? "must have" : "nice to have"} (click to change)` });
-      const rm = button("", "icon-btn", () => {
+        rerender();
+      }, "tg-need");
+      const rm = button("", "btn square tg-rm", () => {
         draft.stats.splice(idx, 1);
+        draft.niceAtLeast = Math.min(draft.niceAtLeast ?? 0, draft.stats.filter((x) => x.priority === "nice").length);
         scheduleSave();
-        renderEditor();
+        rerender();
+        $("stat-search")?.focus();
       }, { "aria-label": `Remove ${name}`, title: "Remove" });
       rm.append(svg("remove", "icon"));
-      const row = el("div", "st-row", nameCell, min, max, pri, rm);
+      const row = el("div", "tg-row");
       row.setAttribute("role", "row");
+      nameCell.setAttribute("role", "cell");
+      guide.setAttribute("role", "cell");
+      row.append(nameCell, guide);
+      for (const x of [min, max, need, rm]) {
+        const wrap = el("span", "tg-cell", x);
+        wrap.setAttribute("role", "cell");
+        row.append(wrap);
+      }
       table.append(row);
     });
-    parts.push(table);
+    body.append(table);
   } else {
-    parts.push(el("p", "hint", isUnique ? "Leave empty to accept any roll." : "No stats yet. Search below to add the ones you want."));
+    body.append(el("p", "hint tg-none", isUnique ? "Any roll of this unique counts. Add a stat to check its rolls too." : "No stats yet. Search below to add the ones you want."));
   }
 
-  const niceCount = draft.stats.filter((s) => s.priority === "nice").length;
-  if (niceCount) {
-    const n = numberInput(draft.niceAtLeast ?? 0, "How many nice-to-have stats are needed", (v) => (draft.niceAtLeast = Math.max(0, Math.min(niceCount, Math.round(v ?? 0)))), "0");
-    n.min = "0";
-    n.max = String(niceCount);
-    parts.push(el("label", "nice-line", "A match also needs at least ", n, ` of the ${niceCount} nice-to-have stat${niceCount === 1 ? "" : "s"}.`));
+  // The matching rule, in one sentence.
+  const mustCount = draft.stats.filter((s) => s.priority !== "nice").length;
+  const niceCount = draft.stats.length - mustCount;
+  if (draft.stats.length) {
+    const rule = el("label", "tg-rule");
+    // The rule line is a flex row: the full stop stays inside its sentence, or it gets a gap.
+    rule.append(mustCount ? el("span", "", "A match has every ", el("strong", "", "Must"), niceCount ? " stat" : " stat.") : "A match has");
+    if (niceCount) {
+      const n = numberInput(draft.niceAtLeast ?? 0, "How many nice-to-have stats a match needs", (v) => (draft.niceAtLeast = Math.max(0, Math.min(niceCount, Math.round(v ?? 0)))), "0");
+      n.min = "0";
+      n.max = String(niceCount);
+      n.classList.add("tg-atleast");
+      rule.append(mustCount ? " and at least " : " at least ", n, ` of the ${niceCount} `, el("strong", "", "Nice"), ` stat${niceCount === 1 ? "" : "s"}.`);
+    }
+    body.append(rule);
   }
 
-  // Add a stat
-  const searchWrap = el("div", "search");
-  searchWrap.append(svg("search", "icon dim"));
+  body.append(addStatField(body));
+}
+
+// ---- Add a stat: one search field; its results open as a popover while typing
+let placeResults = null;
+window.addEventListener("resize", () => placeResults?.());
+function addStatField(body) {
+  const field = el("label", "tg-add");
   const search = el("input");
   search.id = "stat-search";
   search.type = "search";
-  search.placeholder = `Add a stat, e.g. "life" or "cold res"`;
-  search.setAttribute("aria-label", "Search stats to add");
-  search.setAttribute("aria-controls", "stat-results");
+  search.placeholder = "Add a stat: try life or cold res";
   search.autocomplete = "off";
+  search.setAttribute("role", "combobox");
+  search.setAttribute("aria-label", "Add a stat");
+  search.setAttribute("aria-autocomplete", "list");
+  search.setAttribute("aria-expanded", "false");
+  search.setAttribute("aria-controls", "stat-results");
   search.value = query;
-  searchWrap.append(search);
-  const results = el("ul", "results");
-  results.id = "stat-results";
-  results.setAttribute("aria-label", "Stats you can add");
-  const fill = () => {
+  field.append(svg("search", "icon"), search);
+
+  let hits = [];
+  let active = -1;
+  const add = (s) => {
+    draft.stats.push({ key: s.key, label: s.label, name: s.name, unit: s.unit, priority: "must" });
+    query = "";
+    scheduleSave();
+    renderEditor();
+    const row = document.querySelector(".tg-stats .tg-row:last-child");
+    row?.querySelector(".tg-num")?.focus();
+    row?.scrollIntoView({ block: "nearest" });
+  };
+  const setActive = (i) => {
+    active = i;
+    const opts = results ? [...results.querySelectorAll("[role=option]")] : [];
+    opts.forEach((o, j) => o.setAttribute("aria-selected", String(j === i)));
+    if (opts[i]) {
+      search.setAttribute("aria-activedescendant", opts[i].id);
+      opts[i].scrollIntoView({ block: "nearest" });
+    } else search.removeAttribute("aria-activedescendant");
+  };
+  const place = () => {
+    if (!results) return;
+    const r = field.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 10;
+    const above = r.top - 10;
+    const down = below >= 240 || below >= above;
+    results.style.left = `${Math.round(r.left)}px`;
+    results.style.width = `${Math.round(r.width)}px`;
+    results.style.maxHeight = `${Math.max(120, Math.min(360, down ? below : above))}px`;
+    results.style.top = down ? `${Math.round(r.bottom + 4)}px` : "";
+    results.style.bottom = down ? "" : `${Math.round(window.innerHeight - r.top + 4)}px`;
+  };
+  /** Opens (or refreshes) the list; `browse` shows the first stats with no words typed (arrow down). */
+  const open = (browse = false) => {
     query = search.value;
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length && !browse) return closeResults();
     const taken = new Set(draft.stats.map((s) => s.key));
     const all = (catalog?.stats ?? []).filter((s) => !taken.has(s.key));
-    const hits = words.length ? all.filter((s) => words.every((w) => `${s.name} ${s.label}`.toLowerCase().includes(w))) : all;
-    const shown = hits.slice(0, words.length ? 40 : 12);
+    const found = words.length ? all.filter((s) => words.every((w) => `${s.name} ${s.label}`.toLowerCase().includes(w))) : all;
+    hits = found.slice(0, words.length ? 40 : 12);
+    if (!results) {
+      results = el("ul", "tg-results scroll-panel");
+      results.id = "stat-results";
+      results.setAttribute("role", "listbox");
+      results.setAttribute("aria-label", "Stats you can add");
+      // Clicks in the list keep focus in the field.
+      results.addEventListener("mousedown", (e) => e.preventDefault());
+      document.body.append(results);
+      search.setAttribute("aria-expanded", "true");
+    }
     results.replaceChildren(
-      ...shown.map((s) => {
-        const b = button("", "result", () => {
-          draft.stats.push({ key: s.key, label: s.label, name: s.name, unit: s.unit, priority: "must" });
-          query = "";
-          scheduleSave();
-          renderEditor();
-          const inputs = document.querySelectorAll(".stat-table .st-row:last-child .num-input");
-          inputs[0]?.focus();
-        });
-        b.append(svg("plus", "icon sm chrome"), el("span", "result-name", s.name), el("span", "result-meta", statMeta(s)));
-        b.title = s.label;
-        return el("li", "", b);
+      ...hits.map((s, i) => {
+        const li = el("li", "tg-result", svg("plus", "icon sm"), el("span", "tg-result-name", s.name), el("span", "tg-result-meta", statMeta(s)));
+        li.id = `stat-opt-${i}`;
+        li.setAttribute("role", "option");
+        li.title = s.label;
+        li.addEventListener("click", () => add(s));
+        li.addEventListener("mousemove", () => active !== i && setActive(i));
+        return li;
       }),
     );
-    if (!shown.length) results.append(el("li", "hint", words.length ? "No stat matches that. Try fewer words." : "No stats for this slot."));
-    if (!words.length && hits.length > shown.length) results.append(el("li", "hint", `Type to search all ${hits.length} stats that can roll here.`));
+    if (!hits.length) results.append(el("li", "tg-results-note", words.length ? "No stat matches that. Try fewer words." : "No stats for this slot."));
+    if (!words.length && found.length > hits.length) results.append(el("li", "tg-results-note", `Type to search all ${found.length} stats that can roll here.`));
+    place();
+    setActive(hits.length ? 0 : -1);
   };
-  search.addEventListener("input", fill);
+  search.addEventListener("input", () => open());
+  search.addEventListener("focus", () => search.value && open());
+  search.addEventListener("blur", () => closeResults());
   search.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      results.querySelector("button")?.focus();
+      if (!results) open(true);
+      else setActive(Math.min(hits.length - 1, active + 1));
+    } else if (e.key === "ArrowUp" && results) {
+      e.preventDefault();
+      setActive(Math.max(0, active - 1));
+    } else if (e.key === "Enter" && results && hits[active]) {
+      e.preventDefault();
+      add(hits[active]);
+    } else if (e.key === "Escape" && results) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeResults();
     }
   });
-  results.addEventListener("keydown", (e) => {
-    const btns = [...results.querySelectorAll("button")];
-    const i = btns.indexOf(document.activeElement);
-    if (e.key === "ArrowDown" && i < btns.length - 1) (e.preventDefault(), btns[i + 1].focus());
-    if (e.key === "ArrowUp") (e.preventDefault(), i > 0 ? btns[i - 1].focus() : search.focus());
-  });
-  fill();
-  parts.push(el("h4", "ed-sub", "Add a stat"), searchWrap, results);
-  const status = el("span", "");
-  status.id = "save-status";
-  parts.push(el("p", "save-line", "Changes save automatically. ", status));
-  box.replaceChildren(...parts);
+  placeResults = place;
+  body.addEventListener("scroll", place, { passive: true });
+  return field;
+}
+
+// Tooltips inside the editor's scrolling panel open upwards when there's no room below.
+$("slot-editor").addEventListener("pointerover", flipTip);
+$("slot-editor").addEventListener("focusin", flipTip);
+function flipTip(e) {
+  const wrap = e.target.closest?.(".has-tip");
+  const panel = e.target.closest?.(".tg-ed-body");
+  const tip = wrap?.querySelector(":scope > .tip");
+  if (!tip || !panel) return;
+  const r = wrap.getBoundingClientRect();
+  const p = panel.getBoundingClientRect();
+  tip.classList.toggle("up", p.bottom - r.bottom < 130 && r.top - p.top > p.bottom - r.bottom);
 }

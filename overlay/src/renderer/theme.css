@@ -228,3 +228,38 @@ select option, select optgroup { background: #14110d; color: var(--text); }
 input[type="text"]:hover, input[type="number"]:hover, select:hover { border-color: var(--frame); }
 input[type="text"]:focus-visible, input[type="number"]:focus-visible, select:focus-visible { outline: none; border-color: var(--select-line); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(201 171 108 / 0.35); }
 input:disabled, select:disabled { opacity: 0.5; cursor: default; }
+
+/* ---- Page head: every page says what it is for, in one sentence ---------------------------- */
+.page-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; min-width: 0; }
+.page-title { margin: 0; font-family: var(--display); font-weight: 700; font-size: 26px; line-height: 1.1; color: #f3dfae; letter-spacing: 0.03em; text-shadow: 0 1px 0 #000; white-space: nowrap; }
+.purpose { margin: 0; font-size: 16px; color: var(--note); min-width: 0; }
+.purpose strong { color: var(--text); font-weight: 500; }
+@media (max-width: 1100px) { .page-title { font-size: 22px; } .purpose { font-size: 15px; } }
+@media (max-height: 700px) { .page-head .purpose { display: none; } }
+
+/* ---- Info tooltips: explanations live here, not on the page (ui.js infoTip) --------------- */
+.has-tip { position: relative; display: inline-flex; align-items: center; }
+.info-btn { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; padding: 0; border: 1px solid #4b3e2a; border-radius: 50%; background: #0b0907; color: var(--chrome); cursor: help; font: inherit; }
+.info-btn:hover, .info-btn:focus-visible { border-color: var(--frame-hi); color: #f1d9a2; }
+.info-btn .icon { width: 12px; height: 12px; }
+.tip { display: none; position: absolute; z-index: 60; top: calc(100% + 8px); left: -8px; width: max-content; max-width: 320px; padding: 10px 12px; background: #100d0a; border: 1px solid var(--frame); box-shadow: 0 0 0 1px #000, 0 14px 30px rgb(0 0 0 / 0.7); font-family: var(--body); font-size: 14px; font-weight: 400; line-height: 1.4; letter-spacing: 0; text-transform: none; color: var(--note); text-align: left; white-space: normal; }
+.tip strong { color: var(--text); font-weight: 500; }
+.tip p { margin: 0; }
+.tip p + p { margin-top: 6px; }
+.tip.right { left: auto; right: -8px; }
+.tip.up { top: auto; bottom: calc(100% + 8px); }
+.has-tip:hover > .tip, .has-tip:focus-within > .tip { display: block; }
+
+/* ---- Panels that scroll on their own: quiet bronze bar, smooth, never drags the page along. ---
+   ui.js watchScroll sets .more-below / .more-above so a soft fade shows where more content waits. */
+.scroll-panel { overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: #5a4a30 transparent; scrollbar-gutter: stable; }
+.scroll-panel::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-panel::-webkit-scrollbar-thumb { background: #5a4a30; border: 2px solid transparent; border-radius: 4px; background-clip: padding-box; }
+.scroll-panel::-webkit-scrollbar-thumb:hover { background: var(--frame-hi); background-clip: padding-box; }
+.scroll-panel.more-below { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 36px), transparent); }
+.scroll-panel.more-above { -webkit-mask-image: linear-gradient(0deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(0deg, #000 calc(100% - 28px), transparent); }
+.scroll-panel.more-above.more-below { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 36px), transparent); }
+.scroll-panel.sideways.more-below { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+.scroll-panel.sideways.more-above { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - 28px), transparent); }
+.scroll-panel.sideways.more-above.more-below { -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 36px), transparent); }
+@media (prefers-reduced-motion: reduce) { .scroll-panel { scroll-behavior: auto; } }

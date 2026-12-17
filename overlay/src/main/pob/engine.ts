@@ -328,6 +328,8 @@ export interface TreeSpec {
   weaponSetsOn?: boolean;
   /** The weapon set PoB calculates with (its weapons and its weapon set passives). */
   activeWeaponSet?: number;
+  /** PoE2: the attribute each allocated "+5 to any Attribute" passive gives (the tree colours them). */
+  attributes?: { str?: number[]; dex?: number[]; int?: number[] };
   mainSkill?: string;
   stats?: PobStats;
 }

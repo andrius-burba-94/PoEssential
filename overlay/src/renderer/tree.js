@@ -1,9 +1,14 @@
-// Passive tree view: Path of Building's tree drawn on a canvas. Click passives to try changes;
-// PoB recalculates and the side panel shows what changed. Used by the main window's "Passive
-// tree" tab and by the tree's own window (tree.html); `api` is poeSettings.tree or poeTree.
+// Passive tree view: Path of Building's tree drawn on a canvas that fills the page, with the tools
+// floating over it. Click passives to try changes; PoB recalculates, the numbers card and the
+// change bar show what changed. Used by the main window's "Passive tree" tab and by the tree's own
+// window (tree.html); `api` is poeSettings.tree or poeTree.
 import { svg } from "./icons.js";
+import { infoTip, watchScroll } from "./ui.js";
 
-/** The numbers the side panel shows, in order. `key` lists alternatives (the first the build has). */
+/**
+ * The numbers the card shows, in order. `key` lists alternatives (the first the build has).
+ * `group`: "res" resistances (one row of four), "attr" attributes (one row of three).
+ */
 const ROWS = [
   { key: ["FullDPS", "CombinedDPS", "TotalDPS"], label: "DPS", pct: true },
   { key: ["MinionCombinedDPS"], label: "Minion DPS", pct: true },
@@ -18,13 +23,13 @@ const ROWS = [
   { key: ["DeflectionRating"], label: "Deflection" },
   { key: ["EffectiveBlockChance"], label: "Block", unit: "%", hideZero: true },
   { key: ["EffectiveSpellSuppressionChance"], label: "Spell suppression", unit: "%", hideZero: true },
-  { key: ["FireResist"], label: "Fire resistance", unit: "%" },
-  { key: ["ColdResist"], label: "Cold resistance", unit: "%" },
-  { key: ["LightningResist"], label: "Lightning resistance", unit: "%" },
-  { key: ["ChaosResist"], label: "Chaos resistance", unit: "%" },
-  { key: ["Str"], label: "Strength" },
-  { key: ["Dex"], label: "Dexterity" },
-  { key: ["Int"], label: "Intelligence" },
+  { key: ["FireResist"], label: "Fire resistance", short: "Fire", unit: "%", group: "res" },
+  { key: ["ColdResist"], label: "Cold resistance", short: "Cold", unit: "%", group: "res" },
+  { key: ["LightningResist"], label: "Lightning resistance", short: "Lightning", unit: "%", group: "res" },
+  { key: ["ChaosResist"], label: "Chaos resistance", short: "Chaos", unit: "%", group: "res" },
+  { key: ["Str"], label: "Strength", group: "attr", attr: "str" },
+  { key: ["Dex"], label: "Dexterity", group: "attr", attr: "dex" },
+  { key: ["Int"], label: "Intelligence", group: "attr", attr: "int" },
 ];
 
 /** Node size (tree units) by type: n normal, N notable, K keystone, M mastery, J jewel, C class start, A ascendancy start, I group emblem. */
@@ -36,8 +41,8 @@ const COLORS = {
   bg: "#0a0907",
   rail: "#15120e", // the dark bed under every link
   line: "#3d3427", // a link nobody took
-  removed: "#ec7b62",
-  other: "#8fb2e6",
+  removed: "#c2b9a8", // a dashed grey ring: red, green and blue belong to the attributes
+  other: "#f2a83b", // only in the other tree: amber
   search: "#ffffff",
   hover: "#fff0c4",
   path: "rgba(246, 231, 193, 0.75)", // on the way to the passive the pointer is on
@@ -47,8 +52,8 @@ const COLORS = {
   nodeEdge: "#4a3e2b",
   notableEdge: "#7d6740",
   notableRing: "#3d3427",
-  jewelEdge: "#5d7398",
-  jewelInner: "#3a4a66",
+  jewelEdge: "#8c8578",
+  jewelInner: "#5a554b",
   startRing: "#3a3023",
   startLit: "#e7c97f",
   startDark: "#5a4a30",
@@ -61,16 +66,25 @@ const COLORS = {
   label: "#b3a68d",
 };
 /**
- * Allocated passives glow gold; ones you added, green. PoE2's weapon set passives take their set's
- * colour, as in game and PoB: set I red, set II green, set III blue.
+ * Allocated passives glow gold; ones you added, bright white. Small attribute passives take Path of
+ * Building's (and the game's) attribute colours: Strength red, Dexterity green, Intelligence blue
+ * (PoB's colorCodes MARAUDER / RANGER / WITCH). So nothing clashes with them, PoE2's weapon set
+ * passives take turquoise (I), pink (II) and lemon (III).
  */
 const LIT = {
   alloc: { core: "#e7c97f", rim: "#fff0c4", deep: "#8a6a2e", glow: "rgba(242, 211, 140, 0.16)", halo: "rgba(242, 211, 140, 0.35)" },
-  added: { core: "#6fe0b2", rim: "#d6fbe9", deep: "#23795a", glow: "rgba(95, 214, 165, 0.16)", halo: "rgba(95, 214, 165, 0.35)" },
-  set1: { core: "#e8506a", rim: "#ffd3da", deep: "#7a1426", glow: "rgba(232, 80, 106, 0.2)", halo: "rgba(232, 80, 106, 0.4)" },
-  set2: { core: "#5fe048", rim: "#dcffd2", deep: "#1f6a18", glow: "rgba(95, 224, 72, 0.18)", halo: "rgba(95, 224, 72, 0.38)" },
-  set3: { core: "#4aa6ff", rim: "#d6ebff", deep: "#144a80", glow: "rgba(74, 166, 255, 0.18)", halo: "rgba(74, 166, 255, 0.38)" },
+  added: { core: "#fbf7ee", rim: "#ffffff", deep: "#8f8778", glow: "rgba(255, 250, 235, 0.18)", halo: "rgba(255, 250, 235, 0.38)" },
+  set1: { core: "#3fd6c8", rim: "#c9f6f1", deep: "#12605a", glow: "rgba(63, 214, 200, 0.2)", halo: "rgba(63, 214, 200, 0.4)" },
+  set2: { core: "#ff8fcf", rim: "#ffd9ee", deep: "#8a2c62", glow: "rgba(255, 143, 207, 0.2)", halo: "rgba(255, 143, 207, 0.4)" },
+  set3: { core: "#f5f07a", rim: "#fffbd0", deep: "#7d7818", glow: "rgba(245, 240, 122, 0.18)", halo: "rgba(245, 240, 122, 0.38)" },
+  str: { core: "#e05030", rim: "#ffc4b4", deep: "#7a2210", halo: "rgba(224, 80, 48, 0.42)" },
+  dex: { core: "#70ff70", rim: "#d4ffd4", deep: "#1f7a1f", halo: "rgba(112, 255, 112, 0.34)" },
+  int: { core: "#7070ff", rim: "#d6d6ff", deep: "#24247a", halo: "rgba(112, 112, 255, 0.42)" },
 };
+const ATTR_NAME = { str: "Strength", dex: "Dexterity", int: "Intelligence" };
+const ATTR_KEY = { Strength: "str", Dexterity: "dex", Intelligence: "int" };
+/** A small passive whose only stat is "+10 to Strength" (PoE1) or "+8 to Dexterity" (PoE2): always that attribute. */
+const FIXED_ATTR = /^\+\d+ to (Strength|Dexterity|Intelligence)$/;
 /** Weapon sets as the game names them. */
 const SET_NAME = ["Main tree", "I", "II", "III"];
 /** Clusters up to this orbit radius sit on a plate (the big orbits are the tree's roads, not clusters). */
@@ -95,6 +109,8 @@ function graphOf(nodes) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const adj = new Map(nodes.map((n) => [n.id, []]));
   const groups = new Map();
+  /** Passives that always give one attribute (their colour once allocated). */
+  const fixedAttr = new Map();
   for (const n of nodes) {
     for (const id of n.l) {
       const o = byId.get(id);
@@ -102,6 +118,8 @@ function graphOf(nodes) {
       adj.get(n.id).push(id);
       adj.get(id).push(n.id);
     }
+    const m = n.t === "n" && !n.attr && n.s?.length === 1 ? FIXED_ATTR.exec(n.s[0]) : null;
+    if (m) fixedAttr.set(n.id, ATTR_KEY[m[1]]);
     if (n.g === undefined || n.gx === undefined || n.t === "C" || n.a) continue;
     const gr = groups.get(n.g) ?? { x: n.gx, y: n.gy, maxR: 0, size: 0 };
     if (n.t !== "I") {
@@ -111,7 +129,7 @@ function graphOf(nodes) {
     groups.set(n.g, gr);
   }
   const plates = [...groups.values()].filter((gr) => gr.size > 1 && gr.maxR > 0 && gr.maxR <= PLATE_MAX_R);
-  g = { byId, adj, groups, plates };
+  g = { byId, adj, groups, plates, fixedAttr };
   graphs.set(nodes, g);
   return g;
 }
@@ -169,6 +187,27 @@ const el = (tag, cls, text) => {
   if (text !== undefined) e.textContent = text;
   return e;
 };
+const button = (cls, text) => {
+  const b = el("button", cls, text);
+  b.type = "button";
+  return b;
+};
+/** Small inline icons this page needs beyond icons.js (24 grid). */
+const NS = "http://www.w3.org/2000/svg";
+function glyph(paths, cls = "icon") {
+  const s = document.createElementNS(NS, "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("class", cls);
+  s.setAttribute("aria-hidden", "true");
+  for (const d of paths) {
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", d);
+    s.append(p);
+  }
+  return s;
+}
+const tri = (up) => glyph([up ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"], "icon tri");
+const MOUSE = ["M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6z", "M12 7v4"];
 
 export function formatNum(v) {
   if (v === undefined || v === null || !Number.isFinite(v)) return "–";
@@ -204,61 +243,108 @@ export function changes(base, next, { min = 0.05 } = {}) {
   return out;
 }
 
+/** One change, never by colour alone: an arrow and the signed number. */
+function delta(c, withLabel = true) {
+  const s = el("span", `d ${c.good ? "up" : "down"}`);
+  s.append(tri(c.good), el("span", "", withLabel ? `${c.label} ${c.text}` : c.text));
+  return s;
+}
+
 /**
  * Mounts the tree view into `root`. Returns { activate }: the first activate() loads it (the
  * tab calls it when shown, so PoB only starts when the player opens the tree).
  */
 export function mountTree(root, api, { standalone = false } = {}) {
   root.classList.add("tree-app");
-  // ---- Layout
-  const bar = el("header", "tree-bar");
-  const title = el("div", "tree-title");
-  title.append(svg("tree", "icon tree-title-icon"), el("h2", "", "Passive tree"));
-  const sourceSwitch = el("div", "seg tree-source");
-  sourceSwitch.setAttribute("role", "radiogroup");
-  sourceSwitch.setAttribute("aria-label", "Which tree");
-  const srcGuide = el("button", "seg-btn", "Guide's tree");
-  const srcChar = el("button", "seg-btn", "My character's tree");
-  for (const [b, s] of [[srcGuide, "guide"], [srcChar, "character"]]) {
-    b.type = "button";
-    b.dataset.source = s;
+  // ---- Layout: the stage fills the page; tools, numbers, change bar and key float over it.
+  const stage = el("section", "tree-stage");
+  stage.setAttribute("aria-label", "Passive tree");
+  const panesBox = el("div", "tree-panes");
+  const message = el("div", "tree-message");
+  message.hidden = true;
+
+  // Tools (top left): which tree, search, the other tree's passives, own window.
+  const tools = el("div", "tree-tools");
+  const viewSwitch = el("div", "seg tree-view-seg");
+  viewSwitch.setAttribute("role", "radiogroup");
+  viewSwitch.setAttribute("aria-label", "Which tree");
+  const viewChar = button("seg-btn", "Your tree");
+  const viewGuide = button("seg-btn", "Guide's tree");
+  const viewCompare = button("seg-btn");
+  viewCompare.append(svg("columns", "icon"), el("span", "lbl", "Side by side"));
+  viewCompare.setAttribute("aria-label", "Side by side");
+  for (const [b, v] of [[viewChar, "character"], [viewGuide, "guide"], [viewCompare, "compare"]]) {
+    b.dataset.view = v;
     b.setAttribute("role", "radio");
-    sourceSwitch.append(b);
+    viewSwitch.append(b);
   }
-  const compareBtn = el("button", "btn tree-compare");
-  compareBtn.type = "button";
-  compareBtn.append(svg("columns", "icon"), el("span", "", "Compare side by side"));
-  compareBtn.setAttribute("aria-pressed", "false");
   const searchWrap = el("label", "tree-search");
   searchWrap.append(svg("search", "icon"));
   const search = el("input");
   search.type = "search";
-  search.placeholder = "Find passives (e.g. life, Resolute Technique)";
-  search.setAttribute("aria-label", "Find passives");
+  search.placeholder = "Find passives, e.g. life";
+  search.setAttribute("aria-label", "Find passives, e.g. life or Resolute Technique");
   const searchCount = el("span", "tree-search-count");
+  searchCount.setAttribute("aria-live", "polite");
   searchWrap.append(search, searchCount);
-  const windowBtn = el("button", "btn square tree-window");
-  windowBtn.type = "button";
+  const otherWrap = el("label", "check tree-other");
+  const otherBox = el("input");
+  otherBox.type = "checkbox";
+  const otherText = el("span", "", "Show the guide's passives");
+  otherWrap.append(otherBox, otherText);
+  const windowBtn = button("btn square tree-window");
   windowBtn.title = "Open the tree in its own window";
   windowBtn.setAttribute("aria-label", "Open the tree in its own window");
   windowBtn.append(svg("window", "icon"));
   windowBtn.hidden = standalone;
-  // The guide's set (loadout): the same choice as on Home, so the tree can step through a guide's stages.
-  const setWrap = el("label", "tree-set");
-  const setSelect = el("select");
-  setWrap.title = "The guide's set. The same choice as on Home: the overlay compares items against it too.";
-  setWrap.append(el("span", "tree-set-label", "Set"), setSelect);
-  setWrap.hidden = true;
-  bar.append(title, sourceSwitch, setWrap, compareBtn, searchWrap, windowBtn);
+  tools.append(viewSwitch, searchWrap, otherWrap, windowBtn);
 
-  const body = el("div", "tree-body");
-  const stage = el("div", "tree-stage");
-  const side = el("aside", "tree-side");
-  side.setAttribute("aria-live", "polite");
-  body.append(stage, side);
-  const message = el("div", "tree-message");
-  stage.append(message);
-  root.append(bar, body);
+  // Numbers card (top right): points, PoB's numbers, weapon sets. Folds to its title on small windows.
+  const hud = el("aside", "tree-hud");
+  hud.setAttribute("aria-label", "Your numbers");
+  const hudHead = el("div", "hud-head");
+  const hudTitle = el("h2", "", "Your numbers");
+  const hudInfo = el("span", "hud-info");
+  const hudFold = button("btn ghost hud-fold");
+  hudFold.append(svg("chevron", "icon sm"));
+  hudHead.append(hudTitle, hudInfo, hudFold);
+  const hudBody = el("div", "hud-body");
+  hud.append(hudHead, hudBody);
+  hud.hidden = true;
+
+  // Bottom centre: a notice when PoB refused a click, and the change bar while there are test changes.
+  const bottom = el("div", "tree-bottom");
+  const noticeBox = el("p", "tree-notice");
+  noticeBox.setAttribute("role", "alert");
+  noticeBox.hidden = true;
+  const changeBar = el("div", "tree-changes");
+  changeBar.setAttribute("role", "status");
+  changeBar.setAttribute("aria-label", "Your test changes");
+  changeBar.hidden = true;
+  bottom.append(noticeBox, changeBar);
+
+  // Bottom left: the colour key (a popover) and one line of mouse help.
+  const corner = el("div", "tree-corner");
+  const keyWrap = el("span", "has-tip tree-key");
+  const keyBtn = button("btn sm tree-key-btn");
+  keyBtn.setAttribute("aria-label", "Key: what the colours on the tree mean");
+  for (const c of ["str", "dex", "int", "alloc"]) keyBtn.append(el("span", `sw ${c}`));
+  keyBtn.append(el("span", "", "Key"));
+  const keyTip = el("span", "tip up tree-key-tip");
+  keyTip.setAttribute("role", "tooltip");
+  keyTip.id = `tree-key-${Math.random().toString(36).slice(2, 8)}`;
+  keyBtn.setAttribute("aria-describedby", keyTip.id);
+  keyWrap.append(keyBtn, keyTip);
+  const hint = el("p", "tree-hint");
+  const hintMain = el("span", "");
+  hintMain.append(el("strong", "", "Click a passive"), " to try it");
+  const hintMore = el("span", "hint-more");
+  for (const [i, t] of ["drag to move", "scroll to zoom"].entries()) hintMore.append(el("span", "sep", "·"), t, ...(i === 1 ? [el("span", "sep", "·"), el("span", "kbd", "0"), " fits"] : []));
+  hint.append(glyph(MOUSE, "icon sm"), hintMain, hintMore);
+  corner.append(keyWrap, hint);
+
+  stage.append(panesBox, message, tools, hud, bottom, corner);
+  root.append(stage);
 
   // ---- State
   let sources = {};
@@ -271,8 +357,6 @@ export function mountTree(root, api, { standalone = false } = {}) {
   let editing;
   let panes = [];
   const camera = { x: 0, y: 0, scale: 0.05, fitted: false };
-  /** Set when the set picker changes the guide build: keep the view where it is, to compare the stages. */
-  let keepCamera = false;
   let loading = false;
   /** PoB has loaded a tree once (later loads say "Loading", not "Starting"). */
   let started = false;
@@ -284,23 +368,38 @@ export function mountTree(root, api, { standalone = false } = {}) {
   let showOther = false;
   /** PoE2: where clicks allocate (0 normal points, 1-3 weapon set I-III); the numbers are for that weapon set too. */
   let allocSet = 0;
+  /** The numbers card: folded by the player (true / false), or undefined to fold on small windows only. */
+  let hudFolded;
+  /** The numbers card shows every number even where it's compact. */
+  let hudAll = false;
 
   // ---- Panes (one canvas each; they share the camera so they pan and zoom together)
   function makePane(src, editable) {
     const d = data[src];
     const wrap = el("div", "tree-pane");
-    const head = el("div", "tree-pane-head");
-    const name = el("span", "tree-pane-name", src === "guide" ? "Guide" : "Your character");
-    const sub = el("span", "tree-pane-sub", d?.label ?? "");
-    head.append(name, sub);
-    if (mode === "compare") head.append(el("span", `tree-pane-tag ${editable ? "on" : ""}`, editable ? "Click to try changes" : "View only"));
     const canvas = el("canvas", "tree-canvas");
     canvas.tabIndex = 0;
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", `${src === "guide" ? "The guide's" : "Your character's"} passive tree. Drag to move, scroll to zoom${editable ? ", click a passive to allocate or remove it" : ""}.`);
+    canvas.setAttribute("aria-label", `${src === "guide" ? "The guide's" : "Your character's"} passive tree. Drag to move, scroll to zoom, 0 fits${editable ? ", click a passive to allocate or remove it" : ""}.`);
     const tip = el("div", "tree-tip");
     tip.hidden = true;
-    wrap.append(head, canvas, tip);
+    wrap.append(canvas, tip);
+    // Side by side: which tree is which, and which one takes clicks.
+    if (mode === "compare") {
+      const tag = el("div", `tree-pane-tag${editable ? " on" : ""}`);
+      tag.append(el("b", "", src === "guide" ? "Guide's tree" : "Your tree"));
+      if (editable) tag.append(el("span", "", "Click to try changes"));
+      else {
+        const b = button("btn ghost tree-pane-edit", "Try changes here");
+        b.addEventListener("click", () => {
+          if (busy || loading) return;
+          source = src;
+          void show();
+        });
+        tag.append(el("span", "", "View only"), b);
+      }
+      wrap.append(tag);
+    }
     const nodes = d?.nodes ?? [];
     const graph = graphOf(nodes);
     const pane = { src, editable, wrap, canvas, tip, ctx: canvas.getContext("2d"), nodes, byId: graph.byId, graph, w: 0, h: 0, hover: undefined, preview: undefined, dirty: true };
@@ -313,6 +412,12 @@ export function mountTree(root, api, { standalone = false } = {}) {
   const setsOf = (src) => {
     const m = new Map();
     for (const [k, ids] of Object.entries(data[src]?.current?.weaponSets ?? {})) for (const id of ids) m.set(id, Number(k));
+    return m;
+  };
+  /** PoE2: the attribute picked for each allocated "+5 to any Attribute" passive (id -> str / dex / int). */
+  const attrsOf = (src) => {
+    const m = new Map();
+    for (const [k, ids] of Object.entries(data[src]?.current?.attributes ?? {})) if (ATTR_NAME[k]) for (const id of ids) m.set(id, k);
     return m;
   };
   /** The build loaded for editing can put passives into weapon sets (PoE2's PoB). */
@@ -331,8 +436,8 @@ export function mountTree(root, api, { standalone = false } = {}) {
     } else if (data[source]) {
       panes = [makePane(source, editing === source)];
     }
-    stage.classList.toggle("split", panes.length > 1);
-    for (const p of panes) stage.append(p.wrap);
+    panesBox.classList.toggle("split", panes.length > 1);
+    for (const p of panes) panesBox.append(p.wrap);
     resize();
     if (!camera.fitted) fit();
     redraw();
@@ -367,9 +472,13 @@ export function mountTree(root, api, { standalone = false } = {}) {
     }
     if (p.w < 20 || p.h < 20) return; // not laid out yet (fitted on the next resize)
     const pad = 600;
-    camera.x = (minX + maxX) / 2;
+    // One tree: fit it into the room the numbers card (top right) and the tools (top, bottom) leave.
+    const card = panes.length === 1 && !hud.hidden && !hud.classList.contains("folded") ? hud.offsetWidth + 24 : 0;
+    const w = Math.max(200, p.w - card);
+    const h = Math.max(200, p.h - 100);
+    camera.scale = clampScale(Math.min(w / (maxX - minX + pad * 2), h / (maxY - minY + pad * 2)));
+    camera.x = (minX + maxX) / 2 + card / 2 / camera.scale;
     camera.y = (minY + maxY) / 2;
-    camera.scale = clampScale(Math.min(p.w / (maxX - minX + pad * 2), p.h / (maxY - minY + pad * 2)));
     camera.fitted = true;
     redraw();
   }
@@ -431,6 +540,8 @@ export function mountTree(root, api, { standalone = false } = {}) {
     const alloc = allocOf(p.src);
     const base = baseOf(p.src);
     const sets = setsOf(p.src);
+    const picked = attrsOf(p.src);
+    const attrOf = (id) => picked.get(id) ?? graph.fixedAttr.get(id);
     // Previews (the way to the hovered passive) take the colour of the set clicks allocate into.
     const pathColor = p.editable && allocSet ? LIT[`set${allocSet}`].core : COLORS.path;
     const pathFrame = p.editable && allocSet ? LIT[`set${allocSet}`].rim : COLORS.pathFrame;
@@ -484,7 +595,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
       }
     }
 
-    // Links, sorted by what they are, then drawn in layers: a dark rail under all, gold (green if new) with a glow on top.
+    // Links, sorted by what they are, then drawn in layers: a dark rail under all, gold (white if new) with a glow on top.
     const buckets = { none: [], removed: [], alloc: [], added: [], path: [], dep: [], set1: [], set2: [], set3: [] };
     for (const n of p.nodes) {
       if (isPicture(n) || n.t === "M") continue;
@@ -553,7 +664,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     stroke([buckets.added], lw * 0.75, LIT.added.core);
     for (const k of ["set1", "set2", "set3"]) stroke([buckets[k]], lw * 0.75, LIT[k].core);
     stroke([buckets.path], lw * 0.6, pathColor);
-    stroke([buckets.dep], lw * 0.75, COLORS.removed);
+    stroke([buckets.dep], lw * 0.75, COLORS.removed, [lw * 1.6, lw * 1.2]);
     ctx.setLineDash([]);
 
     // Passives.
@@ -566,7 +677,11 @@ export function mountTree(root, api, { standalone = false } = {}) {
       const st = state(n.id);
       const lit = st === "alloc" || st === "added";
       const set = lit ? (sets.get(n.id) ?? 0) : 0;
-      const pal = set ? LIT[`set${set}`] : st === "added" ? LIT.added : LIT.alloc;
+      // A small attribute passive shows its attribute's colour once allocated; its ring keeps the
+      // weapon set's colour, or white when you added it.
+      const attr = lit && t === "n" ? attrOf(n.id) : undefined;
+      const status = set ? LIT[`set${set}`] : st === "added" ? LIT.added : LIT.alloc;
+      const pal = attr ? LIT[attr] : status;
       const preview = pathSet.has(n.id) ? "path" : depSet.has(n.id) ? "dep" : undefined;
       const big = t === "N" || t === "K";
       if (t === "C") {
@@ -634,14 +749,16 @@ export function mountTree(root, api, { standalone = false } = {}) {
           shape();
           ctx.clip();
           const ir = r * (t === "n" ? 1.15 : 1);
+          // Attribute passives keep their colour readable: the icon only shades the coloured face.
+          if (attr) ctx.globalAlpha = 0.3;
           ctx.drawImage(lit ? a.img : greyed(a, preview === "path" ? "near" : "dim"), x - ir, y - ir, ir * 2, ir * 2);
           ctx.restore();
         }
         // Frame: one ring; notables two, keystones a heavier pair; jewel sockets a cut diamond.
         shape();
-        ctx.lineWidth = Math.max(1, (t === "K" ? 8 : t === "N" ? 6 : 4) * s);
-        ctx.strokeStyle = preview === "dep" || st === "removed" ? COLORS.removed : preview === "path" ? pathFrame : lit ? pal.rim : t === "J" ? COLORS.jewelEdge : big ? COLORS.notableEdge : COLORS.nodeEdge;
-        ctx.setLineDash(st === "removed" && !preview ? [Math.max(2, 6 * s), Math.max(2, 4 * s)] : []);
+        ctx.lineWidth = Math.max(1, (t === "K" ? 8 : t === "N" ? 6 : attr && status !== LIT.alloc ? 6 : 4) * s);
+        ctx.strokeStyle = preview === "dep" || st === "removed" ? COLORS.removed : preview === "path" ? pathFrame : lit ? (attr && status !== LIT.alloc ? status.core : pal.rim) : t === "J" ? COLORS.jewelEdge : big ? COLORS.notableEdge : COLORS.nodeEdge;
+        ctx.setLineDash(st === "removed" || preview === "dep" ? [Math.max(2, 6 * s), Math.max(2, 4 * s)] : []);
         ctx.stroke();
         ctx.setLineDash([]);
         if (big && r > 5) {
@@ -663,7 +780,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
           ctx.stroke();
         }
       }
-      // The other tree's passives (comparison, or "show the other tree"): a blue ring when only it has them.
+      // The other tree's passives (side by side, or "show the guide's passives"): an amber ring when only it has them.
       if (other && other.has(n.id) && !alloc.has(n.id)) {
         ctx.beginPath();
         ctx.arc(x, y, r + Math.max(2.5, (big ? 18 : 9) * s), 0, TAU);
@@ -819,18 +936,25 @@ export function mountTree(root, api, { standalone = false } = {}) {
     }
     const alloc = allocOf(p.src).has(n.id);
     const inSet = alloc ? (setsOf(p.src).get(n.id) ?? 0) : 0;
+    // PoE2's attribute passives: the attribute picked for it, once allocated.
+    const picked = n.attr && alloc ? attrsOf(p.src).get(n.id) : undefined;
     p.tip.replaceChildren();
     const head = el("div", "tree-tip-head");
-    head.append(el("span", "tree-tip-name", n.n || TYPE_NAME[n.t]), el("span", `tree-tip-type${inSet ? ` set${inSet}` : ""}`, `${TYPE_NAME[n.t] ?? "Passive"}${alloc ? (inSet ? ` · weapon set ${SET_NAME[inSet]}` : " · allocated") : ""}`));
+    const typeText = `${TYPE_NAME[n.t] ?? "Passive"}${alloc ? (inSet ? ` · weapon set ${SET_NAME[inSet]}` : " · allocated") : ""}`;
+    head.append(el("span", "tree-tip-name", n.attr ? (picked ? ATTR_NAME[picked] : "Attribute") : n.n || TYPE_NAME[n.t]), el("span", `tree-tip-type${inSet ? ` set${inSet}` : ""}`, typeText));
     p.tip.append(head);
     const lines = el("ul", "tree-tip-stats");
-    for (const line of n.s ?? []) lines.append(el("li", "", line));
+    for (let line of n.s ?? []) {
+      // The tree data may carry the attribute picked when the build was loaded: show the current choice.
+      if (n.attr) line = line.replace(/to (any Attribute|Strength|Dexterity|Intelligence)$/, `to ${picked ? ATTR_NAME[picked] : "any Attribute"}`);
+      lines.append(el("li", "", line));
+    }
     if (lines.childElementCount) p.tip.append(lines);
     const other = mode === "compare" || showOther ? data[otherOf(p.src)] : undefined;
     if (other && allocOf(otherOf(p.src)).has(n.id) !== alloc) p.tip.append(el("p", "tree-tip-other", allocOf(otherOf(p.src)).has(n.id) ? `${otherOf(p.src) === "guide" ? "The guide" : "Your character"} has this passive.` : `${otherOf(p.src) === "guide" ? "The guide" : "Your character"} doesn't have this passive.`));
     const impact = el("div", "tree-tip-impact");
     if (p.editable && n.t !== "C" && n.t !== "A") {
-      impact.textContent = "Calculating…";
+      impact.append(el("p", "tree-tip-note", "Calculating…"));
       const seq = ++hoverSeq;
       hoverTimer = setTimeout(async () => {
         let r;
@@ -870,19 +994,15 @@ export function mountTree(root, api, { standalone = false } = {}) {
       wrap.append(el("p", "tree-tip-when", title));
       if (!ch.length) wrap.append(el("p", "tree-tip-note", "No change to the numbers shown here."));
       else {
-        const ul = el("ul", "tree-deltas");
-        for (const c of ch.slice(0, 8)) {
-          const li = el("li", c.good ? "up" : "down");
-          li.append(el("span", "", c.label), el("b", "", c.text));
-          ul.append(li);
-        }
-        wrap.append(ul);
+        const list = el("p", "deltas");
+        for (const c of ch.slice(0, 8)) list.append(delta(c));
+        wrap.append(list);
       }
       box.append(wrap);
     };
-    if (r.node) block(r.alloc ? "Removing it:" : "Allocating it:", r.node);
-    if (r.path && r.pathLength > 1) block(r.alloc ? `Removing it and the ${r.pathLength - 1} that depend on it:` : `With the ${r.pathLength - 1} passives on the way:`, r.path);
-    if (n.t !== "M") box.append(el("p", "tree-tip-hint", r.alloc ? "Click to remove." : allocSet ? `Click to allocate to weapon set ${SET_NAME[allocSet]}.` : "Click to allocate."));
+    if (r.node) block(r.alloc ? "Removing it" : "Allocating it", r.node);
+    if (r.path && r.pathLength > 1) block(r.alloc ? `With the ${r.pathLength - 1} that depend on it` : `With the ${r.pathLength - 1} passives on the way`, r.path);
+    if (n.t !== "M") box.append(el("p", "tree-tip-hint", r.alloc ? "Click to remove" : allocSet ? `Click to allocate to weapon set ${SET_NAME[allocSet]}` : "Click to allocate"));
   }
 
   let lastTipAt = { x: 0, y: 0 };
@@ -892,9 +1012,17 @@ export function mountTree(root, api, { standalone = false } = {}) {
     const th = p.tip.offsetHeight;
     let x = lastTipAt.x + 18;
     let y = lastTipAt.y + 18;
-    if (x + tw > p.w - 8) x = lastTipAt.x - tw - 18;
     if (y + th > p.h - 8) y = Math.max(8, p.h - th - 8);
-    p.tip.style.transform = `translate(${Math.max(8, x)}px, ${y + p.canvas.offsetTop}px)`;
+    // Opens leftwards at the pane's edge, and before it would run under the numbers card.
+    let right = p.w - 8;
+    if (!hud.hidden) {
+      const hr = hud.getBoundingClientRect();
+      const pr = p.wrap.getBoundingClientRect();
+      const left = hr.left - pr.left;
+      if (left > 0 && left < p.w && y < hr.bottom - pr.top && y + th > hr.top - pr.top) right = Math.min(right, left - 8);
+    }
+    if (x + tw > right) x = lastTipAt.x - tw - 18;
+    p.tip.style.transform = `translate(${Math.max(8, x)}px, ${y}px)`;
   }
 
   // ---- Editing (only the build PoB has loaded)
@@ -912,7 +1040,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     } finally {
       busy = false;
       root.classList.remove("busy");
-      renderSide();
+      renderInfo();
       if (p.hover === n) {
         p.hover = undefined;
         setHover(p, n);
@@ -931,7 +1059,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
   api.onChanged?.((spec) => {
     if (!spec?.ok || !editing) return;
     applySpec(spec);
-    renderSide();
+    renderInfo();
   });
 
   async function reset() {
@@ -943,116 +1071,99 @@ export function mountTree(root, api, { standalone = false } = {}) {
       notice = "";
     } finally {
       busy = false;
-      renderSide();
+      renderInfo();
     }
   }
 
-  // ---- Side panel: points, the numbers and what the edits changed
-  function renderSide() {
-    side.replaceChildren();
+  // ---- Numbers card, change bar and key
+  function renderInfo() {
+    renderHud();
+    renderChanges();
+    renderKey();
+  }
+
+  /** "Your numbers": points, PoB's numbers (▲/▼ where your test changed them), weapon sets, a comparison. */
+  function renderHud() {
     const d = data[editing];
+    hud.hidden = !d;
     if (!d) return;
     const cur = d.current ?? {};
-    const head = el("div", "tree-side-head");
-    head.append(el("h3", "", editing === "guide" ? "Guide build" : "Your character"));
-    const cls = [cur.className, cur.ascendancy].filter((x) => x && x !== "None").join(" · ");
-    head.append(el("p", "hint", [d.label, cls].filter(Boolean).join(" · ")));
+    const base = d.base?.stats;
+    hudTitle.textContent = editing === "guide" ? "Guide's numbers" : "Your numbers";
+    hud.setAttribute("aria-label", hudTitle.textContent);
+    // What the numbers are: one tip instead of a paragraph.
+    const shownSet = cur.weaponSetsOn ? allocSet || cur.activeWeaponSet : 0;
+    const about = [
+      el("strong", "", "Path of Building's numbers"),
+      ` for ${editing === "guide" ? "the guide build" : "your character"} with the tree as it is now.`,
+      ...(shownSet ? [` They are for weapon set ${SET_NAME[shownSet] ?? shownSet}, with its weapons.`] : []),
+      ...(cur.mainSkill ? [" DPS is for ", el("strong", "", cur.mainSkill), "."] : []),
+    ];
+    hudInfo.replaceChildren(infoTip("About these numbers", about, { side: "right" }));
+
+    hudBody.replaceChildren();
     const pts = cur.points ?? {};
     const normal = pts.weaponSets ? pts.normal : pts.used;
-    if (normal !== undefined) head.append(el("p", "tree-points", `${normal} passive points${pts.ascendancy ? ` · ${pts.ascendancy} ascendancy` : ""}${cur.mainSkill ? ` · DPS for ${cur.mainSkill}` : ""}`));
-    side.append(head);
-    if (notice) side.append(el("p", "status bad", notice));
-    if (cur.weaponSetsOn) side.append(weaponSetBlock(cur));
-
-    const edited = changes(d.base?.stats, cur.stats);
-    const base = baseOf(editing);
-    const now = allocOf(editing);
-    const added = [...now].filter((id) => !base.has(id)).length;
-    const removed = [...base].filter((id) => !now.has(id)).length;
-    const changesBox = el("section", "tree-block");
-    const ch = el("div", "tree-block-head");
-    ch.append(el("h4", "", "Your changes"));
-    if (added || removed) {
-      const resetBtn = el("button", "btn ghost", "Reset");
-      resetBtn.type = "button";
-      resetBtn.addEventListener("click", () => void reset());
-      ch.append(resetBtn);
+    if (normal !== undefined) {
+      const line = el("p", "hud-pts", `${normal} passive points`);
+      if (pts.ascendancy) line.append(el("span", "sep", "·"), `${pts.ascendancy} ascendancy`);
+      hudBody.append(line);
     }
-    changesBox.append(ch);
-    if (!added && !removed) changesBox.append(el("p", "hint", "Click passives on the tree to try changes. Path of Building recalculates, and what changed shows here. Nothing is saved to your build."));
-    else {
-      changesBox.append(el("p", "tree-counts", `${added ? `+${added} allocated` : ""}${added && removed ? " · " : ""}${removed ? `−${removed} removed` : ""}`));
-      changesBox.append(deltaList(edited, "No change to the numbers shown here."));
-    }
-    side.append(changesBox);
-
-    // A comparison: the other tree's numbers, and the edited build with the other tree.
-    if (mode === "compare" && data[otherOf(editing)]) {
-      const o = otherOf(editing);
-      const box = el("section", "tree-block");
-      box.append(el("h4", "", editing === "character" ? "With the guide's tree" : "With your character's tree"));
-      const other = allocOf(o);
-      const only = [...other].filter((id) => !now.has(id)).length;
-      const mine = [...now].filter((id) => !other.has(id)).length;
-      box.append(el("p", "tree-counts", `${only} passives only in ${o === "guide" ? "the guide" : "your character"}'s tree · ${mine} only in this one`));
-      const clsOther = data[o].current?.className ?? data[o].base?.className;
-      if (whatIf?.pending) box.append(el("p", "hint", "Calculating…"));
-      else if (whatIf?.ok) {
-        box.append(el("p", "hint", `If ${editing === "character" ? "your character" : "the guide build"} had ${o === "guide" ? "the guide's" : "your character's"} passives (same gear and skills):`));
-        box.append(deltaList(changes(whatIf.base, whatIf.stats), "About the same."));
-      } else if (whatIf?.error) box.append(el("p", "status bad", whatIf.error));
-      if (clsOther && cur.className && clsOther !== cur.className) box.append(el("p", "hint", `Different classes (${cur.className} and ${clsOther}): passives the other class can't use, like its ascendancy, are left out.`));
-      side.append(box);
-    }
-
-    // The numbers as they are now.
-    const all = el("section", "tree-block");
-    all.append(el("h4", "", "Numbers now"));
-    const dl = el("dl", "tree-stats");
-    for (const row of ROWS) {
-      const k = rowKey(row, cur.stats, d.base?.stats);
+    const moved = new Map(changes(base, cur.stats).map((c) => [c.label, c]));
+    const cell = (row, label) => {
+      const k = rowKey(row, cur.stats, base);
       const v = k ? cur.stats?.[k] : undefined;
-      if (v === undefined || (v === 0 && (!row.unit || row.hideZero))) continue;
-      dl.append(el("dt", "", row.label), el("dd", "", `${formatNum(v)}${row.unit ?? ""}`));
-    }
-    all.append(dl);
-    side.append(all);
-
-    const legend = el("section", "tree-block tree-legend");
-    legend.append(el("h4", "", "Key"));
-    const ul = el("ul");
-    const item = (cls, text) => {
-      const li = el("li");
-      li.append(el("span", `swatch ${cls}`), el("span", "", text));
-      ul.append(li);
+      if (v === undefined || (v === 0 && (!row.unit || row.hideZero))) return undefined;
+      const c = moved.get(row.label);
+      const wrap = el("div", `hr${c ? " chg" : ""}`);
+      const dt = el("dt");
+      if (row.attr) dt.append(el("span", `sw sm ${row.attr}`));
+      if (label) {
+        const ab = el("abbr", "", label);
+        ab.title = row.label;
+        dt.append(ab);
+      } else dt.append(row.label);
+      const dd = el("dd", "", `${formatNum(v)}${row.unit ?? ""}`);
+      if (c) {
+        const m = el("span", `d ${c.good ? "up" : "down"}`);
+        m.append(tri(c.good));
+        m.setAttribute("role", "img");
+        m.setAttribute("aria-label", `${c.good ? "up" : "down"} ${c.text} with your test`);
+        m.title = `${c.text} with your test`;
+        dd.append(m);
+      }
+      wrap.append(dt, dd);
+      return wrap;
     };
-    item("alloc", "Allocated");
-    const anySets = [...panes.map((x) => x.src), editing].some((src) => src && setsOf(src).size);
-    if (setsOn() || anySets) {
-      item("set1", "Weapon set I");
-      item("set2", "Weapon set II");
-      if ([...panes.map((x) => x.src), editing].some((src) => src && [...setsOf(src).values()].includes(3))) item("set3", "Weapon set III");
-    }
-    item("added", "Added by you");
-    item("removed", "Removed by you");
-    if (editing) item("path", "On the way to the passive you point at");
-    if (mode === "compare" || showOther) item("other", `Only in ${otherOf(editing) === "guide" ? "the guide's" : "your character's"} tree`);
-    legend.append(ul);
-    if (mode === "single" && sources[otherOf(source)]) {
-      const lab = el("label", "check");
-      const cb = el("input");
-      cb.type = "checkbox";
-      cb.checked = showOther;
-      cb.addEventListener("change", () => void setShowOther(cb.checked));
-      lab.append(cb, el("span", "", `Show ${otherOf(source) === "guide" ? "the guide's" : "my character's"} passives`));
-      legend.append(lab);
-    }
-    legend.append(el("p", "hint", "Drag to move · scroll to zoom · 0 to fit"));
-    side.append(legend);
+    const grid = (cls, rows, label) => {
+      const dl = el("dl", cls);
+      if (label) dl.setAttribute("aria-label", label);
+      for (const row of rows) {
+        const c = cell(row, row.group === "res" ? row.short : undefined);
+        if (c) dl.append(c);
+      }
+      if (dl.childElementCount) hudBody.append(dl);
+    };
+    grid("hud-grid", ROWS.filter((r) => !r.group));
+    grid("hud-res", ROWS.filter((r) => r.group === "res"), "Resistances");
+    grid("hud-attr", ROWS.filter((r) => r.group === "attr"), "Attributes");
+    // Where the card is compact, the less used numbers wait behind this.
+    const all = button("btn ghost hud-all", hudAll ? "Fewer numbers" : "All numbers");
+    all.setAttribute("aria-expanded", String(hudAll));
+    all.addEventListener("click", () => {
+      hudAll = !hudAll;
+      hud.classList.toggle("all", hudAll);
+      renderHud();
+    });
+    hudBody.append(all);
+    hud.classList.toggle("all", hudAll);
+    if (cur.weaponSetsOn) hudBody.append(weaponSetBlock(cur));
+    if (mode === "compare" && data[otherOf(editing)]) hudBody.append(compareBlock(cur));
+    applyFold();
   }
 
   /**
-   * PoE2's weapon set passives: points per set, and where clicks allocate. Like the game, a weapon
+   * PoE2's weapon set passives: where clicks allocate, with each set's points. Like the game, a weapon
    * set point buys a passive in each set, and a set's passives only work while that set is in use,
    * so the numbers follow the set picked here (its weapons too).
    */
@@ -1060,41 +1171,191 @@ export function mountTree(root, api, { standalone = false } = {}) {
     const pts = cur.points ?? {};
     const used = pts.weaponSets ?? [0, 0, 0];
     const count = Math.max(pts.weaponSetCount ?? 2, used[2] > 0 ? 3 : 2);
-    const box = el("section", "tree-block tree-wsets");
-    box.append(el("h4", "", "Weapon set passives"));
-    const counts = el("p", "tree-wset-counts");
-    for (let i = 1; i <= count; i++) {
-      const c = el("span", `tree-wset-count set${i}`);
-      c.append(el("b", "", SET_NAME[i]), el("span", "", ` ${used[i - 1] ?? 0}${pts.weaponSetMax !== undefined ? ` / ${pts.weaponSetMax}` : ""}`));
-      if (pts.weaponSetMax !== undefined && (used[i - 1] ?? 0) > pts.weaponSetMax) c.classList.add("over");
-      counts.append(c);
-    }
-    box.append(counts);
-    const seg = el("div", "seg small fill tree-wset-seg");
+    const box = el("section", "hud-sets");
+    const head = el("div", "hud-sets-k");
+    const shown = cur.activeWeaponSet;
+    head.append(
+      el("span", "eyebrow", "Clicks allocate to"),
+      infoTip(
+        "About weapon set passives",
+        [
+          el("strong", "", "Weapon set passives"),
+          " only work while that weapon set is in use. Each weapon set point buys a passive in every set. Keystones, jewel sockets and ascendancy passives always use normal points.",
+          ` The numbers follow the set you pick here${shown && !allocSet ? ` (now weapon set ${SET_NAME[shown] ?? shown})` : ""}.`,
+        ],
+        { side: "right" },
+      ),
+    );
+    const seg = el("div", "seg fill hud-wset");
     seg.setAttribute("role", "radiogroup");
     seg.setAttribute("aria-label", "Clicks allocate to");
     for (let i = 0; i <= count; i++) {
-      const b = el("button", `seg-btn${i ? ` set${i}` : ""}`, i ? `Set ${SET_NAME[i]}` : "Main tree");
-      b.type = "button";
+      const b = button(`seg-btn${i ? ` set${i}` : ""}`);
+      if (i) {
+        const n = used[i - 1] ?? 0;
+        const over = pts.weaponSetMax !== undefined && n > pts.weaponSetMax;
+        b.append(el("span", `mk set${i}`), SET_NAME[i]);
+        const cnt = el("span", `cnt${over ? " over" : ""}`, `${n}${pts.weaponSetMax !== undefined ? `/${pts.weaponSetMax}` : ""}`);
+        if (over) cnt.prepend(svg("warn", "icon sm"));
+        b.append(cnt);
+        b.setAttribute("aria-label", `Weapon set ${SET_NAME[i]}: ${n}${pts.weaponSetMax !== undefined ? ` of ${pts.weaponSetMax}` : ""} points${over ? ", more than the build has" : ""}`);
+        b.title = `Clicks allocate passives to weapon set ${SET_NAME[i]}. The numbers are for weapon set ${SET_NAME[i]}, with its weapons.`;
+      } else {
+        b.textContent = "Main tree";
+        b.title = "Clicks allocate passives with normal points.";
+      }
       b.setAttribute("role", "radio");
       b.setAttribute("aria-checked", String(i === allocSet));
       b.disabled = busy;
-      b.title = i ? `Clicks allocate passives to weapon set ${SET_NAME[i]}. The numbers are for weapon set ${SET_NAME[i]}, with its weapons.` : "Clicks allocate passives with normal points.";
       b.addEventListener("click", () => void setAllocSet(i));
       seg.append(b);
     }
-    box.append(el("p", "tree-wset-label", "Clicks allocate to"), seg);
-    const shown = cur.activeWeaponSet;
-    box.append(
-      el(
-        "p",
-        "hint",
-        allocSet
-          ? `Weapon set ${SET_NAME[allocSet]} passives work only while you use weapon set ${SET_NAME[allocSet]}. The numbers are for that set, with its weapons.`
-          : `Each weapon set point buys a passive in every set. Keystones, jewel sockets and ascendancy passives always use normal points.${shown ? ` Numbers are for weapon set ${SET_NAME[shown] ?? shown}.` : ""}`,
+    box.append(head, seg);
+    return box;
+  }
+
+  /** Side by side: how the trees differ, and the edited build with the other tree's passives. */
+  function compareBlock(cur) {
+    const o = otherOf(editing);
+    const box = el("section", "hud-compare");
+    const head = el("div", "hud-sets-k");
+    head.append(el("span", "eyebrow", o === "guide" ? "With the guide's passives" : "With your passives"));
+    const clsOther = data[o].current?.className ?? data[o].base?.className;
+    head.append(
+      infoTip(
+        "About this comparison",
+        [
+          `${editing === "character" ? "Your character" : "The guide build"} with ${o === "guide" ? "the guide's" : "your character's"} passives instead, same gear and skills.`,
+          ...(clsOther && cur.className && clsOther !== cur.className ? [` Different classes (${cur.className} and ${clsOther}): passives the other class can't use, like its ascendancy, are left out.`] : []),
+        ],
+        { side: "right" },
       ),
     );
+    box.append(head);
+    const now = allocOf(editing);
+    const other = allocOf(o);
+    const only = [...other].filter((id) => !now.has(id)).length;
+    const mine = [...now].filter((id) => !other.has(id)).length;
+    const counts = el("p", "hud-cmp-counts");
+    counts.append(el("span", "sw sm other"), `${only} only in ${o === "guide" ? "the guide's" : "your"} tree`, el("span", "sep", "·"), `${mine} only in this one`);
+    box.append(counts);
+    if (whatIf?.pending) box.append(el("p", "hud-note", "Calculating…"));
+    else if (whatIf?.ok) {
+      const ch = changes(whatIf.base, whatIf.stats);
+      if (!ch.length) box.append(el("p", "hud-note", "About the same."));
+      else {
+        const list = el("p", "deltas");
+        for (const c of ch) list.append(delta(c));
+        box.append(list);
+      }
+    } else if (whatIf?.error) box.append(el("p", "hud-note bad", whatIf.error));
     return box;
+  }
+
+  /**
+   * The card's body scrolls only when it must: a scrolling panel would clip the info tips inside it.
+   */
+  function fitHud() {
+    hudBody.classList.remove("scroll-panel");
+    const needs = !hud.hidden && !hud.classList.contains("folded") && hudBody.scrollHeight > hudBody.clientHeight + 1;
+    hudBody.classList.toggle("scroll-panel", needs);
+    if (needs) watchScroll(hudBody);
+  }
+
+  /** The numbers card folds to its title: when the player folds it, or by default on small windows. */
+  function applyFold() {
+    const small = stage.clientWidth < 860 || stage.clientHeight < 440;
+    const folded = hudFolded ?? small;
+    hud.classList.toggle("folded", folded);
+    hudFold.setAttribute("aria-expanded", String(!folded));
+    hudFold.setAttribute("aria-label", folded ? "Show the numbers" : "Hide the numbers");
+    hudFold.title = folded ? "Show the numbers" : "Hide the numbers";
+    fitHud();
+  }
+  hudFold.addEventListener("click", () => {
+    hudFolded = !hud.classList.contains("folded");
+    applyFold();
+  });
+  hudHead.addEventListener("click", (e) => {
+    // A folded card opens from anywhere on its title.
+    if (hud.classList.contains("folded") && !e.target.closest(".has-tip, .hud-fold")) {
+      hudFolded = false;
+      applyFold();
+    }
+  });
+
+  /** The change bar: only while there are test changes. Count, the main number changes, Reset. */
+  function renderChanges() {
+    noticeBox.hidden = !notice;
+    noticeBox.replaceChildren();
+    if (notice) noticeBox.append(svg("warn", "icon sm"), el("span", "", notice));
+    const d = data[editing];
+    const base = baseOf(editing);
+    const now = allocOf(editing);
+    const added = [...now].filter((id) => !base.has(id)).length;
+    const removed = [...base].filter((id) => !now.has(id)).length;
+    changeBar.hidden = !d || (!added && !removed);
+    changeBar.replaceChildren();
+    if (changeBar.hidden) return;
+    const counts = [added ? `+${added}` : "", removed ? `−${removed}` : ""].filter(Boolean).join(" ");
+    const n = el("b", "cb-n", `${counts} passive${added + removed === 1 ? "" : "s"}`);
+    n.setAttribute("aria-label", [added ? `${added} added` : "", removed ? `${removed} removed` : ""].filter(Boolean).join(", "));
+    changeBar.append(el("span", "cb-k", "Your test"), n, el("span", "cb-div"));
+    const edited = changes(d.base?.stats, d.current?.stats);
+    const list = el("span", "deltas cb-deltas");
+    if (!edited.length) list.append(el("span", "cb-none", "No change to the numbers"));
+    for (const c of edited.slice(0, 3)) list.append(delta(c));
+    changeBar.append(list);
+    if (edited.length > 3) {
+      // Every change, in a tip (the bar keeps the main ones).
+      const full = el("span", "deltas col");
+      for (const c of edited) full.append(delta(c));
+      const more = el("span", "has-tip cb-more-wrap");
+      const mb = button("btn ghost cb-more", `+${edited.length - 3} more`);
+      const tip = el("span", "tip up", full);
+      tip.setAttribute("role", "tooltip");
+      tip.id = `tree-more-${Math.random().toString(36).slice(2, 8)}`;
+      mb.setAttribute("aria-describedby", tip.id);
+      more.append(mb, tip);
+      changeBar.append(more);
+    }
+    const resetBtn = button("btn sm cb-reset");
+    resetBtn.append(svg("undo", "icon sm"), el("span", "", "Reset"));
+    resetBtn.disabled = busy;
+    resetBtn.addEventListener("click", () => void reset());
+    changeBar.append(
+      resetBtn,
+      infoTip("About test changes", ["Click passives on the tree to try changes. ", el("strong", "", "Path of Building"), " recalculates, and the difference shows here. Reset puts the tree back as it was loaded. ", el("strong", "", "Nothing is saved to your build.")], { side: "right", up: true }),
+    );
+  }
+
+  /** The colour key: attribute colours first, then what the other colours mean (only those this view can show). */
+  function renderKey() {
+    keyTip.replaceChildren();
+    const ul = el("ul", "key");
+    const item = (cls, text) => {
+      const li = el("li");
+      li.append(el("span", `sw ${cls}`), el("span", "", text));
+      ul.append(li);
+    };
+    item("str", "Strength passive");
+    item("dex", "Dexterity passive");
+    item("int", "Intelligence passive");
+    ul.append(el("li", "key-sub", "Other passives"));
+    item("alloc", "Allocated");
+    const srcs = [...panes.map((x) => x.src), editing].filter(Boolean);
+    if (setsOn() || srcs.some((src) => setsOf(src).size)) {
+      item("set1", "Weapon set I");
+      item("set2", "Weapon set II");
+      if (srcs.some((src) => [...setsOf(src).values()].includes(3)) || (data[editing]?.current?.points?.weaponSetCount ?? 2) > 2) item("set3", "Weapon set III");
+    }
+    item("added", "Added by you");
+    item("removed", "Removed by you");
+    if (editing) item("path", "On the way to the passive you point at");
+    if (mode === "compare" || showOther) item("other", `Only in ${otherOf(editing) === "guide" ? "the guide's" : "your"} tree`);
+    item("jewel", "Jewel socket");
+    if (searchHits.size) item("search", "Matches your search");
+    keyTip.append(ul);
   }
 
   /** Where clicks allocate; PoB then calculates with that weapon set (0: the build's own). */
@@ -1102,7 +1363,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     if (busy || set === allocSet) return;
     allocSet = set;
     busy = true;
-    renderSide();
+    renderInfo();
     try {
       const r = await api.weaponSet?.(set);
       if (r?.ok) applySpec(r);
@@ -1115,30 +1376,19 @@ export function mountTree(root, api, { standalone = false } = {}) {
         setHover(p, n);
       }
       redraw();
-      renderSide();
+      renderInfo();
     }
-  }
-
-  function deltaList(list, empty) {
-    if (!list.length) return el("p", "hint", empty);
-    const ul = el("ul", "tree-deltas");
-    for (const c of list) {
-      const li = el("li", c.good ? "up" : "down");
-      li.append(el("span", "", c.label), el("b", "", c.text));
-      ul.append(li);
-    }
-    return ul;
   }
 
   async function runWhatIf() {
     const o = otherOf(editing);
     if (!data[o]) return;
     whatIf = { pending: true };
-    renderSide();
+    renderHud();
     const sets = Object.fromEntries([...setsOf(o)].map(([id, set]) => [String(id), set]));
     const r = await api.whatIf([...allocOf(o)], Object.keys(sets).length ? sets : undefined);
     whatIf = r?.ok ? r : { ok: false, error: r?.error ?? "Couldn't calculate." };
-    renderSide();
+    renderHud();
   }
 
   // ---- Loading
@@ -1148,6 +1398,10 @@ export function mountTree(root, api, { standalone = false } = {}) {
     message.className = `tree-message ${kind}`;
     message.textContent = text;
     message.hidden = false;
+    hud.hidden = true;
+    changeBar.hidden = true;
+    noticeBox.hidden = true;
+    corner.hidden = true;
   }
 
   async function load(src) {
@@ -1162,14 +1416,13 @@ export function mountTree(root, api, { standalone = false } = {}) {
     whatIf = undefined;
     notice = "";
     allocSet = 0; // PoB loads each build with its own weapon set
-    renderControls();
-    if (!sources.pob) return showMessage("Path of Building is still being set up. The tree shows once it's ready.");
-    if (!sources.guide && !sources.character) return showMessage("Import a guide or add your character on the Home tab first.");
+    if (!sources.pob) return (renderControls(), showMessage("Path of Building is still being set up. The tree shows once it's ready."));
+    if (!sources.guide && !sources.character) return (renderControls(), showMessage(standalone ? "Pick a guide or your character in the main window first." : "Pick a guide or your character at the top of the window first."));
     if (!sources[source]) source = sources.character ? "character" : "guide";
+    if (mode === "compare" && !(sources.guide && sources.character)) mode = "single";
     loading = true;
     renderControls();
     showMessage(started || sources.warm ? "Loading the tree…" : "Starting Path of Building… The first time takes a few seconds.", "loading");
-    side.replaceChildren();
     try {
       if (mode === "compare") {
         // The side that gets edited is loaded last (PoB keeps one build loaded for editing).
@@ -1187,11 +1440,13 @@ export function mountTree(root, api, { standalone = false } = {}) {
       return showMessage(err instanceof Error ? err.message : String(err), "bad");
     } finally {
       loading = false;
-      renderSets();
+      renderControls();
     }
     started = true;
+    corner.hidden = false;
+    renderHud(); // before the first fit, which leaves room for the card
     layoutPanes();
-    renderSide();
+    renderInfo();
     if (mode === "compare") void runWhatIf();
   }
 
@@ -1200,70 +1455,49 @@ export function mountTree(root, api, { standalone = false } = {}) {
     if (on && !data[otherOf(source)]) await show();
     else {
       redraw();
-      renderSide();
+      renderInfo();
     }
   }
 
   function renderControls() {
-    for (const b of [srcGuide, srcChar]) {
-      const s = b.dataset.source;
-      b.disabled = !sources[s] || mode === "compare";
-      b.setAttribute("aria-checked", String(s === source));
-      b.title = !sources[s] ? (s === "guide" ? "Import a guide first" : "Add your character first") : sources[s].label;
+    const view = mode === "compare" ? "compare" : source;
+    for (const b of [viewChar, viewGuide, viewCompare]) {
+      const v = b.dataset.view;
+      const ok = v === "compare" ? !!(sources.guide && sources.character) : !!sources[v];
+      b.disabled = !ok || loading;
+      b.setAttribute("aria-checked", String(v === view));
+      b.title = ok ? (v === "compare" ? "Both trees side by side" : (sources[v]?.label ?? "")) : v === "guide" ? "Pick a guide first" : v === "character" ? "Pick your character first" : "Needs a guide and your character";
     }
-    compareBtn.disabled = !(sources.guide && sources.character);
-    compareBtn.title = compareBtn.disabled ? "Needs a guide and your character" : "";
-    compareBtn.setAttribute("aria-pressed", String(mode === "compare"));
-    compareBtn.classList.toggle("on", mode === "compare");
-    renderSets();
+    const other = otherOf(source);
+    otherWrap.hidden = mode === "compare" || !sources[other];
+    otherText.textContent = other === "guide" ? "Show the guide's passives" : "Show your passives";
+    otherBox.checked = showOther;
+    otherBox.disabled = loading;
   }
 
-  const levels = (l) => (l.levelRange ? `Lv ${l.levelRange.min}${l.levelRange.max ? `–${l.levelRange.max}` : "+"}` : "");
-  function renderSets() {
-    const gs = sources.guideSets;
-    const show = !!(sources.guide && gs && (gs.loadouts.length > 1 || !gs.selected) && (source === "guide" || mode === "compare"));
-    setWrap.hidden = !show;
-    if (!show) return;
-    setSelect.replaceChildren();
-    if (!gs.selected) {
-      // Sets picked one by one on Home: shown, but only named sets can be picked here.
-      const o = el("option", "", `${gs.current} (picked on Home)`);
-      o.value = "";
-      o.disabled = true;
-      o.selected = true;
-      setSelect.append(o);
-    }
-    for (const l of gs.loadouts) {
-      const o = el("option", "", [l.label, levels(l)].filter(Boolean).join(" · "));
-      o.value = l.key;
-      o.selected = l.key === gs.selected;
-      setSelect.append(o);
-    }
-    setSelect.disabled = loading || busy;
-  }
-
-  setSelect.addEventListener("change", async () => {
-    const key = setSelect.value;
-    if (!key || key === sources.guideSets?.selected) return;
-    keepCamera = camera.fitted;
-    setSelect.disabled = true;
-    const r = await api.selectSet(key);
-    if (!r?.ok) keepCamera = false;
-    await activate();
-  });
-
-  for (const b of [srcGuide, srcChar]) {
+  for (const b of [viewChar, viewGuide, viewCompare]) {
     b.addEventListener("click", () => {
-      if (b.disabled || b.dataset.source === source) return;
-      source = b.dataset.source;
-      camera.fitted = false;
+      const v = b.dataset.view;
+      if (b.disabled || v === (mode === "compare" ? "compare" : source)) return;
+      if (v === "compare") mode = "compare";
+      else {
+        // Back to one tree: the side that was being edited, or the one picked.
+        mode = "single";
+        if (source !== v) camera.fitted = false;
+        source = v;
+      }
       void show();
     });
   }
-  compareBtn.addEventListener("click", () => {
-    mode = mode === "compare" ? "single" : "compare";
-    void show();
+  // Arrow keys move along the switch, as in any radio group.
+  viewSwitch.addEventListener("keydown", (e) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    const list = [viewChar, viewGuide, viewCompare].filter((b) => !b.disabled);
+    const i = list.indexOf(document.activeElement);
+    const next = list[(i + (e.key === "ArrowRight" ? 1 : list.length - 1)) % list.length];
+    if (next) (next.focus(), next.click(), e.preventDefault());
   });
+  otherBox.addEventListener("change", () => void setShowOther(otherBox.checked));
   windowBtn.addEventListener("click", () => void api.openWindow());
   let searchTimer;
   search.addEventListener("input", () => {
@@ -1274,14 +1508,16 @@ export function mountTree(root, api, { standalone = false } = {}) {
       if (q.length >= 2) {
         for (const p of panes) for (const n of p.nodes) if (!isPicture(n) && ((n.n ?? "").toLowerCase().includes(q) || (n.s ?? []).some((l) => l.toLowerCase().includes(q)))) searchHits.add(n.id);
       }
-      searchCount.textContent = q.length >= 2 ? `${searchHits.size}` : "";
+      searchCount.textContent = q.length >= 2 ? `${searchHits.size} found` : "";
       redraw();
+      renderKey();
     }, 120);
   });
   new ResizeObserver(() => {
     resize();
     if (!camera.fitted) fit();
     redraw();
+    if (!hud.hidden) applyFold();
   }).observe(stage);
 
   /** Shows the tree (loads it the first time, and again when the guide, its set or the character changed). */
@@ -1289,13 +1525,14 @@ export function mountTree(root, api, { standalone = false } = {}) {
     const next = (await api.sources()) ?? {};
     const key = (x) => JSON.stringify([x.guide?.hash, x.character?.hash, x.pob]);
     const changed = !activated || key(next) !== key(sources);
+    // The same character, a new guide loadout: keep the view where it is, to compare the stages.
+    const keepView = activated && camera.fitted && next.character?.hash === sources.character?.hash && next.guide && sources.guide;
     sources = next;
     if (changed) {
       activated = true;
       for (const k of Object.keys(data)) delete data[k];
       editing = undefined;
-      if (!keepCamera) camera.fitted = false;
-      keepCamera = false;
+      if (!keepView) camera.fitted = false;
       await show();
     } else {
       renderControls();

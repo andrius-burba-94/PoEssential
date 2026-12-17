@@ -1,131 +1,219 @@
 /* Passive tree view (tree.js): the main window's "Passive tree" tab and the tree's own window.
-   A dark stage with one or two canvases, a PoE-plate side panel with PoB's numbers. */
-.tree-app { --tree-side: clamp(280px, 24vw, 360px); position: relative; min-height: 0; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+   The tree fills the page; the tools, the numbers card, the change bar and the key float over it.
+   Colours: small attribute passives take PoB's attribute colours (Strength #E05030, Dexterity
+   #70FF70, Intelligence #7070FF), so weapon sets are turquoise / pink / lemon, "added by you" bright
+   white, "removed" a dashed grey ring and "only in the other tree" amber. */
+.tree-app { position: relative; min-height: 0; height: 100%; container: tree / size; }
+.tree-app [hidden] { display: none !important; }
 
-/* Shared bits the standalone window needs too (the tab already has them from settings.css). */
+/* Shared bits the standalone window needs too (the tab already has some from settings.css). */
 .tree-app .seg { display: inline-flex; padding: 2px; gap: 2px; background: #0b0907; border: 1px solid #3d3427; box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7); }
-.tree-app .seg-btn { height: 32px; padding: 0 14px; background: transparent; border: 1px solid transparent; color: var(--note); font: inherit; font-size: 15px; cursor: pointer; white-space: nowrap; }
+.tree-app .seg.fill { display: flex; }
+.tree-app .seg.fill .seg-btn { flex: 1; }
+.tree-app .seg-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; background: transparent; border: 1px solid transparent; color: var(--note); font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
 .tree-app .seg-btn:hover:not(:disabled) { color: var(--text); }
 .tree-app .seg-btn[aria-checked="true"] { background: linear-gradient(180deg, #3d2f1b, #241b10); border-color: #a88d4a; color: #f6e7c1; box-shadow: inset 0 1px 0 rgb(255 225 170 / 0.12); }
 .tree-app .seg-btn:disabled { opacity: 0.45; cursor: default; }
 .tree-app .seg-btn:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
-.tree-app .hint { margin: 0; font-size: 14px; color: var(--dim); line-height: 1.45; }
-.tree-app .status { margin: 0; font-size: 14px; line-height: 1.45; }
-.tree-app .status.bad { color: var(--bad); }
-.tree-app .check { display: flex; align-items: center; gap: 10px; min-height: 30px; font-size: 14px; color: var(--text); cursor: pointer; }
+.tree-app .seg-btn .icon { width: 14px; height: 14px; }
+.tree-app .check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--note); cursor: pointer; white-space: nowrap; }
 .tree-app .check input { width: 16px; height: 16px; margin: 0; accent-color: var(--chrome); cursor: pointer; }
+.tree-app .btn.sm { height: 28px; padding: 0 10px; font-size: 14px; gap: 6px; }
+.tree-app .eyebrow { font-family: var(--display); font-weight: 500; font-size: 13px; letter-spacing: 0.05em; color: var(--dim); }
+.tree-app .sep { color: var(--dim); margin: 0 6px; }
 
-/* Top bar: title, which tree, compare, search, own window. */
-.tree-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
-.tree-title { display: flex; align-items: center; gap: 8px; margin-right: 6px; }
-.tree-title h2 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 24px; color: var(--chrome); letter-spacing: 0.02em; text-shadow: 0 1px 0 #000; white-space: nowrap; }
-.tree-title-icon { width: 20px; height: 20px; color: var(--frame-hi); }
-.tree-set { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.tree-set[hidden] { display: none; }
-.tree-set-label { font-size: 14px; color: var(--note); }
-.tree-set select { height: 36px; width: clamp(150px, 15vw, 240px); font-size: 15px; }
-.tree-compare.on { --edge: #a88d4a; --face-1: #3d2f1b; --face-2: #241b10; color: #f6e7c1; }
-.tree-search { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; min-width: 150px; max-width: 420px; height: 36px; padding: 0 10px; background: #0b0907; border: 1px solid #3d3427; box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7); color: var(--dim); }
-.tree-search:focus-within { border-color: var(--frame-hi); }
-.tree-search .icon { width: 15px; height: 15px; flex: none; }
-.tree-search input { flex: 1; min-width: 0; height: 100%; background: transparent; border: 0; outline: none; color: var(--text); font: inherit; font-size: 15px; }
-.tree-search input::placeholder { color: #6f6758; }
-.tree-search-count { font-size: 13px; color: var(--chrome); font-variant-numeric: tabular-nums; }
-.tree-window { margin-left: auto; }
+/* Number changes: an arrow and a signed number, never colour alone. */
+.tree-app .d { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.tree-app .d .tri { width: 12px; height: 12px; stroke-width: 2.4; }
+.tree-app .d.up { color: var(--ok); }
+.tree-app .d.down { color: var(--bad); }
+.tree-app .deltas { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; font-size: 14px; }
+.tree-app .deltas.col { flex-direction: column; flex-wrap: nowrap; }
 
-/* Stage (canvases) and side panel. */
-.tree-body { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--tree-side); gap: 10px; }
-.tree-stage { position: relative; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.tree-stage.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.tree-pane { position: relative; min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); border: 1px solid #3a3023; background: #0a0907; box-shadow: inset 0 0 0 1px #000, 0 10px 24px -12px rgb(0 0 0 / 0.8); overflow: hidden; }
-.tree-pane-head { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 7px 12px; background: linear-gradient(180deg, rgb(201 171 108 / 0.09), rgb(201 171 108 / 0.01)); border-bottom: 1px solid #2b251c; }
-.tree-pane-name { font-family: var(--display); font-weight: 700; font-size: 16px; color: var(--chrome); white-space: nowrap; }
-.tree-pane-sub { min-width: 0; font-size: 13px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tree-pane-tag { margin-left: auto; padding: 1px 8px; font-size: 12px; color: var(--dim); border: 1px solid #2b251c; white-space: nowrap; }
-.tree-pane-tag.on { color: #bff5dc; border-color: rgb(95 214 165 / 0.45); }
-.tree-canvas { display: block; width: 100%; height: 100%; min-height: 0; cursor: grab; outline: none; touch-action: none; }
+/* Colour swatches (key, attributes, weapon sets). */
+.tree-app .sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.tree-app .sw.alloc { background: #c9ab6c; box-shadow: 0 0 0 1.5px #f2d38c; }
+.tree-app .sw.added { background: #fbf7ee; box-shadow: 0 0 0 1.5px #ffffff; }
+.tree-app .sw.removed { background: #17130e; border: 1.5px dashed #c2b9a8; }
+.tree-app .sw.path { background: #2a2215; box-shadow: 0 0 0 1.5px #f6e7c1; }
+.tree-app .sw.other { background: transparent; box-shadow: 0 0 0 2px #f2a83b; }
+.tree-app .sw.search { background: transparent; box-shadow: 0 0 0 1.5px #ffffff; }
+.tree-app .sw.jewel { border-radius: 0; width: 10px; height: 10px; margin: 0 1px; transform: rotate(45deg); background: #17150f; box-shadow: 0 0 0 1.5px #8c8578; }
+.tree-app .sw.set1 { background: #3fd6c8; box-shadow: 0 0 0 1.5px #c9f6f1; }
+.tree-app .sw.set2 { background: #ff8fcf; box-shadow: 0 0 0 1.5px #ffd9ee; }
+.tree-app .sw.set3 { background: #f5f07a; box-shadow: 0 0 0 1.5px #fffbd0; }
+.tree-app .sw.str { background: #e05030; box-shadow: 0 0 0 1.5px #ffc4b4; }
+.tree-app .sw.dex { background: #70ff70; box-shadow: 0 0 0 1.5px #d4ffd4; }
+.tree-app .sw.int { background: #7070ff; box-shadow: 0 0 0 1.5px #d6d6ff; }
+.tree-app .sw.sm { width: 9px; height: 9px; margin-right: 6px; }
+
+/* ---- The stage: the tree fills it ---------------------------------------------------------- */
+.tree-stage { --hud-w: 290px; position: relative; height: 100%; overflow: hidden; background: radial-gradient(ellipse 60% 55% at 50% 50%, rgb(60 46 28 / 0.28), transparent 75%), #0a0907; border: 1px solid #4b3e2a; box-shadow: 0 0 0 1px #000, inset 0 0 24px rgb(0 0 0 / 0.55); }
+.tree-panes { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.tree-panes.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.tree-pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.tree-pane + .tree-pane { border-left: 1px solid #4b3e2a; box-shadow: -1px 0 0 #000; }
+.tree-canvas { display: block; width: 100%; height: 100%; cursor: grab; outline: none; touch-action: none; }
 .tree-canvas.dragging { cursor: grabbing; }
 .tree-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--select-line); }
 .tree-app.busy .tree-canvas { cursor: progress; }
-.tree-message { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 12%; text-align: center; font-family: var(--display); font-size: 18px; color: var(--note); border: 1px solid #2b251c; background: radial-gradient(ellipse at 50% 45%, #15110c, #080706 75%); }
-.tree-message[hidden] { display: none; }
+/* Side by side: which tree is which, and which takes clicks. */
+.tree-pane-tag { position: absolute; z-index: 3; left: 12px; top: 60px; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 4px 0 10px; font-size: 13.5px; color: var(--note); background: rgb(11 9 7 / 0.88); border: 1px solid #2b251c; white-space: nowrap; }
+.tree-pane-tag b { font-family: var(--display); font-weight: 700; font-size: 14.5px; color: var(--chrome); letter-spacing: 0.02em; }
+.tree-pane-tag.on { padding-right: 10px; border-color: #5a4a30; }
+.tree-pane-tag.on span { color: var(--text); }
+.tree-pane-tag .btn.ghost { height: 26px; font-size: 13.5px; }
+.tree-message { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; align-content: center; padding: 0 12%; text-align: center; font-family: var(--display); font-size: 18px; color: var(--note); }
 .tree-message.bad { color: var(--bad); }
 .tree-message.loading::after { content: ""; display: block; width: 26px; height: 26px; margin: 14px auto 0; border: 2px solid #3a3023; border-top-color: var(--chrome); border-radius: 50%; animation: tree-spin 0.9s linear infinite; }
 @keyframes tree-spin { to { transform: rotate(360deg); } }
 
-/* Hover tooltip, PoE-style: dark plate, gold name, blue mod text. */
-.tree-tip { position: absolute; left: 0; top: 0; z-index: 2; width: max-content; max-width: 340px; padding: 9px 12px 10px; background: rgb(8 7 5 / 0.96); border: 1px solid #6b5a3a; box-shadow: 0 0 0 1px #000, 0 12px 28px -8px rgb(0 0 0 / 0.9); pointer-events: none; font-size: 14px; }
-.tree-tip[hidden] { display: none; }
-.tree-tip-head { display: flex; flex-direction: column; gap: 1px; padding-bottom: 6px; border-bottom: 1px solid #2b251c; }
-.tree-tip-name { font-family: var(--display); font-weight: 700; font-size: 16px; color: #f6e7c1; }
-.tree-tip-type { font-size: 12px; color: var(--dim); }
-.tree-tip-stats { margin: 6px 0 0; padding: 0; list-style: none; color: #8fb2e6; line-height: 1.35; }
-.tree-tip-other { margin: 6px 0 0; color: #8fb2e6; font-style: italic; }
+/* ---- Tools, floating top left: which tree, search, the other tree's passives, own window ---- */
+.tree-tools { position: absolute; z-index: 10; top: 12px; left: 12px; right: calc(var(--hud-w) + 24px); display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tree-tools .seg { flex: none; background: rgb(11 9 7 / 0.92); }
+.tree-search { position: relative; display: flex; align-items: center; flex: 0 1 300px; min-width: 130px; height: 36px; background: rgb(11 9 7 / 0.92); border: 1px solid #3d3427; box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7); color: var(--dim); }
+.tree-search:hover { border-color: var(--frame); }
+.tree-search:focus-within { border-color: var(--select-line); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(201 171 108 / 0.35); }
+.tree-search .icon { position: absolute; left: 10px; width: 15px; height: 15px; }
+.tree-search input { flex: 1; min-width: 0; height: 100%; padding: 0 8px 0 32px; background: transparent; border: 0; box-shadow: none; outline: none; color: var(--text); font: inherit; font-size: 15px; }
+.tree-search input:hover, .tree-search input:focus-visible { border: 0; box-shadow: none; }
+.tree-search-count { flex: none; padding-right: 10px; font-size: 13px; color: var(--note); white-space: nowrap; }
+.tree-search-count:empty { display: none; }
+.tree-tools .check { flex: none; height: 36px; padding: 0 10px; background: rgb(11 9 7 / 0.86); border: 1px solid #3d3427; }
+.tree-tools .check:hover { color: var(--text); }
+.tree-window { margin-left: auto; }
+
+/* ---- Numbers card, floating top right ------------------------------------------------------- */
+.tree-hud { position: absolute; z-index: 10; top: 12px; right: 12px; width: var(--hud-w); max-height: calc(100% - 130px); display: flex; flex-direction: column; background: rgb(14 12 9 / 0.94); border: 1px solid #4b3e2a; box-shadow: 0 0 0 1px #000, 0 14px 30px rgb(0 0 0 / 0.6); transition: width 0.2s ease; }
+.hud-head { display: flex; align-items: center; gap: 8px; flex: none; height: 40px; padding: 0 4px 0 14px; border-bottom: 1px solid #3a2f20; background: linear-gradient(180deg, rgb(201 171 108 / 0.09), rgb(201 171 108 / 0.01)); }
+.hud-head h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-family: var(--display); font-weight: 700; font-size: 16px; color: var(--chrome); letter-spacing: 0.03em; white-space: nowrap; }
+.hud-head h2::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); background: var(--frame-hi); }
+.hud-info { display: inline-flex; }
+.hud-fold { margin-left: auto; width: 30px; padding: 0; justify-content: center; color: var(--note); }
+.hud-fold .icon { transform: rotate(-90deg); transition: transform 0.2s ease; }
+.tree-hud.folded .hud-fold .icon { transform: rotate(90deg); }
+.tree-hud.folded { width: auto; }
+.tree-hud.folded .hud-head { border-bottom: 0; cursor: pointer; }
+.tree-hud.folded .hud-body { display: none; }
+.hud-body { min-height: 0; padding: 8px 14px 12px; }
+.hud-pts { margin: 0 0 8px; font-size: 13.5px; color: var(--note); }
+.tree-hud dl { margin: 0; }
+.hud-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+.tree-hud .hr { display: flex; flex-direction: column; min-width: 0; }
+.tree-hud dt { display: flex; align-items: center; font-size: 13px; color: var(--dim); white-space: nowrap; }
+.tree-hud dt abbr { text-decoration: none; }
+.tree-hud dd { margin: 0; display: flex; align-items: baseline; gap: 5px; font-size: 17px; color: var(--text); white-space: nowrap; }
+.tree-hud .chg dd { color: #fff3dc; }
+.tree-hud dd .d { align-self: center; }
+.hud-res { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 10px !important; padding-top: 8px; border-top: 1px solid #2b251c; }
+.hud-res .hr { align-items: center; }
+.hud-res dd { font-size: 16px; }
+.hud-attr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; margin-top: 8px !important; padding-top: 8px; border-top: 1px solid #2b251c; }
+.hud-all { display: none; height: 26px; margin-top: 6px; padding: 0; font-size: 14px; }
+.hud-sets, .hud-compare { margin-top: 10px; padding-top: 8px; border-top: 1px solid #2b251c; }
+.hud-sets-k { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.tree-app .hud-wset .seg-btn { gap: 0; padding: 0 6px; font-size: 13.5px; }
+.hud-wset .mk { display: inline-block; width: 7px; height: 7px; margin-right: 6px; transform: rotate(45deg); }
+.hud-wset .mk.set1 { background: #3fd6c8; }
+.hud-wset .mk.set2 { background: #ff8fcf; }
+.hud-wset .mk.set3 { background: #f5f07a; }
+.hud-wset .cnt { display: inline-flex; align-items: center; gap: 2px; margin-left: 5px; font-size: 12.5px; color: var(--dim); }
+.hud-wset [aria-checked="true"] .cnt { color: var(--note); }
+.hud-wset .cnt.over { color: var(--bad); }
+.hud-wset .cnt .icon { width: 11px; height: 11px; }
+.tree-app .hud-wset .seg-btn.set1[aria-checked="true"] { background: linear-gradient(180deg, #123a37, #0a2120); border-color: #3fd6c8; color: #c9f6f1; }
+.tree-app .hud-wset .seg-btn.set2[aria-checked="true"] { background: linear-gradient(180deg, #3d1830, #22101b); border-color: #ff8fcf; color: #ffd9ee; }
+.tree-app .hud-wset .seg-btn.set3[aria-checked="true"] { background: linear-gradient(180deg, #38361a, #1f1e0e); border-color: #f5f07a; color: #fffbd0; }
+.hud-cmp-counts { display: flex; align-items: center; flex-wrap: wrap; margin: 0 0 4px; font-size: 13.5px; color: var(--note); }
+.hud-cmp-counts .sw { margin-right: 7px; }
+.hud-note { margin: 0; font-size: 13.5px; color: var(--dim); }
+.hud-note.bad { color: var(--bad); }
+
+/* ---- Bottom centre: a refused click, and the change bar while you test ---------------------- */
+.tree-bottom { position: absolute; z-index: 12; left: 50%; bottom: 58px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: calc(100% - 24px); pointer-events: none; }
+.tree-bottom > * { pointer-events: auto; }
+.tree-notice { display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 12px; max-width: 560px; font-size: 14px; color: #ffd9cf; background: rgb(28 14 10 / 0.95); border: 1px solid #7a3a2a; box-shadow: 0 0 0 1px #000, 0 10px 24px rgb(0 0 0 / 0.6); }
+.tree-notice .icon { color: var(--bad); }
+.tree-changes { position: relative; display: flex; align-items: center; gap: 12px; height: 46px; max-width: 100%; padding: 0 10px 0 16px; background: rgb(20 16 11 / 0.96); border: 1px solid var(--frame); box-shadow: 0 0 0 1px #000, 0 12px 28px rgb(0 0 0 / 0.7); white-space: nowrap; animation: tree-rise 0.2s ease-out; }
+.tree-changes::before { content: ""; position: absolute; left: -5px; top: 50%; width: 9px; height: 9px; margin-top: -5px; transform: rotate(45deg); background: var(--frame-hi); }
+.cb-k { font-family: var(--display); font-size: 13px; letter-spacing: 0.05em; color: var(--dim); }
+.cb-n { font-weight: 500; color: var(--text); }
+.cb-div { width: 1px; align-self: stretch; margin: 10px 0; background: #3d3427; }
+.tree-app .cb-deltas { flex-wrap: nowrap; min-width: 0; overflow: hidden; }
+.cb-none { color: var(--dim); }
+.cb-more { height: 28px; padding: 0 2px; font-size: 13.5px; }
+.cb-more-wrap .tip { min-width: 200px; }
+@keyframes tree-rise { from { opacity: 0; transform: translateY(6px); } }
+
+/* ---- Bottom left: the colour key (popover) and one line of mouse help ----------------------- */
+.tree-corner { position: absolute; z-index: 11; left: 12px; bottom: 12px; display: flex; align-items: center; gap: 14px; max-width: calc(100% - 24px); }
+.tree-key-btn .sw { width: 9px; height: 9px; margin-right: -3px; }
+.tree-key-btn > span:last-child { margin-left: 4px; }
+.tree-key-tip { width: 290px; }
+.tree-app .key { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.tree-app .key li { display: flex; align-items: center; gap: 9px; font-size: 14px; color: var(--note); }
+.tree-app .key .key-sub { margin-top: 4px; font-family: var(--display); font-size: 12.5px; letter-spacing: 0.05em; color: var(--dim); }
+.tree-hint { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 5px 10px; min-width: 0; overflow: hidden; font-size: 13.5px; color: var(--note); background: rgb(11 9 7 / 0.82); border: 1px solid #2b251c; white-space: nowrap; }
+.tree-hint strong { color: var(--text); font-weight: 500; }
+.tree-hint .icon { color: var(--chrome); }
+
+/* ---- Hover tooltip, PoE-style: gold name band, blue mod text, what PoB says it changes ------ */
+.tree-tip { position: absolute; left: 0; top: 0; z-index: 20; width: max-content; max-width: 330px; background: rgb(13 11 8 / 0.97); border: 1px solid var(--frame); box-shadow: 0 0 0 1px #000, 0 16px 34px rgb(0 0 0 / 0.75); pointer-events: none; font-size: 14px; }
+.tree-tip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 12px 7px; background: linear-gradient(180deg, rgb(201 171 108 / 0.16), rgb(201 171 108 / 0.03)); border-bottom: 1px solid #3a2f20; }
+.tree-tip-name { font-family: var(--display); font-weight: 700; font-size: 17px; color: #f3dfae; letter-spacing: 0.02em; }
+.tree-tip-type { font-size: 13px; color: var(--note); white-space: nowrap; }
+.tree-tip-type.set1 { color: #8be8df; }
+.tree-tip-type.set2 { color: #ffb3de; }
+.tree-tip-type.set3 { color: #f5f07a; }
+.tree-tip-stats { margin: 0; padding: 8px 12px; list-style: none; color: #a9a9ff; line-height: 1.35; }
+.tree-tip-other { margin: 0; padding: 0 12px 8px; color: #f2c27a; font-style: italic; }
 .tree-tip-impact:empty { display: none; }
-.tree-tip-impact { margin-top: 8px; padding-top: 6px; border-top: 1px solid #2b251c; color: var(--note); }
-.tree-tip-block + .tree-tip-block { margin-top: 6px; }
+.tree-tip-impact > .tree-tip-note { padding: 6px 12px 8px; border-top: 1px solid #241f17; }
+.tree-tip-block { padding: 6px 12px; border-top: 1px solid #241f17; }
 .tree-tip-when { margin: 0 0 2px; font-size: 13px; color: var(--dim); }
 .tree-tip-note { margin: 0; font-size: 13px; color: var(--dim); }
-.tree-tip-hint { margin: 6px 0 0; font-size: 12px; color: var(--chrome); }
+.tree-tip-hint { margin: 0; padding: 6px 12px 8px; border-top: 1px solid #2b251c; color: var(--chrome); font-size: 13.5px; }
 
-/* Side panel. */
-.tree-side { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; background: linear-gradient(180deg, rgb(26 22 17 / 0.95), rgb(11 10 8 / 0.96) 60%); border: 1px solid #4b3e2a; box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgb(255 222 160 / 0.05); }
-.tree-side:empty { display: none; }
-.tree-side-head h3 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 19px; color: var(--chrome); }
-.tree-points { margin: 4px 0 0; font-size: 14px; color: var(--note); }
-.tree-block { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid #2b251c; }
-.tree-block-head { display: flex; align-items: center; justify-content: space-between; }
-.tree-block h4 { margin: 0; font-family: var(--display); font-weight: 500; font-size: 15px; letter-spacing: 0.04em; color: var(--chrome); }
-.tree-block .btn.ghost { height: 26px; font-size: 14px; }
-.tree-counts { margin: 0; font-size: 14px; color: var(--text); }
-.tree-deltas { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
-.tree-deltas li { display: flex; justify-content: space-between; gap: 12px; }
-.tree-deltas li span { color: var(--note); }
-.tree-deltas li b { font-weight: 500; font-variant-numeric: tabular-nums; }
-.tree-deltas li.up b { color: var(--ok); }
-.tree-deltas li.down b { color: var(--bad); }
-.tree-stats { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; margin: 0; font-size: 14px; }
-.tree-stats dt { color: var(--note); }
-.tree-stats dd { margin: 0; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
-.tree-legend ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--note); }
-.tree-legend li { display: flex; align-items: center; gap: 8px; }
-.swatch { width: 12px; height: 12px; border-radius: 50%; flex: none; }
-.swatch.alloc { background: #c9ab6c; box-shadow: 0 0 0 1.5px #f2d38c; }
-.swatch.added { background: #5fd6a5; box-shadow: 0 0 0 1.5px #bff5dc; }
-.swatch.removed { background: #17130e; box-shadow: 0 0 0 1.5px #ec7b62; }
-.swatch.path { background: #2a2215; box-shadow: 0 0 0 1.5px #f6e7c1; }
-.swatch.other { background: transparent; box-shadow: 0 0 0 2px #8fb2e6; }
-
-@media (max-width: 1100px) {
-  .tree-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  .tree-side { max-height: 40vh; }
+/* ---- Bigger and smaller trees (the stage's own size, so both windows follow it) ------------- */
+@container tree (min-width: 1650px) { .tree-stage { --hud-w: 330px; } }
+@container tree (max-width: 1280px) { .hint-more { display: none; } }
+@container tree (max-width: 1100px) {
+  .tree-stage { --hud-w: 250px; }
+  .tree-app .tree-view-seg .lbl { display: none; }
+  .cb-deltas .d:nth-child(n + 2) { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .tree-message.loading::after { animation: none; } }
+/* Compact card: the main numbers, resistances and weapon sets; the rest behind "All numbers". */
+@container tree (max-width: 1100px) or (max-height: 600px) {
+  .tree-hud:not(.all) .hud-grid .hr:nth-child(n + 5), .tree-hud:not(.all) .hud-attr { display: none; }
+  .hud-all { display: inline-flex; }
+  .tree-pane-tag { top: 56px; }
+}
+@container tree (max-height: 560px) {
+  .tree-bottom { bottom: 52px; }
+  .tree-hud { max-height: calc(100% - 24px); }
+}
+@container tree (max-width: 860px) {
+  .tree-tools { right: 12px; gap: 8px; }
+  .tree-tools .check { padding: 0 8px; }
+  .tree-search { flex-basis: 220px; }
+  /* The card moves to the bottom right corner and opens upwards. */
+  .tree-hud { top: auto; bottom: 12px; max-height: calc(100% - 72px); }
+  .tree-hud:not(.folded) { width: min(var(--hud-w), calc(100% - 24px)); }
+  .tree-hud.folded .hud-fold .icon { transform: rotate(-90deg); }
+  .tree-hud:not(.folded) .hud-fold .icon { transform: rotate(90deg); }
+  .cb-k { display: none; }
+  .tree-corner { max-width: calc(100% - 210px); }
+  .tree-pane-tag > span { display: none; }
+}
+@container tree (max-width: 700px) { .tree-tools .check span { font-size: 13px; } .tree-pane-tag .btn.ghost { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .tree-message.loading::after, .tree-changes { animation: none; }
+  .tree-hud, .hud-fold .icon { transition: none; }
+}
 
-/* The tree's own window: the bar is the window's drag area, with room for its buttons. */
-.tree-window-page { height: 100vh; padding: 0 12px 12px; box-sizing: border-box; overflow: hidden; }
-.tree-window-page .tree-app { height: 100%; }
-.tree-window-page .tree-bar { min-height: 48px; padding-right: 150px; -webkit-app-region: drag; }
-.tree-window-page .tree-bar > * { -webkit-app-region: no-drag; }
-.tree-window-page .tree-title { -webkit-app-region: drag; }
-.tree-window[hidden] { display: none; }
-
-/* ---- PoE2 weapon set passives: set I red, set II green, set III blue (as in game and PoB) */
-.swatch.set1 { background: #e8506a; box-shadow: 0 0 0 1.5px #ffd3da; }
-.swatch.set2 { background: #5fe048; box-shadow: 0 0 0 1.5px #dcffd2; }
-.swatch.set3 { background: #4aa6ff; box-shadow: 0 0 0 1.5px #d6ebff; }
-.tree-tip-type.set1 { color: #f08a9c; }
-.tree-tip-type.set2 { color: #8fea7e; }
-.tree-tip-type.set3 { color: #8cc6ff; }
-.tree-wset-counts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; font-size: 14px; color: var(--note); }
-.tree-wset-count b { font-family: var(--display); font-weight: 700; margin-right: 2px; }
-.tree-wset-count.set1 b { color: #f08a9c; }
-.tree-wset-count.set2 b { color: #8fea7e; }
-.tree-wset-count.set3 b { color: #8cc6ff; }
-.tree-wset-count.over { color: var(--bad, #ec7b62); }
-.tree-wset-label { margin: 2px 0 0; font-size: 13px; color: var(--dim); }
-.tree-app .tree-wset-seg { display: flex; }
-.tree-app .tree-wset-seg .seg-btn { flex: 1; height: 28px; padding: 0 8px; font-size: 14px; }
-.tree-app .tree-wset-seg .seg-btn.set1[aria-checked="true"] { background: linear-gradient(180deg, #4a1a22, #2a0e13); border-color: #e8506a; color: #ffd3da; }
-.tree-app .tree-wset-seg .seg-btn.set2[aria-checked="true"] { background: linear-gradient(180deg, #1d3d17, #10230d); border-color: #5fe048; color: #dcffd2; }
-.tree-app .tree-wset-seg .seg-btn.set3[aria-checked="true"] { background: linear-gradient(180deg, #16304d, #0c1b2c); border-color: #4aa6ff; color: #d6ebff; }
+/* ---- The tree's own window: a slim title bar (the window's drag area, room for its buttons) --- */
+.tree-window-page { height: 100vh; display: grid; grid-template-rows: 48px minmax(0, 1fr); padding: 0 12px 12px; box-sizing: border-box; overflow: hidden; }
+.tree-winbar { display: flex; align-items: center; gap: 9px; min-width: 0; padding-right: 150px; -webkit-app-region: drag; }
+.tree-winbar::before { content: ""; width: 7px; height: 7px; transform: rotate(45deg); background: var(--frame-hi); }
+.tree-winbar h1 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 18px; color: #f3dfae; letter-spacing: 0.03em; text-shadow: 0 1px 0 #000; white-space: nowrap; }
+.tree-window-page #tree-root { min-height: 0; }

@@ -64,7 +64,7 @@ const server = createServer(async (req, res) => {
     let body = await readFile(file);
     const name = file.split(/[\\/]/).pop();
     // The app's private picture scheme becomes the preview's /art/ proxy.
-    if (name === "settings.js") body = Buffer.from(body.toString("utf8").replace("poess-art://item/", "/art/"));
+    if (name === "settings.js" || name === "targets.js") body = Buffer.from(body.toString("utf8").replace("poess-art://item/", "/art/"));
     if (name === "tree.js") body = Buffer.from(body.toString("utf8").replaceAll("poess-art://passive/", "/passive-art/"));
     if (MOCKS[name]) body = Buffer.from(body.toString("utf8").replace("</head>", `${MOCKS[name].map((m) => `<script src="/preview/${m}"></script>`).join("\n")}\n</head>`));
     res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }).end(body);

@@ -2,6 +2,9 @@
 // with fake PoB numbers, so tree.js can be looked at in a browser. Sets window.poeTree and
 // window.makeFakeTreeApi (mock-settings.js uses it for poeSettings.tree).
 (function () {
+  // ?game=poe1: PoE1's tree (+10 Strength / Dexterity / Intelligence passives, no weapon sets).
+  const poe1 = new URLSearchParams(location.search).get("game") === "poe1";
+  const ATTRS = ["Strength", "Dexterity", "Intelligence"];
   const nodes = [];
   const add = (n) => (nodes.push(n), n);
   let id = 100;
@@ -37,6 +40,18 @@
       const notable = i === 0 && g.id % 3 === 0;
       const keystone = i === 0 && g.id % 17 === 0;
       const t = keystone ? "K" : notable ? "N" : g.id % 11 === 0 && i === 3 ? "J" : "n";
+      // Small attribute passives: PoE2's "+5 to any Attribute" (picked once allocated), PoE1's fixed +10.
+      if (t === "n" && (i === 2 || i === 4) && g.id % 2 === 0) {
+        const at = ATTRS[(g.id + i) % 3];
+        const n = add(
+          poe1
+            ? { id: id++, t, n: at, s: [`+10 to ${at}`], ic: `${P}plus${at.toLowerCase()}` }
+            : { id: id++, t, n: "Attribute", s: ["+5 to any Attribute"], attr: 1, ic: `${P}plusattribute` },
+        );
+        Object.assign(n, { x: Math.round(g.x + Math.sin(a) * r), y: Math.round(g.y - Math.cos(a) * r), l: [], g: g.id, o: 2, gx: Math.round(g.x), gy: Math.round(g.y), r });
+        ids.push(n.id);
+        continue;
+      }
       const n = add({
         id: id++,
         x: Math.round(g.x + Math.sin(a) * r),
@@ -122,17 +137,28 @@
     guide: { label: "Deadeye (Ranger) · Early maps", hash: "g1:early", alloc: grow(7, 90), cls: "Ranger", asc: "Deadeye" },
     character: { label: "Monkuozas · Martial Artist · Lv 86", hash: "c1", alloc: grow(3, 102), cls: "Monk", asc: "Martial Artist" },
   };
+  /** PoE2: the attribute picked for each allocated attribute passive (PoB's default for new ones is Strength). */
+  const choice = new Map();
+  const attrOf = (id) => {
+    const n = byId.get(id);
+    if (n?.attr) return choice.get(id) ?? ATTRS[id % 3];
+    const m = /^\+\d+ to (\w+)$/.exec(n?.s?.[0] ?? "");
+    return m ? m[1] : undefined;
+  };
   const statsFor = (alloc) => {
     let life = 900, dps = 120000, es = 0, ev = 3000;
+    const attr = { Strength: 120, Dexterity: 260, Intelligence: 80 };
     for (const id of alloc) {
       const n = byId.get(id);
+      const at = attrOf(id);
+      if (at) attr[at] += poe1 ? 10 : 5;
       const s = (n?.s ?? []).join(" ");
       if (/Life/.test(s)) life += /maximum Life/.test(s) ? 10 : 18;
       if (/Damage|Speed|Critical/.test(s)) dps *= 1.012;
       if (/Energy/.test(s)) es += 25;
       if (/Evasion/.test(s)) ev += 120;
     }
-    return { FullDPS: dps, Life: life, EnergyShield: es, Evasion: ev, TotalEHP: life * 4 + es * 3, Spirit: 100, FireResist: 75, ColdResist: 75, LightningResist: 75, ChaosResist: 12, Str: 120, Dex: 260, Int: 80 };
+    return { FullDPS: dps, Life: life, EnergyShield: es, Evasion: ev, TotalEHP: life * 4 + es * 3, ...(poe1 ? {} : { Spirit: 100 }), FireResist: 75, ColdResist: 75, LightningResist: 75, ChaosResist: 12, Str: attr.Strength, Dex: attr.Dexterity, Int: attr.Intelligence };
   };
   window.makeFakeTreeApi = function () {
     let editing;
@@ -144,7 +170,7 @@
     const baseModes = {};
     const startModes = (src, alloc) => {
       const m = new Map();
-      if (src !== "guide") return m;
+      if (src !== "guide" || poe1) return m;
       const leaves = [...alloc].filter((id) => byId.get(id)?.t === "n").slice(-10);
       leaves.forEach((id, i) => m.set(id, i < 6 ? 1 : 2));
       return m;
@@ -153,7 +179,10 @@
       const sets = {};
       for (const [id, m] of modes) if (alloc.has(id)) (sets[m] ??= []).push(id);
       const ws = [sets[1]?.length ?? 0, sets[2]?.length ?? 0, 0];
-      return { ok: true, hash: builds[src].hash, className: builds[src].cls, ascendancy: builds[src].asc, allocated: [...alloc], points: { used: alloc.size - 1, ascendancy: 6, normal: alloc.size - 1 - ws[0] - ws[1], weaponSets: ws, weaponSetMax: 24, weaponSetCount: 2 }, weaponSets: sets, weaponSetsOn: true, activeWeaponSet: weaponSet, mainSkill: "Ice Shot", stats: statsFor(alloc) };
+      const attributes = {};
+      for (const nid of alloc) if (byId.get(nid)?.attr) (attributes[{ Strength: "str", Dexterity: "dex", Intelligence: "int" }[attrOf(nid)]] ??= []).push(nid);
+      if (poe1) return { ok: true, hash: builds[src].hash, className: builds[src].cls, ascendancy: builds[src].asc, allocated: [...alloc], points: { used: alloc.size - 1, ascendancy: 6 }, mainSkill: "Tornado Shot", stats: statsFor(alloc) };
+      return { ok: true, attributes, hash: builds[src].hash, className: builds[src].cls, ascendancy: builds[src].asc, allocated: [...alloc], points: { used: alloc.size - 1, ascendancy: 6, normal: alloc.size - 1 - ws[0] - ws[1], weaponSets: ws, weaponSetMax: 24, weaponSetCount: 2 }, weaponSets: sets, weaponSetsOn: true, activeWeaponSet: weaponSet, mainSkill: "Ice Shot", stats: statsFor(alloc) };
     };
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const listeners = [];
@@ -163,15 +192,8 @@
         character: { label: builds.character.label, hash: "c1" },
         guideSets: { loadouts: guideSets.map(({ size, ...l }) => ({ ...l, kind: "loadout" })), selected: guideSet, current: guideSets.find((s) => s.key === guideSet).label },
         pob: true,
-        game: "PoE2",
+        game: poe1 ? "PoE1" : "PoE2",
       }),
-      selectSet: async (key) => {
-        const s = guideSets.find((x) => x.key === key);
-        if (!s) return { ok: false };
-        guideSet = key;
-        Object.assign(builds.guide, { label: `Deadeye (Ranger) · ${s.label}`, hash: `g1:${key}`, alloc: grow(7, s.size) });
-        return { ok: true };
-      },
       load: async (src) => {
         await wait(300);
         editing = src;
@@ -189,6 +211,7 @@
         if (current.has(nid)) {
           current.delete(nid);
           modes.delete(nid);
+          choice.delete(nid);
           current = reach(current, 1);
         } else {
           if (set && (n?.t === "K" || n?.t === "J")) return { ok: false, error: `${n.t === "K" ? "Keystones" : "Jewel sockets"} always use normal points. Pick Main tree to allocate it.` };
@@ -196,6 +219,7 @@
           if (!p.length) return { ok: false, error: "That passive can't be reached from your tree." };
           for (const x of p) {
             current.add(x);
+            if (byId.get(x)?.attr) choice.set(x, "Strength");
             if (set) modes.set(x, set);
           }
         }
@@ -204,6 +228,7 @@
         return r;
       },
       reset: async () => {
+        choice.clear();
         current = new Set(base[editing]);
         modes = new Map(baseModes[editing]);
         return spec(editing, current);

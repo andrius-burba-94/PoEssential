@@ -1283,14 +1283,6 @@ function registerTreeIpc(): void {
   };
   handle("tree:sources", () => ({ ...treeService!.sources(), guideSets: guide.setChoices(), game: game().short, standalone: !!treeWindow && !treeWindow.isDestroyed() }));
   // The set picker: the same choice as Home's (the overlay compares against it too).
-  handle("tree:select-set", (key) => {
-    if (typeof key !== "string" || !guide.setChoices()?.loadouts.some((l) => l.key === key)) return { ok: false };
-    guide.select({ kind: "loadout", key });
-    character.targetChanged();
-    updateTray();
-    pushSettingsState();
-    return { ok: true };
-  });
   handle("tree:load", (source) => (isTreeSource(source) ? treeService!.load(source) : { ok: false, error: "Unknown tree." }));
   /** PoE2 weapon sets: 0 normal points / the build's own set, 1-3 weapon set I-III. */
   const weaponSet = (v: unknown) => (v === 1 || v === 2 || v === 3 ? v : 0);

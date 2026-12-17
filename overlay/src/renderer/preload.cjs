@@ -60,7 +60,6 @@ contextBridge.exposeInMainWorld("poeSettings", {
     reset: () => ipcRenderer.invoke("tree:reset"),
     hover: (id, set) => ipcRenderer.invoke("tree:hover", Number(id), Number(set) || 0),
     whatIf: (ids, sets) => ipcRenderer.invoke("tree:what-if", Array.isArray(ids) ? ids.map(Number) : [], sets && typeof sets === "object" ? sets : undefined),
-    selectSet: (key) => ipcRenderer.invoke("tree:select-set", String(key)),
     openWindow: () => ipcRenderer.invoke("tree:open-window"),
     onChanged: (cb) => ipcRenderer.on("tree:changed", (_e, spec) => cb(spec)),
   },
