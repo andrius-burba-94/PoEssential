@@ -1,5 +1,6 @@
 // Mock window.poeSettings for the design preview (scripts/serve-renderer.mjs).
 // #tour opens the tour
+// ?hotkey=<label> (shown as the hotkey, default Ctrl+D)
 // ?game=poe1|poe2  ?empty=1 (nothing set up)  ?custom=1 (own list)  ?nochar=1  ?pob=error
 (() => {
   const q = new URLSearchParams(location.search);
@@ -197,7 +198,8 @@
     buildsDir: "C:/Users/you/Documents/Path of Building (PoE2)/Builds",
   };
   const state = {
-    hotkey: "Ctrl+D",
+    // ?hotkey=<label>: the tour's videos are filmed with "your key", since players set their own.
+    hotkey: q.get("hotkey") || "Ctrl+D",
     poeActive: q.has("active"),
     targets: { mode: custom ? "custom" : "guide", customCount: custom ? 4 : 0, editedCount: 0 },
     setupDone: true,

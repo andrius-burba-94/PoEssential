@@ -1,7 +1,7 @@
 // "Add your character from Path of Building": import the character in Path of Building, save
 // the build, then add it in PoEssential. Path of Building is the stand-in in stage/pob.html
 // (its own labels); PoEssential is the real window from the preview, placed beside it.
-import { at, shift } from "../kit.mjs";
+import { at, shift, HOTKEY_PARAM } from "../kit.mjs";
 
 /** The app window sits to the right of Path of Building's, like two windows on a desktop. */
 const APP_X = 1480;
@@ -51,7 +51,7 @@ export const pob = {
     await page.shot("p6");
 
     // PoEssential: no character yet, the menu, then the character added.
-    await page.goto(`settings.html?game=${game}&nochar=1`);
+    await page.goto(`settings.html?game=${game}&${HOTKEY_PARAM}&nochar=1`);
     await page.shot("a0");
     await page.rect("charPick", "#char-pick");
     await page.click("#char-pick");
@@ -59,7 +59,7 @@ export const pob = {
     await page.rect("charMenu", "#char-menu");
     await page.rect("builds", "#char-builds");
     await page.rect("add", "#char-use-build");
-    await page.goto(`settings.html?game=${game}`);
+    await page.goto(`settings.html?game=${game}&${HOTKEY_PARAM}`);
     await page.shot("a2");
     await page.rect("nums", ".pane-nums");
   },

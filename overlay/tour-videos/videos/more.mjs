@@ -1,5 +1,5 @@
 // "Plan your tree, light up your drops": the Passive tree, then the Loot filter.
-import { at } from "../kit.mjs";
+import { at, HOTKEY_PARAM } from "../kit.mjs";
 
 /** Synthetic pointer events on the tree's canvas (it takes them like real ones). */
 const POINTER = `
@@ -12,7 +12,7 @@ export const more = {
   duration: 15,
   poster: 3.6,
   async capture(page, game) {
-    await page.goto(`settings.html?game=${game}#tree`);
+    await page.goto(`settings.html?game=${game}&${HOTKEY_PARAM}#tree`);
     // The tree's icons arrive one by one and are drawn on the canvas as they do.
     await page.wait(6000);
     await page.shot("tree");
@@ -53,7 +53,7 @@ export const more = {
     await page.shot("treeTried");
     await page.rect("changes", "#tree-root .tree-bottom");
 
-    await page.goto(`settings.html?game=${game}#filter`);
+    await page.goto(`settings.html?game=${game}&${HOTKEY_PARAM}#filter`);
     await page.wait(1200);
     await page.shot("filter");
     const tiers = `js:[...document.querySelectorAll("#filter-root .seg-btn")].find((b) => b.textContent.trim() === "±3")`;

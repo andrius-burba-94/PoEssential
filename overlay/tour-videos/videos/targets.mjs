@@ -1,5 +1,5 @@
 // "Set your own rules for each slot": Item targets.
-import { at } from "../kit.mjs";
+import { at, HOTKEY_PARAM } from "../kit.mjs";
 
 const row = (n) => `document.querySelectorAll("#slot-editor .tg-stats .tg-row:not(.tg-row-head)")[${n}]`;
 
@@ -8,7 +8,7 @@ export const targets = {
   duration: 15,
   poster: 4.6,
   async capture(page, game) {
-    await page.goto(`settings.html?game=${game}#targets`);
+    await page.goto(`settings.html?game=${game}&${HOTKEY_PARAM}#targets`);
     await page.wait(500);
     await page.shot("start");
     await page.rect("slots", "#slot-list");

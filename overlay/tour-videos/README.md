@@ -48,6 +48,8 @@ Everything in between lands in `tour-videos/.work/` (not committed): open
 - **The story:** edit `videos/<name>.mjs`. `capture()` films the screens, `story()` places them
   in time: `d.look()` moves the camera, `d.move()` / `d.click()` the cursor, `d.cut()` shows the
   next screen, `d.type()` types, `d.caption()` adds the line at the bottom.
+- **The hotkey** is never named: the screens are filmed with `?hotkey=your key` and the captions
+  say "your hotkey", because players set their own and the tour's text shows theirs.
 - **Item pictures** are on. To film without them, add `&noart=1` to the `settings.html` links
   in `videos/*.mjs` (the inventory in `stage/game.html` falls back to plain icons when its `art`
   port is left out).
