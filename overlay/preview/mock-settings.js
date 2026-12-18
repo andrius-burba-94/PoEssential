@@ -57,7 +57,40 @@
     Astramentis: "Amulets/Amulet36", "Vermillion Ring": "Rings/VermillionRing", "Two-Stone Ring": "Rings/TopazRuby", "Stygian Vise": "Belts/AbyssBelt",
     "Divine Life Flask": "Flasks/lifeflask11", "Quicksilver Flask": "Flasks/sprint", "Granite Flask": "Flasks/granite", "Jade Flask": "Flasks/evasionflask01",
     "Crone Knife": "Weapons/OneHandWeapons/Daggers/Basetypes/Dagger02",
+    // the other stage's gear (STAGE_GEAR below)
+    "Obliterator Bow": "Weapons/TwoHandWeapons/Bows/Basetypes/Bow09", "Primed Quiver": "Quivers/Basetypes/QuiverPrimed", "Ancestral Tiara": "Armours/Helmets/Basetypes/HelmetInt08",
+    "Vaal Gloves": "Armours/Gloves/Basetypes/GlovesInt05", "Stellar Amulet": "Amulets/Basetypes/StellarAmulet", "Prismatic Ring": "Rings/Basetypes/PrismaticRing",
+    Polcirkeln: "Rings/Uniques/Polcirkeln", "Utility Belt": "Belts/Basetypes/Belt10",
+    "Storm Cloud": "Weapons/TwoHandWeapons/Bows/Stormcloud", "Hyrri's Bite": "Quivers/HryyisBite", Goldrim: "Armours/Helmets/HelmetDexUnique2",
+    "Tabula Rasa": "Armours/BodyArmours/TabulaRasa", "Deerskin Gloves": "Armours/Gloves/GlovesDex3", Wanderlust: "Armours/Boots/Wanderlust",
+    "Karui Ward": "Amulets/Amulet4Unique", "Ruby Ring": "Rings/Ring7", "Topaz Ring": "Rings/Ring5", "Meginord's Girdle": "Belts/Belt7Unique",
   };
+  // Another stage of the guide wears other gear: picking it in the Guide menu (select, below) shows
+  // this instead. PoE2: "Endgame (budget)", later than the stage the preview opens on; PoE1:
+  // "Early maps", earlier than it. The other stages keep the opening stage's gear.
+  const STAGE_GEAR = poe2
+    ? {
+        4: {
+          "Weapon 1": ["Obliterator Bow", "RARE"], "Weapon 2": ["Primed Quiver", "RARE"], Helmet: ["Ancestral Tiara", "RARE"], Gloves: ["Vaal Gloves", "RARE"],
+          Amulet: ["Stellar Amulet", "RARE"], "Ring 1": ["Prismatic Ring", "RARE"], "Ring 2": ["Polcirkeln, Sapphire Ring", "UNIQUE"], Belt: ["Utility Belt", "RARE"],
+        },
+      }
+    : {
+        2: {
+          "Weapon 1": ["Storm Cloud, Long Bow", "UNIQUE"], "Weapon 2": ["Hyrri's Bite, Sharktooth Arrow Quiver", "UNIQUE"], Helmet: ["Goldrim, Leather Cap", "UNIQUE"],
+          "Body Armour": ["Tabula Rasa, Simple Robe", "UNIQUE"], Gloves: ["Deerskin Gloves", "RARE"], Boots: ["Wanderlust, Wool Shoes", "UNIQUE"],
+          Amulet: ["Karui Ward, Jade Amulet", "UNIQUE"], "Ring 1": ["Ruby Ring", "RARE"], "Ring 2": ["Topaz Ring", "RARE"], Belt: ["Meginord's Girdle, Leather Belt", "UNIQUE"],
+        },
+      };
+  const stageSlots = (key) =>
+    slots.map((s) => {
+      const alt = STAGE_GEAR[key]?.[s.slot];
+      if (!alt) return s;
+      const [item, rarity] = alt;
+      const name = item.split(", ")[0];
+      const wants = rarity === "UNIQUE" ? target([], [], { unique: name }) : target(s.target?.unique ? ["Maximum Life 60+"] : (s.target?.must ?? []), s.target?.nice ?? []);
+      return { slot: s.slot, item, rarity, target: wants, ...(q.has("noart") ? {} : { art: ART[name] }) };
+    });
   // ?jewels=N: N tree jewels in all (fills the second jewel row and the "+N more" cell).
   for (let i = slots.filter((x) => x.slot.startsWith("Jewel")).length; i < Number(q.get("jewels") ?? 0); i++) slots.push({ slot: `Jewel ${50000 + i}`, item: i % 2 ? "Crimson Jewel" : "Medium Cluster Jewel", rarity: "RARE", target: target([], []) });
   if (!q.has("noart")) for (const s of slots) s.art = ART[s.item.split(", ")[0]];
@@ -320,6 +353,15 @@
     {
       get: same,
       onState: () => {},
+      // Picking a stage in the Guide menu: its name everywhere, and its gear (STAGE_GEAR).
+      select: async (selection) => {
+        const picked = selection?.kind === "loadout" && state.guide?.loadouts.find((l) => l.key === selection.key);
+        if (!picked) return state;
+        state.guide.selection = { kind: "loadout", key: picked.key };
+        state.guide.current = { ...state.guide.current, key: picked.key, label: picked.label };
+        state.guide.slots = stageSlots(picked.key);
+        return state;
+      },
       // window.__view("tree") switches the view, as the app menu or the self-test would.
       onView: (cb) => (window.__view = cb),
       setDps: async (focus) => {

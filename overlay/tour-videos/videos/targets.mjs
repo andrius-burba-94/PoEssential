@@ -25,7 +25,7 @@ export const targets = {
     // A higher minimum for the second stat.
     await page.rect("min", `js:${row(1)}.querySelector("input.tg-num")`);
     page.manifest.minWas = await page.js(`return ${row(1)}.querySelector("input.tg-num").value;`);
-    await page.js(`const e = ${row(1)}.querySelector("input.tg-num"); e.focus(); e.select?.(); e.value = "";`);
+    await page.js(`const e = ${row(1)}.querySelector("input.tg-num"); e.focus(); e.select?.(); e.value = ""; e.placeholder = "";`);
     await page.wait(150);
     await page.shot("minEmpty");
     await page.fill(`js:${row(1)}.querySelector("input.tg-num")`, "90", 600);
