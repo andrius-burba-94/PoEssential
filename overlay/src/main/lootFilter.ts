@@ -565,6 +565,14 @@ export function filterFileName(raw: unknown): string | undefined {
   return name;
 }
 
+/**
+ * When normal and magic items on the build's own bases are highlighted: "levelling" is while
+ * levelling and, in maps, only from item level 82 (crafting bases); "always" is at any level.
+ */
+export const PLAIN_MODES = ["levelling", "always"] as const;
+export type PlainMode = (typeof PLAIN_MODES)[number];
+export const plainMode = (raw: unknown): PlainMode => PLAIN_MODES.find((m) => m === raw) ?? "levelling";
+
 export interface RenderOptions {
   source: string;
   importFile?: string;
@@ -578,6 +586,8 @@ export interface RenderOptions {
   looks?: Looks;
   /** Area level where maps start (PoE1 68, PoE2 65): below it, normal and magic build bases show at any item level. */
   endgameAreaLevel?: number;
+  /** When normal and magic items on the build's own bases show (default "levelling"). Similar bases always follow "levelling". */
+  plain?: PlainMode;
 }
 
 /** The filter's lines for a label: size, colours and minimap icon. */
@@ -608,7 +618,8 @@ export function tiersText(t: number | Tiers): string {
  * own rules, its strictness hiders included: build items always show.
  *   - Build uniques, and rares on the build's bases: border, beam and minimap icon in the chosen colour.
  *   - Normal and magic items on the build's bases: shown while levelling (any item level, for
- *     upgrades and crafting), and in maps from item level 82 (crafting bases).
+ *     upgrades and crafting), and in maps from item level 82 (crafting bases). With `plain:
+ *     "always"` the build's own bases show at any level instead; similar bases keep the rule.
  *   - Similar bases (the same, a tier or more away): a thinner, dimmer version of the same look.
  * Each kind's look can be changed (`looks`): text, border and background colours, font size,
  * beam, minimap icon and drop sound.
@@ -645,7 +656,10 @@ export function renderFilter(plan: FilterPlan, o: RenderOptions): string {
   };
   if (plan.exact.length) {
     block("Build bases: rares", ["Rarity Rare", "Corrupted False", "Mirrored False", `BaseType == ${quote(plan.exact)}`, ...full(looks.base)]);
-    normalMagic("Build bases", plan.exact, looks.base);
+    if (plainMode(o.plain) === "always") {
+      const l = looks.base;
+      block("Build bases: normal and magic, at any level", ["Rarity Normal Magic", "Mirrored False", `BaseType == ${quote(plan.exact)}`, ...labelLines(l.plain!), ...iconLine(l.plain!, l.hue)]);
+    } else normalMagic("Build bases", plan.exact, looks.base);
   }
   if (plan.similar.length) {
     const tiers = tiersText(o.tiers);
