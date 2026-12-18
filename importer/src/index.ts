@@ -3,6 +3,7 @@ export { currentGame, dataFolderName, setGame, type GameId } from "./game.js";
 export { guideFromBuildFiles, guideKey, MAX_BUILD_FILE_CHARS, parseBuildFile, type BuildFile } from "./guides/buildFile.js";
 export { guideToPobXml, repairGuideXml } from "./guides/toPob.js";
 export type { GuideBuild, GuideItem, GuideVariant } from "./guides/model.js";
+export { uniqueStatLines } from "./guides/data.js";
 export { BuildImportError, type BuildImportErrorCode, type ImportWarning } from "./errors.js";
 export {
   DEFAULT_USER_AGENT,

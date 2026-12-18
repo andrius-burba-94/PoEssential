@@ -13,7 +13,7 @@
  *    GGG pushes the next game version there (a preview) before the approved PoB knows its tree.
  *  - Path of Building (PoE2) at the approved version (overlay/pob/engines-poe2.json): its class
  *    table (classId / ascendancy ids as PoB reads them), gems (game ids, names, skill ids) and
- *    unique items (name -> base type).
+ *    unique items (name -> base type, and their stats).
  *  - RePoE's PoE2 mods and base items (already downloaded by build-data.ts): mod texts for
  *    Maxroll's mod ids, base metadata paths and their implicit mods.
  *
@@ -21,6 +21,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { activeMods, parseItemText } from "../src/item.js";
 
 const ROOT = join(import.meta.dirname, "..");
 const RAW = join(ROOT, "data", "repoe-poe2");
@@ -135,12 +136,33 @@ for (const m of gemsLua.matchAll(/\["(Metadata\/Items\/Gems?\/[^"]+)"\] = \{([\s
 const manifest = await cached(`pob-${TAG}/manifest.xml`, `${POB}/manifest.xml`);
 const uniqueFiles = [...manifest.matchAll(/<File name="(Data\/Uniques\/[^"/]+\.lua)"/g)].map((m) => m[1]!);
 const uniqueBases: Record<string, string> = {};
+/**
+ * Each unique's own stats, for guides that name a unique without its mods (Mobalytics, Maxroll):
+ * [implicits, explicits] as PoB writes them, ranges included ("+(80-100) to maximum Life"), for
+ * its newest variant.
+ */
+const uniqueMods: Record<string, [string[], string[]]> = {};
 for (const f of uniqueFiles) {
   const text = await cached(`pob-${TAG}/${f.replace(/\//g, "_")}`, `${POB}/src/${f}`);
   for (const m of text.matchAll(/\[\[\r?\n([^\r\n]+)\r?\n([^\r\n]+)/g)) {
     const name = m[1]!.trim();
     const base = m[2]!.trim();
     if (!uniqueBases[name] && !/^(Variant|League|Source|Implicits|Requires)/.test(base)) uniqueBases[name] = base;
+  }
+  for (const m of text.matchAll(/\[\[\r?\n([\s\S]*?)\]\]/g)) {
+    let item;
+    // PoB leaves out "Implicits: 0" when a unique has none; the parser reads mods after it.
+    const [name, base, ...rest] = m[1]!.trim().split(/\r?\n/);
+    if (!rest.some((l) => /^Implicits: \d+$/.test(l))) rest.unshift("Implicits: 0");
+    try {
+      item = parseItemText(["Rarity: UNIQUE", name, base, ...rest].join("\n"));
+    } catch {
+      continue;
+    }
+    if (uniqueMods[item.name] || uniqueBases[item.name] !== item.baseType) continue;
+    const mods = activeMods(item, item.variantNames?.length || undefined);
+    const lines = (section: string) => mods.filter((x) => x.section === section && x.text).map((x) => x.text);
+    if (mods.length) uniqueMods[item.name] = [lines("implicit"), lines("explicit")];
   }
 }
 
@@ -174,6 +196,7 @@ const out = {
   classes,
   gems,
   uniqueBases,
+  uniqueMods,
   modTexts,
   baseIds,
   implicits,

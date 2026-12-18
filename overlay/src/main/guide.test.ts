@@ -35,6 +35,21 @@ test("hover card: a unique's own stats with their ranges, for the guide's varian
   });
 });
 
+test("hover card: a PoE2 unique named without its mods (Mobalytics, Maxroll) takes them from PoB's unique list", async () => {
+  const { setGame } = await import("@poe-build-checker/importer");
+  const coil = parseItemText("Rarity: UNIQUE\nRyslatha's Coil\nOrnate Belt\nItem Level: 82\nImplicits: 0");
+  assert.equal(itemStats(coil), undefined, "PoE1 has no such list");
+  setGame("poe2");
+  try {
+    const stats = itemStats(coil)!;
+    assert.deepEqual(stats.implicit, ["Has (1–3) Charm Slot", "(10–15)% reduced Charm Charges used"]);
+    assert.ok(stats.explicit.includes("+(80–100) to maximum Life"));
+    assert.equal(itemStats(parseItemText("Rarity: UNIQUE\nNo Such Unique\nOrnate Belt\nImplicits: 0")), undefined);
+  } finally {
+    setGame("poe1");
+  }
+});
+
 test("hover card: a rare's own stats with the guide's rolls, crafted mods included", () => {
   const belt = parseItemText(
     ["Rarity: RARE", "Dire Cord", "Heavy Belt", "Implicits: 1", "+(25-35) to Strength", "{range:0.5}+(70-79) to maximum Life", "{crafted}{range:1}+(20-25)% to Fire Resistance"].join("\n"),

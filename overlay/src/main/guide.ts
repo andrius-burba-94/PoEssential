@@ -17,6 +17,7 @@ import {
   resolveRanges,
   setsForLevel,
   targetSetFromLoadout,
+  uniqueStatLines,
   type BaseDefences,
   type CheckResult,
   type ImportOptions,
@@ -112,15 +113,24 @@ export function gearName(p: { name: string; baseType?: string; rarity: string })
  * then explicits.
  *  - Uniques: with their roll ranges ("+(60–80) to maximum Life"), for the guide's variant.
  *    Lines the guide's owner added (crafted mods) aren't part of the unique.
+ *    Guides from Mobalytics and Maxroll name a unique without its mods: PoE2 uniques then take
+ *    them from Path of Building's unique list.
  *  - Rare and magic items: the guide's own rolls ("+72 to maximum Life"), crafted mods included.
  */
 export function itemStats(p: ParsedItem): { implicit: string[]; explicit: string[] } | undefined {
   const unique = p.rarity === "UNIQUE" || p.rarity === "RELIC";
-  const text = (m: ModLine) =>
-    (unique ? m.text.replace(/\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g, "($1–$2)") : resolveRanges(m.text, m.range ?? 0.5).text).slice(0, 200);
+  const ranges = (s: string) => s.replace(/\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g, "($1–$2)").slice(0, 200);
+  const text = (m: ModLine) => (unique ? ranges(m.text) : resolveRanges(m.text, m.range ?? 0.5).text.slice(0, 200));
   const mods = activeMods(p).filter((m) => m.text && !(unique && m.crafted));
-  const implicit = mods.filter((m) => m.section === "implicit").map(text);
-  const explicit = mods.filter((m) => m.section === "explicit").map(text);
+  let implicit = mods.filter((m) => m.section === "implicit").map(text);
+  let explicit = mods.filter((m) => m.section === "explicit").map(text);
+  if (unique && !implicit.length && !explicit.length) {
+    const known = uniqueStatLines(p.name);
+    if (known) {
+      implicit = known.implicit.map(ranges);
+      explicit = known.explicit.map(ranges);
+    }
+  }
   return implicit.length || explicit.length ? { implicit: implicit.slice(0, 12), explicit: explicit.slice(0, 20) } : undefined;
 }
 
