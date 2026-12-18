@@ -22,8 +22,12 @@ DPS, life and EHP.
   Without a character, Path of Building calculates against the guide build itself, and the
   panel names the main skill the DPS is for.
 - **Loot filter for your build:** highlights the bases and uniques your guide or character uses
-  (and similar bases up to three tiers away) in a colour you pick, on top of your own filter or
-  NeverSink's (included, MIT; all seven strictnesses for PoE2), using PoE's `Import`. Build
+  (and similar bases up to three tiers below and above, each picked on its own) in a colour you
+  pick, on top of your own filter or NeverSink's (included, MIT; all seven strictnesses for PoE2),
+  using PoE's `Import`. A base picker (every base by item level, with its stats) adds bases by
+  hand or switches some off; each kind of drop (build uniques, build bases, similar bases) can
+  have its own text, border and background colours, label size, beam, minimap icon and drop
+  sound; and the filter file can be named. Build
   items always show, even where the base filter's strictness would hide them. PoE2 has no reliable `Import`, so there the file holds a copy of the
   base filter (make it again after the base filter changes).
 - **Path of Exile 1 and 2:** pick the game when PoEssential starts (or tick "Don't ask again"),

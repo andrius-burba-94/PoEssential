@@ -662,6 +662,16 @@ function registerIpc(): void {
     lootFilters.setOptions(opts);
     return lootFilters.state();
   });
+  handleSettings("filter:bases", () => lootFilters.bases());
+  handleSettings("filter:preview", (opts: unknown) => lootFilters.previewLooks(opts));
+  handleSettings("filter:base", (name: unknown, on: unknown) => {
+    lootFilters.setBase(name, on);
+    return lootFilters.state();
+  });
+  handleSettings("filter:clear-picks", () => {
+    lootFilters.clearPicks();
+    return lootFilters.state();
+  });
   handleSettings("filter:write", () => {
     lootFilters.write();
     return lootFilters.state();

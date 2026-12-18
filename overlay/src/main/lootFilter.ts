@@ -18,6 +18,30 @@ export interface BaseInfo {
   t: string[];
   /** Requirements: [level, str, dex, int]. */
   r?: [number, number, number, number];
+  /** Base defence ranges: armour, evasion, energy shield, ward. */
+  p?: { ar?: [number, number]; ev?: [number, number]; es?: [number, number]; wd?: [number, number] };
+  /** The item level the base starts dropping at. */
+  d?: number;
+  /** Weapons: [physical min, physical max, attack time in ms, critical chance in 1/100 %]. */
+  w?: [number, number, number, number];
+  /** Shields: chance to block, in %. */
+  bl?: number;
+  /** The implicits' text. */
+  i?: string[];
+}
+
+/** How far "similar bases" reach: tiers of lower-level bases, and of higher-level ones. */
+export interface Tiers {
+  below: number;
+  above: number;
+}
+
+/** Bases the player switched on or off by hand, on top of what the build gives. */
+export interface BasePicks {
+  /** Highlighted like the build's own bases. */
+  extra?: readonly string[];
+  /** Never highlighted, even if the build uses them or they are similar. */
+  skipped?: readonly string[];
 }
 
 export interface FilterSources {
@@ -35,6 +59,10 @@ export interface FilterPlan {
   similar: string[];
   /** Names that aren't real base types (left out, so nothing matches by accident). */
   unknown: string[];
+  /** The ones in `exact` that the player added by hand. */
+  picked: string[];
+  /** Bases the build would highlight that the player switched off. */
+  skipped: string[];
 }
 
 // "Shield" in PoE1; PoE2 1.0 splits shields into Tower Shields, Targes and Crest Shields.
@@ -157,26 +185,43 @@ export function ladderKey(name: string, b: BaseInfo): string | undefined {
   return undefined; // rings, amulets, belts, quivers: no linear ladder (implicits differ)
 }
 
-/** Bases up to `tiers` steps below and above in the same ladder, ordered by level; only names the game accepts. */
-export function similarBases(name: string, bases: Record<string, BaseInfo>, tiers: number, valid?: ValidBases): string[] {
+/** The item level a base starts dropping at (its level requirement where the data has no drop level). */
+export function baseLevel(b: BaseInfo | undefined): number {
+  return b?.d ?? b?.r?.[0] ?? 0;
+}
+
+/** A number of tiers both ways, or one each way, as whole numbers from 0 to MAX_TIERS. */
+export function tiersOf(t: number | Tiers): Tiers {
+  const n = (v: number) => (Number.isFinite(v) ? Math.max(0, Math.min(MAX_TIERS, Math.trunc(v))) : 0);
+  return typeof t === "number" ? { below: n(t), above: n(t) } : { below: n(t.below), above: n(t.above) };
+}
+
+/**
+ * Bases up to `tiers` steps below and above in the same ladder (a number: that many both ways),
+ * ordered by level; only names the game accepts.
+ */
+export function similarBases(name: string, bases: Record<string, BaseInfo>, tiers: number | Tiers, valid?: ValidBases): string[] {
   const b = bases[name];
-  if (!b || tiers <= 0) return [];
+  const { below, above } = tiersOf(tiers);
+  if (!b || (!below && !above)) return [];
   const key = ladderKey(name, b);
   if (!key) return [];
   const ladder = Object.entries(bases)
     .filter(([n, x]) => (n === name || !valid || valid.all.has(n)) && ladderKey(n, x) === key)
-    .sort(([na, a], [nb, b2]) => (a.r?.[0] ?? 0) - (b2.r?.[0] ?? 0) || na.localeCompare(nb))
+    .sort(([na, a], [nb, b2]) => baseLevel(a) - baseLevel(b2) || na.localeCompare(nb))
     .map(([n]) => n);
   const i = ladder.indexOf(name);
-  return ladder.slice(Math.max(0, i - tiers), i + tiers + 1).filter((n) => n !== name);
+  return ladder.slice(Math.max(0, i - below), i + above + 1).filter((n) => n !== name);
 }
 
 /**
  * Works out what to highlight. With `valid`, every name in the plan is one the game accepts;
  * bases the game has that our data doesn't (new in a patch) still get exact highlights if the
  * list files them as gear, just no "similar" ladder.
+ * `picks`: bases switched on or off by hand. A base added by hand is highlighted as it is (no
+ * similar bases around it); a base switched off drops out, with the similar bases it brought.
  */
-export function planFilter(src: FilterSources, bases: Record<string, BaseInfo>, tiers: number, valid?: ValidBases): FilterPlan {
+export function planFilter(src: FilterSources, bases: Record<string, BaseInfo>, tiers: number | Tiers, valid?: ValidBases, picks: BasePicks = {}): FilterPlan {
   const unknown = new Set<string>();
   const exact = new Set<string>();
   // The base data has no PoE1 jewels: those only matter for uniques (rares only cover gear).
@@ -194,15 +239,94 @@ export function planFilter(src: FilterSources, bases: Record<string, BaseInfo>, 
     if (!n) unknown.add(u.base);
     else uniques.set(`${u.name}|${n}`, { name: u.name, base: n });
   }
+  const off = new Set(picks.skipped ?? []);
+  const skipped = new Set<string>();
+  for (const n of exact) {
+    if (!off.has(n)) continue;
+    exact.delete(n);
+    skipped.add(n);
+  }
   const similar = new Set<string>();
-  for (const n of exact) for (const s of similarBases(n, bases, tiers, valid)) if (!exact.has(s)) similar.add(s);
+  for (const n of exact) {
+    for (const s of similarBases(n, bases, tiers, valid)) {
+      if (exact.has(s) || skipped.has(s)) continue;
+      if (off.has(s)) skipped.add(s);
+      else similar.add(s);
+    }
+  }
+  const picked = new Set<string>();
+  for (const raw of picks.extra ?? []) {
+    const n = gameBaseName(raw, bases, valid);
+    if (!n || !isGear(n) || off.has(n) || exact.has(n)) continue;
+    exact.add(n);
+    picked.add(n);
+    similar.delete(n);
+  }
   const byName = (a: string, b: string) => a.localeCompare(b);
   return {
     uniques: [...uniques.values()].sort((a, b) => a.name.localeCompare(b.name)),
     exact: [...exact].sort(byName),
     similar: [...similar].sort(byName),
     unknown: [...unknown].sort(byName),
+    picked: [...picked].sort(byName),
+    skipped: [...skipped].sort(byName),
   };
+}
+
+/** A row of the base picker: a base the game's filters accept, with what its tooltip shows. */
+export interface BaseRow {
+  n: string;
+  /** Item class id, e.g. "Body Armour". */
+  c: string;
+  /** The item level it starts dropping at. */
+  lv: number;
+  /** Set for gear (what the picker offers); flasks and jewels are only listed for their tooltips. */
+  gear?: 1;
+  /** Armour: its defence type tag, e.g. "str_dex_armour". */
+  def?: string;
+  r?: BaseInfo["r"];
+  p?: BaseInfo["p"];
+  w?: BaseInfo["w"];
+  bl?: number;
+  i?: string[];
+}
+
+export interface BaseCatalogue {
+  /** Gear classes with at least one base, in the picker's order. */
+  classes: { id: string; name: string; group: "Armour" | "Weapons" | "Jewellery" }[];
+  /** Every item class a row has, with its name in game ("Body Armours"). */
+  names: Record<string, string>;
+  /** Every base, by item level. */
+  rows: BaseRow[];
+}
+
+/** Every base a filter can name, for the picker and the tooltips. `className`: an item class's name in game. */
+export function baseCatalogue(bases: Record<string, BaseInfo>, className: (id: string) => string, valid?: ValidBases): BaseCatalogue {
+  const rows: BaseRow[] = [];
+  const seen = new Set<string>();
+  for (const [n, b] of Object.entries(bases)) {
+    if ((valid && !valid.all.has(n)) || /["\r\n]/.test(n)) continue;
+    const gear = GEAR.has(b.c);
+    const def = ARMOUR.has(b.c) ? b.t.find((t) => DEFENCE_TAGS.includes(t)) : undefined;
+    if (gear) seen.add(b.c);
+    rows.push({
+      n,
+      c: b.c,
+      lv: baseLevel(b),
+      ...(gear ? { gear: 1 as const } : {}),
+      ...(def ? { def } : {}),
+      ...(b.r ? { r: b.r } : {}),
+      ...(b.p ? { p: b.p } : {}),
+      ...(b.w ? { w: b.w } : {}),
+      ...(b.bl ? { bl: b.bl } : {}),
+      ...(b.i?.length ? { i: b.i } : {}),
+    });
+  }
+  rows.sort((a, b) => a.lv - b.lv || a.n.localeCompare(b.n));
+  const group = (id: string) => (ARMOUR.has(id) ? ("Armour" as const) : WEAPONS.has(id) ? ("Weapons" as const) : ("Jewellery" as const));
+  const classes = [...GEAR].filter((id) => seen.has(id)).map((id) => ({ id, name: className(id), group: group(id) }));
+  const names = Object.fromEntries([...new Set(rows.map((b) => b.c))].map((id) => [id, className(id)]));
+  return { classes, names, rows };
 }
 
 /** Marks files written by PoEssential (never overwrite a filter that doesn't start with it). */
@@ -254,16 +378,228 @@ export function gameColourName(hex: string): string {
   return best;
 }
 
+/** The shapes a minimap icon can have, as the filter's MinimapIcon names them. */
+export const MINIMAP_SHAPES = ["Circle", "Diamond", "Hexagon", "Square", "Star", "Triangle", "Cross", "Moon", "Raindrop", "Kite", "Pentagon", "UpsideDownHouse"] as const;
+export type MinimapShape = (typeof MINIMAP_SHAPES)[number];
+/** The game's colour names for beams and minimap icons, with roughly how they look. */
+export const GAME_COLOUR_TABLE: readonly (readonly [string, number, number, number])[] = GAME_COLOURS;
+
+/** What a filter can set on a label: SetFontSize takes 1 to 45 (under 18 is unreadable), sounds are numbered 1 to 16, volume goes to 300. */
+export const LOOK_LIMITS = { sizeMin: 18, sizeMax: 45, sounds: 16, volumeMax: 300 } as const;
+
+/** The three kinds of build drop a filter styles: build uniques, the build's bases, and similar bases. */
+export const LOOK_KINDS = ["unique", "base", "similar"] as const;
+export type LookKind = (typeof LOOK_KINDS)[number];
+
+/**
+ * The player's own choices for one kind of drop. Anything left out is automatic: the game's rarity
+ * colour for the text, the highlight colour for the border, a dark tint of it for the background.
+ */
+export interface KindLook {
+  /** Text colour, "#rrggbb". */
+  text?: string;
+  /** Border colour, "#rrggbb". */
+  border?: string;
+  /** Background colour, "#rrggbb", and how solid it is (0 to 255). */
+  bg?: string;
+  bgAlpha?: number;
+  /** Font size, 18 to 45. */
+  size?: number;
+  /** Beam: none, only as the item drops ("temp"), or for as long as it lies there ("on"). */
+  beam?: "off" | "temp" | "on";
+  /** The game colour of the beam and the minimap icon; automatic is the closest one to the border. */
+  hue?: string;
+  icon?: MinimapShape | "none";
+  /** Minimap icon size: 0 large, 1 medium, 2 small. */
+  iconSize?: 0 | 1 | 2;
+  /** Drop sound: 0 none, 1 to 16 the game's alert sounds. */
+  sound?: number;
+  /** Its volume, 0 to 300. */
+  volume?: number;
+}
+export type Looks = Partial<Record<LookKind, KindLook>>;
+
+/** One label as the filter writes it. */
+export interface LabelLook {
+  /** Font size. */
+  size: number;
+  /** "#rrggbb", or undefined to leave the game's own colour. */
+  text?: string;
+  border: string;
+  borderAlpha: number;
+  /** Undefined: the game's own background. */
+  bg?: string;
+  bgAlpha: number;
+  icon: MinimapShape | "none";
+  iconSize: 0 | 1 | 2;
+}
+
+/** A kind's look with every automatic choice filled in: what rares (or uniques) of that kind get. */
+export interface ResolvedLook extends LabelLook {
+  text: string;
+  bg: string;
+  beam: "off" | "temp" | "on";
+  /** The game colour of the beam and the icon, and roughly how it looks. */
+  hue: string;
+  hueRgb: [number, number, number];
+  sound: number;
+  volume: number;
+  /** Normal and magic items of that kind (uniques have none): quieter, no beam or sound. */
+  plain?: LabelLook;
+}
+
+const isHex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+const whole = (v: unknown, min: number, max: number): number | undefined => (typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : undefined);
+
+/**
+ * A kind's saved look with `patch` applied: only values a filter accepts get in, and null (or a
+ * value that isn't one) takes a choice back to automatic. Also what cleans a look read from disk.
+ */
+export function mergeLook(cur: KindLook | undefined, patch: unknown): KindLook {
+  const next: KindLook = { ...(cur ?? {}) };
+  if (!patch || typeof patch !== "object") return next;
+  const r = patch as Record<string, unknown>;
+  const set = <K extends keyof KindLook>(key: K, value: KindLook[K] | undefined) => {
+    if (!(key in r)) return;
+    if (value === undefined) delete next[key];
+    else next[key] = value;
+  };
+  for (const key of ["text", "border", "bg"] as const) set(key, isHex(r[key]) ? r[key].toLowerCase() : undefined);
+  set("bgAlpha", whole(r.bgAlpha, 0, 255));
+  set("size", whole(r.size, LOOK_LIMITS.sizeMin, LOOK_LIMITS.sizeMax));
+  set("beam", r.beam === "off" || r.beam === "temp" || r.beam === "on" ? r.beam : undefined);
+  set("hue", GAME_COLOURS.find(([name]) => name === r.hue)?.[0]);
+  set("icon", r.icon === "none" ? "none" : MINIMAP_SHAPES.find((sh) => sh === r.icon));
+  set("iconSize", whole(r.iconSize, 0, 2) as 0 | 1 | 2 | undefined);
+  set("sound", whole(r.sound, 0, LOOK_LIMITS.sounds));
+  set("volume", whole(r.volume, 0, LOOK_LIMITS.volumeMax));
+  return next;
+}
+
+/** Saved looks read back: only the three kinds, only values a filter accepts. */
+export function cleanLooks(raw: unknown): Looks {
+  const out: Looks = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const kind of LOOK_KINDS) {
+    const look = mergeLook(undefined, (raw as Record<string, unknown>)[kind]);
+    if (Object.keys(look).length) out[kind] = look;
+  }
+  return out;
+}
+
+const hexOf = (r: number, g: number, b: number) => `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+
+/** What each kind gets when the player changed nothing: the looks PoEssential has always written. */
+const KIND_DEFAULTS = {
+  unique: { text: "#af6025", borderAlpha: 255, shade: 0.15, bgAlpha: 245, size: 45, beam: "on", icon: "Star", iconSize: 0, sound: 6, volume: 200 },
+  base: { text: "#ffff77", borderAlpha: 255, shade: 0.2, bgAlpha: 235, size: 42, beam: "temp", icon: "Diamond", iconSize: 1, sound: 2, volume: 150 },
+  similar: { text: "#ffff77", borderAlpha: 170, shade: 0.1, bgAlpha: 220, size: 38, beam: "off", icon: "Triangle", iconSize: 2, sound: 0, volume: 150 },
+} as const;
+
+/**
+ * Every kind's look as the filter writes it: the player's choices, and for the rest the highlight
+ * colour (border), a dark tint of the border (background) and the game colour closest to it (beam
+ * and minimap icon).
+ */
+export function resolveLooks(colour: string | undefined, looks: Looks = {}): Record<LookKind, ResolvedLook> {
+  const master = highlightColour(colour);
+  const one = (kind: LookKind): ResolvedLook => {
+    const d = KIND_DEFAULTS[kind];
+    const own = looks[kind] ?? {};
+    const border = own.border ?? master;
+    const [r, g, b] = rgb(border);
+    const shade = (f: number) => hexOf(r * f, g * f, b * f);
+    const hue = own.hue ?? gameColourName(border);
+    const [, hr, hg, hb] = GAME_COLOURS.find(([name]) => name === hue)!;
+    const size = own.size ?? d.size;
+    const icon = own.icon ?? d.icon;
+    const iconSize = own.iconSize ?? d.iconSize;
+    const borderAlpha = own.border ? 255 : d.borderAlpha;
+    const bgAlpha = own.bgAlpha ?? d.bgAlpha;
+    const smaller = (by: number) => Math.max(LOOK_LIMITS.sizeMin, size - by);
+    // Normal and magic items: build bases keep a small icon and a fainter background; similar
+    // bases only a border (and the player's own text and background colours, if any).
+    const plain: LabelLook | undefined =
+      kind === "base"
+        ? { size: smaller(4), ...(own.text ? { text: own.text } : {}), border, borderAlpha, bg: own.bg ?? shade(0.13), bgAlpha: own.bgAlpha ?? 220, icon, iconSize: 2 }
+        : kind === "similar"
+          ? { size: smaller(3), ...(own.text ? { text: own.text } : {}), border, borderAlpha, ...(own.bg ? { bg: own.bg } : {}), bgAlpha, icon: "none", iconSize: 2 }
+          : undefined;
+    return {
+      size,
+      text: own.text ?? d.text,
+      border,
+      borderAlpha,
+      bg: own.bg ?? shade(d.shade),
+      bgAlpha,
+      beam: own.beam ?? d.beam,
+      hue,
+      hueRgb: [hr, hg, hb],
+      icon,
+      iconSize,
+      sound: own.sound ?? d.sound,
+      volume: own.volume ?? d.volume,
+      ...(plain ? { plain } : {}),
+    };
+  };
+  return { unique: one("unique"), base: one("base"), similar: one("similar") };
+}
+
+/** The file PoEssential writes when the player gave it no name of their own. */
+export const DEFAULT_FILTER_NAME = "PoEssential";
+/** The prefix of the NeverSink copies PoE1's filter imports: never a name for the filter itself. */
+export const BASE_COPY_PREFIX = "PoEssential base - ";
+
+/**
+ * A name for the filter file (without ".filter"), or undefined if Windows or the game couldn't
+ * take it. A typed ".filter" ending is dropped.
+ */
+export function filterFileName(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const name = raw.trim().replace(/\.filter$/i, "").trim();
+  if (!name || name.length > 60) return undefined;
+  // Characters Windows refuses in file names, control characters, and a trailing dot or space.
+  if (/[\\/:*?"<>|\u0000-\u001f]/.test(name) || /[. ]$/.test(name)) return undefined;
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(name)) return undefined;
+  if (name.toLowerCase().startsWith(BASE_COPY_PREFIX.toLowerCase())) return undefined;
+  return name;
+}
+
 export interface RenderOptions {
   source: string;
   importFile?: string;
   generatedAt: string;
-  tiers: number;
+  /** How far similar bases reach: a number for that many tiers both ways. */
+  tiers: number | Tiers;
   inline?: { name: string; text: string };
   /** Highlight colour, "#rrggbb" (default cyan). */
   colour?: string;
+  /** The player's own choices for each kind of drop, on top of the highlight colour. */
+  looks?: Looks;
   /** Area level where maps start (PoE1 68, PoE2 65): below it, normal and magic build bases show at any item level. */
   endgameAreaLevel?: number;
+}
+
+/** The filter's lines for a label: size, colours and minimap icon. */
+function labelLines(l: LabelLook): string[] {
+  const colour = (hex: string, alpha: number) => `${rgb(hex).join(" ")} ${alpha}`;
+  return [
+    `SetFontSize ${l.size}`,
+    ...(l.text ? [`SetTextColor ${colour(l.text, 255)}`] : []),
+    `SetBorderColor ${colour(l.border, l.borderAlpha)}`,
+    ...(l.bg ? [`SetBackgroundColor ${colour(l.bg, l.bgAlpha)}`] : []),
+  ];
+}
+const iconLine = (l: LabelLook, hue: string) => (l.icon === "none" ? [] : [`MinimapIcon ${l.iconSize} ${hue} ${l.icon}`]);
+
+/** How a tier setting reads: "2 tiers above and below", "1 tier below, 3 above". */
+export function tiersText(t: number | Tiers): string {
+  const { below, above } = tiersOf(t);
+  const n = (v: number) => `${v} tier${v === 1 ? "" : "s"}`;
+  if (below === above) return `${n(below)} above and below`;
+  if (!below) return `${n(above)} above`;
+  if (!above) return `${n(below)} below`;
+  return `${n(below)} below, ${above} above`;
 }
 
 /**
@@ -274,73 +610,47 @@ export interface RenderOptions {
  *   - Normal and magic items on the build's bases: shown while levelling (any item level, for
  *     upgrades and crafting), and in maps from item level 82 (crafting bases).
  *   - Similar bases (the same, a tier or more away): a thinner, dimmer version of the same look.
+ * Each kind's look can be changed (`looks`): text, border and background colours, font size,
+ * beam, minimap icon and drop sound.
  */
 export function renderFilter(plan: FilterPlan, o: RenderOptions): string {
-  const [r, g, b] = rgb(o.colour ?? DEFAULT_HIGHLIGHT);
-  const name = gameColourName(o.colour ?? DEFAULT_HIGHLIGHT);
-  const border = `${r} ${g} ${b} 255`;
-  const dimBorder = `${r} ${g} ${b} 170`;
-  const shade = (f: number, a: number) => `${Math.round(r * f)} ${Math.round(g * f)} ${Math.round(b * f)} ${a}`;
+  const looks = resolveLooks(o.colour, o.looks);
   const maps = o.endgameAreaLevel ?? 68;
   const lines: string[] = [
     FILTER_MARKER,
     `# Build highlights for: ${o.source.replace(/[\r\n]/g, " ")}`,
     `# Created ${o.generatedAt}. Make it again in PoEssential (Settings > Loot filter) after changing the build.`,
     o.inline ? `# Everything below our blocks is a copy of "${o.inline.name.replace(/[\r\n]/g, " ")}".` : "# Everything below our blocks comes from the imported filter.",
-    `# Highlight colour ${highlightColour(o.colour)} (beam and minimap icon: ${name}).`,
+    `# Highlight colour ${highlightColour(o.colour)} (beam and minimap icon: ${looks.base.hue}).`,
     "",
   ];
   const block = (comment: string, body: string[]) => lines.push(`# ${comment}`, "Show", ...body.map((l) => `\t${l}`), "");
+  /** Rares and uniques of a kind: label, beam, icon and sound. */
+  const full = (l: ResolvedLook) => [
+    ...labelLines(l),
+    ...(l.beam === "off" ? [] : [`PlayEffect ${l.hue}${l.beam === "temp" ? " Temp" : ""}`]),
+    ...iconLine(l, l.hue),
+    ...(l.sound ? [`PlayAlertSound ${l.sound} ${l.volume}`] : []),
+  ];
   const uniqueBases = [...new Set(plan.uniques.map((u) => u.base))];
   if (uniqueBases.length) {
     lines.push(`# Build uniques: ${plan.uniques.map((u) => u.name).join(", ").replace(/[\r\n]/g, " ")}`);
     lines.push("# (filters can't tell uniques apart by name: other uniques on these bases light up too)");
-    block("Build uniques", [
-      "Rarity Unique",
-      `BaseType == ${quote(uniqueBases)}`,
-      "SetFontSize 45",
-      "SetTextColor 175 96 37 255",
-      `SetBorderColor ${border}`,
-      `SetBackgroundColor ${shade(0.15, 245)}`,
-      `PlayEffect ${name}`,
-      `MinimapIcon 0 ${name} Star`,
-      "PlayAlertSound 6 200",
-    ]);
+    block("Build uniques", ["Rarity Unique", `BaseType == ${quote(uniqueBases)}`, ...full(looks.unique)]);
   }
-  const normalMagic = (comment: string, names: string[], look: string[]) => {
+  const normalMagic = (comment: string, names: string[], l: ResolvedLook) => {
+    const look = [...labelLines(l.plain!), ...iconLine(l.plain!, l.hue)];
     block(`${comment}: normal and magic, while levelling (area level below ${maps})`, ["Rarity Normal Magic", `AreaLevel < ${maps}`, "Mirrored False", `BaseType == ${quote(names)}`, ...look]);
     block(`${comment}: normal and magic, in maps from item level 82 (crafting)`, ["Rarity Normal Magic", "ItemLevel >= 82", "Corrupted False", "Mirrored False", `BaseType == ${quote(names)}`, ...look]);
   };
   if (plan.exact.length) {
-    block("Build bases: rares", [
-      "Rarity Rare",
-      "Corrupted False",
-      "Mirrored False",
-      `BaseType == ${quote(plan.exact)}`,
-      "SetFontSize 42",
-      "SetTextColor 255 255 119 255",
-      `SetBorderColor ${border}`,
-      `SetBackgroundColor ${shade(0.2, 235)}`,
-      `PlayEffect ${name} Temp`,
-      `MinimapIcon 1 ${name} Diamond`,
-      "PlayAlertSound 2 150",
-    ]);
-    normalMagic("Build bases", plan.exact, ["SetFontSize 38", `SetBorderColor ${border}`, `SetBackgroundColor ${shade(0.13, 220)}`, `MinimapIcon 2 ${name} Diamond`]);
+    block("Build bases: rares", ["Rarity Rare", "Corrupted False", "Mirrored False", `BaseType == ${quote(plan.exact)}`, ...full(looks.base)]);
+    normalMagic("Build bases", plan.exact, looks.base);
   }
   if (plan.similar.length) {
-    const tiers = `${o.tiers} tier${o.tiers === 1 ? "" : "s"} above and below`;
-    block(`Similar bases (${tiers}): rares`, [
-      "Rarity Rare",
-      "Corrupted False",
-      "Mirrored False",
-      `BaseType == ${quote(plan.similar)}`,
-      "SetFontSize 38",
-      "SetTextColor 255 255 119 255",
-      `SetBorderColor ${dimBorder}`,
-      `SetBackgroundColor ${shade(0.1, 220)}`,
-      `MinimapIcon 2 ${name} Triangle`,
-    ]);
-    normalMagic(`Similar bases (${tiers})`, plan.similar, ["SetFontSize 35", `SetBorderColor ${dimBorder}`]);
+    const tiers = tiersText(o.tiers);
+    block(`Similar bases (${tiers}): rares`, ["Rarity Rare", "Corrupted False", "Mirrored False", `BaseType == ${quote(plan.similar)}`, ...full(looks.similar)]);
+    normalMagic(`Similar bases (${tiers})`, plan.similar, looks.similar);
   }
   if (o.importFile) lines.push("# The rest of the filter", `Import "${o.importFile.replace(/"/g, "")}"`, "");
   // PoE2: the base filter is copied in whole (Import isn't reliable there).
