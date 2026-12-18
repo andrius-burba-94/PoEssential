@@ -1,5 +1,5 @@
 // "Add your build guide": paste a link, see the guide's gear, pick the stage.
-import { at } from "../kit.mjs";
+import { at, HOTKEY_PARAM } from "../kit.mjs";
 
 /** What gets typed: a link to the kind of guide the preview's mock guide is. */
 const LINK = { poe1: "https://pobb.in/TornadoShotDeadeye", poe2: "mobalytics.gg/poe-2/builds/ice-shot" };
@@ -11,7 +11,7 @@ export const guide = {
   async capture(page, game) {
     const q = `game=${game}`;
     // Nothing set up yet; then the Guide menu open with its field empty.
-    await page.goto(`settings.html?${q}&empty=1`);
+    await page.goto(`settings.html?${q}&${HOTKEY_PARAM}&empty=1`);
     await page.shot("empty");
     await page.rect("pick", "#guide-pick");
     await page.click("#guide-pick");
@@ -22,7 +22,7 @@ export const guide = {
     await page.rect("input", "#guide-input");
     await page.rect("import", "#import");
     // The guide imported: its gear on the doll, then its stages in the menu.
-    await page.goto(`settings.html?${q}`);
+    await page.goto(`settings.html?${q}&${HOTKEY_PARAM}`);
     await page.shot("home");
     await page.rect("gear", ".pane-gear");
     await page.rect("helmet", '#doll [aria-label^="Helmet"]');

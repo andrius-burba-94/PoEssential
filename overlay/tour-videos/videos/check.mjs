@@ -1,6 +1,6 @@
 // "Hover an item, press the hotkey": the in-game check, over a stand-in inventory (stage/game.html).
 // The panels are PoEssential's own overlay, filmed from the preview with its mock results.
-import { at, lit } from "../kit.mjs";
+import { at, HOTKEY, lit } from "../kit.mjs";
 
 /** The item each game's video checks second (the one to skip): its tile in the inventory. */
 const SKIP = { poe1: "body", poe2: "gloves" };
@@ -11,6 +11,7 @@ const SKIP = { poe1: "body", poe2: "gloves" };
  */
 const forGame = (game) => `
   const c = structuredClone(window.__cases);
+  for (const k of ["keep", "skip"]) c[k].hotkey = ${lit(HOTKEY)};
   if (${lit(game)} === "poe2") {
     for (const r of c.keep.results) for (const row of r.rows) delete row.craftable;
     c.skip.item = { name: "Grim Clutches", baseType: "Gauze Wraps", rarity: "RARE", itemLevel: 79 };
@@ -60,7 +61,7 @@ export const check = {
     // Hover the ring, press the hotkey: Keep.
     d.move(0.4, at(r.ring, 0.55, 0.6), 0.85);
     const hover1 = d.cut(1.25, m.img.hoverRing, { fade: 0.08 });
-    d.keys(1.5, "Hover an item, press", ["Ctrl", "D"], 2.0, 2.3);
+    d.keys(1.5, "Hover an item, press", ["your hotkey"], 2.0, 2.3);
     const keep = d.pop(2.15, m.img.keep, keepAt);
     d.band = 150;
     d.look(2.35, { x: keepAt.x - 150, y: keepAt.y - 14, w: m.img.keep.w + 180, h: 330 }, 1.0);
@@ -75,7 +76,7 @@ export const check = {
     d.hide(8.45, hover1, 0.1);
     d.move(8.5, at(r.skip, 0.5, 0.55), 0.8);
     d.cut(9.3, m.img.hoverSkip, { fade: 0.08 });
-    d.keys(9.45, "Press it again", ["Ctrl", "D"], 9.85, 1.9);
+    d.keys(9.45, "Press it again", ["your hotkey"], 9.85, 1.9);
     d.pop(10.0, m.img.skip, skipAt);
     d.band = 150;
     d.look(10.2, { x: skipAt.x - 150, y: skipAt.y - 14, w: m.img.skip.w + 180, h: 330 }, 1.0);

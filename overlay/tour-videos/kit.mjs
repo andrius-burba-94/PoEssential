@@ -243,6 +243,14 @@ export function lit(value) {
   return JSON.stringify(value).replace(/[<>\/\u2028\u2029]/g, (c) => UNSAFE_IN_CODE[c]);
 }
 
+/**
+ * What the videos call the hotkey. Players set their own, and the tour's words beside each video
+ * name it, so the filmed screens and the captions never show a particular key.
+ */
+export const HOTKEY = "your key";
+/** For a preview link: settings.html?…&hotkey=your%20key. */
+export const HOTKEY_PARAM = `hotkey=${encodeURIComponent(HOTKEY)}`;
+
 /** A point inside a rect: fractions of its width and height from its top left. */
 export const at = (r, fx = 0.5, fy = 0.5) => ({ x: r.x + r.w * fx, y: r.y + r.h * fy });
 
