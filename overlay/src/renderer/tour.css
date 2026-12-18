@@ -1,0 +1,91 @@
+/* The tour (tour.js): a framed plate over the window, one screen at a time. The words sit in a
+   column on the left (the steps as a line above them, the way on below), the video fills the
+   right. In a narrow window it stacks: video, words, then the steps as diamonds beside the buttons. */
+
+.tour {
+  --pad: clamp(18px, 2.2vw, 28px);
+  width: min(1200px, calc(100vw - 48px), calc((100vh - 64px) * 16 / 9 + 360px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  color: var(--text);
+  background: linear-gradient(180deg, #1a1611, #0b0a08 60%);
+  overflow: hidden;
+}
+.tour[open] {
+  display: grid;
+  grid-template: "steps media" auto "copy media" 1fr "nav media" auto / minmax(280px, 360px) minmax(0, 1fr);
+  animation: modal-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tour::backdrop { background: radial-gradient(ellipse at 50% 40%, rgb(0 0 0 / 0.66), rgb(0 0 0 / 0.9)); }
+/* The plate's gold corners stay above the video. */
+.tour::before { z-index: 4; }
+.tour-close { position: absolute; top: 10px; right: 10px; z-index: 5; }
+
+/* ---- The video ---- */
+.tour-media { grid-area: media; position: relative; min-width: 0; aspect-ratio: 16 / 9; align-self: center; background: #050403; border-left: 1px solid #3a2f20; overflow: hidden; }
+.tour-video { display: block; width: 100%; height: 100%; object-fit: contain; background: #050403; cursor: pointer; }
+.tour-video:fullscreen { cursor: auto; }
+.tour-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgb(0 0 0 / 0.5); pointer-events: none; }
+.tour-bar span { display: block; height: 100%; transform: scaleX(0); transform-origin: left; background: linear-gradient(90deg, #7a6640, #e8c983); }
+.tour-ctl { position: absolute; right: 10px; bottom: 12px; display: flex; gap: 6px; opacity: 0.75; transition: opacity 0.18s ease-out; }
+.tour-media:hover .tour-ctl, .tour-media:focus-within .tour-ctl, .tour-media.paused .tour-ctl { opacity: 1; }
+.tour-ctl-btn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; background: rgb(11 9 7 / 0.86); border: 1px solid #4b3e2a; color: var(--chrome); cursor: pointer; }
+.tour-ctl-btn:hover { border-color: var(--frame-hi); color: #f1d9a2; background: #1c1711; }
+.tour-ctl-btn:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
+.tour-media.failed .tour-ctl, .tour-media.failed .tour-bar { display: none; }
+
+/* ---- The words ---- */
+.tour-copy { grid-area: copy; min-width: 0; padding: 14px var(--pad) var(--pad); display: flex; flex-direction: column; gap: 12px; }
+.tour-title { margin: 0; font-family: var(--display); font-weight: 700; font-size: clamp(22px, 2.1vw, 27px); line-height: 1.15; color: #f3dfae; letter-spacing: 0.02em; text-shadow: 0 1px 0 #000; text-wrap: balance; }
+.tour-text { margin: 0; max-width: 68ch; font-size: 16px; line-height: 1.55; color: var(--note); }
+.tour-text strong { color: var(--text); font-weight: 500; }
+.tour-text a { color: #e8c983; text-decoration: underline; text-decoration-color: rgb(232 201 131 / 0.35); text-underline-offset: 3px; }
+.tour-text a:hover { color: #fff0c4; text-decoration-color: currentColor; }
+.tour-text a:focus-visible { outline: 2px solid var(--select-line); outline-offset: 2px; }
+.tour-text .kbd { font-size: 13px; padding: 1px 6px; white-space: nowrap; }
+
+/* ---- The way on ---- */
+.tour-nav { grid-area: nav; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 var(--pad) var(--pad); }
+.tour-nav .ghost { margin-right: auto; margin-left: -6px; }
+.tour-nav #tour-back { margin-left: auto; }
+.tour-nav .primary { min-width: 104px; }
+/* Its own row under the buttons: a choice about next time, not a way on. */
+.tour-hide { flex-basis: 100%; min-height: 24px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; color: var(--note); }
+.tour-hide input { width: 16px; height: 16px; }
+.tour-hide:hover { color: var(--text); }
+
+/* ---- The steps: a line of five segments, filled up to the one on screen ---- */
+.tour-steps { grid-area: steps; margin: 0; padding: var(--pad) var(--pad) 0; list-style: none; display: flex; align-items: center; gap: 6px; }
+.tour-steps li { flex: 1; }
+.tour-step { display: grid; place-items: center; width: 100%; height: 18px; padding: 0; background: transparent; border: 0; cursor: pointer; }
+.tour-step:focus-visible { outline: 2px solid var(--select-line); outline-offset: 0; }
+.tour-step-mark { width: 100%; height: 3px; background: #3d3427; transition: background-color 0.2s ease-out; }
+.tour-step:hover .tour-step-mark { background: #7a6640; }
+.tour-step.done .tour-step-mark { background: #a88d4a; }
+.tour-step[aria-current] .tour-step-mark { background: #e8c983; }
+/* The step's name is for screen readers (the button's label); the title beside it says it on screen. */
+.tour-step-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- A narrow window: video, words, then the steps as diamonds beside the buttons ---- */
+@media (max-width: 900px) {
+  .tour { width: min(820px, calc(100vw - 32px), calc((100vh - 300px) * 16 / 9)); }
+  .tour[open] { grid-template: "media" auto "copy" auto "nav" auto / minmax(0, 1fr); }
+  .tour-media { border-left: 0; border-bottom: 1px solid #3a2f20; }
+  .tour-copy { padding: var(--pad) var(--pad) 16px; gap: 10px; }
+  /* No room for everything in one row: the corner button closes the tour. */
+  #tour-skip { display: none; }
+  .tour-nav { justify-content: flex-end; padding-bottom: 14px; }
+  .tour-steps { grid-area: nav; justify-self: start; align-self: start; height: 36px; padding: 0 0 0 calc(var(--pad) - 8px); gap: 4px; }
+  .tour-steps li { flex: none; }
+  .tour-step { width: 24px; height: 24px; }
+  .tour-step-mark { width: 9px; height: 9px; rotate: 45deg; border: 1px solid #7a6640; background: #0b0907; }
+  .tour-step:hover .tour-step-mark { background: #0b0907; border-color: #e8c983; }
+  .tour-step.done .tour-step-mark { background: #7a6640; }
+  .tour-step[aria-current] .tour-step-mark { background: #e8c983; border-color: #fff0c4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour[open] { animation: none; }
+  .tour-step-mark, .tour-ctl { transition: none; }
+}

@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="tree.css">
 <link rel="stylesheet" href="targets.css">
 <link rel="stylesheet" href="filter.css">
+<link rel="stylesheet" href="tour.css">
 </head>
 <body class="stone-bg">
 <div class="app">
@@ -422,6 +423,7 @@
           <li>The overlay needs <span class="game-name">Path of Exile</span> in windowed fullscreen.</li>
         </ul>
         <div class="inline gap-top">
+          <button id="tour-open" class="btn" type="button">Watch the tour</button>
           <button id="tab-start" class="btn" type="button">Show the start screen</button>
         </div>
       </section>
@@ -478,6 +480,30 @@
       <input id="level" type="number" min="1" max="100" placeholder="60">
       <button id="apply-level" class="btn" type="button">Pick</button>
     </div>
+  </div>
+</dialog>
+
+<!-- The tour: opens at start until hidden, and from Settings > How it works (tour.js) -->
+<dialog id="tour" class="tour plate" aria-labelledby="tour-title">
+  <button id="tour-close" class="btn square tour-close" type="button" aria-label="Close the tour" title="Close (Esc)"></button>
+  <ol id="tour-steps" class="tour-steps" aria-label="Tour steps"></ol>
+  <div id="tour-media" class="tour-media">
+    <video id="tour-video" class="tour-video" muted playsinline loop preload="auto" aria-describedby="tour-text"></video>
+    <div class="tour-bar" aria-hidden="true"><span id="tour-progress"></span></div>
+    <div class="tour-ctl">
+      <button id="tour-play" class="tour-ctl-btn" type="button" aria-label="Pause the video" title="Pause"></button>
+      <button id="tour-expand" class="tour-ctl-btn" type="button" aria-label="Watch in full screen" title="Full screen"></button>
+    </div>
+  </div>
+  <div id="tour-copy" class="tour-copy" aria-live="polite">
+    <h2 id="tour-title" class="tour-title"></h2>
+    <p id="tour-text" class="tour-text"></p>
+  </div>
+  <div class="tour-nav">
+    <button id="tour-skip" class="btn ghost" type="button">Skip the tour</button>
+    <button id="tour-back" class="btn" type="button">Back</button>
+    <button id="tour-next" class="btn primary" type="button">Next</button>
+    <label class="check tour-hide" title="The tour stays in Settings › How it works"><input id="tour-hide" type="checkbox"><span>Don't show this at start</span></label>
   </div>
 </dialog>
 

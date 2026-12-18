@@ -4,12 +4,31 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { filterBaseList, gameData, setGame as setImporterGame } from "@poe-build-checker/importer";
-import { gameAtLaunch, gameDataDir, GAMES, game, pobGameOf, readGameChoice, setGame, writeGameChoice } from "./game.js";
+import { gameAtLaunch, gameDataDir, GAMES, game, pobGameOf, readGameChoice, setGame, setTourHidden, tourHidden, writeGameChoice } from "./game.js";
 import { planFilter, renderFilter } from "./lootFilter.js";
 import { impactFor } from "./pob/impact.js";
 import { isPoe } from "./win32.js";
 
 const folder = () => mkdtempSync(join(tmpdir(), "poessential-game-"));
+
+test("the tour shows at start until it's hidden, whatever happens to the game choice", () => {
+  const dir = folder();
+  assert.equal(tourHidden(dir), false);
+  setTourHidden(dir, true);
+  assert.equal(tourHidden(dir), true);
+  // Hiding the tour before any game was chosen doesn't make up a choice.
+  assert.equal(readGameChoice(dir), undefined);
+  // Picking or switching games keeps it hidden.
+  writeGameChoice(dir, { last: "poe2", remember: true });
+  assert.equal(tourHidden(dir), true);
+  assert.deepEqual(readGameChoice(dir), { last: "poe2", remember: true });
+  // Showing it again keeps the game choice.
+  setTourHidden(dir, false);
+  assert.equal(tourHidden(dir), false);
+  assert.deepEqual(readGameChoice(dir), { last: "poe2", remember: true });
+  writeFileSync(join(dir, "game.json"), "[1, 2]");
+  assert.equal(tourHidden(dir), false);
+});
 
 test("the game at launch: --game, then the remembered choice, else the chooser", () => {
   const dir = folder();

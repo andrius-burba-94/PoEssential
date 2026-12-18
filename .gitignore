@@ -28,5 +28,9 @@ overlay/release/
 overlay/build/app-config.json
 overlay/build/THIRD-PARTY-NOTICES.md
 
+# Tour videos: filmed pictures, HyperFrames projects and raw renders (overlay/tour-videos/README.md).
+# The finished videos are committed in overlay/src/renderer/tour/.
+overlay/tour-videos/.work/
+
 # Local AI design tooling (kept on disk, not published)
 .claude/

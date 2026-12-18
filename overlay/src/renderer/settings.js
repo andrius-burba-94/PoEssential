@@ -4,6 +4,7 @@ import { svg } from "./icons.js";
 import { infoTip, watchScroll } from "./ui.js";
 import { mountTree } from "./tree.js";
 import { mountFilter } from "./filter.js";
+import { mountTour } from "./tour.js";
 
 const api = window.poeSettings;
 const $ = (id) => document.getElementById(id);
@@ -282,6 +283,21 @@ $("tab-start").addEventListener("click", () => {
   showView("start");
 });
 api.onView(showView);
+
+// ---- The tour: opens with the window once per start until "Don't show this at start" is
+// ticked, and from Settings > How it works.
+let tourHidden = false;
+const tour = mountTour({
+  context: () => ({ game: gameInfo, hotkey: $("hotkey-chip-v").textContent || "Ctrl+D", hidden: tourHidden }),
+  onHide: (hidden) => {
+    tourHidden = hidden;
+    void api.setTourHidden(hidden);
+  },
+});
+$("tour-open").addEventListener("click", () => {
+  settingsDialog.close();
+  tour.open();
+});
 document.addEventListener("view:setup", () => showView("setup"));
 
 async function finishStart(view, message) {
@@ -1256,6 +1272,14 @@ function render(state) {
     const nothingSetUp = !state.guide && !state.character?.active && !state.targets.customCount;
     if (VIEWS[fromHash]) showView(fromHash);
     else if (!state.setupDone && nothingSetUp) showView("start");
+    // Once per start (or #tour, for the design preview): the tour opens over the window.
+    tourHidden = !!state.tour?.hidden;
+    if (fromHash === "tour" || state.tour?.atStart) {
+      queueMicrotask(() => {
+        tour.open();
+        void api.tourShown();
+      });
+    }
   }
   renderGame(state.game);
   void refreshPlanner();

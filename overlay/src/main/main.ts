@@ -7,7 +7,7 @@ import { Character } from "./character.js";
 import { Diagnostics } from "./diag.js";
 import { decideHover, initialHover } from "./hover.js";
 import { parseItemText, setGame as setImporterGame, setGameDataDir, slotCatalog } from "@poe-build-checker/importer";
-import { game, gameAtLaunch, GAMES, isGameId, setGame, writeGameChoice, type GameId } from "./game.js";
+import { game, gameAtLaunch, GAMES, isGameId, setGame, setTourHidden, tourHidden, writeGameChoice, type GameId } from "./game.js";
 import { paths } from "./paths.js";
 import { answerUpdate, applyInstallerChoices, checkForUpdatesNow, HIDDEN_ARG, installUpdate, migrateSourceSettings, pendingUpdate, setStartup, shellState, startUpdates } from "./appShell.js";
 import { isUpdateChoice } from "./updatePrefs.js";
@@ -84,6 +84,9 @@ let lastError: string | undefined;
 let overlayAnchor: { x: number; y: number } | null = null;
 let cursorTimer: NodeJS.Timeout | null = null;
 let pendingView: "start" | "targets" | undefined;
+/** The tour's "Don't show this at start" (game.json), and whether the tour already opened this run. */
+let hideTour = false;
+let tourOpened = false;
 
 // ---- Tray icon: a small gold diamond drawn into a BGRA bitmap (no image files needed).
 function trayIcon(): Electron.NativeImage {
@@ -181,6 +184,8 @@ function fullState() {
     diag: diag.state,
     character: character.state(),
     shell: shellState(),
+    // The tour opens with the main window once per start, until the player hides it.
+    tour: { atStart: !SELF_TEST && !hideTour && !tourOpened, hidden: hideTour },
     itemArt: { available: !!ART_SOURCES[g.id], enabled: store.get().itemArt !== false, host: ART_HOSTS[g.id], passiveHost: PASSIVE_ART_HOSTS[g.id] },
     game: { id: g.id, name: g.name, short: g.short, pob: g.pobName, filterFolder: g.filterFolderName, other: otherGame().name },
   };
@@ -863,6 +868,15 @@ function registerIpc(): void {
     guide.setupDone();
     return fullState();
   });
+  handleSettings("tour:shown", () => {
+    tourOpened = true;
+    return true;
+  });
+  handleSettings("tour:hide", (hidden: unknown) => {
+    hideTour = hidden === true;
+    setTourHidden(app.getPath("userData"), hideTour);
+    return fullState();
+  });
   ipcMain.on("overlay:resize", (e: IpcMainEvent, height: unknown) => {
     if (!fromPage(e, overlay, "overlay.html")) return refused("overlay:resize");
     const h = Number(height);
@@ -1003,6 +1017,21 @@ async function selfTest(): Promise<void> {
     writeFileSync(out, (await settings!.webContents.capturePage()).toPNG());
     log.push({ shot: out });
   }
+  // The tour (it doesn't open by itself in a self-test): its first screen, and the video in full
+  // screen (the one permission the window may have).
+  settings!.webContents.send("settings:view", "start");
+  await settings!.webContents.executeJavaScript('document.getElementById("tour-open").click()', true);
+  await new Promise((r) => setTimeout(r, 1500));
+  const tOut = join(shots, "settings-tour.png");
+  writeFileSync(tOut, (await settings!.webContents.capturePage()).toPNG());
+  const video = (await settings!.webContents.executeJavaScript(
+    '(async () => { const v = document.getElementById("tour-video"); await new Promise((r) => (v.readyState >= 2 ? r() : (v.onloadeddata = v.onerror = r))); document.getElementById("tour-expand").click(); await new Promise((r) => setTimeout(r, 900)); const full = document.fullscreenElement === v; if (full) await document.exitFullscreen(); return { src: v.currentSrc.split("/").slice(-3).join("/"), loaded: v.readyState >= 2, playing: !v.paused, seconds: Math.round(v.duration), fullScreen: full }; })()',
+    true,
+  )) as Record<string, unknown>;
+  // "Don't show this at start" is kept for the next start (game.json, in this test's own folder).
+  await settings!.webContents.executeJavaScript('document.getElementById("tour-hide").click(); document.getElementById("tour").close()', true);
+  await new Promise((r) => setTimeout(r, 300));
+  log.push({ shot: tOut, tourVideo: video, tourHiddenAtNextStart: tourHidden(app.getPath("userData")) });
   // --tree: the Passive tree with real PoB (both builds, an allocation, hover, reset, comparison).
   if (argv.includes("--tree") && treeService) log.push({ tree: await treeSelfTest(shots) });
   // The game chooser shown at start.
@@ -1383,11 +1412,15 @@ app.on("web-contents-created", (_e, contents) => {
 });
 
 app.whenReady().then(async () => {
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  // The one thing a page may ask for: the main window's tour videos in full screen.
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback) =>
+    callback(permission === "fullscreen" && !!settings && !settings.isDestroyed() && wc === settings.webContents),
+  );
   session.defaultSession.setPermissionCheckHandler(() => false);
   // Which game: the --game argument, the remembered choice, or the chooser.
   const launch = gameAtLaunch(arg("--game"), argv.includes(HIDDEN_ARG) || SELF_TEST || ENGINE_CHECK, app.getPath("userData"));
   rememberGame = readRemember();
+  hideTour = tourHidden(app.getPath("userData"));
   const picked: GameId | undefined = launch.game ?? (await chooseGame(launch.last));
   if (!picked) {
     app.quit();

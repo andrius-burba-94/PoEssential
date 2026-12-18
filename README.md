@@ -66,7 +66,9 @@ defences. It all happens in game, right next to your cursor.
    and run it.
 2. Windows may say **"Windows protected your PC"** because the installer isn't signed yet.
    Click **More info**, then **Run anyway**.
-3. Pick your game, add your guide, done.
+3. Pick your game. A short tour (five clips, skippable) shows the basics when PoEssential
+   starts, until you tick **Don't show this at start**; then add your guide, done. Watch it
+   again any time in **Settings › How it works**.
 
 **Updates:** when a new version is out, PoEssential asks before installing it: **Install now**,
 **Not now** (installs when you close PoEssential), **Ask me later** or **Skip this version**.

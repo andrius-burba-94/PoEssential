@@ -118,25 +118,48 @@ export interface GameChoice {
 
 const CHOICE_FILE = "game.json";
 
-export function readGameChoice(userData: string): GameChoice | undefined {
+/** game.json as it is on disk ({} when missing or damaged). */
+function readChoiceFile(userData: string): Record<string, unknown> {
   try {
-    const raw = JSON.parse(readFileSync(join(userData, CHOICE_FILE), "utf8")) as Record<string, unknown>;
-    if (!isGameId(raw.last)) return undefined;
-    return { last: raw.last, remember: raw.remember === true };
+    const raw: unknown = JSON.parse(readFileSync(join(userData, CHOICE_FILE), "utf8"));
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   } catch {
-    return undefined;
+    return {};
   }
 }
 
-export function writeGameChoice(userData: string, choice: GameChoice): void {
+function writeChoiceFile(userData: string, content: Record<string, unknown>): void {
   const file = join(userData, CHOICE_FILE);
   try {
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(`${file}.tmp`, JSON.stringify(choice, null, 2));
+    writeFileSync(`${file}.tmp`, JSON.stringify(content, null, 2));
     renameSync(`${file}.tmp`, file);
   } catch {
-    /* best effort: the chooser simply asks again */
+    /* best effort: the chooser simply asks again, the tour simply shows again */
   }
+}
+
+export function readGameChoice(userData: string): GameChoice | undefined {
+  const raw = readChoiceFile(userData);
+  if (!isGameId(raw.last)) return undefined;
+  return { last: raw.last, remember: raw.remember === true };
+}
+
+export function writeGameChoice(userData: string, choice: GameChoice): void {
+  writeChoiceFile(userData, { ...choice, ...(tourHidden(userData) ? { hideTour: true } : {}) });
+}
+
+/**
+ * The tour's "Don't show this at start" (game.json too: it's one choice for both games).
+ * Until it's ticked, the tour opens with the main window once per start.
+ */
+export function tourHidden(userData: string): boolean {
+  return readChoiceFile(userData).hideTour === true;
+}
+
+export function setTourHidden(userData: string, hidden: boolean): void {
+  const { hideTour: _was, ...rest } = readChoiceFile(userData);
+  writeChoiceFile(userData, { ...rest, ...(hidden ? { hideTour: true } : {}) });
 }
 
 /**
