@@ -118,9 +118,9 @@ const DOLL = [
   ["Ring 1", "r1", "ring", "compact"],
   ["Body Armour", "bd", "body", "tall"],
   ["Ring 2", "r2", "ring", "compact"],
-  ["Gloves", "gl", "gloves", "wide"],
+  ["Gloves", "gl", "gloves", "tall"],
   ["Belt", "bt", "belt", "compact"],
-  ["Boots", "bo", "boots", "wide"],
+  ["Boots", "bo", "boots", "tall"],
 ];
 const SHORT = { "Body Armour": "Body", "Ring 1": "Ring 1", "Ring 2": "Ring 2" };
 const isWeapon = (slot) => /^Weapon [12](?: ?Swap| Set 3)?$/.test(slot);
@@ -243,7 +243,7 @@ function renderList() {
 
   // Weapon sets the guide fills (set 1 always): the doll shows one set at a time, as the game does.
   const sets = [1, ...[2, 3].filter((n) => state.slots.some((s) => isWeapon(s.slot) && weaponSetOf(s.slot) === n))];
-  if (isWeapon(selected) && sets.includes(weaponSetOf(selected))) shownSet = weaponSetOf(selected);
+  // (selectSlot shows the picked weapon's set; the switch can then show another set.)
   if (!sets.includes(shownSet)) shownSet = 1;
   for (const s of state.slots) if (isWeapon(s.slot)) placed.add(s.slot);
 
@@ -367,6 +367,8 @@ async function pickSlot(slot, keyboard = false) {
 async function selectSlot(slot, focus = false) {
   if (saveTimer) await flushSave();
   selected = slot;
+  // Picking a weapon (here or from Home) shows its weapon set on the doll.
+  if (isWeapon(slot)) shownSet = weaponSetOf(slot);
   const info = state.slots.find((s) => s.slot === slot);
   draft = info?.target ? structuredClone(info.target) : null;
   query = "";
