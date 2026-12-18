@@ -107,12 +107,11 @@ img.tg-img { width: 100%; height: 100%; }
 .tg-slot.is-removed .tg-item { color: var(--dim); }
 .tg-slot.is-removed .tg-art { opacity: 0.4; filter: grayscale(0.7); }
 
-/* Gloves and boots: the picture on the left, the words on the right. */
-.tg-slot.wide { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "name name" "art item" "art ." "art foot"; }
-/* Rings, amulet, belt: one unit tall; a small picture beside the name. */
-.tg-slot.compact { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "art name" "art foot"; padding: 3px 5px; align-items: center; }
-.tg-slot.compact .tg-art { width: calc(100cqh - 8px); height: 100%; }
-.tg-slot.compact .tg-item, .tg-slot.mini .tg-item, .tg-slot.chip .tg-item { display: none; }
+/* Rings, amulet, belt: one unit tall, laid out like the big slots (as on Home): the name, the
+   item on one line, then the picture in what's left. */
+.tg-slot.compact { padding: 4px 6px; }
+.tg-slot.compact .tg-item { -webkit-line-clamp: 1; }
+.tg-slot.mini .tg-item, .tg-slot.chip .tg-item { display: none; }
 .tg-slot.compact .tg-long, .tg-slot.mini .tg-long, .tg-slot.chip .tg-long { display: none; }
 .tg-slot.compact .tg-short, .tg-slot.mini .tg-short, .tg-slot.chip .tg-short { display: inline; }
 /* Flasks and charms: name and mark on top, the picture under them. */
@@ -124,9 +123,13 @@ img.tg-img { width: 100%; height: 100%; }
 .tg-slot.chip .tg-glyph { max-width: 22px; max-height: 22px; }
 
 /* What fits, by the slot's own size. */
-@container (max-height: 96px) { .tg-slot:not(.compact):not(.mini):not(.chip) .tg-item { -webkit-line-clamp: 1; } }
-@container (max-height: 64px) { .tg-slot:not(.compact):not(.chip) .tg-art { display: none; } }
-@container (max-width: 100px) { .tg-slot.compact .tg-art { display: none; } }
+@container (max-height: 96px) { .tg-slot:not(.mini):not(.chip) .tg-item { -webkit-line-clamp: 1; } }
+@container (max-height: 48px) { .tg-slot:not(.chip) .tg-art { display: none; } }
+/* A short but wide small slot (the belt, or rings on a wide doll): the picture beside the words. */
+@container (max-height: 80px) and (min-width: 118px) {
+  .tg-slot.compact { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "art name" "art item" "art ." "art foot"; column-gap: 8px; }
+  .tg-slot.compact .tg-art { display: block; width: calc(100cqh - 10px); height: calc(100cqh - 10px); align-self: center; }
+}
 @container (max-width: 58px) { .tg-long { display: none; } .tg-short { display: inline; } .tg-name { font-size: 11.5px; } }
 
 /* ---- The editor ---- */
