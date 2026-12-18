@@ -17,6 +17,7 @@ import {
   filterFileName,
   ladderKey,
   mergeLook,
+  plainMode,
   planFilter,
   renderFilter,
   resolveLooks,
@@ -185,6 +186,23 @@ test("filter text: the chosen colour, and build bases at every rarity while leve
   // Without options: cyan, PoE1's map level.
   const plain = renderFilter(plan, { source: "Test", importFile: "Base.filter", generatedAt: "now", tiers: 1 });
   assert.ok(plain.includes("PlayEffect Cyan") && plain.includes("AreaLevel < 68"));
+});
+
+test("filter text: normal and magic build bases at any level when asked, similar bases as before", () => {
+  const plan = planFilter({ bases: ["Vaal Regalia"], uniques: [] }, bases, 1);
+  const render = (plain?: unknown) => renderFilter(plan, { source: "Test", importFile: "Base.filter", generatedAt: "now", tiers: 1, endgameAreaLevel: 65, plain: plainMode(plain) });
+  const own = (text: string) => text.split("\r\n\r\n").filter((b) => b.includes("\tRarity Normal Magic") && b.includes('BaseType == "Vaal Regalia"'));
+  const always = own(render("always"));
+  assert.equal(always.length, 1, "one block, no area or item level limit");
+  assert.ok(!/AreaLevel|ItemLevel/.test(always[0]!));
+  assert.ok(always[0]!.includes("\tMirrored False") && always[0]!.includes("SetBorderColor"));
+  // Similar bases keep the levelling and crafting rule.
+  const similar = render("always").split("\r\n\r\n").filter((b) => b.includes("\tRarity Normal Magic") && !b.includes('"Vaal Regalia"'));
+  assert.equal(similar.length, 2);
+  assert.ok(similar[0]!.includes("AreaLevel < 65") && similar[1]!.includes("ItemLevel >= 82"));
+  // Left out, or anything unknown: the rule as it was, and the same text as before the setting.
+  assert.equal(own(render()).length, 2);
+  assert.equal(render("nonsense"), renderFilter(plan, { source: "Test", importFile: "Base.filter", generatedAt: "now", tiers: 1, endgameAreaLevel: 65 }));
 });
 
 test("similar bases: lower and higher tiers are picked apart", () => {

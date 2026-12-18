@@ -218,7 +218,7 @@
   // own logic (dist/main/lootFilter.js, served by the preview at /app-logic/: `npm run build`
   // first) over the importer's base data, so the preview shows what the app would.
   // ?filterskip=1 adds names that aren't base types; ?nofolder=1 a wrong folder.
-  const filterOptions = { fromGuide: true, fromCharacter: false, tiersBelow: 2, tiersAbove: 2, base: "neversink-2", style: "default", colour: "#00dcdc", looks: {}, extra: [], skipped: [], fileName: "PoEssential" };
+  const filterOptions = { fromGuide: true, fromCharacter: false, tiersBelow: 2, tiersAbove: 2, base: "neversink-2", style: "default", colour: "#00dcdc", looks: {}, extra: [], skipped: [], fileName: "PoEssential", plain: "levelling" };
   const strictness = ["Soft", "Regular", "Semi-strict", "Strict", "Very strict", "Uber strict", "Uber plus strict"];
   const filterStyles = poe2
     ? ["Default", "Aura", "Cobalt", "Dark mode", "Mythic", "Nebula", "Sunprism", "Vaal", "Zen"].map((label) => ({ id: label.toLowerCase().replace(" ", ""), label }))
@@ -262,6 +262,7 @@
       palette: { colours: L.lf.GAME_COLOUR_TABLE, shapes: L.lf.MINIMAP_SHAPES, limits: L.lf.LOOK_LIMITS },
       outputFile: `${filterOptions.fileName}.filter`,
       maxTiers: L.lf.MAX_TIERS,
+      mapsAreaLevel: poe2 ? 65 : 68,
       bundled: (poe2 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3]).map((n) => ({ id: `neversink-${n}`, label: `NeverSink's filter: ${strictness[n]}` })),
       styles: filterStyles,
       files: filterRun.folderOk ? ["My FilterBlade.filter"] : [],
@@ -276,6 +277,7 @@
   /** A patch as LootFilters.patched applies it (lootFilterFiles.ts): tiers, colour, one kind's look, the file's name. */
   const patchFilter = (L, target, patch) => {
     for (const key of ["fromGuide", "fromCharacter", "base", "style", "tiersBelow", "tiersAbove", "colour"]) if (key in patch) target[key] = patch[key];
+    if ("plain" in patch) target.plain = L.lf.plainMode(patch.plain);
     if (patch.look) {
       const merged = patch.look.reset ? {} : L.lf.mergeLook(target.looks[patch.look.kind], patch.look.set);
       target.looks = { ...target.looks, [patch.look.kind]: merged };

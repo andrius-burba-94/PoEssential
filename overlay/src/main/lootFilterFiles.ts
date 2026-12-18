@@ -20,6 +20,8 @@ import {
   MAX_TIERS,
   mergeLook,
   MINIMAP_SHAPES,
+  PLAIN_MODES,
+  plainMode,
   planFilter,
   renderFilter,
   resolveLooks,
@@ -30,6 +32,7 @@ import {
   type FilterSources,
   type LookKind,
   type Looks,
+  type PlainMode,
   type ResolvedLook,
 } from "./lootFilter.js";
 import { game } from "./game.js";
@@ -65,6 +68,8 @@ export interface LootFilterOptions {
   skipped: string[];
   /** The filter file's name, without ".filter". */
   fileName: string;
+  /** When normal and magic items on the build's own bases show: while levelling and as crafting bases, or always. */
+  plain: PlainMode;
 }
 
 export interface LootFilterState {
@@ -84,6 +89,8 @@ export interface LootFilterState {
   /** The file the filter is saved as, e.g. "PoEssential.filter". */
   outputFile: string;
   maxTiers: number;
+  /** Area level where maps start in this game: the "while levelling" rule ends there. */
+  mapsAreaLevel: number;
   plan: FilterPlan;
   sourceLabel: string;
   lastFile?: string;
@@ -151,6 +158,7 @@ export class LootFilters {
       extra: [...(s.extra ?? [])],
       skipped: [...(s.skipped ?? [])],
       fileName: filterFileName(s.fileName) ?? DEFAULT_FILTER_NAME,
+      plain: plainMode(s.plain),
     };
   }
 
@@ -181,6 +189,7 @@ export class LootFilters {
     if (typeof r.style === "string" && FILTER_STYLES[game().id].some((st) => st.id === r.style)) next.style = r.style;
     if (typeof r.fromGuide === "boolean") next.fromGuide = r.fromGuide;
     if (typeof r.fromCharacter === "boolean") next.fromCharacter = r.fromCharacter;
+    if (PLAIN_MODES.some((m) => m === r.plain)) next.plain = plainMode(r.plain);
     this.store.update({ lootFilter: this.patched(next, r) });
     this.message = undefined;
     // A name the game can't use is said, not silently dropped.
@@ -305,6 +314,7 @@ export class LootFilters {
       palette: { colours: GAME_COLOUR_TABLE, shapes: MINIMAP_SHAPES, limits: LOOK_LIMITS },
       outputFile: this.outputFile(),
       maxTiers: MAX_TIERS,
+      mapsAreaLevel: MAPS_AREA_LEVEL[game().id],
       plan,
       sourceLabel: label,
       ...(s.lastFile ? { lastFile: s.lastFile } : {}),
@@ -359,7 +369,7 @@ export class LootFilters {
       const at = new Date();
       writeAtomic(
         out,
-        renderFilter(plan, { source: label, ...(inline ? { inline } : { importFile }), generatedAt: at.toLocaleString(), tiers: { below: o.tiersBelow, above: o.tiersAbove }, colour: o.colour, looks: o.looks, endgameAreaLevel: MAPS_AREA_LEVEL[game().id] }),
+        renderFilter(plan, { source: label, ...(inline ? { inline } : { importFile }), generatedAt: at.toLocaleString(), tiers: { below: o.tiersBelow, above: o.tiersAbove }, colour: o.colour, looks: o.looks, endgameAreaLevel: MAPS_AREA_LEVEL[game().id], plain: o.plain }),
       );
       this.store.update({ lootFilter: { ...(this.store.get().lootFilter ?? {}), lastFile: out, lastAt: at.toISOString() } });
       const again = inline ? " Make it again after your base filter changes too: it holds a copy of it." : "";

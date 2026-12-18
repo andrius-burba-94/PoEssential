@@ -254,9 +254,9 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
   .fb-legend { display: none; }
   .fb-side > .plate-head { display: none; }
   .fb-side .fb-side-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; gap: 10px 16px; padding: 10px 12px; }
-  .fb-side-tabs, .fb-base, .fb-go, .fb-look { grid-column: 1 / -1; }
+  .fb-side-tabs, .fb-go, .fb-look { grid-column: 1 / -1; }
   .fb-side-tabs { order: -1; }
-  /* name and folder share a row */
+  /* three rows of two: sources and tiers, normal and magic bases and the base filter, name and folder */
   .fb-pane > .fb-field:has(.fb-name) { order: 1; }
   .fb-folder { order: 1; align-self: end; min-height: 32px; }
   /* Look: two columns of rows under the highlight colour and the kinds */
@@ -271,7 +271,6 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
   .fb-p-note { display: none; }
   .fb-p-bar select { width: 150px; }
   .fb-b { min-height: 28px; }
-  .fb-base { order: 2; }
   .fb-go { order: 3; }
   .fb-go { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; margin-top: 0; padding-top: 8px; }
   .fb-create { width: auto; height: 36px; font-size: 16px; }
@@ -279,32 +278,58 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
   .fb-status { padding-top: 0; }
   /* The settings sit at the bottom: their tips open upwards, and in the left column rightwards. */
   .fb-side-body .tip { top: auto; bottom: calc(100% + 8px); }
-  .fb-pane > .fb-field:first-child .tip.right, .fb-tip-wide .tip.right { left: -8px; right: auto; }
+  .fb-pane > .fb-field:first-child .tip.right, .fb-plain-field .tip.right, .fb-look .fb-tip-wide .tip.right { left: -8px; right: auto; }
+}
+/* Shorter windows: the settings tighten step by step, and drop their title bar (the fields say what they are). */
+@media (max-height: 900px) {
+  .fb-side .fb-side-body { row-gap: 12px; }
+  .fb-field { gap: 5px; }
+}
+@media (max-height: 860px) {
+  .fb-side .fb-side-body { row-gap: 10px; }
+  .fb-field { gap: 4px; }
+  .fb-create { height: 40px; }
+  .fb-go { padding-top: 10px; }
+}
+@media (max-height: 830px) {
+  .fb-side > .plate-head { display: none; }
+}
+@media (max-height: 800px) {
+  .fb-side .fb-side-body { row-gap: 8px; padding: 10px 12px; }
+  .fb-pick { height: 30px; }
+  .seg.fb-tiers .seg-btn, .seg.fb-plain .seg-btn { height: 28px; }
+  .fb-ground { margin: 8px; }
+}
+@media (max-height: 760px) {
+  .fb-base select, .fb-name input { height: 34px; }
+  .fb-create { height: 36px; font-size: 16px; }
+  .fb-go { padding-top: 6px; }
 }
 /* Short and narrow: tighter controls so everything still fits without scrolling. */
 @media (max-height: 640px) {
   .fb-side .fb-side-body { gap: 8px 16px; padding: 8px 12px; }
   .fb-field { gap: 4px; }
   .fb-pick { height: 30px; }
-  .fb-tiers .seg-btn { height: 28px; }
-  .fb-base select { height: 32px; }
+  .seg.fb-tiers .seg-btn, .seg.fb-plain .seg-btn, .seg.fb-side-tabs .seg-btn { height: 26px; }
+  .fb-base select, .fb-name input { height: 32px; }
   .fb-go { padding-top: 6px; }
   .fb-go .fb-create { height: 34px; }
 }
-/* Shorter windows: the settings drop their title bar (the fields say what they are) and tighten. */
-@media (max-height: 820px) {
-  .fb-side > .plate-head { display: none; }
-  .fb-side-body { gap: 13px; }
-  .fb-create { height: 40px; }
-  .fb-go { padding-top: 10px; }
+/* The smallest windows (down to 760×560): the page's title steps out (the menu above names the page)
+   and the strip thins, so Create stays in view. */
+@media (max-height: 600px) {
+  .filter-view .page-head { display: none; }
+  .fb-side .fb-side-body { row-gap: 6px; padding: 6px 12px; }
+  .fb-hero .fb-ground, .fb-hero.picking .fb-ground { margin: 4px 8px; }
 }
-@media (max-height: 760px) {
-  .fb-side-body { gap: 10px; padding: 10px 12px; }
-  .fb-ground { margin: 8px; }
-}
-@media (max-height: 720px) {
-  .fb-field { gap: 4px; }
-  .fb-create { height: 38px; font-size: 16px; }
+@media (max-height: 540px) {
+  .fb-grid { grid-template-rows: minmax(80px, 1fr) auto; }
+  .fb-hero .fb-ground, .fb-hero.picking .fb-ground { margin: 3px 8px; }
+  .fb-ground .gl { zoom: 0.85; }
+  .fb-side .fb-side-body { row-gap: 4px; padding: 5px 12px; }
+  .fb-field { gap: 2px; }
+  .fb-go { padding-top: 4px; }
+  .fb-go .fb-create { height: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fb-grid, .fb-see .fb-chev { transition: none; }

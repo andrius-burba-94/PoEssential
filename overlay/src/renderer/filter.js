@@ -196,6 +196,7 @@ export function mountFilter(root, api, game) {
   const heroH = el("h2", "", "Your drops in game");
   heroH.id = "fb-hero-h";
   const legendKeys = el("span", "fb-keys");
+  const plainNote = el("p");
   const legend = el(
     "footer",
     "fb-legend",
@@ -206,7 +207,7 @@ export function mountFilter(root, api, game) {
       "About uniques and drop sounds",
       [
         el("p", "", "Filters can't tell uniques apart by name, so ", el("strong", "", "other uniques on the same bases"), " light up too."),
-        el("p", "", "Normal and magic build bases show while levelling, and in maps from item level 82 (for crafting): a smaller label, no beam or sound."),
+        plainNote,
       ],
       { side: "right", up: true, cls: "fb-uq" },
     ),
@@ -323,6 +324,41 @@ export function mountFilter(root, api, game) {
     tiers,
   );
 
+  // Normal and magic items on the build's own bases: while levelling and as crafting bases, or always.
+  const plainLabel = el("span", "fb-eyebrow", "Normal and magic build bases");
+  plainLabel.id = "fb-plain-l";
+  const plainTipText = el("span");
+  const plainSeg = el("div", "seg fill small fb-plain");
+  plainSeg.setAttribute("role", "group");
+  plainSeg.setAttribute("aria-labelledby", "fb-plain-l");
+  const plainBtns = [
+    ["levelling", "Levelling and crafting"],
+    ["always", "Always"],
+  ].map(([id, text]) => {
+    const b = el("button", "seg-btn", text);
+    b.type = "button";
+    b.dataset.plain = id;
+    b.addEventListener("click", () => void setFilter({ plain: id }));
+    return b;
+  });
+  plainSeg.append(...plainBtns);
+  const plainField = field(
+    [
+      plainLabel,
+      infoTip(
+        "About normal and magic build bases",
+        [
+          el("p", "", el("strong", "", "Rare drops on your build's bases always light up. "), "This is for the white and blue ones."),
+          el("p", "", plainTipText),
+          el("p", "", "Similar bases always follow Levelling and crafting."),
+        ],
+        { side: "right" },
+      ),
+    ],
+    plainSeg,
+  );
+  plainField.classList.add("fb-plain-field");
+
   const base = el("select");
   base.id = "filter-base";
   const style = el("select");
@@ -376,7 +412,7 @@ export function mountFilter(root, api, game) {
     infoTip("About the filter folder", [el("p", "", folderTipText), el("p", "", "Filters synced from the website can't be used here: download yours from FilterBlade, or use NeverSink's.")], { side: "right", up: true }),
     el("span", "fb-folder-btns", openFolder, locate),
   );
-  const paneFilter = el("div", "fb-pane", fromField, tiersField, baseRow, nameField, folder);
+  const paneFilter = el("div", "fb-pane", fromField, tiersField, plainField, baseRow, nameField, folder);
   paneFilter.id = "fb-pane-filter";
 
   // The look of a kind of drop: everything a filter can set on a label.
@@ -637,6 +673,17 @@ export function mountFilter(root, api, game) {
       g.id === "poe2"
         ? "E.g. Silk Robe next to Bone Raiment (below) and Keth Raiment (above). Runeforged bases only sit next to Runeforged ones. Rings, amulets and belts only use the exact base."
         : "E.g. Vaal Regalia next to Widowsilk Robe (below). Rings, amulets and belts only use the exact base.";
+    for (const b of plainBtns) b.setAttribute("aria-pressed", String(b.dataset.plain === o.plain));
+    plainTipText.replaceChildren(
+      el("strong", "", "Levelling and crafting"),
+      `: in areas below level ${s.mapsAreaLevel}, and in maps only from item level 82, where a base is worth crafting. `,
+      el("strong", "", "Always"),
+      ": every one that drops, in maps too.",
+    );
+    plainNote.textContent =
+      o.plain === "always"
+        ? "Normal and magic build bases show at any level: a smaller label, no beam or sound."
+        : "Normal and magic build bases show while levelling, and in maps from item level 82 (for crafting): a smaller label, no beam or sound. Change it under Filter.";
     showMaster(o.colour);
 
     // Base filter: NeverSink's (included) and the player's own filters in the game's folder.
@@ -846,7 +893,7 @@ export function mountFilter(root, api, game) {
     if (uBases[1]) add("unq2", "unique", uBases[1].base, "Build unique", `${uBases[1].name} (${uBases[1].base}): ${traits(L.unique)}.`, { minor: true });
     if (exact[1]) add("rare2", "base", exact[1], "Build base", `A rare ${exact[1]}: ${traits(L.base)}.`, { minor: true });
     const plain = exact[2] ?? exact[0];
-    if (plain) add("nrm", "base", plain, "Build base, normal", `A normal or magic ${plain}: shows while levelling, and in maps from item level 82.`, { minor: true, plain: true });
+    if (plain) add("nrm", "base", plain, "Build base, normal", `A normal or magic ${plain}: ${state.options.plain === "always" ? "shows at any level" : "shows while levelling, and in maps from item level 82"}.`, { minor: true, plain: true });
     const used = new Set([...p.exact, ...p.similar, ...p.uniques.map((u) => u.base)]);
     const junk = (JUNK[g.id] ?? JUNK.poe1).find((n) => !used.has(n));
     if (drops.length && junk) add("junk", "", junk, "Junk: hidden by base filter", "Low-value drops are the base filter's call: at its strictness, this one is hidden.", { minor: true });
