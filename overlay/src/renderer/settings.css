@@ -372,8 +372,8 @@ input[type="number"] { width: 84px; }
 .tip-head { display: flex; align-items: baseline; gap: 10px; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid #3a3023; font-family: var(--display); font-size: 15px; }
 .tip-slot { margin-left: auto; font-family: var(--body); font-size: 13px; color: var(--dim); white-space: nowrap; }
 .tip-line { color: var(--note); line-height: 1.45; }
-/* The base's own defences, a line each, coloured like the game's tooltip: grey name, blue value. */
-.tip-defs { margin: 2px 0 4px; }
+/* The base's own defences, a line each, centred and coloured like the game's tooltip: grey name, blue value. */
+.tip-defs { margin: 2px 0 4px; text-align: center; }
 .tip-def { color: #8f8f8f; line-height: 1.4; }
 .tip-def-value { color: #8888ff; font-variant-numeric: tabular-nums; }
 /* The guide item's stats, centred and blue as in the game's tooltip. */

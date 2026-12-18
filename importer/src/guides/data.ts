@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { currentGame } from "../game.js";
 import { gameDataDirOverride } from "../stats/data.js";
 
 /** data/generated-poe2/guide-data.json, built by scripts/build-guide-data.ts. */
@@ -14,6 +15,8 @@ export interface GuideData {
   classes: { classId: number; name: string; integerId: number; ascendancies: { ascendClassId: number; internalId: string; name: string }[] }[];
   gems: { key: string; gameId: string; name: string; skillId: string; support?: 1 }[];
   uniqueBases: Record<string, string>;
+  /** A unique's own stats, [implicits, explicits], PoB's text with ranges, its newest variant. */
+  uniqueMods?: Record<string, [string[], string[]]>;
   modTexts: Record<string, string>;
   baseIds: Record<string, string>;
   implicits: Record<string, string[]>;
@@ -83,6 +86,22 @@ export function findGem(ref: string): GuideData["gems"][number] | undefined {
     // Older Mobalytics slugs: "iceshotplayer", "supportunleashplayer"
     [...idx.values()].find((g) => g.skillId.toLowerCase() === r || g.skillId.toLowerCase() === `${r}player`)
   );
+}
+
+/**
+ * A PoE2 unique's own stats from Path of Building's unique list ("+(80-100) to maximum Life"),
+ * for guides that name a unique without its mods. Undefined in PoE1 (the data is PoE2's) and for
+ * uniques the list doesn't know.
+ */
+export function uniqueStatLines(name: string): { implicit: string[]; explicit: string[] } | undefined {
+  if (currentGame() !== "poe2") return undefined;
+  let mods;
+  try {
+    mods = guideData().uniqueMods?.[name];
+  } catch {
+    return undefined; // no guide data shipped
+  }
+  return mods ? { implicit: mods[0], explicit: mods[1] } : undefined;
 }
 
 /** Class and ascendancy ids as Path of Building reads them, from an ascendancy or class name or internal id. */
