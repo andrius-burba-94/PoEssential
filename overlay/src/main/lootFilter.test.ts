@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { filterBaseList, gameData, setGame } from "@poe-build-checker/importer";
 import {
+  baseCatalogue,
+  baseLevel,
   BUNDLED_FILTERS,
   bundledFilterText,
   DEFAULT_HIGHLIGHT,
@@ -11,11 +13,16 @@ import {
   gameBaseName,
   gameColourName,
   highlightColour,
+  cleanLooks,
+  filterFileName,
   ladderKey,
+  mergeLook,
   planFilter,
   renderFilter,
+  resolveLooks,
   similarBases,
   strictnessLevel,
+  tiersText,
 } from "./lootFilter.js";
 import { restyleFilter } from "./filterStyles.js";
 
@@ -75,7 +82,7 @@ test("filter text: marker first, exact matches, our blocks before the import", (
 });
 
 test("names with quotes or newlines can't break out of the filter syntax", () => {
-  const plan = { uniques: [], exact: ['Bad" Show', "Ok Base"], similar: [], unknown: [] };
+  const plan = { uniques: [], exact: ['Bad" Show', "Ok Base"], similar: [], unknown: [], picked: [], skipped: [] };
   const text = renderFilter(plan, { source: "x\r\nShow", generatedAt: "now", tiers: 0 });
   assert.ok(!text.includes('Bad"'));
   assert.ok(!/\r\nShow\r\n\tRarity Rare[\s\S]*Bad/.test(text));
@@ -178,4 +185,114 @@ test("filter text: the chosen colour, and build bases at every rarity while leve
   // Without options: cyan, PoE1's map level.
   const plain = renderFilter(plan, { source: "Test", importFile: "Base.filter", generatedAt: "now", tiers: 1 });
   assert.ok(plain.includes("PlayEffect Cyan") && plain.includes("AreaLevel < 68"));
+});
+
+test("similar bases: lower and higher tiers are picked apart", () => {
+  const both = similarBases("Vaal Regalia", bases, 2);
+  const below = similarBases("Vaal Regalia", bases, { below: 2, above: 0 });
+  const above = similarBases("Vaal Regalia", bases, { below: 0, above: 2 });
+  const level = baseLevel(bases["Vaal Regalia"]);
+  assert.ok(below.length > 0);
+  for (const n of below) assert.ok(baseLevel(bases[n]) <= level, n);
+  for (const n of above) assert.ok(baseLevel(bases[n]) >= level, n);
+  assert.deepEqual([...below, ...above], both);
+  assert.deepEqual(similarBases("Vaal Regalia", bases, { below: 0, above: 0 }), []);
+  assert.equal(tiersText(2), "2 tiers above and below");
+  assert.equal(tiersText({ below: 1, above: 3 }), "1 tier below, 3 above");
+  assert.equal(tiersText({ below: 0, above: 1 }), "1 tier above");
+  assert.equal(tiersText({ below: 2, above: 0 }), "2 tiers below");
+});
+
+test("picked bases: added by hand as they are, switched off with the similar bases they brought", () => {
+  const src = { bases: ["Vaal Regalia"], uniques: [] };
+  const auto = planFilter(src, bases, 1);
+  const near = auto.similar[0]!;
+  // Added by hand: highlighted like a build base, no similar bases around it; flasks and made-up names aren't.
+  const added = planFilter(src, bases, 1, undefined, { extra: ["Hubris Circlet", "Divine Life Flask", "Made Up Base", near] });
+  assert.deepEqual(added.exact, ["Hubris Circlet", "Vaal Regalia", near].sort((a, b) => a.localeCompare(b)));
+  assert.deepEqual(added.picked, ["Hubris Circlet", near].sort((a, b) => a.localeCompare(b)));
+  assert.deepEqual(added.similar, auto.similar.filter((n) => n !== near));
+  // Switched off: a similar base on its own, or a build base with everything it brought.
+  const oneOff = planFilter(src, bases, 1, undefined, { skipped: [near] });
+  assert.deepEqual(oneOff.similar, auto.similar.filter((n) => n !== near));
+  assert.deepEqual(oneOff.skipped, [near]);
+  const off = planFilter(src, bases, 1, undefined, { skipped: ["Vaal Regalia"] });
+  assert.deepEqual([off.exact, off.similar, off.skipped], [[], [], ["Vaal Regalia"]]);
+  // Switched off wins over added by hand.
+  assert.deepEqual(planFilter(src, bases, 1, undefined, { extra: ["Hubris Circlet"], skipped: ["Hubris Circlet"] }).exact, ["Vaal Regalia"]);
+});
+
+test("base catalogue: gear by item level, with what the tooltips show", () => {
+  const cat = baseCatalogue(bases, (id) => `${id}s`);
+  for (let i = 1; i < cat.rows.length; i++) assert.ok(cat.rows[i - 1]!.lv <= cat.rows[i]!.lv, "ordered by item level");
+  const robe = cat.rows.find((b) => b.n === "Vaal Regalia")!;
+  assert.deepEqual([robe.c, robe.lv, robe.gear, robe.def], ["Body Armour", 68, 1, "int_armour"]);
+  assert.ok(robe.p?.es);
+  const bow = cat.rows.find((b) => b.n === "Crude Bow")!;
+  assert.equal(bow.w?.length, 4);
+  // Rings have no requirements, but they do have a drop level.
+  assert.ok(cat.rows.find((b) => b.n === "Amethyst Ring")!.lv > 1);
+  assert.equal(cat.rows.find((b) => b.n === "Divine Life Flask")?.gear, undefined);
+  assert.deepEqual(cat.classes.find((c) => c.id === "Ring"), { id: "Ring", name: "Rings", group: "Jewellery" });
+  assert.equal(cat.names["Body Armour"], "Body Armours");
+  // With the game's list, only names a filter accepts.
+  const few = baseCatalogue(bases, (id) => id, { gear: new Set(["Vaal Regalia"]), all: new Set(["Vaal Regalia"]) });
+  assert.deepEqual(few.rows.map((b) => b.n), ["Vaal Regalia"]);
+});
+
+test("looks: automatic unless picked, and only values a filter accepts", () => {
+  const auto = resolveLooks(undefined);
+  assert.deepEqual(
+    [auto.unique.text, auto.unique.border, auto.unique.size, auto.unique.beam, auto.unique.icon, auto.unique.iconSize, auto.unique.sound, auto.unique.hue],
+    ["#af6025", DEFAULT_HIGHLIGHT, 45, "on", "Star", 0, 6, "Cyan"],
+  );
+  assert.deepEqual([auto.base.size, auto.base.beam, auto.base.icon, auto.base.plain?.size, auto.similar.borderAlpha, auto.similar.plain?.bg], [42, "temp", "Diamond", 38, 170, undefined]);
+  const own = resolveLooks("#ff8800", { base: { text: "#ffffff", border: "#00ff00", bg: "#101010", bgAlpha: 128, size: 30, beam: "on", hue: "Pink", icon: "Moon", iconSize: 0, sound: 9, volume: 300 } });
+  assert.deepEqual([own.base.text, own.base.border, own.base.bg, own.base.bgAlpha, own.base.hue, own.base.icon, own.base.sound], ["#ffffff", "#00ff00", "#101010", 128, "Pink", "Moon", 9]);
+  assert.deepEqual([own.base.plain?.text, own.base.plain?.bg, own.base.plain?.size, own.base.plain?.icon], ["#ffffff", "#101010", 26, "Moon"]);
+  // The other kinds still follow the highlight colour.
+  assert.deepEqual([own.unique.border, own.unique.hue], ["#ff8800", "Orange"]);
+  // A patch: bad values and null take a choice back to automatic, unknown keys are dropped.
+  const merged = mergeLook({ text: "#ffffff", size: 30, icon: "Moon" }, { text: null, size: 99, icon: "Banana", beam: "off", sound: 0, hue: "Teal", junk: 1 });
+  assert.deepEqual(merged, { beam: "off", sound: 0 });
+  assert.deepEqual(mergeLook({ size: 30 }, { size: 18, bgAlpha: 0, iconSize: 2, volume: 0, icon: "none" }), { size: 18, bgAlpha: 0, iconSize: 2, volume: 0, icon: "none" });
+  assert.deepEqual(cleanLooks({ base: { text: "#FFAA00", size: 3 }, similar: {}, boss: { text: "#ffffff" } }), { base: { text: "#ffaa00" } });
+});
+
+test("filter text: each kind's own look", () => {
+  const plan = planFilter({ bases: ["Vaal Regalia"], uniques: [{ name: "Goldrim", base: "Leather Cap" }] }, bases, 1);
+  const text = renderFilter(plan, {
+    source: "Test",
+    importFile: "Base.filter",
+    generatedAt: "now",
+    tiers: { below: 1, above: 0 },
+    looks: {
+      unique: { beam: "off", icon: "none", sound: 0 },
+      base: { text: "#ffffff", bg: "#200040", bgAlpha: 200, size: 45, beam: "on", hue: "Purple", icon: "Kite", iconSize: 0, sound: 12, volume: 300 },
+      similar: { border: "#ff0000", beam: "temp" },
+    },
+  });
+  const blocks = text.split("\r\n\r\n");
+  const unique = blocks.find((b) => b.includes("\tRarity Unique"))!;
+  assert.ok(!/PlayEffect|MinimapIcon|PlayAlertSound/.test(unique));
+  assert.ok(unique.includes("SetTextColor 175 96 37 255") && unique.includes("SetBorderColor 0 220 220 255"));
+  const rare = blocks.find((b) => b.includes("\tRarity Rare") && b.includes('"Vaal Regalia"'))!;
+  for (const line of ["SetFontSize 45", "SetTextColor 255 255 255 255", "SetBackgroundColor 32 0 64 200", "PlayEffect Purple", "MinimapIcon 0 Purple Kite", "PlayAlertSound 12 300"]) assert.ok(rare.includes(`\t${line}`), line);
+  assert.ok(!rare.includes("PlayEffect Purple Temp"));
+  // Normal and magic build bases: the same colours on a smaller label, a small icon, no beam or sound.
+  const plain = blocks.find((b) => b.includes("\tRarity Normal Magic") && b.includes('"Vaal Regalia"'))!;
+  for (const line of ["SetFontSize 41", "SetTextColor 255 255 255 255", "SetBackgroundColor 32 0 64 200", "MinimapIcon 2 Purple Kite"]) assert.ok(plain.includes(`\t${line}`), line);
+  assert.ok(!/PlayEffect|PlayAlertSound/.test(plain));
+  const similar = blocks.find((b) => b.includes("Similar bases (1 tier below): rares"))!;
+  assert.ok(similar.includes("SetBorderColor 255 0 0 255") && similar.includes("PlayEffect Red Temp") && similar.includes("MinimapIcon 2 Red Triangle"));
+  // Every line is one the game's filters know.
+  for (const line of text.split("\r\n").filter((l) => l.startsWith("\t"))) assert.match(line, /^\t(Rarity|BaseType|AreaLevel|ItemLevel|Corrupted|Mirrored|SetFontSize|SetTextColor|SetBorderColor|SetBackgroundColor|PlayEffect|MinimapIcon|PlayAlertSound) /);
+});
+
+test("filter file names: what Windows and the game can take", () => {
+  assert.equal(filterFileName("My build"), "My build");
+  assert.equal(filterFileName("  Deadeye.filter "), "Deadeye");
+  assert.equal(filterFileName("Ice Shot (maps) v2"), "Ice Shot (maps) v2");
+  for (const bad of ["", "   ", "a/b", "a\\b", "what?", 'say "hi"', "con", "NUL.txt", "ends with dot.", "x".repeat(61), "PoEssential base - NeverSink Strict", "line\nbreak", 5, undefined])
+    assert.equal(filterFileName(bad), undefined, String(bad));
 });

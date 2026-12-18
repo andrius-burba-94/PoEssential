@@ -1,7 +1,8 @@
 /* Loot filter tab, "preview first" (filter.js): a ground scene of the build's drops is the hero,
-   the settings sit in one compact side panel. Loads after settings.css. */
+   folding down to a strip over the base picker; the settings and the look of each kind of drop
+   sit in one compact side panel. Loads after settings.css. */
 
-/* --hl: the highlight colour ("r g b"); --beam: the game colour beams and map icons get. Both set by filter.js. */
+/* --hl: the highlight colour ("r g b"), set by filter.js. Each drop sets its own --beam (the game colour of its beam). */
 .filter-view { --hl: 0 220 220; --beam: 0 220 220; max-width: none; margin: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
 #filter-root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
@@ -13,6 +14,11 @@
 .filter-view .plate-head h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-family: var(--display); font-weight: 700; font-size: 17px; color: var(--chrome); letter-spacing: 0.03em; white-space: nowrap; }
 .filter-view .plate-head h2::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); background: var(--frame-hi); }
 .filter-view .plate-body { padding: 14px; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+
+/* tabs inside the page: Preview / Pick bases, Filter / Look, and the kinds of drop */
+.filter-view .seg-btn[aria-selected="true"], .filter-view .seg-btn[aria-pressed="true"] { background: linear-gradient(180deg, #3d2f1b, #241b10); border-color: #a88d4a; color: #f6e7c1; box-shadow: inset 0 1px 0 rgb(255 225 170 / 0.12); }
+.fb-hero .fb-tabs { margin-left: 4px; }
+.fb-hero .fb-tabs .seg-btn { height: 26px; padding: 0 11px; }
 
 /* small buttons */
 .filter-view .btn.sm { height: 28px; padding: 0 10px; font-size: 14px; }
@@ -33,6 +39,10 @@
 .fb-from { margin: 0; font-size: 13.5px; color: var(--note); }
 .fb-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
 .fb-chips li { padding: 1px 7px; font-size: 13.5px; line-height: 1.45; border: 1px solid #3d3427; background: #0b0907; color: var(--text); white-space: nowrap; }
+.fb-chips li[data-base] { cursor: help; }
+.fb-chips li:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
+.fb-lv { display: inline-block; min-width: 18px; margin-right: 6px; font-size: 12.5px; color: var(--dim); font-variant-numeric: tabular-nums; text-align: right; }
+.fb-chips li.mine { border-style: dashed; }
 .fb-chips li.u { color: var(--unique); border-color: rgb(var(--hl) / 0.8); }
 .fb-chips li.u .dim { font-size: 12.5px; }
 .fb-chips li.b { border-color: rgb(var(--hl) / 0.8); }
@@ -44,15 +54,16 @@
 .ground { position: relative; overflow: hidden; min-height: 0; border: 1px solid #2b251c; box-shadow: inset 0 0 50px rgb(0 0 0 / 0.85); container-type: size; text-align: center;
   background: radial-gradient(ellipse 45% 40% at 28% 62%, rgb(86 70 46 / 0.32), transparent 70%), radial-gradient(ellipse 38% 30% at 74% 34%, rgb(64 56 42 / 0.38), transparent 70%), radial-gradient(ellipse 30% 22% at 60% 85%, rgb(40 48 40 / 0.35), transparent 70%), repeating-linear-gradient(28deg, rgb(255 240 210 / 0.018) 0 2px, transparent 2px 11px), linear-gradient(180deg, #16130e, #0c0a07); }
 .fb-ground { flex: 1; margin: 12px 12px 8px; }
-.drop { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 3px; transform: translateX(-50%); cursor: help; }
-/* Font sizes follow the blocks: uniques 45, build rares 42, normal/magic and similar rares 38. */
-.gl { display: inline-flex; align-items: center; height: 26px; padding: 0 9px; font-size: 15px; font-weight: 500; white-space: nowrap; color: var(--rare); border: 2px solid rgb(var(--hl)); background: color-mix(in srgb, rgb(var(--hl)) 20%, #000); box-shadow: 0 2px 10px rgb(0 0 0 / 0.7); }
-.gl.unq { height: 29px; font-size: 16.5px; color: var(--unique); background: color-mix(in srgb, rgb(var(--hl)) 15%, #000); }
-.gl.nrm { height: 24px; font-size: 14px; color: #d8d4cc; background: color-mix(in srgb, rgb(var(--hl)) 13%, #000); }
-.gl.sim { height: 24px; font-size: 14px; border-color: rgb(var(--hl) / 0.67); background: color-mix(in srgb, rgb(var(--hl)) 10%, #000); }
-.gl.gone { height: 22px; font-size: 13.5px; border: 1px dashed #5a4c35; background: transparent; color: var(--dim); box-shadow: none; text-decoration: line-through; }
+.drop { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 3px; transform: translateX(-50%); margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: help; }
+/* A drop of ours is a button: it opens the look of its kind. */
+button.drop { cursor: pointer; }
+button.drop:hover .gl { box-shadow: 0 2px 10px rgb(0 0 0 / 0.7), 0 0 0 2px rgb(255 240 200 / 0.28); }
+button.drop:focus-visible { outline: 2px solid var(--select-line); outline-offset: 4px; }
+/* Size, colours, border and background come from the kind's look (filter.js sets them on the label). */
+.gl { display: inline-flex; align-items: center; height: 1.75em; padding: 0 0.6em; font-size: 15px; font-weight: 500; white-space: nowrap; color: var(--rare); border: 2px solid rgb(var(--hl)); background: #000; box-shadow: 0 2px 10px rgb(0 0 0 / 0.7); }
+.gl.gone { height: 22px; padding: 0 9px; font-size: 13.5px; border: 1px dashed #5a4c35; background: transparent; color: var(--dim); box-shadow: none; text-decoration: line-through; }
 .fb-ground .gl { zoom: 1.18; }
-/* Beams and map icons only take the game's own colours (--beam), never the custom one. */
+/* Beams and map icons only take the game's own colours (--beam), never a custom one. */
 .beam { width: 4px; height: var(--bh, 64px); border-radius: 2px; background: linear-gradient(to top, rgb(var(--beam)), rgb(var(--beam) / 0.3) 60%, transparent); box-shadow: 0 0 12px 3px rgb(var(--beam) / 0.28); }
 .beam.temp { opacity: 0.75; }
 .cap { font-size: 12.5px; line-height: 1.2; color: var(--note); white-space: nowrap; text-shadow: 0 1px 2px #000; }
@@ -60,7 +71,7 @@
 .minimap svg { width: 92px; height: 92px; display: block; }
 .mm-disc { fill: #0a0f0e; stroke: #6b5a3a; stroke-width: 2; }
 .mm-path { fill: none; stroke: #24302c; stroke-linecap: round; }
-.mm-i { fill: rgb(var(--beam)); stroke: #000; stroke-width: 2; }
+.mm-i { stroke: #000; stroke-width: 2; }
 .mm-me { fill: var(--chrome); }
 .fb-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; color: var(--note); font-size: 14.5px; }
 .fb-empty p { margin: 0; }
@@ -81,10 +92,64 @@
 }
 
 /* ---- key under the scene */
-.fb-legend { display: flex; align-items: center; gap: 16px; padding: 0 14px 10px; font-size: 13.5px; color: var(--note); }
+.fb-legend { display: flex; align-items: center; gap: 16px; padding: 0 14px 10px; font-size: 13.5px; color: var(--note); min-width: 0; white-space: nowrap; }
+.fb-keys { display: inline-flex; align-items: center; gap: 16px; }
 .fb-key { display: inline-flex; align-items: center; gap: 6px; }
-.fb-shape { fill: rgb(var(--beam)); stroke: none; }
-.fb-uq { margin-left: auto; }
+.fb-shape { stroke: none; }
+.fb-hint { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- the base picker: the scene folds down to a strip of labels, the list takes the rest */
+.fb-hero.picking .fb-ground { flex: none; height: 84px; margin-bottom: 10px; }
+.fb-hero.picking .fb-legend { display: none; }
+.fb-picker { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 12px 10px; }
+.fb-picker[hidden] { display: none; }
+.fb-p-bar { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; }
+.fb-p-bar select { height: 32px; width: 178px; min-width: 0; flex: 0 1 auto; }
+.fb-p-bar select[hidden] { display: none; }
+.fb-p-search { position: relative; flex: 1; min-width: 120px; display: flex; }
+.fb-p-search .icon { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--dim); pointer-events: none; }
+.fb-p-search input { width: 100%; height: 32px; padding-left: 30px; }
+.fb-p-clear { flex: none; height: 26px; padding: 0 4px; font-size: 14px; white-space: nowrap; }
+.fb-p-clear[hidden] { display: none; }
+.fb-p-head, .fb-b { display: grid; grid-template-columns: 18px minmax(170px, 1.9fr) 78px minmax(150px, 1.5fr) minmax(96px, 0.9fr); align-items: center; column-gap: 12px; padding: 0 16px 0 8px; }
+.fb-p-head { min-height: 26px; font-family: var(--display); font-weight: 500; font-size: 13px; letter-spacing: 0.05em; color: var(--note); border-bottom: 1px solid #3a2f20; }
+.fb-p-lv, .fb-b-lv { text-align: right; font-variant-numeric: tabular-nums; }
+.fb-p-list { flex: 1; min-height: 0; border-bottom: 1px solid #2b251c; background: rgb(0 0 0 / 0.22); }
+.fb-b { min-height: 30px; font-size: 14.5px; color: var(--note); border-bottom: 1px solid #1c1711; cursor: pointer; }
+.fb-b:hover { background: rgb(201 171 108 / 0.07); }
+.fb-b:has(input:focus-visible) { outline: 2px solid var(--select-line); outline-offset: -2px; }
+.fb-b input { width: 15px; height: 15px; margin: 0; accent-color: var(--chrome); cursor: pointer; }
+.fb-b-n { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fb-b-name { flex: 0 1 auto; min-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-b.build .fb-b-name, .fb-b.mine .fb-b-name, .fb-b.similar .fb-b-name { color: var(--text); }
+.fb-b.off .fb-b-name { color: var(--dim); text-decoration: line-through; }
+.fb-b-c { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; color: var(--dim); white-space: nowrap; }
+.fb-tag { flex: none; padding: 0 6px; font-size: 12px; line-height: 17px; border: 1px solid rgb(var(--hl) / 0.75); color: var(--text); white-space: nowrap; }
+.fb-tag.mine { border-style: dashed; }
+.fb-tag.similar { border-color: rgb(var(--hl) / 0.4); color: var(--note); }
+.fb-tag.off { border-color: #4b3e2a; color: var(--dim); }
+.fb-b-lv { color: var(--text); }
+.fb-b-st { display: flex; flex-wrap: wrap; gap: 0 12px; min-width: 0; font-variant-numeric: tabular-nums; color: var(--text); }
+.fb-b-st i { font-style: normal; font-size: 12.5px; color: var(--dim); }
+.fb-b-st .imp { color: var(--magic); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fb-b-rq { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fb-p-note { margin: 7px 0 0; font-size: 13.5px; line-height: 1.35; color: var(--note); }
+
+/* ---- hover card for a base: level, requirements, stats, implicits */
+.fb-card { position: fixed; z-index: 80; width: 290px; padding: 10px 12px; background: linear-gradient(180deg, #17130e, #0c0a08); border: 1px solid var(--frame); box-shadow: 0 0 0 1px #000, 0 12px 28px rgb(0 0 0 / 0.65); font-size: 14px; line-height: 1.4; color: var(--note); pointer-events: none; }
+.fb-card[hidden] { display: none; }
+.fb-card p { margin: 0; }
+.fb-card-h { display: flex; align-items: baseline; gap: 10px; padding-bottom: 6px; margin-bottom: 6px !important; border-bottom: 1px solid #3a3023; }
+.fb-card-h strong { font-family: var(--display); font-weight: 700; font-size: 16px; color: var(--text); }
+.fb-card-h span { margin-left: auto; font-size: 13px; color: var(--dim); white-space: nowrap; }
+.fb-card-lv b { font-weight: 500; color: var(--text); }
+.fb-card-st { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; margin: 6px 0 0; }
+.fb-card-st dt { color: var(--note); }
+.fb-card-st dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; }
+.fb-card-imp { margin-top: 6px !important; color: var(--magic); }
+.fb-card-imp + .fb-card-imp { margin-top: 0 !important; }
+.fb-card-state { margin-top: 8px !important; padding-top: 6px; border-top: 1px solid #2b251c; font-size: 13px; color: var(--chrome); }
+.fb-card-state.off { color: var(--dim); }
 
 /* ---- settings */
 .fb-side-body { flex: 1; }
@@ -99,16 +164,45 @@ label.fb-eyebrow { cursor: pointer; }
 .fb-pick input { width: 15px; height: 15px; margin: 0; accent-color: var(--chrome); cursor: pointer; }
 .fb-pick:has(input:checked) { border-color: var(--select-line); background: var(--select); color: var(--text); }
 .fb-pick:has(input:focus-visible) { outline: 2px solid var(--select-line); outline-offset: 1px; }
-.fb-tiers .seg-btn { padding: 0 8px; }
-.fb-colour { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.fb-colour input[type="color"] { width: 42px; height: 32px; padding: 2px; border: 1px solid #3d3427; background: #0b0907; cursor: pointer; flex: none; }
-.fb-colour input[type="color"]:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
-.fb-hex { font-size: 14px; color: var(--note); letter-spacing: 0.04em; }
+.fb-pane { display: contents; }
+.fb-pane[hidden] { display: none; }
+.fb-side-tabs .seg-btn { font-family: var(--display); letter-spacing: 0.04em; }
+.fb-tiers .seg-btn { padding: 0 4px; min-width: 0; font-variant-numeric: tabular-nums; }
+/* The tiers between Off and the picked one are covered too: a fainter fill. */
+.fb-tiers .seg-btn.in { background: rgb(201 171 108 / 0.13); border-color: #5c4c2d; color: var(--text); }
+.fb-tiers-now { margin-left: auto; font-size: 13px; color: var(--dim); white-space: nowrap; }
+.fb-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.fb-name input { flex: 1; min-width: 0; }
+.fb-ext { flex: none; font-size: 14px; color: var(--dim); }
+.fb-hex { font-size: 14px; color: var(--note); letter-spacing: 0.04em; white-space: nowrap; }
+.fb-hex.auto { letter-spacing: 0; color: var(--dim); }
 .fb-reset { height: 26px; padding: 0 4px; font-size: 14px; }
-.fb-beam { margin-left: auto; }
-.fb-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 1px solid #3d3427; background: rgb(0 0 0 / 0.3); font-size: 13.5px; color: var(--note); white-space: nowrap; cursor: help; }
-.fb-chip strong { color: var(--text); font-weight: 500; }
-.fb-sw { width: 10px; height: 10px; transform: rotate(45deg); background: rgb(var(--beam)); flex: none; }
+.fb-reset[hidden] { display: none; }
+
+/* ---- Look: what a filter can set on a label, per kind of drop */
+.fb-look { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.fb-master .has-tip { margin-left: auto; }
+.fb-look[hidden] { display: none; }
+.fb-kinds .seg-btn { padding: 0 4px; min-width: 0; }
+.fb-rows { display: flex; flex-direction: column; gap: 4px; }
+.fb-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; column-gap: 8px; min-height: 28px; }
+.fb-row-k { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.15; color: var(--note); }
+label.fb-row-k, .fb-row-k label { cursor: pointer; }
+.fb-row-v { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fb-row-v input[type="color"] { width: 36px; height: 26px; padding: 2px; border: 1px solid #3d3427; background: #0b0907; cursor: pointer; flex: none; }
+.fb-row-v input[type="color"]:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
+.fb-row-v select { flex: 1; min-width: 0; height: 28px; padding-top: 0; padding-bottom: 0; font-size: 14.5px; }
+.fb-row-v select + select { flex: 0 1 98px; }
+.fb-row-v .seg { flex: 1; min-width: 0; }
+.fb-row-v .seg-btn { height: 26px; padding: 0 4px; min-width: 0; }
+.filter-view input[type="range"] { flex: 1; min-width: 40px; height: 18px; margin: 0; accent-color: var(--chrome); cursor: pointer; }
+.filter-view input[type="range"]:disabled { opacity: 0.4; cursor: default; }
+.filter-view input[type="range"]:focus-visible { outline: 2px solid var(--select-line); outline-offset: 2px; }
+.fb-row-v select + input[type="range"] { flex: 0 1 98px; }
+.fb-num { flex: none; min-width: 22px; text-align: right; font-size: 14px; color: var(--text); font-variant-numeric: tabular-nums; }
+.fb-look-foot { display: flex; min-height: 22px; }
+.fb-look-reset { flex: none; margin-left: auto; height: 22px; padding: 0 4px; font-size: 14px; }
+.fb-look-reset[hidden] { display: none; }
 .fb-base { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 10px; }
 .fb-base.one { grid-template-columns: minmax(0, 1fr); }
 .fb-base select { width: 100%; min-width: 0; }
@@ -116,7 +210,7 @@ label.fb-eyebrow { cursor: pointer; }
 
 .fb-folder { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13.5px; color: var(--note); }
 .fb-folder-icon { display: inline-flex; color: var(--dim); }
-.fb-folder .btn { margin-left: auto; }
+.fb-folder-btns { display: inline-flex; align-items: center; gap: 14px; margin-left: auto; }
 .fb-folder .btn.ghost { height: 24px; padding: 0 2px; font-size: 14px; }
 /* Folder not found: a warning box, icon and words, the fix one click away. */
 .fb-folder.bad { padding: 8px 10px; border: 1px solid rgb(236 123 98 / 0.55); background: rgb(236 123 98 / 0.07); color: var(--text); }
@@ -135,7 +229,6 @@ label.fb-eyebrow { cursor: pointer; }
 .fb-how-wrap { flex: none; }
 .fb-how { height: 26px; padding: 0 2px; font-size: 14px; }
 .fb-how-wrap .tip { width: 300px; }
-.fb-open { align-self: flex-start; height: 26px; padding: 0 2px; font-size: 14px; gap: 6px; }
 
 /* ---- responsive: big screens get a wider panel and a bigger scene */
 @media (min-width: 1800px) {
@@ -148,7 +241,10 @@ label.fb-eyebrow { cursor: pointer; }
   .fb-count { display: none; }
   .fb-ground .gl { zoom: 1; }
   .fb-pick { padding: 0 9px; font-size: 14px; }
-  .fb-tiers .seg-btn { padding: 0 4px; font-size: 13.5px; }
+  .fb-tiers .seg-btn { font-size: 13.5px; }
+  .fb-hint { display: none; }
+  .fb-row { grid-template-columns: 92px minmax(0, 1fr); }
+  .fb-p-head, .fb-b { grid-template-columns: 18px minmax(150px, 1.4fr) 70px minmax(120px, 1.3fr) minmax(84px, 0.8fr); column-gap: 10px; }
 }
 /* Small or short windows: the scene becomes a strip on top (key labels only) and the settings sit below
    in two columns, Create on its own row at the bottom. The settings keep their height so their
@@ -158,19 +254,32 @@ label.fb-eyebrow { cursor: pointer; }
   .fb-legend { display: none; }
   .fb-side > .plate-head { display: none; }
   .fb-side .fb-side-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; gap: 10px 16px; padding: 10px 12px; }
-  .fb-base, .fb-go { grid-column: 1 / -1; }
-  /* colour and folder share a row */
+  .fb-side-tabs, .fb-base, .fb-go, .fb-look { grid-column: 1 / -1; }
+  .fb-side-tabs { order: -1; }
+  /* name and folder share a row */
+  .fb-pane > .fb-field:has(.fb-name) { order: 1; }
   .fb-folder { order: 1; align-self: end; min-height: 32px; }
+  /* Look: two columns of rows under the highlight colour and the kinds */
+  .fb-look { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; align-items: end; }
+  .fb-rows, .fb-look-foot { grid-column: 1 / -1; }
+  .fb-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 16px; }
+  .fb-look-foot { min-height: 0; }
+  .fb-hero.picking .fb-ground { height: 48px; margin-bottom: 8px; }
+  /* Picking bases needs the room: the settings step aside (Create stays) until Preview is picked again. */
+  .fb-grid:has(.fb-hero.picking) .fb-side-tabs, .fb-grid:has(.fb-hero.picking) .fb-pane { display: none; }
+  .fb-grid:has(.fb-hero.picking) .fb-go { border-top: 0; padding-top: 0; }
+  .fb-p-note { display: none; }
+  .fb-p-bar select { width: 150px; }
+  .fb-b { min-height: 28px; }
   .fb-base { order: 2; }
   .fb-go { order: 3; }
-  .fb-go { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 12px; margin-top: 0; padding-top: 8px; }
+  .fb-go { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; margin-top: 0; padding-top: 8px; }
   .fb-create { width: auto; height: 36px; font-size: 16px; }
   .fb-go-row { display: contents; }
   .fb-status { padding-top: 0; }
-  .fb-open { align-self: center; }
   /* The settings sit at the bottom: their tips open upwards, and in the left column rightwards. */
   .fb-side-body .tip { top: auto; bottom: calc(100% + 8px); }
-  .fb-side-body > .fb-field:first-child .tip.right, .fb-tip-wide .tip.right { left: -8px; right: auto; }
+  .fb-pane > .fb-field:first-child .tip.right, .fb-tip-wide .tip.right { left: -8px; right: auto; }
 }
 /* Short and narrow: tighter controls so everything still fits without scrolling. */
 @media (max-height: 640px) {
@@ -186,6 +295,8 @@ label.fb-eyebrow { cursor: pointer; }
 @media (max-height: 820px) {
   .fb-side > .plate-head { display: none; }
   .fb-side-body { gap: 13px; }
+  .fb-create { height: 40px; }
+  .fb-go { padding-top: 10px; }
 }
 @media (max-height: 760px) {
   .fb-side-body { gap: 10px; padding: 10px 12px; }

@@ -56,7 +56,8 @@ export const more = {
     await page.goto(`settings.html?game=${game}&${HOTKEY_PARAM}#filter`);
     await page.wait(1200);
     await page.shot("filter");
-    const tiers = `js:[...document.querySelectorAll("#filter-root .seg-btn")].find((b) => b.textContent.trim() === "±3")`;
+    // Similar bases: three tiers of higher-level bases (the −/+ buttons are picked apart).
+    const tiers = `js:[...document.querySelectorAll("#filter-root .fb-tiers .seg-btn")].find((b) => b.textContent.trim() === "+3")`;
     await page.rect("tiers", tiers);
     await page.rect("create", "#filter-root .fb-create");
     await page.rect("filterRoot", "#filter-root");

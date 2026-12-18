@@ -42,6 +42,14 @@ export interface BaseDef {
   r?: [number, number, number, number];
   /** Base defence ranges: armour, evasion, energy shield, ward. */
   p?: { ar?: [number, number]; ev?: [number, number]; es?: [number, number]; wd?: [number, number] };
+  /** The item level the base starts dropping at. */
+  d?: number;
+  /** Weapons: [physical min, physical max, attack time in ms, critical chance in 1/100 %]. */
+  w?: [number, number, number, number];
+  /** Shields: chance to block, in %. */
+  bl?: number;
+  /** The implicits' text, as the game shows it (ranges as "(20-30)"). */
+  i?: string[];
 }
 export interface ItemClassDef {
   n: string;

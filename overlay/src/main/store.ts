@@ -1,6 +1,7 @@
 import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import type { SetChoice, SlotTarget } from "@poe-build-checker/importer";
+import { cleanLooks, filterFileName, type Looks } from "./lootFilter.js";
 import { sanitizeTarget } from "./targets.js";
 
 export interface StoredGuide {
@@ -57,7 +58,27 @@ export interface Settings {
   /** What item comparisons count as DPS: every skill (default) or one skill, by name. */
   pobDps?: { mode: "full" | "skill"; skill?: string };
   /** Loot filter generator options and the last file written. */
-  lootFilter?: { folder?: string; base?: string; style?: string; fromGuide?: boolean; fromCharacter?: boolean; tiers?: 0 | 1 | 2 | 3; colour?: string; lastFile?: string; lastAt?: string };
+  lootFilter?: {
+    folder?: string;
+    base?: string;
+    style?: string;
+    fromGuide?: boolean;
+    fromCharacter?: boolean;
+    /** Before 0.9: similar bases, the same number of tiers both ways. Read as tiersBelow and tiersAbove. */
+    tiers?: 0 | 1 | 2 | 3;
+    tiersBelow?: number;
+    tiersAbove?: number;
+    colour?: string;
+    /** The player's own look per kind of drop (cleaned by lootFilter.ts's cleanLooks when read). */
+    looks?: Looks;
+    /** Bases switched on by hand, and bases switched off. */
+    extra?: string[];
+    skipped?: string[];
+    /** The filter file's name, without ".filter". */
+    fileName?: string;
+    lastFile?: string;
+    lastAt?: string;
+  };
   /** When the installer's choices file that was last applied was written (see applyInstallerChoices). */
   installerChoicesAt?: number;
   /** The guide before the last import, so an import can be undone. */
@@ -217,6 +238,15 @@ export function validateSettings(raw: unknown): Settings {
     if (typeof l.fromGuide === "boolean") lf.fromGuide = l.fromGuide;
     if (typeof l.fromCharacter === "boolean") lf.fromCharacter = l.fromCharacter;
     if (l.tiers === 0 || l.tiers === 1 || l.tiers === 2 || l.tiers === 3) lf.tiers = l.tiers;
+    for (const key of ["tiersBelow", "tiersAbove"] as const) if (l[key] === 0 || l[key] === 1 || l[key] === 2 || l[key] === 3) lf[key] = l[key];
+    const looks = cleanLooks(l.looks);
+    if (Object.keys(looks).length) lf.looks = looks;
+    for (const key of ["extra", "skipped"] as const) {
+      const names = Array.isArray(l[key]) ? l[key].map((x) => str(x, 100)).filter((x): x is string => !!x && !/["\r\n]/.test(x)).slice(0, 400) : [];
+      if (names.length) lf[key] = names;
+    }
+    const fileName = filterFileName(l.fileName);
+    if (fileName) lf.fileName = fileName;
     if (typeof l.colour === "string" && /^#[0-9a-f]{6}$/i.test(l.colour)) lf.colour = l.colour.toLowerCase();
     const lastFile = str(l.lastFile, 1000);
     if (lastFile) lf.lastFile = lastFile;

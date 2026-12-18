@@ -1,28 +1,43 @@
 import { app } from "electron";
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { filterBaseList, gameData } from "@poe-build-checker/importer";
 import {
+  BASE_COPY_PREFIX,
+  baseCatalogue,
   BUNDLED_FILTERS,
   bundledFilterText,
+  cleanLooks,
+  DEFAULT_FILTER_NAME,
   FILTER_MARKER,
   FILTER_STYLES,
+  filterFileName,
   filterStyle,
-  gameColourName,
+  GAME_COLOUR_TABLE,
   highlightColour,
+  LOOK_KINDS,
+  LOOK_LIMITS,
   MAX_TIERS,
+  mergeLook,
+  MINIMAP_SHAPES,
   planFilter,
   renderFilter,
+  resolveLooks,
+  tiersOf,
+  type BaseCatalogue,
   type BundledFilter,
   type FilterPlan,
   type FilterSources,
+  type LookKind,
+  type Looks,
+  type ResolvedLook,
 } from "./lootFilter.js";
 import { game } from "./game.js";
 import { paths } from "./paths.js";
 import { localFolder, type SettingsStore } from "./store.js";
 
-/** The filter PoEssential writes, and the prefix of the base filters it copies. */
-export const OUTPUT_FILE = "PoEssential.filter";
+/** The most bases the player can switch on, or off, by hand. */
+const MAX_PICKS = 400;
 const COPY_MARKER = "# Copied by PoEssential";
 
 /** NeverSink's filters bundled with the app (MIT, see NeverSink-LICENSE.txt in resources/filters and resources/filters-poe2). */
@@ -38,9 +53,18 @@ export interface LootFilterOptions {
   style: string;
   fromGuide: boolean;
   fromCharacter: boolean;
-  tiers: 0 | 1 | 2 | 3;
+  /** Similar bases: how many tiers of lower-level bases, and of higher-level ones (0 to MAX_TIERS each). */
+  tiersBelow: number;
+  tiersAbove: number;
   /** Highlight colour for build items, "#rrggbb". */
   colour: string;
+  /** The player's own look for each kind of drop; what's left out is automatic. */
+  looks: Looks;
+  /** Bases switched on by hand, and bases switched off. */
+  extra: string[];
+  skipped: string[];
+  /** The filter file's name, without ".filter". */
+  fileName: string;
 }
 
 export interface LootFilterState {
@@ -53,8 +77,12 @@ export interface LootFilterState {
   /** The colour styles this game bundles (only "default" when there's no choice). */
   styles: { id: string; label: string }[];
   options: LootFilterOptions;
-  /** The game colour the beam and minimap icon get for options.colour (they only take a name). */
-  colourName: string;
+  /** Each kind's look as the filter will write it, automatic choices filled in. */
+  looks: Record<LookKind, ResolvedLook>;
+  /** What a look can be made of: the game's beam and icon colours, icon shapes, and the limits. */
+  palette: { colours: readonly (readonly [string, number, number, number])[]; shapes: readonly string[]; limits: typeof LOOK_LIMITS };
+  /** The file the filter is saved as, e.g. "PoEssential.filter". */
+  outputFile: string;
   maxTiers: number;
   plan: FilterPlan;
   sourceLabel: string;
@@ -71,15 +99,24 @@ function defaultFolder(): string {
 /** PoE1 writes production_Config.ini there, PoE2 poe2_production_Config.ini. */
 const CONFIG_FILE = () => (game().id === "poe2" ? "poe2_production_Config.ini" : "production_Config.ini");
 
-/** True if the file doesn't exist, or PoEssential wrote it (so it may be replaced). */
-function ours(file: string): boolean {
-  if (!existsSync(file)) return true;
+/** True if PoEssential wrote the file (it starts with our marker). */
+function written(file: string): boolean {
+  let fd: number | undefined;
   try {
-    const head = readFileSync(file, "utf8").slice(0, 200).replace(/^\uFEFF/, "");
+    fd = openSync(file, "r");
+    const buf = Buffer.alloc(200);
+    const head = buf.toString("utf8", 0, readSync(fd, buf, 0, buf.length, 0)).replace(/^\uFEFF/, "");
     return head.startsWith(FILTER_MARKER) || head.startsWith(COPY_MARKER);
   } catch {
     return false;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
+}
+
+/** True if the file doesn't exist, or PoEssential wrote it (so it may be replaced). */
+function ours(file: string): boolean {
+  return !existsSync(file) || written(file);
 }
 
 function writeAtomic(file: string, text: string): void {
@@ -90,6 +127,8 @@ function writeAtomic(file: string, text: string): void {
 
 export class LootFilters {
   private message?: LootFilterState["message"];
+  /** The base catalogue of one game: it only changes with the game. */
+  private catalogue?: { game: string; data: BaseCatalogue };
 
   constructor(
     private readonly store: SettingsStore,
@@ -105,9 +144,29 @@ export class LootFilters {
       style: filterStyle(game().id, s.style),
       fromGuide: s.fromGuide ?? true,
       fromCharacter: s.fromCharacter ?? false,
-      tiers: s.tiers ?? 2,
+      // Settings saved before tiers were split have one number for both ways.
+      ...(({ below, above }) => ({ tiersBelow: below, tiersAbove: above }))(tiersOf({ below: s.tiersBelow ?? s.tiers ?? 2, above: s.tiersAbove ?? s.tiers ?? 2 })),
       colour: highlightColour(s.colour),
+      looks: cleanLooks(s.looks),
+      extra: [...(s.extra ?? [])],
+      skipped: [...(s.skipped ?? [])],
+      fileName: filterFileName(s.fileName) ?? DEFAULT_FILTER_NAME,
     };
+  }
+
+  /** The file the filter is saved as. */
+  outputFile(): string {
+    return `${this.options().fileName}.filter`;
+  }
+
+  /** Every base a filter can name, for the picker and the tooltips. */
+  bases(): BaseCatalogue {
+    const id = game().id;
+    if (this.catalogue?.game !== id) {
+      const classes = gameData().classes;
+      this.catalogue = { game: id, data: baseCatalogue(gameData().bases, (c) => classes[c]?.n ?? c, filterBaseList()) };
+    }
+    return this.catalogue.data;
   }
 
   folder(): string {
@@ -122,9 +181,74 @@ export class LootFilters {
     if (typeof r.style === "string" && FILTER_STYLES[game().id].some((st) => st.id === r.style)) next.style = r.style;
     if (typeof r.fromGuide === "boolean") next.fromGuide = r.fromGuide;
     if (typeof r.fromCharacter === "boolean") next.fromCharacter = r.fromCharacter;
-    if (typeof r.tiers === "number" && Number.isInteger(r.tiers) && r.tiers >= 0 && r.tiers <= MAX_TIERS) next.tiers = r.tiers as LootFilterOptions["tiers"];
+    this.store.update({ lootFilter: this.patched(next, r) });
+    this.message = undefined;
+    // A name the game can't use is said, not silently dropped.
+    if ("fileName" in r && r.fileName !== "" && filterFileName(r.fileName) === undefined)
+      this.message = { text: 'That name can\'t be used for a file. Leave out \\ / : * ? " < > | and keep it under 60 characters.', tone: "bad" };
+  }
+
+  /** The saved settings with the look, tier and colour parts of a patch applied (what a preview needs too). */
+  private patched(saved: NonNullable<ReturnType<SettingsStore["get"]>["lootFilter"]>, r: Record<string, unknown>) {
+    const next = { ...saved };
+    const tier = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_TIERS ? v : undefined);
+    const [below, above] = [tier(r.tiersBelow), tier(r.tiersAbove)];
+    if (below !== undefined || above !== undefined) {
+      const cur = this.options();
+      next.tiersBelow = below ?? cur.tiersBelow;
+      next.tiersAbove = above ?? cur.tiersAbove;
+      delete next.tiers;
+    }
     if (typeof r.colour === "string" && /^#[0-9a-f]{6}$/i.test(r.colour)) next.colour = r.colour.toLowerCase();
-    this.store.update({ lootFilter: next });
+    // look: { kind, set: { text: "#rrggbb", beam: "off", size: null, ... } }; reset: true clears the kind.
+    const look = r.look as { kind?: unknown; set?: unknown; reset?: unknown } | undefined;
+    const kind = LOOK_KINDS.find((k) => k === look?.kind);
+    if (look && kind) {
+      const looks = cleanLooks(next.looks);
+      const merged = look.reset === true ? {} : mergeLook(looks[kind], look.set);
+      if (Object.keys(merged).length) looks[kind] = merged;
+      else delete looks[kind];
+      next.looks = looks;
+    }
+    if (r.fileName === "") delete next.fileName;
+    else if (filterFileName(r.fileName) !== undefined) next.fileName = filterFileName(r.fileName)!;
+    return next;
+  }
+
+  /** How the looks would be with `raw` applied, without saving: for a colour picker that is still being dragged. */
+  previewLooks(raw: unknown): Record<LookKind, ResolvedLook> {
+    const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const next = this.patched(this.store.get().lootFilter ?? {}, r);
+    return resolveLooks(next.colour, cleanLooks(next.looks));
+  }
+
+  /**
+   * Switches one base on or off by hand. A base the build already highlights (its own, or a
+   * similar one) is switched off by skipping it; any other is switched on by adding it.
+   */
+  setBase(name: unknown, on: unknown): void {
+    if (typeof name !== "string" || typeof on !== "boolean" || !this.bases().rows.some((b) => b.n === name && b.gear)) return;
+    const o = this.options();
+    const auto = this.plan({ extra: [], skipped: [] }).plan;
+    const fromBuild = auto.exact.includes(name) || auto.similar.includes(name);
+    const extra = new Set(o.extra);
+    const skipped = new Set(o.skipped);
+    skipped.delete(name);
+    extra.delete(name);
+    if (on && !fromBuild) extra.add(name);
+    if (!on && fromBuild) skipped.add(name);
+    if (extra.size > MAX_PICKS || skipped.size > MAX_PICKS) {
+      this.message = { text: `That's more than ${MAX_PICKS} bases picked by hand: clear some first.`, tone: "bad" };
+      return;
+    }
+    this.store.update({ lootFilter: { ...(this.store.get().lootFilter ?? {}), extra: [...extra], skipped: [...skipped] } });
+    this.message = undefined;
+  }
+
+  /** Back to what the build gives: nothing added or switched off by hand. */
+  clearPicks(): void {
+    const { extra: _e, skipped: _s, ...rest } = this.store.get().lootFilter ?? {};
+    this.store.update({ lootFilter: rest });
     this.message = undefined;
   }
 
@@ -136,7 +260,7 @@ export class LootFilters {
     return true;
   }
 
-  private plan(): { plan: FilterPlan; label: string } {
+  private plan(picks?: { extra: string[]; skipped: string[] }): { plan: FilterPlan; label: string } {
     const o = this.options();
     const s = this.sources();
     const merged: FilterSources = { bases: [], uniques: [] };
@@ -151,7 +275,8 @@ export class LootFilters {
       merged.uniques.push(...s.character.uniques);
       if (s.characterLabel) labels.push(s.characterLabel);
     }
-    return { plan: planFilter(merged, gameData().bases, o.tiers, filterBaseList()), label: labels.join(" + ") || "nothing selected" };
+    const plan = planFilter(merged, gameData().bases, { below: o.tiersBelow, above: o.tiersAbove }, filterBaseList(), picks ?? { extra: o.extra, skipped: o.skipped });
+    return { plan, label: labels.join(" + ") || (plan.picked.length ? "bases you picked" : "nothing selected") };
   }
 
   state(): LootFilterState {
@@ -159,8 +284,10 @@ export class LootFilters {
     const folder = this.folder();
     let files: string[] = [];
     try {
+      // The player's own filters: not the one we write, nor any other file PoEssential made
+      // (an earlier filter under another name, or a NeverSink copy).
       files = readdirSync(folder)
-        .filter((f) => f.toLowerCase().endsWith(".filter") && f !== OUTPUT_FILE && !f.startsWith("PoEssential base - "))
+        .filter((f) => f.toLowerCase().endsWith(".filter") && f.toLowerCase() !== this.outputFile().toLowerCase() && !f.startsWith(BASE_COPY_PREFIX) && !written(join(folder, f)))
         .sort((a, b) => a.localeCompare(b));
     } catch {
       files = [];
@@ -174,7 +301,9 @@ export class LootFilters {
       bundled: BUNDLED_FILTERS[game().id].map(({ id, label: l }) => ({ id, label: l })),
       styles: FILTER_STYLES[game().id].map(({ id, label: l }) => ({ id, label: l })),
       options: o,
-      colourName: gameColourName(o.colour),
+      looks: resolveLooks(o.colour, o.looks),
+      palette: { colours: GAME_COLOUR_TABLE, shapes: MINIMAP_SHAPES, limits: LOOK_LIMITS },
+      outputFile: this.outputFile(),
       maxTiers: MAX_TIERS,
       plan,
       sourceLabel: label,
@@ -184,7 +313,7 @@ export class LootFilters {
     };
   }
 
-  /** Writes PoEssential.filter (and the bundled base filter, if that's the base). */
+  /** Writes the filter (and the bundled base filter, if that's the base). */
   write(): void {
     const o = this.options();
     const folder = this.folder();
@@ -224,16 +353,17 @@ export class LootFilters {
         importFile = name;
         if (inlineBase) inline = { name, text: readFileSync(join(folder, name), "utf8") };
       }
-      const out = join(folder, OUTPUT_FILE);
-      if (!ours(out)) return fail(`"${OUTPUT_FILE}" already exists and wasn't made by PoEssential, so it was left alone.`);
+      const outputFile = this.outputFile();
+      const out = join(folder, outputFile);
+      if (!ours(out)) return fail(`"${outputFile}" already exists and wasn't made by PoEssential, so it was left alone. Give the filter another name.`);
       const at = new Date();
       writeAtomic(
         out,
-        renderFilter(plan, { source: label, ...(inline ? { inline } : { importFile }), generatedAt: at.toLocaleString(), tiers: o.tiers, colour: o.colour, endgameAreaLevel: MAPS_AREA_LEVEL[game().id] }),
+        renderFilter(plan, { source: label, ...(inline ? { inline } : { importFile }), generatedAt: at.toLocaleString(), tiers: { below: o.tiersBelow, above: o.tiersAbove }, colour: o.colour, looks: o.looks, endgameAreaLevel: MAPS_AREA_LEVEL[game().id] }),
       );
       this.store.update({ lootFilter: { ...(this.store.get().lootFilter ?? {}), lastFile: out, lastAt: at.toISOString() } });
       const again = inline ? " Make it again after your base filter changes too: it holds a copy of it." : "";
-      this.message = { text: `Saved ${OUTPUT_FILE}. In game: Options > Game > Item Filter > PoEssential (press Reload after making it again).${again}`, tone: "ok" };
+      this.message = { text: `Saved ${outputFile}. In game: Options > Game > Item Filter > ${o.fileName} (press Reload after making it again).${again}`, tone: "ok" };
     } catch (err) {
       fail(`Couldn't write the filter: ${err instanceof Error ? err.message : String(err)}`);
     }

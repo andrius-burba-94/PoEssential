@@ -50,7 +50,8 @@ defences. It all happens in game, right next to your cursor.
   your build.
 - **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
   use, the weapons of every weapon set included. A preview shows how your drops will look on the
-  ground before you create it.
+  ground before you create it. Pick extra bases from a list sorted by item level, choose how
+  each kind of drop looks (colours, label size, beam, minimap icon, sound) and name the file.
 - **Ready for Path of Exile 2 1.0.** The 1.0 passive tree and the new Duelist and Shadow
   classes, with their ascendancies.
 

@@ -5,6 +5,9 @@
  *   npx tsx scripts/build-data.ts                    PoE1 (downloads missing RePoE files into data/repoe/)
  *   npx tsx scripts/build-data.ts --game poe2        PoE2 (data/repoe-poe2/)
  *   ... --refresh                                    downloads them again
+ *   ... --bases-only                                 only rewrites bases.json, from the files already
+ *                                                    in data/repoe(-poe2)/ (no download; implicit lines
+ *                                                    need mods.min.json there)
  * Output: data/generated/ (PoE1) or data/generated-poe2/ (PoE2): {stats,mods,bases,item-classes}.json
  *
  * The app never downloads game data at runtime, and never calls the trade site's API.
@@ -78,8 +81,20 @@ interface RawBase {
   tags: string[];
   implicits: string[];
   release_state: string;
+  /** The item level the base starts dropping at. */
+  drop_level?: number;
   requirements?: { level: number; strength: number; dexterity: number; intelligence: number } | null;
   properties?: Record<string, unknown>;
+}
+interface OutBase {
+  c: string;
+  t: string[];
+  r?: number[];
+  p?: Record<string, [number, number]>;
+  d?: number;
+  w?: [number, number, number, number];
+  bl?: number;
+  i?: string[];
 }
 
 /** Base defence ranges ({min, max} in RePoE) as [min, max]. */
@@ -92,6 +107,43 @@ function defenceRanges(props: Record<string, unknown> | undefined): Record<strin
   }
   return Object.keys(out).length ? out : undefined;
 }
+/** Weapon numbers: [physical min, physical max, attack time in ms, critical chance in 1/100 %]. */
+function weaponNumbers(props: Record<string, unknown> | undefined): [number, number, number, number] | undefined {
+  const n = (k: string) => (typeof props?.[k] === "number" ? (props[k] as number) : undefined);
+  const [min, max, time, crit] = [n("physical_damage_min"), n("physical_damage_max"), n("attack_time"), n("critical_strike_chance")];
+  return min !== undefined && max !== undefined && time ? [min, max, time, crit ?? 0] : undefined;
+}
+
+/**
+ * bases.json: every released base with its class, tags, requirements, drop level, defences,
+ * weapon numbers, block chance and the text of its implicits (those the game shows).
+ */
+function buildBases(bases: Record<string, RawBase>, knownClass: (id: string) => boolean, mods: Record<string, RawMod> | undefined): Record<string, OutBase> {
+  const outBases: Record<string, OutBase> = {};
+  for (const b of Object.values(bases)) {
+    if (b.domain !== "item" && b.domain !== "flask" && b.domain !== "abyss_jewel" && b.domain !== "misc") continue;
+    if (b.release_state !== "released" || !b.name || outBases[b.name]) continue;
+    if (!knownClass(b.item_class)) continue;
+    const r = b.requirements;
+    const p = defenceRanges(b.properties);
+    const w = weaponNumbers(b.properties);
+    const block = b.properties?.block;
+    // Hidden implicits (a weapon's built-in damage type, a granted skill) have no text.
+    const implicits = (b.implicits ?? []).flatMap((id) => (mods?.[id]?.text ? stripMarkup(mods[id]!.text!).split("\n") : [])).filter((l) => l.trim());
+    outBases[b.name] = {
+      c: b.item_class,
+      t: b.tags,
+      ...(r ? { r: [r.level, r.strength, r.dexterity, r.intelligence] } : {}),
+      ...(p ? { p } : {}),
+      ...(typeof b.drop_level === "number" && b.drop_level > 0 ? { d: b.drop_level } : {}),
+      ...(w ? { w } : {}),
+      ...(typeof block === "number" && block > 0 ? { bl: block } : {}),
+      ...(implicits.length ? { i: implicits } : {}),
+    };
+  }
+  return outBases;
+}
+
 interface RawItemClass {
   category?: string | null;
   category_id?: string | null;
@@ -193,20 +245,7 @@ function main(): void {
   }
 
   // ---- bases.json ----
-  const outBases: Record<string, { c: string; t: string[]; r?: number[]; p?: Record<string, [number, number]> }> = {};
-  for (const b of Object.values(bases)) {
-    if (b.domain !== "item" && b.domain !== "flask" && b.domain !== "abyss_jewel" && b.domain !== "misc") continue;
-    if (b.release_state !== "released" || !b.name || outBases[b.name]) continue;
-    if (!itemClasses[b.item_class]) continue;
-    const r = b.requirements;
-    const p = defenceRanges(b.properties);
-    outBases[b.name] = {
-      c: b.item_class,
-      t: b.tags,
-      ...(r ? { r: [r.level, r.strength, r.dexterity, r.intelligence] } : {}),
-      ...(p ? { p } : {}),
-    };
-  }
+  const outBases = buildBases(bases, (id) => !!itemClasses[id], mods);
 
   // ---- item-classes.json ----
   const outClasses: Record<string, { n: string; cat?: string; inf?: string[] }> = {};
@@ -232,5 +271,22 @@ function main(): void {
   console.log(`${stats.length} stats, ${outMods.length} mods, ${Object.keys(outBases).length} bases`);
 }
 
+/** Only bases.json, from the raw files already on disk and the item classes already built. */
+function basesOnly(): void {
+  const raw = (f: string) => join(RAW, `${f}.min.json`);
+  if (!existsSync(raw("base_items"))) throw new Error(`${raw("base_items")} is missing: run without --bases-only once`);
+  const { classes } = JSON.parse(readFileSync(join(OUT, "item-classes.json"), "utf8")) as { classes: Record<string, unknown> };
+  const mods = existsSync(raw("mods")) ? load<Record<string, RawMod>>("mods") : undefined;
+  if (!mods) console.log(`No ${raw("mods")}: bases.json gets no implicit lines`);
+  const outBases = buildBases(load<Record<string, RawBase>>("base_items"), (id) => !!classes[id], mods);
+  const meta = { source: POE2 ? "https://repoe-fork.github.io/poe2/ (PoE2)" : "https://repoe-fork.github.io/ (PoE1)", game: GAME, built: new Date().toISOString().slice(0, 10) };
+  writeFileSync(join(OUT, "bases.json"), JSON.stringify({ meta, bases: outBases }));
+  console.log(`bases.json: ${Object.keys(outBases).length} bases`);
+}
+
+if (process.argv.includes("--bases-only")) {
+  basesOnly();
+  process.exit(0);
+}
 await ensureRaw(process.argv.includes("--refresh"));
 main();

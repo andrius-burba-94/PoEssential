@@ -214,59 +214,77 @@
       : { id: "poe1", name: "Path of Exile", short: "PoE1", pob: "Path of Building Community", filterFolder: "Path of Exile", other: "Path of Exile 2" },
   };
   const same = async () => state;
-  const filterOptions = { fromGuide: true, fromCharacter: false, tiers: 2, base: "neversink-2", style: "default", colour: "#00dcdc" };
-  // A rough stand-in for gameColourName (lootFilter.ts): hue buckets are enough for the preview.
-  const colourName = (hex) => {
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-    const max = Math.max(r, g, b), min = Math.min(r, g, b);
-    if (max - min < 40) return max > 200 ? "White" : "Grey";
-    const h = (max === r ? ((g - b) / (max - min)) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4) * 60;
-    const hue = (h + 360) % 360;
-    return hue < 20 ? "Red" : hue < 45 ? "Orange" : hue < 70 ? "Yellow" : hue < 160 ? "Green" : hue < 200 ? "Cyan" : hue < 255 ? "Blue" : hue < 300 ? "Purple" : hue < 340 ? "Pink" : "Red";
-  };
+  // ---- Loot filter (filter.js). The plan, the looks and the base catalogue come from the app's
+  // own logic (dist/main/lootFilter.js, served by the preview at /app-logic/: `npm run build`
+  // first) over the importer's base data, so the preview shows what the app would.
+  // ?filterskip=1 adds names that aren't base types; ?nofolder=1 a wrong folder.
+  const filterOptions = { fromGuide: true, fromCharacter: false, tiersBelow: 2, tiersAbove: 2, base: "neversink-2", style: "default", colour: "#00dcdc", looks: {}, extra: [], skipped: [], fileName: "PoEssential" };
   const strictness = ["Soft", "Regular", "Semi-strict", "Strict", "Very strict", "Uber strict", "Uber plus strict"];
   const filterStyles = poe2
     ? ["Default", "Aura", "Cobalt", "Dark mode", "Mythic", "Nebula", "Sunprism", "Vaal", "Zen"].map((label) => ({ id: label.toLowerCase().replace(" ", ""), label }))
     : [{ id: "default", label: "Default" }];
-  // The plan as lootFilter.ts's planFilter makes it from the mock gear: uniques with their bases,
-  // the other gear's bases (no flasks, charms or jewels), and "similar" from made-up ladders
-  // (nearest first). ?filterskip=1 adds names that aren't base types; ?nofolder=1 a wrong folder.
-  const LADDERS = poe2
-    ? { "Dualstring Bow": ["Composite Bow", "Cultist Bow", "Recurve Bow", "Zealot Bow", "Warden Bow", "Artillery Bow"], "Feathered Tiara": ["Chain Tiara", "Gold Circlet", "Beaded Circlet", "Coral Circlet", "Wicker Tiara", "Jade Tiara"], "Gauze Wraps": ["Linen Wraps", "Spiral Wraps", "Wrapped Mitts", "Adorned Gloves", "Rope Cuffs", "Furtive Wraps"], "Leatherbound Boots": ["Laced Boots", "Embossed Boots", "Rawhide Boots", "Lizardscale Boots", "Drakeskin Boots", "Dragonscale Boots"], "Crone Knife": ["Pronged Knife", "Parrying Dagger", "Glass Shank", "Hollowpoint Dagger", "Simple Dagger", "Bloodletting Dagger"] }
-    : { "Spine Bow": ["Harbinger Bow", "Maraketh Bow", "Imperial Bow", "Citadel Bow", "Assassin Bow", "Ranger Bow"], "Lion Pelt": ["Ursine Pelt", "Silken Hood", "Sinner Tricorne", "Hunter Hood", "Noble Tricorne", "Leather Hood"], "Assassin's Garb": ["Zodiac Leather", "Exquisite Leather", "Destiny Leather", "Frontier Leather", "Sharkskin Tunic", "Glorious Leather"], "Slink Gloves": ["Sharkskin Gloves", "Gripped Gloves", "Stealth Gloves", "Spiked Gloves", "Eelskin Gloves", "Fingerless Silk Gloves"] };
-  const filterPlan = () => {
-    const uniques = [];
-    const exact = new Set();
+  let filterLogic;
+  const loadFilterLogic = () =>
+    (filterLogic ??= (async () => {
+      const dir = poe2 ? "generated-poe2" : "generated";
+      const json = async (file) => (await fetch(`/game-data/${dir}/${file}.json`)).json();
+      const [lf, { bases }, list, { classes }] = await Promise.all([import("/app-logic/lootFilter.js"), json("bases"), json("filter-bases"), json("item-classes")]);
+      const valid = { gear: new Set(list.gear), all: new Set([...list.gear, ...list.other]) };
+      return { lf, bases, valid, catalogue: lf.baseCatalogue(bases, (c) => classes[c]?.n ?? c, valid) };
+    })());
+  // The mock gear as the app's sources: uniques with their bases, and the other gear's bases.
+  const filterSources = () => {
+    const src = { bases: [], uniques: [] };
     if (filterOptions.fromGuide && guide)
       for (const s of slots) {
-        if (/^(Flask|Charm|Jewel)/.test(s.slot) && s.rarity !== "UNIQUE") continue;
         const [name, base] = s.item.split(", ");
-        if (s.rarity === "UNIQUE") uniques.push({ name, base });
-        else for (const b of s.target?.bases ?? [name]) exact.add(b);
+        if (s.rarity === "UNIQUE") src.uniques.push({ name, base });
+        else src.bases.push(...(s.target?.bases ?? [name]));
       }
-    if (filterOptions.fromCharacter && !nochar) for (const b of poe2 ? ["Wrapped Quarterstaff", "Quilted Vest"] : ["Hubris Circlet"]) exact.add(b);
-    const similar = new Set();
-    for (const b of exact) for (const x of (LADDERS[b] ?? []).slice(0, filterOptions.tiers * 2)) if (!exact.has(x)) similar.add(x);
-    const byName = (a, b) => a.localeCompare(b);
-    return { uniques: uniques.sort((a, b) => a.name.localeCompare(b.name)), exact: [...exact].sort(byName), similar: [...similar].sort(byName), unknown: q.has("filterskip") ? ["Greentusk", "heart-of-the-well"] : [] };
+    if (filterOptions.fromCharacter && !nochar) src.bases.push(...(poe2 ? ["Wrapped Quarterstaff", "Quilted Vest"] : ["Hubris Circlet"]));
+    if (q.has("filterskip")) src.bases.push("Greentusk", "heart-of-the-well");
+    return src;
+  };
+  // The mock gear has a few names the game dropped since: they'd show as "skipped", which is ?filterskip=1's job.
+  const filterPlan = (L, picks = filterOptions) => {
+    const src = filterSources();
+    if (!q.has("filterskip")) src.bases = src.bases.filter((n) => L.lf.gameBaseName(n, L.bases, L.valid));
+    return L.lf.planFilter(src, L.bases, { below: filterOptions.tiersBelow, above: filterOptions.tiersAbove }, L.valid, picks);
   };
   const filterSource = () =>
     [filterOptions.fromGuide && guide ? `the guide's "${guide.current.label}" gear (${guide.title})` : "", filterOptions.fromCharacter && !nochar ? `your character (${character.active.label})` : ""].filter(Boolean).join(" + ") || "nothing selected";
   const filterRun = { folderOk: !q.has("nofolder") };
-  const filterMock = () => ({
-    options: { ...filterOptions },
-    colourName: colourName(filterOptions.colour),
-    maxTiers: 3,
-    bundled: (poe2 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3]).map((n) => ({ id: `neversink-${n}`, label: `NeverSink's filter: ${strictness[n]}` })),
-    styles: filterStyles,
-    files: filterRun.folderOk ? ["My FilterBlade.filter"] : [],
-    folderLooksRight: filterRun.folderOk,
-    folder: filterRun.folderOk ? `C:/Users/you/Documents/My Games/Path of Exile${poe2 ? " 2" : ""}` : "C:/Users/you/Documents/My Games/Path of Exile Old",
-    plan: filterPlan(),
-    sourceLabel: filterSource(),
-    ...(filterRun.lastAt ? { lastAt: filterRun.lastAt } : {}),
-    ...(filterRun.message ? { message: filterRun.message } : {}),
-  });
+  const filterMock = async () => {
+    const L = await loadFilterLogic();
+    return {
+      options: structuredClone(filterOptions),
+      looks: L.lf.resolveLooks(filterOptions.colour, filterOptions.looks),
+      palette: { colours: L.lf.GAME_COLOUR_TABLE, shapes: L.lf.MINIMAP_SHAPES, limits: L.lf.LOOK_LIMITS },
+      outputFile: `${filterOptions.fileName}.filter`,
+      maxTiers: L.lf.MAX_TIERS,
+      bundled: (poe2 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3]).map((n) => ({ id: `neversink-${n}`, label: `NeverSink's filter: ${strictness[n]}` })),
+      styles: filterStyles,
+      files: filterRun.folderOk ? ["My FilterBlade.filter"] : [],
+      folderLooksRight: filterRun.folderOk,
+      folder: filterRun.folderOk ? `C:/Users/you/Documents/My Games/Path of Exile${poe2 ? " 2" : ""}` : "C:/Users/you/Documents/My Games/Path of Exile Old",
+      plan: filterPlan(L),
+      sourceLabel: filterSource(),
+      ...(filterRun.lastAt ? { lastAt: filterRun.lastAt } : {}),
+      ...(filterRun.message ? { message: filterRun.message } : {}),
+    };
+  };
+  /** A patch as LootFilters.patched applies it (lootFilterFiles.ts): tiers, colour, one kind's look, the file's name. */
+  const patchFilter = (L, target, patch) => {
+    for (const key of ["fromGuide", "fromCharacter", "base", "style", "tiersBelow", "tiersAbove", "colour"]) if (key in patch) target[key] = patch[key];
+    if (patch.look) {
+      const merged = patch.look.reset ? {} : L.lf.mergeLook(target.looks[patch.look.kind], patch.look.set);
+      target.looks = { ...target.looks, [patch.look.kind]: merged };
+      if (!Object.keys(merged).length) delete target.looks[patch.look.kind];
+    }
+    if (patch.fileName === "") target.fileName = "PoEssential";
+    else if ("fileName" in patch && L.lf.filterFileName(patch.fileName)) target.fileName = L.lf.filterFileName(patch.fileName);
+    return target;
+  };
   // ---- Item targets editor (targets.js): the guide's gear as targets, edits, own list, a stat catalog.
   const CAT = [
     ["pseudo_life", "+# total maximum Life", "Total maximum Life", "", { pseudo: true }],
@@ -404,19 +422,42 @@
       onGuideCheck: () => {},
       tree: window.makeFakeTreeApi ? window.makeFakeTreeApi() : undefined,
       filterState: async () => filterMock(),
+      filterBases: async () => (await loadFilterLogic()).catalogue,
       setFilterOptions: async (patch) => {
-        Object.assign(filterOptions, patch);
+        const L = await loadFilterLogic();
+        patchFilter(L, filterOptions, patch);
+        filterRun.message = "fileName" in patch && patch.fileName !== "" && !L.lf.filterFileName(patch.fileName) ? { text: 'That name can\'t be used for a file. Leave out \\ / : * ? " < > | and keep it under 60 characters.', tone: "bad" } : undefined;
+        return filterMock();
+      },
+      previewFilterLooks: async (patch) => {
+        const L = await loadFilterLogic();
+        const next = patchFilter(L, structuredClone(filterOptions), patch);
+        return L.lf.resolveLooks(next.colour, next.looks);
+      },
+      // Mirrors LootFilters.setBase: a base the build highlights is switched off by skipping it, any other switched on by adding it.
+      setFilterBase: async (name, on) => {
+        const L = await loadFilterLogic();
+        const auto = filterPlan(L, {});
+        const fromBuild = auto.exact.includes(name) || auto.similar.includes(name);
+        filterOptions.extra = filterOptions.extra.filter((n) => n !== name).concat(on && !fromBuild ? [name] : []);
+        filterOptions.skipped = filterOptions.skipped.filter((n) => n !== name).concat(!on && fromBuild ? [name] : []);
         filterRun.message = undefined;
+        return filterMock();
+      },
+      clearFilterPicks: async () => {
+        filterOptions.extra = [];
+        filterOptions.skipped = [];
         return filterMock();
       },
       // Mirrors LootFilters.write's messages (lootFilterFiles.ts).
       writeFilter: async () => {
-        const p = filterPlan();
+        const p = filterPlan(await loadFilterLogic());
+        const file = `${filterOptions.fileName}.filter`;
         if (!filterRun.folderOk) filterRun.message = { text: `That folder doesn't exist. Pick ${state.game.name}'s folder (Documents\\My Games\\${state.game.filterFolder}).`, tone: "bad" };
         else if (!p.exact.length && !p.uniques.length) filterRun.message = { text: "Nothing to highlight yet: import a guide or add a character, and pick what to use.", tone: "bad" };
         else {
           filterRun.lastAt = new Date().toISOString();
-          filterRun.message = { text: `Saved PoEssential.filter. In game: Options > Game > Item Filter > PoEssential (press Reload after making it again).${poe2 ? " Make it again after your base filter changes too: it holds a copy of it." : ""}`, tone: "ok" };
+          filterRun.message = { text: `Saved ${file}. In game: Options > Game > Item Filter > ${filterOptions.fileName} (press Reload after making it again).${poe2 ? " Make it again after your base filter changes too: it holds a copy of it." : ""}`, tone: "ok" };
         }
         return filterMock();
       },
