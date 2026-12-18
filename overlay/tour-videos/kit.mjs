@@ -234,6 +234,15 @@ ${captions}
   }
 }
 
+/**
+ * A value written out as JavaScript source, for the scripts capture.mjs runs in the filmed pages:
+ * JSON, with the characters escaped that JSON leaves alone but that can end a script or a line.
+ */
+const UNSAFE_IN_CODE = { "<": "\\u003C", ">": "\\u003E", "/": "\\u002F", "\u2028": "\\u2028", "\u2029": "\\u2029" };
+export function lit(value) {
+  return JSON.stringify(value).replace(/[<>\/\u2028\u2029]/g, (c) => UNSAFE_IN_CODE[c]);
+}
+
 /** A point inside a rect: fractions of its width and height from its top left. */
 export const at = (r, fx = 0.5, fy = 0.5) => ({ x: r.x + r.w * fx, y: r.y + r.h * fy });
 

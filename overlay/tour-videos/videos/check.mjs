@@ -1,6 +1,6 @@
 // "Hover an item, press the hotkey": the in-game check, over a stand-in inventory (stage/game.html).
 // The panels are PoEssential's own overlay, filmed from the preview with its mock results.
-import { at } from "../kit.mjs";
+import { at, lit } from "../kit.mjs";
 
 /** The item each game's video checks second (the one to skip): its tile in the inventory. */
 const SKIP = { poe1: "body", poe2: "gloves" };
@@ -11,7 +11,7 @@ const SKIP = { poe1: "body", poe2: "gloves" };
  */
 const forGame = (game) => `
   const c = structuredClone(window.__cases);
-  if (${JSON.stringify(game)} === "poe2") {
+  if (${lit(game)} === "poe2") {
     for (const r of c.keep.results) for (const row of r.rows) delete row.craftable;
     c.skip.item = { name: "Grim Clutches", baseType: "Gauze Wraps", rarity: "RARE", itemLevel: 79 };
     c.skip.results[0].slot = "Gloves";
@@ -31,7 +31,7 @@ export const check = {
   window: { w: 1920, h: 1080 },
   scale: 2,
   async capture(page, game) {
-    const stage = (hover = "") => `stage/game.html?game=${game}&art=${encodeURIComponent(page.art)}&hover=${hover}`;
+    const stage = (hover = "") => `stage/game.html?game=${game}&art=${page.artPort}&hover=${hover}`;
     await page.goto(stage());
     await page.shot("game");
     await page.rect("ring", "#ring");
@@ -42,7 +42,7 @@ export const check = {
     await page.shot("hoverSkip");
     for (const which of ["keep", "skip"]) {
       await page.goto(`overlay.html?case=${which}`);
-      await page.js(`${forGame(game)} window.__show(c[${JSON.stringify(which)}]); document.documentElement.style.background = "transparent"; document.body.style.background = "transparent";`);
+      await page.js(`${forGame(game)} window.__show(c[${lit(which)}]); document.documentElement.style.background = "transparent"; document.body.style.background = "transparent";`);
       await page.wait(500);
       await page.shot(which, "#root");
     }

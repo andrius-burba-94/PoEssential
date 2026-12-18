@@ -49,5 +49,5 @@ Everything in between lands in `tour-videos/.work/` (not committed): open
   in time: `d.look()` moves the camera, `d.move()` / `d.click()` the cursor, `d.cut()` shows the
   next screen, `d.type()` types, `d.caption()` adds the line at the bottom.
 - **Item pictures** are on. To film without them, add `&noart=1` to the `settings.html` links
-  in `videos/*.mjs` (the inventory in `stage/game.html` then falls back to plain icons when its
-  `art` link is left out).
+  in `videos/*.mjs` (the inventory in `stage/game.html` falls back to plain icons when its `art`
+  port is left out).

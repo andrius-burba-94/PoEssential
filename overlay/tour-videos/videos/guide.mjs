@@ -1,5 +1,5 @@
 // "Add your build guide": paste a link, see the guide's gear, pick the stage.
-import { at } from "../kit.mjs";
+import { at, lit } from "../kit.mjs";
 
 /** What gets typed: a link to the kind of guide the preview's mock guide is. */
 const LINK = { poe1: "https://pobb.in/TornadoShotDeadeye", poe2: "mobalytics.gg/poe-2/builds/ice-shot" };
@@ -37,7 +37,7 @@ export const guide = {
     await page.wait(200);
     await page.shot("picked");
     await page.click("#guide-pick");
-    await page.js(`document.querySelector("#guide-pick-v .note").textContent = ${JSON.stringify(label)}; document.querySelector("#gear-loadout").textContent = ${JSON.stringify(label)};`);
+    await page.js(`document.querySelector("#guide-pick-v .note").textContent = ${lit(label)}; document.querySelector("#gear-loadout").textContent = ${lit(label)};`);
     await page.wait(200);
     await page.shot("after");
   },

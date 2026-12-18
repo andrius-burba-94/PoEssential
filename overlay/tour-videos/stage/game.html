@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- A stand-in for the game in the tour's "check" video: a plain inventory grid, drawn here (no
      game UI), holding the item pictures PoEssential itself shows.
-     ?game=poe1|poe2  ?art=<link to the preview's /art/ proxy> (without it: plain icons)
+     ?game=poe1|poe2  ?art=<port of the design preview on this PC> (without it: plain icons)
      ?hover=<id> lights the item the cursor is over. -->
 <html lang="en">
 <head>
@@ -87,7 +87,9 @@
     ],
   };
   const q = new URLSearchParams(location.search);
-  const art = q.get("art");
+  // Pictures only ever come from the design preview on this PC: the page is told its port, nothing else.
+  const port = Number(q.get("art"));
+  const art = Number.isInteger(port) && port > 0 && port < 65536 ? `http://127.0.0.1:${port}/art/` : undefined;
   for (const [id, icon, rarity, x, y, w, h, picture] of ITEMS[q.get("game") === "poe1" ? "poe1" : "poe2"]) {
     const e = document.createElement("div");
     e.id = id;

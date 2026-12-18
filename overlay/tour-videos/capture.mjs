@@ -8,11 +8,18 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { lit } from "./kit.mjs";
 import { VIDEOS } from "./videos/index.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const arg = (name) => ((i) => (i >= 0 ? process.argv[i + 1] : undefined))(process.argv.indexOf(name));
-const games = arg("--game") ? [arg("--game")] : ["poe2", "poe1"];
+const GAMES = ["poe2", "poe1"];
+if (arg("--game") && !GAMES.includes(arg("--game"))) {
+  // Said on the console and nothing more: an error thrown here would pop up as an Electron dialog.
+  console.error("--game is poe1 or poe2");
+  app.exit(1);
+}
+const games = GAMES.filter((g) => !arg("--game") || g === arg("--game"));
 const only = arg("--only")?.split(",");
 const PORT = 5197;
 const SCALE = 3;
@@ -37,7 +44,7 @@ async function openPage(width, height, outDir, scale = SCALE) {
   const manifest = { size: { w: width, h: height }, img: {}, r: {} };
   const js = (code) => wc.executeJavaScript(`(async () => { ${code} })()`, true);
   /** A CSS selector, or "js:<expression>" for an element that has none. */
-  const find = (selector) => (selector.startsWith("js:") ? `(${selector.slice(3)})` : `document.querySelector(${JSON.stringify(selector)})`);
+  const find = (selector) => (selector.startsWith("js:") ? `(${selector.slice(3)})` : `document.querySelector(${lit(selector)})`);
   const page = {
     manifest,
     /** A preview page ("settings.html?noart=1#targets") or a stage page ("stage/game.html"). */
@@ -51,8 +58,8 @@ async function openPage(width, height, outDir, scale = SCALE) {
       await sleep(700);
       await this.settle();
     },
-    /** Where stage pages get item pictures: the preview's /art/ proxy. */
-    art: `http://127.0.0.1:${PORT}/art/`,
+    /** Where stage pages get item pictures: the port of the preview, whose /art/ proxy serves them. */
+    artPort: PORT,
     /** Waits until item pictures have stopped arriving (they load one by one, from the internet). */
     async settle() {
       const count = () => js(`return [...document.images].filter((i) => i.complete).length + "/" + document.images.length + "/" + document.querySelectorAll(".has-art").length;`);
@@ -72,7 +79,7 @@ async function openPage(width, height, outDir, scale = SCALE) {
     },
     /** Sets a field's value the way typing would (the page hears "input"). */
     async fill(selector, value, settle = 350) {
-      await js(`const e = ${find(selector)}; e.focus(); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true }));`);
+      await js(`const e = ${find(selector)}; e.focus(); e.value = ${lit(value)}; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true }));`);
       await sleep(settle);
     },
     /** Remembers where an element is (window pixels), for the cursor and the camera. */
