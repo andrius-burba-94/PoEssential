@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { SlotTarget } from "@poe-build-checker/importer";
-import { gearName, targetSummary } from "./guide.js";
+import { parseItemText, type SlotTarget } from "@poe-build-checker/importer";
+import { gearName, itemStats, targetSummary } from "./guide.js";
 
 test("guide gear names: bases for rares, names for uniques, no PoB placeholder", () => {
   assert.equal(gearName({ name: "New Item", baseType: "Amethyst Ring", rarity: "RARE" }), "Amethyst Ring");
@@ -9,6 +9,38 @@ test("guide gear names: bases for rares, names for uniques, no PoB placeholder",
   assert.equal(gearName({ name: "Goldrim", baseType: "Leather Cap", rarity: "UNIQUE" }), "Goldrim, Leather Cap");
   assert.equal(gearName({ name: "Iron Ring", rarity: "NORMAL" }), "Iron Ring");
   assert.equal(gearName({ name: "New Item", rarity: "RARE" }), "Item");
+});
+
+test("hover card: a unique's own stats with their ranges, for the guide's variant, without added lines", () => {
+  const coil = parseItemText(
+    [
+      "Rarity: UNIQUE",
+      "Ryslatha's Coil",
+      "Ornate Belt",
+      "Variant: Pre 0.2",
+      "Variant: Current",
+      "Selected Variant: 2",
+      "Implicits: 1",
+      "Has (1-3) Charm Slot",
+      "+(60-80) to maximum Life",
+      "{variant:1}(20-30)% more Maximum Physical Attack Damage",
+      "{variant:2}(30-50)% more Maximum Physical Attack Damage",
+      "(-40--30)% less Minimum Physical Attack Damage",
+      "{crafted}+20% to Fire Resistance",
+    ].join("\n"),
+  );
+  assert.deepEqual(itemStats(coil), {
+    implicit: ["Has (1–3) Charm Slot"],
+    explicit: ["+(60–80) to maximum Life", "(30–50)% more Maximum Physical Attack Damage", "(-40–-30)% less Minimum Physical Attack Damage"],
+  });
+});
+
+test("hover card: a rare's own stats with the guide's rolls, crafted mods included", () => {
+  const belt = parseItemText(
+    ["Rarity: RARE", "Dire Cord", "Heavy Belt", "Implicits: 1", "+(25-35) to Strength", "{range:0.5}+(70-79) to maximum Life", "{crafted}{range:1}+(20-25)% to Fire Resistance"].join("\n"),
+  );
+  assert.deepEqual(itemStats(belt), { implicit: ["+30 to Strength"], explicit: ["+75 to maximum Life", "+25% to Fire Resistance"] });
+  assert.equal(itemStats(parseItemText("Rarity: NORMAL\nIron Ring\nImplicits: 0")), undefined);
 });
 
 test("hover card summary of a slot's targets", () => {
