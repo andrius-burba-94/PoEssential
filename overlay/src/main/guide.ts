@@ -1,4 +1,5 @@
 import {
+  activeMods,
   editorSlots as gameEditorSlots,
   checkAgainstTargets,
   detectInputKind,
@@ -13,12 +14,15 @@ import {
   makeLoadout,
   parseBuildXml,
   repairGuideXml,
+  resolveRanges,
   setsForLevel,
   targetSetFromLoadout,
   type BaseDefences,
   type CheckResult,
   type ImportOptions,
   type Loadout,
+  type ModLine,
+  type ParsedItem,
   type PobBuild,
   type SlotTarget,
 } from "@poe-build-checker/importer";
@@ -101,6 +105,23 @@ export function gearName(p: { name: string; baseType?: string; rarity: string })
   const placeholder = /^New Item\b/i.test(p.name);
   if (p.rarity === "UNIQUE" || p.rarity === "RELIC") return p.baseType && p.baseType !== p.name && !placeholder ? `${p.name}, ${p.baseType}` : p.baseType ?? p.name;
   return p.baseType ?? (placeholder ? "Item" : p.name);
+}
+
+/**
+ * The guide item's own stats for the hover card, as the game's tooltip lists them: implicits,
+ * then explicits.
+ *  - Uniques: with their roll ranges ("+(60–80) to maximum Life"), for the guide's variant.
+ *    Lines the guide's owner added (crafted mods) aren't part of the unique.
+ *  - Rare and magic items: the guide's own rolls ("+72 to maximum Life"), crafted mods included.
+ */
+export function itemStats(p: ParsedItem): { implicit: string[]; explicit: string[] } | undefined {
+  const unique = p.rarity === "UNIQUE" || p.rarity === "RELIC";
+  const text = (m: ModLine) =>
+    (unique ? m.text.replace(/\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g, "($1–$2)") : resolveRanges(m.text, m.range ?? 0.5).text).slice(0, 200);
+  const mods = activeMods(p).filter((m) => m.text && !(unique && m.crafted));
+  const implicit = mods.filter((m) => m.section === "implicit").map(text);
+  const explicit = mods.filter((m) => m.section === "explicit").map(text);
+  return implicit.length || explicit.length ? { implicit: implicit.slice(0, 12), explicit: explicit.slice(0, 20) } : undefined;
 }
 
 /** What items in a slot are checked against, for the hover card in Settings. */
@@ -240,7 +261,7 @@ export interface SettingsState {
     selection: Selection;
     current: { key: string; label: string; treeSpecIndex: number; itemSetId: number; skillSetId: number; configSetId: number };
     /** `art`: the item's picture path (see itemArt.ts), when the game data knows it. `def`: its base's own defences. */
-    slots: { slot: string; item: string; rarity: string; art?: string; def?: BaseDefences; target?: TargetSummary }[];
+    slots: { slot: string; item: string; rarity: string; art?: string; def?: BaseDefences; stats?: { implicit: string[]; explicit: string[] }; target?: TargetSummary }[];
     /** The loadout's gem groups, drawn under the flasks in the gear view. */
     skills: SkillGroupView[];
     warnings: string[];
@@ -700,6 +721,7 @@ export class GuideState {
           rarity: item.parsed?.rarity ?? "?",
           ...(item.parsed && itemArtPath(item.parsed) ? { art: itemArtPath(item.parsed) } : {}),
           ...(item.parsed && itemBaseDefences(item.parsed) ? { def: itemBaseDefences(item.parsed) } : {}),
+          ...(item.parsed && itemStats(item.parsed) ? { stats: itemStats(item.parsed) } : {}),
           ...(guideSet[slot] ? { target: { ...targetSummary(guideSet[slot]!, slot in edits), ...(custom ? { reference: true } : {}) } } : {}),
         })),
         skills: skillGroups(b, l),

@@ -376,6 +376,10 @@ input[type="number"] { width: 84px; }
 .tip-defs { margin: 2px 0 4px; }
 .tip-def { color: #8f8f8f; line-height: 1.4; }
 .tip-def-value { color: #8888ff; font-variant-numeric: tabular-nums; }
+/* The guide item's stats, centred and blue as in the game's tooltip. */
+.tip-mods { margin: 2px 0 8px; padding-bottom: 8px; border-bottom: 1px solid #3a3023; text-align: center; }
+.tip-mod { color: #8888ff; line-height: 1.4; }
+.tip-mod-rule { width: 60%; margin: 5px auto; border: 0; border-top: 1px solid #5a4a30; }
 .tip-sub { margin-top: 6px !important; font-family: var(--display); font-size: 13px; color: var(--chrome); letter-spacing: 0.03em; }
 .tip-list { margin: 2px 0 0; padding-left: 16px; color: var(--text); line-height: 1.45; }
 .tip-list .support { color: var(--note); }

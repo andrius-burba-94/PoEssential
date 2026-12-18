@@ -1228,6 +1228,12 @@ function showSlotTip(anchor, s) {
   // in the game's tooltip (before quality and mods).
   const defs = defenceLines(s.def);
   if (defs.length) parts.push(el("div", "tip-defs", ...defs.map(([name, value]) => el("p", "tip-def", `${name}: `, el("span", "tip-def-value", value)))));
+  // The guide item's own stats, as the game lists them: implicits, a rule, then explicits.
+  if (s.stats) {
+    const block = (lines) => lines.map((x) => el("p", "tip-mod", x));
+    const { implicit, explicit } = s.stats;
+    parts.push(el("div", "tip-mods", ...block(implicit), ...(implicit.length && explicit.length ? [el("hr", "tip-mod-rule")] : []), ...block(explicit)));
+  }
   if (t.unique) parts.push(el("p", "tip-line", "Wanted: ", el("strong", "", t.unique), " (unique)"));
   if (t.bases?.length) parts.push(el("p", "tip-line", `Base${t.bases.length > 1 ? "s" : ""}: ${t.bases.join(", ")}`));
   if (t.minItemLevel) parts.push(el("p", "tip-line", `Item level ${t.minItemLevel}+`));
