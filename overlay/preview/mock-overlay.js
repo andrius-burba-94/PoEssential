@@ -136,7 +136,8 @@
     document.body.style.overflow = "auto";
   });
   window.poeOverlay = {
-    onShow: (cb) => setTimeout(() => cb(cases[which] ?? cases.keep), 0),
+    // window.__show(payload) shows any payload again; window.__cases are the ones above (tour-videos/).
+    onShow: (cb) => ((window.__show = cb), (window.__cases = cases), setTimeout(() => cb(cases[which] ?? cases.keep), 0)),
     onUpdate: () => {},
     onLayout: () => {},
     resize: (h) => (document.body.dataset.h = String(h)),

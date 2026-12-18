@@ -56,6 +56,7 @@ Surfaces:
 - the in-game overlay panel (Guide Check + "Your character · if equipped"),
 - the Build & Guide settings window,
 - the tray menu,
+- the tour: five short videos with a few sentences each, shown at start until the player hides it,
 - planned: Quick Setup (first run) and the Item Targets editor.
 
 ## Capabilities and Constraints

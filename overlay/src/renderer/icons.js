@@ -32,6 +32,10 @@ const PATHS = {
   columns: ["M2.5 3h4.5v10H2.5z", "M9 3h4.5v10H9z"],
   tree: ["M8 3.2a1.4 1.4 0 1 0 0 .01", "M3.5 12a1.4 1.4 0 1 0 0 .01", "M12.5 12a1.4 1.4 0 1 0 0 .01", "M8 4.6v3.4", "M8 8L4.3 10.9", "M8 8l3.7 2.9"],
   edit: ["M10.5 3l2.5 2.5L6 12.5H3.5V10z"],
+  // the tour's video controls
+  play: ["M5 3.5l7.5 4.5L5 12.5z"],
+  pause: ["M5.5 3.5v9", "M10.5 3.5v9"],
+  expand: ["M2.5 6V2.5H6", "M13.5 6V2.5H10", "M2.5 10v3.5H6", "M13.5 10v3.5H10"],
   // gear slots (24 grid): faint glyphs behind the slot frames
   weapon: ["M18.5 3.5l2 2L9 17l-2-2z", "M5.5 13.5l5 5", "M7.8 16.2L4 20"],
   helmet: ["M4.5 16v-4a7.5 7.5 0 0 1 15 0v4", "M3.5 16h17", "M8 12.5h8", "M12 4.5v3"],

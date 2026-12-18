@@ -6,7 +6,7 @@ import { knownArtPaths } from "@poe-build-checker/importer";
 /**
  * Item pictures for the settings window, served on the private scheme "poess-art:"
  * (poess-art://item/Rings/Ring6), and the passive tree's icons (poess-art://passive/Art/2DArt/…). Each picture is downloaded once and kept on disk, so the app
- * ships none of GGG's art: PoE1's from Grinding Gear Games' public image server, PoE2's from
+ * ships none of GGG's art (the tour's videos show a few, as recordings of this window): PoE1's from Grinding Gear Games' public image server, PoE2's from
  * poe2db.tw (GGG's server only has PoE2 art behind per-file hashed links, not by path).
  *
  * Only paths in the bundled index (importer data art.json) are ever fetched, only from the one

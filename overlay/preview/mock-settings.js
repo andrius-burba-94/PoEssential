@@ -1,4 +1,5 @@
 // Mock window.poeSettings for the design preview (scripts/serve-renderer.mjs).
+// #tour opens the tour
 // ?game=poe1|poe2  ?empty=1 (nothing set up)  ?custom=1 (own list)  ?nochar=1  ?pob=error
 (() => {
   const q = new URLSearchParams(location.search);
@@ -131,6 +132,8 @@
   const custom = q.has("custom");
   const nochar = q.has("nochar") || empty;
   const pobErr = q.get("pob") === "error";
+  // The character is a Monk in PoE2 and a Ranger in PoE1 (each game has its own classes).
+  const who = poe2 ? { label: "Exile · Martial Artist · Lv 86", className: "Monk", ascendancy: "Martial Artist" } : { label: "Exile · Deadeye · Lv 86", className: "Ranger", ascendancy: "Deadeye" };
   const character = {
     builds: [
       { name: "Exile", file: "a.xml", modified: "2026-12-09T10:00:00Z" },
@@ -141,10 +144,10 @@
       ? []
       : q.get("account") === "missing"
         ? [{ id: "c1", label: "Garen · Duelist · Lv 23", source: "your account, through Path of Building", synced: true, importedAt: "2026-12-13T19:12:00Z", auto: false, missingSkills: ["Charged Slash", "Bloodied Blade"] }]
-        : [{ id: "c1", label: "Exile · Martial Artist · Lv 86", source: "Exile.xml", synced: true, importedAt: "2026-12-09T10:00:00Z", auto: true }],
+        : [{ id: "c1", label: who.label, source: "Exile.xml", synced: true, importedAt: "2026-12-09T10:00:00Z", auto: true }],
     ...(q.has("account") ? { accountDownload: { name: "Garen", className: "Duelist", level: 23, league: "Conquerors of Wraeclast", at: "2026-12-13T19:11:00Z" } } : {}),
     activeId: "c1",
-    active: nochar ? undefined : { label: "Exile · Martial Artist · Lv 86", className: "Monk", ascendancy: "Martial Artist", level: 86 },
+    active: nochar ? undefined : { ...who, level: 86 },
     pobDir: pobErr ? undefined : "C:/pob",
     pobVersion: "0.24.0",
     engine: { state: pobErr ? "error" : "ready", reason: "" },

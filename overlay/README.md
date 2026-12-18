@@ -107,7 +107,14 @@ Files:
 - **Design preview.** `npm run preview` serves `src/renderer` with mock data (`preview/`) at
   http://localhost:5178: `settings.html` (`?game=poe1`, `?empty=1`, `?custom=1`, `?nochar=1`,
   `?pob=error`), `overlay.html?case=keep|skip|unique|loading|nopob|message` and `chooser.html`.
-  Use it to check layouts at any window size; it isn't part of the app.
+  `settings.html#tour` opens the tour. Use it to check layouts at any window size; it isn't part
+  of the app.
+- **The tour** (`src/renderer/tour.js`, `tour.css`): five screens, each a short video and a few
+  sentences. It opens with the main window once per start until **Don't show this at start**
+  is ticked in it (one choice for both games, kept in `game.json`), and any time from
+  Settings › How it works › **Watch the tour**. The videos are in `src/renderer/tour/<game>/`
+  and are made by [`tour-videos/`](tour-videos/README.md) from the real windows, with
+  HyperFrames. Full screen is the one permission the main window may ask for.
 - **Self-test.** It sends no keys and doesn't touch your saved settings. It imports a guide,
   checks the items, saves screenshots of the overlay and the settings window, then exits. Use
   absolute paths:

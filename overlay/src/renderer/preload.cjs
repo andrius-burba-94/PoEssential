@@ -38,6 +38,8 @@ contextBridge.exposeInMainWorld("poeSettings", {
   onState: (cb) => ipcRenderer.on("settings:state", (_e, state) => cb(state)),
   onView: (cb) => ipcRenderer.on("settings:view", (_e, view) => cb(view)),
   setupDone: () => ipcRenderer.invoke("setup:done"),
+  tourShown: () => ipcRenderer.invoke("tour:shown"),
+  setTourHidden: (hidden) => ipcRenderer.invoke("tour:hide", hidden === true),
   switchGame: () => ipcRenderer.invoke("settings:switch-game"),
   setTierSlack: (v) => ipcRenderer.invoke("settings:tier-slack", v),
   setItemArt: (on) => ipcRenderer.invoke("settings:item-art", on === true),

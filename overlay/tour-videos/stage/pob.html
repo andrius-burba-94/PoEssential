@@ -1,0 +1,132 @@
+<!doctype html>
+<!-- A simplified Path of Building window for the tour's "your character" video, drawn here with
+     Path of Building's own labels (Classes/ImportTab.lua, Modules/Build.lua) so the steps match
+     what players see. ?game=poe1|poe2&step=0..6 (and ?name= the build, ?account= / ?typed= what has
+     been typed so far; these are put on the page as plain text, never as markup):
+     0 a new build · 1 Import/Export Build · 2 the character list · 3 tree imported ·
+     4 items imported · 5 the Save dialog · 6 saved -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1320px; height: 880px; overflow: hidden; }
+  body { background: #0d0d0d; color: #fff; font: 16px/1.2 Arial, "Liberation Sans", sans-serif; position: relative; }
+  .titlebar { height: 32px; background: #202020; display: flex; align-items: center; gap: 10px; padding: 0 12px; font-size: 13px; color: #d8d8d8; border-bottom: 1px solid #000; }
+  .titlebar i { width: 14px; height: 14px; background: #9c7a3c; rotate: 45deg; scale: 0.7; }
+  .titlebar .ctl { margin-left: auto; letter-spacing: 16px; color: #9a9a9a; font-size: 12px; }
+  .top { position: absolute; left: 0; right: 0; top: 32px; height: 36px; background: #151515; border-bottom: 1px solid #555; display: flex; align-items: center; gap: 8px; padding: 0 8px; }
+  .side { position: absolute; left: 0; top: 68px; bottom: 0; width: 312px; background: #111; border-right: 1px solid #555; padding: 8px 4px; }
+  .main { position: absolute; left: 313px; right: 0; top: 68px; bottom: 0; padding: 18px 10px; }
+  .b { display: inline-flex; align-items: center; justify-content: center; height: 20px; padding: 0 8px; background: #000; border: 1px solid #808080; color: #fff; font-size: 14px; white-space: nowrap; }
+  .b.on { border-color: #fff; background: #1c1c1c; }
+  .b.off { color: #6a6a6a; border-color: #4a4a4a; }
+  .row { display: flex; gap: 4px; margin-bottom: 6px; }
+  .cur { margin-left: 14px; font-size: 16px; }
+  .stats { margin-top: 26px; padding: 0 6px; font-size: 15px; line-height: 1.5; }
+  .stats div { display: flex; justify-content: flex-end; gap: 8px; }
+  .stats span { width: 110px; }
+  .stats .k { width: 170px; text-align: right; color: #c8c8c8; }
+  .sec { position: relative; width: 650px; border: 1px solid #808080; margin-bottom: 24px; padding: 14px 6px 12px; }
+  .sec > h3 { position: absolute; left: 6px; top: -9px; background: #0d0d0d; padding: 0 3px; font-size: 14px; font-weight: 400; color: #fff; }
+  .line { display: flex; align-items: center; gap: 8px; min-height: 20px; margin-bottom: 8px; }
+  .dd { display: inline-flex; align-items: center; justify-content: space-between; height: 20px; padding: 0 5px; background: #000; border: 1px solid #808080; font-size: 14px; }
+  .dd::after { content: ""; border: 4px solid transparent; border-top: 5px solid #fff; margin: 4px 0 0 8px; }
+  .ed { display: inline-flex; align-items: center; height: 20px; padding: 0 4px; background: #000; border: 1px solid #808080; font-size: 14px; }
+  .cb { display: inline-block; width: 16px; height: 16px; background: #000; border: 1px solid #808080; position: relative; }
+  .cb.x::after { content: ""; position: absolute; inset: 2px; background: #7fd07f; }
+  .ok { color: #7fd07f; } .warn { color: #ff9922; }
+  .dim { color: #aaa; font-size: 14px; }
+  .tree { position: absolute; inset: 0; display: grid; place-items: center; color: #3a3a3a; font-size: 15px; }
+  .tree::before { content: ""; position: absolute; inset: 60px 120px; border-radius: 50%; border: 1px dashed #262626; }
+  .shade { position: absolute; inset: 32px 0 0; background: rgb(0 0 0 / 0.6); }
+  .pop { position: absolute; left: 425px; top: 300px; width: 470px; height: 255px; background: #101010; border: 1px solid #fff; padding: 0 10px; }
+  .pop h3 { height: 22px; margin: 0 -10px; background: #2a2a2a; border-bottom: 1px solid #808080; text-align: center; font-size: 15px; font-weight: 400; line-height: 22px; }
+  .pop .c { text-align: center; margin-top: 18px; font-size: 15px; }
+  .pop .ed { width: 450px; margin-top: 6px; }
+  .pop .folder { height: 100px; margin-top: 8px; border: 1px solid #808080; background: #000; padding: 4px 6px; font-size: 14px; color: #c8c8c8; }
+  .pop .btns { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; gap: 10px; }
+  .pop .btns .b { width: 80px; }
+</style>
+</head>
+<body>
+<script>
+  const q = new URLSearchParams(location.search);
+  const poe2 = q.get("game") !== "poe1";
+  const step = Number(q.get("step") ?? 0);
+  // Words from the link. They never go into the markup below: they are written as text afterwards.
+  const words = { name: q.get("name") ?? "Exile", account: q.get("account") ?? "", typed: q.get("typed") ?? "" };
+  const hasAccount = words.account !== "";
+  const hasTyped = words.typed !== "";
+  const saved = step >= 6;
+  const imported = step >= 4;
+  const title = poe2 ? "Path of Building (PoE2)" : "Path of Building Community";
+  const cls = poe2 ? "Martial Artist" : "Deadeye";
+  const league = poe2 ? "Standard" : "Standard";
+  const status =
+    step >= 4 ? '<span class="ok">Items and skills successfully imported.</span>'
+    : step === 3 ? '<span class="ok">Passive tree and jewels successfully imported.</span>'
+    : step === 2 ? "Character list successfully retrieved."
+    : poe2 ? '<span class="warn">Not authenticated</span>' : "Idle";
+
+  const pick = `
+    <div class="line">Choose character to import data from:</div>
+    <div class="line">League: <span class="dd" style="width:150px">${league}</span></div>
+    <div class="line"><span id="char" class="dd" style="width:400px"><span><span data-word="name"></span>  (level 86 ${cls})</span></span></div>
+    <div class="line" style="margin-top:14px">Import: <span id="imp-tree" class="b" style="width:170px">Passive Tree and Jewels</span><span class="dim" style="margin-left:10px">Delete jewels:</span><span class="cb x"></span></div>
+    <div class="line" style="margin-left:58px"><span id="imp-items" class="b" style="width:110px">Items and Skills</span><span class="dim" style="margin-left:6px">Delete skills:</span><span class="cb x"></span><span class="dim" style="margin-left:10px">Delete equipment:</span><span class="cb x"></span></div>`;
+
+  let sections = "";
+  if (step >= 1) {
+    if (poe2) {
+      sections += `<div id="sec" class="sec" style="min-height:${step >= 2 ? 200 : 60}px"><h3>Character Import</h3>
+        <div class="line">Character import status: <span id="status">${status}</span></div>
+        ${step >= 2 ? pick : '<div class="line"><span id="auth" class="b" style="width:200px;height:16px">Authorize with Path of Exile</span></div>'}
+      </div>`;
+    } else {
+      sections += `<div class="sec" style="min-height:60px"><h3>Import From Your Account</h3>
+        <div class="line">Character import status: <span class="warn">Not authenticated</span></div>
+        <div class="line"><span class="b" style="width:200px;height:16px">Authorize with Path of Exile</span></div>
+      </div>
+      <div id="sec" class="sec" style="min-height:${step >= 2 ? 250 : 150}px"><h3>Import By Account Name</h3>
+        <div class="line">Character import status: <span id="status">${status}</span></div>
+        ${step >= 2 ? pick : `<div class="line">To start importing a character, enter the character's account name:</div>
+        <div class="line"><span class="dd" style="width:60px">PC</span><span id="account" class="ed" style="width:200px" data-word="account"></span><span id="start" class="b${hasAccount ? "" : " off"}" style="width:60px">Start</span></div>`}
+      </div>`;
+    }
+    sections += `<div class="sec" style="min-height:120px"><h3>Build Sharing</h3>
+      <div class="line">Generate a code to share this build with other Path of Building users: <span class="b" style="width:80px">Generate</span></div>
+      <div class="line" style="margin-top:20px">To import a build, enter URL or code here:</div>
+      <div class="line"><span class="ed" style="width:328px"></span><span class="b off" style="width:60px">Import</span></div>
+    </div>`;
+  }
+  const stats = imported
+    ? `<div class="stats">
+        <div><span class="k">Total DPS:</span><span>200,412</span></div>
+        <div><span class="k">Total Life:</span><span style="color:#e05030">1,266</span></div>
+        <div><span class="k">Energy Shield:</span><span style="color:#88ffff">300</span></div>
+        <div><span class="k">Evasion Rating:</span><span style="color:#33ff77">4,080</span></div>
+        <div><span class="k">Effective Hit Pool:</span><span>5,964</span></div>
+        <div><span class="k">Fire Resistance:</span><span style="color:#b97123">75%</span></div>
+        <div><span class="k">Cold Resistance:</span><span style="color:#3f6db3">75%</span></div>
+        <div><span class="k">Lightning Resistance:</span><span style="color:#adaa47">75%</span></div>
+      </div>`
+    : "";
+  document.body.innerHTML = `
+    <div class="titlebar"><i></i>${title}<span class="ctl">–▢✕</span></div>
+    <div class="top">
+      <span class="b" style="width:60px">&lt;&lt; Back</span><span id="save" class="b" style="width:50px">Save</span><span class="b" style="width:70px">Save As</span>
+      <span id="current" class="cur">Current build:  ${saved ? '<span data-word="name"></span>' : "Unnamed build"}</span>
+    </div>
+    <div class="side">
+      <div class="row"><span id="mode-import" class="b${step >= 1 ? " on" : ""}" style="width:134px">Import/Export Build</span><span class="b" style="width:58px">Notes</span><span class="b" style="width:100px;margin-left:auto">Configuration</span></div>
+      <div class="row"><span class="b${step === 0 ? " on" : ""}" style="width:72px">Tree</span><span class="b" style="width:72px">Skills</span><span class="b" style="width:72px">Items</span><span class="b" style="width:72px">Calcs</span></div>
+      <div class="row"><span class="b" style="width:72px">Party</span><span class="b" style="width:72px">Compare</span></div>
+      ${stats}
+    </div>
+    <div id="main" class="main">${step === 0 ? '<div class="tree">Passive tree</div>' : sections}</div>
+    ${step === 5 ? `<div class="shade"></div><div id="pop" class="pop"><h3>Save</h3><div class="c">Enter new build name:</div><span id="name" class="ed" data-word="typed"></span><div class="line" style="margin-top:8px">Folder: <span class="b" style="width:94px;margin-left:42px">New Folder...</span></div><div class="folder">Builds</div><div class="btns"><span id="pop-save" class="b${hasTyped ? "" : " off"}">Save</span><span class="b">Cancel</span></div></div>` : ""}`;
+  for (const e of document.querySelectorAll("[data-word]")) e.textContent = words[e.dataset.word] ?? "";
+</script>
+</body>
+</html>
