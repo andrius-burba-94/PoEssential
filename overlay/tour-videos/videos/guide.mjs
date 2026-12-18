@@ -1,5 +1,5 @@
 // "Add your build guide": paste a link, see the guide's gear, pick the stage.
-import { at, lit } from "../kit.mjs";
+import { at } from "../kit.mjs";
 
 /** What gets typed: a link to the kind of guide the preview's mock guide is. */
 const LINK = { poe1: "https://pobb.in/TornadoShotDeadeye", poe2: "mobalytics.gg/poe-2/builds/ice-shot" };
@@ -30,15 +30,13 @@ export const guide = {
     await page.shot("stages");
     await page.rect("stagesBox", "#guide-menu");
     await page.rect("stageList", "#loadouts");
-    // A later stage picked (the preview's mock doesn't switch, so the screen is set by hand).
+    // Another stage picked: the preview's mock gives it other gear (STAGE_GEAR in mock-settings.js).
     const pick = `(() => { const rows = [...document.querySelectorAll("#loadouts [role=radio]")]; const now = rows.findIndex((r) => r.getAttribute("aria-checked") === "true"); return rows[now + 1] ?? rows[now - 1]; })()`;
     await page.rect("stage", `js:${pick}`);
-    const label = await page.js(`const next = ${pick}; const label = next.querySelector(".choice-label").textContent; for (const r of document.querySelectorAll("#loadouts [role=radio]")) r.setAttribute("aria-checked", String(r === next)); return label;`);
-    await page.wait(200);
+    await page.click(`js:${pick}`, 700);
+    if (!(await page.js(`return document.querySelector("#guide-menu").hidden;`))) await page.rect("stagesAfter", "#guide-menu");
     await page.shot("picked");
-    await page.click("#guide-pick");
-    await page.js(`document.querySelector("#guide-pick-v .note").textContent = ${lit(label)}; document.querySelector("#gear-loadout").textContent = ${lit(label)};`);
-    await page.wait(200);
+    if (!(await page.js(`return document.querySelector("#guide-menu").hidden;`))) await page.click("#guide-pick");
     await page.shot("after");
   },
   story(d, m, game) {
@@ -70,12 +68,14 @@ export const guide = {
     d.click(9.65);
     d.cut(9.75, m.img.stages);
     d.look(9.8, { x: r.stagesBox.x - 20, y: r.pick.y - 12, w: r.stagesBox.w + 480, h: r.stageList.y + r.stageList.h - r.pick.y + 24 }, 0.9);
-    d.caption(10.3, "Leveling to endgame: pick your stage", 4.3);
+    d.caption(10.3, "Leveling to endgame: pick your stage", 2.4);
     d.move(10.9, at(r.stage, 0.4, 0.55), 0.7);
     d.click(11.75);
-    d.cut(11.85, m.img.picked);
-    d.cut(12.7, m.img.after, { fade: 0.16 });
-    d.look(12.7, { x: r.gear.x - 20, y: r.pick.y - 10, w: r.gear.w + 300, h: 590 }, 1.2);
-    d.move(12.8, at(r.helmet, 1.6, 0.3), 1.1);
+    // The stage's own gear takes over: back out to see all of it.
+    d.cut(11.85, m.img.picked, { fade: 0.16 });
+    d.cut(12.35, m.img.after, { fade: 0.14 });
+    d.look(12.3, { x: r.gear.x - 20, y: r.pick.y - 10, w: r.gear.w + 300, h: 590 }, 1.1);
+    d.caption(12.9, "The gear to check changes with it", 1.75);
+    d.move(12.5, at(r.helmet, 1.6, 0.3), 1.1);
   },
 };
