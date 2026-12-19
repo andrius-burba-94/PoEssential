@@ -57,6 +57,11 @@ defences. It all happens in game, right next to your cursor.
   From a line: **Hunt this** (in game, items for that slot that have what yours lacks say so),
   **Trade search** (the official trade site, Instant Buyout in Path of Exile 1, in your league),
   a crafting bench hint when your item has room for a missing stat, and **Edit slot rule**.
+- **Patch impact.** After Path of Building updates, click **Patch impact…**: your build (or the
+  guide's) runs in the old and the new version, and each change your build uses (a skill, an item
+  base, a unique, a passive) is put back on its own to show what it does to your DPS, life and
+  EHP. What's left, Path of Building's own calculation changes, is shown apart, with its release
+  notes.
 - **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
   use, the weapons of every weapon set included. A preview shows how your drops will look on the
   ground before you create it. Pick extra bases from a list sorted by item level, choose how
