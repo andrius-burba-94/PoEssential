@@ -49,6 +49,11 @@ defences. It all happens in game, right next to your cursor.
   turquoise, set II pink, set III violet), and you can allocate into any set. Nothing is saved to
   your build. Maxroll guides bring their leveling path: step through the order the guide takes
   its passives in, on its tree or over yours.
+- **Guide gap.** Why is your character weaker than the guide? Click **Guide gap…** on the
+  gear panel: Path of Building tries each piece of the guide on your character, one at a time,
+  and ranks what to fix first, by damage or by defence. Each line shows its numbers, and which
+  missing mods or gems matter most. The guide's own Path of Building settings (charges, enemy
+  shocked…) are listed with what they're worth, and the comparison uses your settings on both.
 - **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
   use, the weapons of every weapon set included. A preview shows how your drops will look on the
   ground before you create it. Pick extra bases from a list sorted by item level, choose how

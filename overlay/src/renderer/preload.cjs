@@ -69,4 +69,8 @@ contextBridge.exposeInMainWorld("poeSettings", {
     openWindow: () => ipcRenderer.invoke("tree:open-window"),
     onChanged: (cb) => ipcRenderer.on("tree:changed", (_e, spec) => cb(spec)),
   },
+  // The Guide gap report opens in its own window (see preload-gap.cjs).
+  gap: {
+    openWindow: () => ipcRenderer.invoke("gap:open-window"),
+  },
 });

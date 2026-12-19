@@ -1,6 +1,7 @@
 # Guide gap report: spec
 
-**Status:** design agreed 2026-12-19, not built yet. **Games:** PoE1 and PoE2.
+**Status:** built in 0.9.6, except the line actions Hunt this, Trade search, Craft hint and
+Edit slot rule (section 7), which come next. **Games:** PoE1 and PoE2.
 
 ## 1. The problem
 

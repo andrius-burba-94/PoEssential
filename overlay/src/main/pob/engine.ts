@@ -286,6 +286,23 @@ export class PobEngine {
     return this.request<TreeSpec>("bridge.treeWeaponSet", [set], 30_000);
   }
 
+  // ---- Guide gap report (see bridge.lua and docs/spec-guide-gap.md) ----
+
+  /** What the loaded build is made of: items, skill groups, passives, config, numbers. */
+  gapSnapshot(): Promise<GapSnapshot> {
+    return this.request<GapSnapshot>("bridge.gapSnapshot", [], 30_000);
+  }
+
+  /** The other build's passives this one lacks, grouped by notable (ids: the other build's). */
+  gapNodeGroups(ids: number[]): Promise<GapNodeGroups> {
+    return this.request<GapNodeGroups>("bridge.gapNodeGroups", [JSON.stringify(ids)], 30_000);
+  }
+
+  /** Many what-ifs in one round trip; the build is unchanged afterwards. */
+  whatIfBatch(list: WhatIf[]): Promise<WhatIfBatch> {
+    return this.request<WhatIfBatch>("bridge.whatIfBatch", [JSON.stringify(list)], 60_000 + list.length * 5_000);
+  }
+
   stop(): void {
     this.child?.kill();
   }
@@ -377,4 +394,135 @@ export interface PobDps {
   skills?: string[];
   /** Full DPS: skills left out because PoB's numbers for them aren't finite. */
   stats?: PobStats;
+}
+
+// ---- Guide gap report (bridge.gapSnapshot, gapNodeGroups, whatIfBatch) ----
+
+export interface GapItem {
+  slot: string;
+  /** Jewel sockets: the passive the socket is on. */
+  nodeId?: number;
+  weaponSet?: number;
+  inactive?: boolean;
+  name?: string;
+  rarity?: string;
+  base?: string;
+  /** The item's text as PoB saves it. */
+  raw: string;
+}
+
+export interface GapGem {
+  name: string;
+  nameSpec?: string;
+  /** PoB's gem id: names the same gem in every build of one PoB version. */
+  gemId?: string;
+  skillId?: string;
+  level?: number;
+  quality?: number;
+  qualityId?: string;
+  enabled: boolean;
+  support: boolean;
+}
+
+export interface GapGroup {
+  /** Position in PoB's skill group list (1-based), as gem ops name it. */
+  index: number;
+  label?: string;
+  /** The item slot its gems socket into (PoE1). */
+  slot?: string;
+  enabled: boolean;
+  /** Granted by an item rather than socketed gems. */
+  fromItem?: boolean;
+  /** The active skills the group makes. */
+  actives: string[];
+  gems: GapGem[];
+}
+
+export interface GapSnapshot {
+  ok: boolean;
+  error?: string;
+  className?: string;
+  ascendancy?: string;
+  level?: number;
+  treeVersion?: string;
+  mainSkill?: string;
+  mainGroup?: number;
+  /** PoE2: the weapon set PoB calculates with (1-3). */
+  weaponSet?: number;
+  stats?: PobStats;
+  items: GapItem[];
+  groups: GapGroup[];
+  /** Allocated passives; set (PoE2): weapon set 1-3. */
+  nodes: { id: number; set?: number }[];
+  /** The active config set's options. */
+  config: Record<string, boolean | number | string>;
+  /** How PoB's Configuration tab names each option (and a list option's value). */
+  configMeta?: Record<string, ConfigMeta>;
+}
+
+export interface ConfigMeta {
+  label?: string;
+  /** check, count, list, integer, float… */
+  type?: string;
+  /** A list option: the value's name, e.g. "Act 10 (-60%)". */
+  value?: string;
+}
+
+export interface GapNodeGroup {
+  /** The notable, keystone, jewel socket or ascendancy notable. */
+  head: number;
+  name?: string;
+  /** TreeNode type letter (N notable, K keystone, J jewel socket…). */
+  type?: string;
+  ascendancy?: string;
+  /** The missing passives to allocate for it: the head and those on the way. */
+  nodes: number[];
+  /** false: no way in through the other build's passives (only the head is counted). */
+  reached: boolean;
+}
+
+export interface GapNodeGroups {
+  ok: boolean;
+  error?: string;
+  groups: GapNodeGroup[];
+  /** Missing passives on no group's way. */
+  rest: number[];
+  /** Missing masteries (their effect is picked in PoB, so not calculated). */
+  masteries: { id: number; name?: string }[];
+  /** Passives this build has and the other hasn't. */
+  extra: number[];
+  points?: { used: number; ascendancy?: number };
+}
+
+export type GemOp =
+  | { op: "set"; group: number; gem: number; level?: number; quality?: number; qualityId?: string }
+  | { op: "add"; group: number; gem: Partial<GapGem> }
+  | { op: "remove"; group: number; gem: number }
+  | { op: "replaceGroup"; group: number; gems: Partial<GapGem>[] }
+  | { op: "addGroup"; label?: string; gems: Partial<GapGem>[] };
+
+/** One what-if for bridge.whatIfBatch; the parts combine. */
+export interface WhatIf {
+  id: string;
+  item?: { slot: string; raw: string };
+  nodes?: { ids: number[]; sets?: Record<string, number> };
+  gems?: GemOp[];
+  config?: { replace?: Record<string, unknown>; set?: Record<string, unknown>; unset?: string[] };
+}
+
+export interface WhatIfResult {
+  id?: string;
+  ok: boolean;
+  error?: string;
+  stats?: PobStats;
+  /** Item and passive what-ifs: the numbers PoB's calculator gives without the change. */
+  base?: PobStats;
+  /** Gems PoB didn't recognise (left out of the numbers). */
+  unknownGems?: string[];
+}
+
+export interface WhatIfBatch {
+  ok: boolean;
+  error?: string;
+  results: WhatIfResult[];
 }

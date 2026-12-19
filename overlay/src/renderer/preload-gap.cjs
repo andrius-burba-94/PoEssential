@@ -1,0 +1,9 @@
+// Bridge for the Guide gap window (docs/spec-guide-gap.md). Sandboxed preloads must be CommonJS.
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("poeGap", {
+  status: () => ipcRenderer.invoke("gap:status"),
+  run: (force) => ipcRenderer.invoke("gap:run", force === true),
+  skip: (id, skipped) => ipcRenderer.invoke("gap:skip", String(id), skipped !== false),
+  onChanged: (cb) => ipcRenderer.on("gap:changed", (_e, status) => cb(status)),
+});
