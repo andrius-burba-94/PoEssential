@@ -55,6 +55,17 @@ function slotFor(id: string, counters: { flask: number; charm: number }): string
   return undefined;
 }
 
+/** In-game markup off ("<b>{…}", "<rgb(162, 207, 251)>{…}"), nested ones too: until nothing changes. */
+function stripMarkup(line: string): string {
+  let out = line;
+  let before: string;
+  do {
+    before = out;
+    out = out.replace(/<[^<>{}]*>\{|\}/g, "");
+  } while (out !== before);
+  return out;
+}
+
 /**
  * A slot's note: the base on the first line, then the guide's mods, most important first. Guide
  * sites write either plain lines or a "Stat Priority" list in the game's markup:
@@ -73,8 +84,7 @@ export function itemNote(text: string): { base: string; explicits: string[] } | 
     .map((l) => l.trim())
     .filter(Boolean)
     .filter((l, i) => i === 0 || !/^<b>\{.*\}$/.test(l))
-    // Markup off, then any "<" or ">" it leaves: item text never has them.
-    .map((l) => l.replace(/<[^<>{}]*>\{|\}/g, "").replace(/[<>]/g, "").trim())
+    .map((l) => stripMarkup(l).trim())
     .filter((l) => l && !/^-{3,}$/.test(l));
   if (!base) return undefined;
   const explicits = mods.map((l) => l.replace(/^\d+[.)]\s*/, "").replace(/\s*\(local\)$/i, "")).filter(Boolean).slice(0, 12);
