@@ -193,6 +193,10 @@ input[type="number"] { width: 84px; }
 .pane-head h2::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); background: var(--frame-hi); }
 .pane-meta { min-width: 0; font-size: 14px; color: var(--note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pane-head .btn.ghost { margin-left: auto; height: 28px; font-size: 14px; }
+/* Patch impact after a Path of Building update: the summary, in gold, until the report is opened. */
+.pane-head .btn.ghost.notice { color: #f3dfae; border: 1px solid var(--frame-hi); padding: 0 10px; min-width: 0; max-width: 40ch; }
+.pane-head .btn.ghost.notice .notice-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-head .btn.ghost.notice::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 8px; transform: rotate(45deg); background: var(--frame-hi); vertical-align: 2px; }
 /* Weapon set switch (Set 1 / Set 2 / Set 3) at the end of the gear head. */
 .pane-head .weapon-sets { flex: none; margin-left: auto; }
 .pane-head .weapon-sets[hidden] { display: none; }

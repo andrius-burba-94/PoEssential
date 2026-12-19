@@ -61,7 +61,8 @@ defences. It all happens in game, right next to your cursor.
   guide's) runs in the old and the new version, and each change your build uses (a skill, an item
   base, a unique, a passive) is put back on its own to show what it does to your DPS, life and
   EHP. What's left, Path of Building's own calculation changes, is shown apart, with its release
-  notes.
+  notes. When an update changes your numbers, PoEssential says so once, after you leave the game:
+  a Windows notification, and the summary on the Patch impact button until you open it.
 - **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
   use, the weapons of every weapon set included. A preview shows how your drops will look on the
   ground before you create it. Pick extra bases from a list sorted by item level, choose how

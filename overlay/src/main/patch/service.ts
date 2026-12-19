@@ -34,7 +34,7 @@ const BATCH = 10;
 
 export class PatchService {
   private status: PatchStatus = { state: "idle" };
-  private running?: Promise<PatchStatus>;
+  private running?: { source: PatchSource; done: Promise<PatchStatus> };
   private cache = new Map<string, PatchView>();
   /** Game data by PoB folder (read once: ~0.1 s, a few MB). */
   private data = new Map<string, GameData>();
@@ -74,13 +74,18 @@ export class PatchService {
     return d;
   }
 
-  run(source: PatchSource, force = false): Promise<PatchStatus> {
-    if (this.running) return this.running;
-    this.running = this.runNow(source, force).finally(() => {
+  /** One run at a time: a run for the same build is shared; one for the other build waits its turn. */
+  async run(source: PatchSource, force = false): Promise<PatchStatus> {
+    while (this.running) {
+      if (this.running.source === source && !force) return this.running.done;
+      await this.running.done;
+    }
+    const done = this.runNow(source, force).finally(() => {
       this.running = undefined;
       this.stopEngines();
     });
-    return this.running;
+    this.running = { source, done };
+    return done;
   }
 
   private async runNow(source: PatchSource, force: boolean): Promise<PatchStatus> {

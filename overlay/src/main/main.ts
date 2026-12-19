@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, protocol, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +15,7 @@ import { isTreeSource, PassiveTreeService, treeArtPaths } from "./passiveTree.js
 import { GapStore, GuideGapService } from "./gap/service.js";
 import { tradeUrl } from "./gap/actions.js";
 import { isPatchSource, PatchService } from "./patch/service.js";
+import { noticeFile, PatchNotice } from "./patch/notice.js";
 import { runEngineCheck } from "./engineCheck.js";
 import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
@@ -80,6 +81,23 @@ let gapWindow: BrowserWindow | null = null;
 let gapService: GuideGapService | undefined;
 let patchWindow: BrowserWindow | null = null;
 let patchService: PatchService | undefined;
+let patchNotice: PatchNotice | undefined;
+/** Notifications shown, kept so they aren't garbage-collected before they're clicked. */
+const notifications = new Set<Notification>();
+/** Self-test: notifications the app would have shown. */
+const testNotifications: { title: string; body: string }[] = [];
+let patchNoticeTimer: NodeJS.Timeout | undefined;
+/** Looks for a Path of Building update to report on, a few seconds after something changed. */
+function schedulePatchNotice(delayMs = 5000): void {
+  // Self-tests drive the notice themselves (--patch-notice), never from a timer.
+  if (!patchNotice || SELF_TEST) return;
+  if (patchNoticeTimer) clearTimeout(patchNoticeTimer);
+  patchNoticeTimer = setTimeout(() => {
+    patchNoticeTimer = undefined;
+    void patchNotice!.check().catch((err) => diag.log("patch-notice-failed", String(err)));
+  }, delayMs);
+  patchNoticeTimer.unref?.();
+}
 /** Self-test: the last trade link Trade search made (it isn't opened). */
 let lastTradeUrl: string | undefined;
 /** A found update is waiting to be asked about (held back while the game is in front). */
@@ -200,6 +218,8 @@ function fullState() {
   const g = game();
   return {
     ...guide.settingsState(store.get().hotkey, poeActive, lastError),
+    // Home's Patch impact button: the last Path of Building update's summary, until the report is opened.
+    patchNotice: patchNotice?.home(),
     diag: diag.state,
     character: character.state(),
     shell: shellState(),
@@ -603,6 +623,8 @@ function watchForeground(): void {
       diag.log(active ? "poe-focused" : "poe-unfocused");
       if (!active) hideOverlay("Path of Exile is no longer the active window");
       if (!active) showUpdatePrompt();
+      // Out of the game: a patch report that waited for that can run or show now.
+      if (!active) schedulePatchNotice(3000);
       syncHotkey();
       updateTray();
       pushSettingsState();
@@ -1070,13 +1092,30 @@ async function selfTest(): Promise<void> {
   if (argv.includes("--gap") && gapService) log.push({ gap: await gapSelfTest(shots) });
   // --patch: the Patch impact report with real PoB (needs two installed managed engines, --managed-engine).
   if (argv.includes("--patch") && patchService) log.push({ patch: await patchSelfTest(shots) });
+  // --patch-notice: the after-update notice (report in the background, notification, Home's summary).
+  if (argv.includes("--patch-notice") && patchNotice) {
+    await patchNotice.check();
+    const home = patchNotice.home();
+    openSettings();
+    settings?.webContents.send("settings:view", "setup");
+    await new Promise((res) => setTimeout(res, 1500));
+    const button = await settings?.webContents.executeJavaScript('(() => { const b = document.getElementById("patch-open"); return b ? { text: b.textContent, notice: b.classList.contains("notice"), hidden: b.hidden } : null; })()', true);
+    const shot = join(shots, "settings-patch-notice.png");
+    const png = settings ? await capturePng(settings) : undefined;
+    if (png) writeFileSync(shot, png);
+    openPatchWindow();
+    await new Promise((res) => setTimeout(res, 800));
+    patchWindow?.close();
+    log.push({ patchNotice: { home, notifications: testNotifications, button, afterOpening: patchNotice.home() ?? null, shot } });
+  }
   // The game chooser shown at start.
   void chooseGame(game().id);
   await new Promise((r) => setTimeout(r, 900));
   const chooser = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith("chooser.html"));
   if (chooser) {
     const cOut = join(shots, "chooser.png");
-    writeFileSync(cOut, (await chooser.webContents.capturePage()).toPNG());
+    const cPng = await capturePng(chooser);
+    if (cPng) writeFileSync(cOut, cPng);
     log.push({ shot: cOut });
     chooser.close();
   }
@@ -1090,6 +1129,20 @@ async function selfTest(): Promise<void> {
     return;
   }
   app.exit(0);
+}
+
+/** A window's picture for a self-test; a window that isn't painted yet can't be captured
+ * (Chromium's UnknownVizError): show it and try again. */
+async function capturePng(win: BrowserWindow): Promise<Buffer | undefined> {
+  for (let i = 0; i < 3; i++) {
+    try {
+      return (await win.webContents.capturePage()).toPNG();
+    } catch {
+      win.show();
+      await new Promise((res) => setTimeout(res, 800));
+    }
+  }
+  return undefined;
 }
 
 /** Self-test of the Patch impact report: each source's outline, and the window. */
@@ -1114,16 +1167,7 @@ async function patchSelfTest(shots: string): Promise<Record<string, unknown>> {
   await patchWindow!.webContents.executeJavaScript('document.querySelector(".gap-line")?.click(); true', true);
   await new Promise((res) => setTimeout(res, 500));
   const shot = join(shots, "patch-window.png");
-  // A window that isn't painted yet can't be captured (Chromium's UnknownVizError): show it, try again.
-  let png: Buffer | undefined;
-  for (let i = 0; i < 3 && !png; i++) {
-    try {
-      png = (await patchWindow!.webContents.capturePage()).toPNG();
-    } catch {
-      patchWindow!.show();
-      await new Promise((res) => setTimeout(res, 800));
-    }
-  }
+  const png = await capturePng(patchWindow!);
   if (png) writeFileSync(shot, png);
   // Closed again, so the later steps' windows can be captured.
   patchWindow?.close();
@@ -1600,6 +1644,8 @@ function openPatchWindow(): void {
   });
   patchWindow.setMenu(null);
   void patchWindow.loadFile(join(RENDERER, "patch.html"));
+  // The report is open: Home's summary of the last update has done its job.
+  patchNotice?.opened();
   patchWindow.on("closed", () => (patchWindow = null));
 }
 
@@ -1696,6 +1742,8 @@ app.on("web-contents-created", (_e, contents) => {
 });
 
 app.whenReady().then(async () => {
+  // Windows shows notifications under the app's id (the same one the installer's shortcuts carry).
+  if (process.platform === "win32") app.setAppUserModelId("com.poessential.app");
   // The one thing a page may ask for: the main window's tour videos in full screen.
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback) =>
     callback(permission === "fullscreen" && !!settings && !settings.isDestroyed() && wc === settings.webContents),
@@ -1763,6 +1811,8 @@ app.whenReady().then(async () => {
       pushSettingsState();
       updateTray();
       scheduleTreeWarmUp();
+      // A new Path of Building version, a new character or guide: maybe a patch to report on.
+      schedulePatchNotice();
     },
     // Self-tests stay isolated from the user's own PoB builds unless asked.
     { autoPick: !SELF_TEST || argv.includes("--auto-character"), ...(enginesDir ? { enginesDir } : {}) },
@@ -1781,6 +1831,35 @@ app.whenReady().then(async () => {
   );
   patchService = new PatchService(character, (e, d) => diag.log(e, d), (s) => {
     if (patchWindow && !patchWindow.isDestroyed()) patchWindow.webContents.send("patch:changed", s);
+  });
+  patchNotice = new PatchNotice(noticeFile(paths.gameUserData()), character, patchService, {
+    gameInFront: () => poeActive,
+    notify: (title, body, onClick) => {
+      if (SELF_TEST) {
+        testNotifications.push({ title, body });
+        return;
+      }
+      if (!Notification.isSupported()) return;
+      const n = new Notification({ title, body, icon: trayIcon() });
+      notifications.add(n);
+      const done = () => notifications.delete(n);
+      n.on("click", () => {
+        done();
+        onClick();
+      });
+      n.on("close", done);
+      n.show();
+    },
+    openReport: () => openPatchWindow(),
+    changed: () => pushSettingsState(),
+    installedAt: (dir) => {
+      try {
+        return (JSON.parse(readFileSync(join(dir, "engine.json"), "utf8")) as { installedAt?: string }).installedAt;
+      } catch {
+        return undefined;
+      }
+    },
+    log: (e, d) => diag.log(e, d),
   });
   // With no character added (or by choice), Path of Building uses the guide build.
   character.setGuideSource(() => guide.pobTarget());
@@ -1806,7 +1885,7 @@ app.whenReady().then(async () => {
     try {
       await selfTest();
     } catch (err) {
-      console.error("[self-test] failed:", err);
+      console.error("[self-test] failed:", err instanceof Error ? (err.stack ?? err.message) : err);
       app.exit(1);
     }
     return;
@@ -1820,6 +1899,8 @@ app.whenReady().then(async () => {
   character.startEngineUpdates();
   watchGuideUpdates();
   registerUpdatePrompt();
+  // A Path of Building update since the last start: report on it once things have settled.
+  schedulePatchNotice(30_000);
   startUpdates((e, d) => diag.log(e, d), () => pushSettingsState(), () => {
     updateAskPending = true;
     showUpdatePrompt();
