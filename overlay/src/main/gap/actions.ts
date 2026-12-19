@@ -61,8 +61,10 @@ export function tradeStatId(key: string): string | undefined {
  * (must-haves first, at most four), at the guide's minimums. With no item of the character's to
  * compare, the guide's must-have stats.
  */
-export function tradeQuery(target: SlotTarget | undefined, guideItem?: { name?: string; base?: string; rarity?: string }, charItemText?: string): TradeQuery | undefined {
-  const status = { option: "online" };
+export function tradeQuery(target: SlotTarget | undefined, guideItem?: { name?: string; base?: string; rarity?: string }, charItemText?: string, poe1 = true): TradeQuery | undefined {
+  // PoE1: Instant Buyout ("securable"), items you can buy without a whisper. PoE2: sellers online
+  // (not yet checked whether its trade site has the same option).
+  const status = { option: poe1 ? "securable" : "online" };
   const uniqueName = target?.unique ?? (guideItem?.rarity === "UNIQUE" ? guideItem.name : undefined);
   if (uniqueName) {
     const type = target?.guideItem?.baseType ?? guideItem?.base;

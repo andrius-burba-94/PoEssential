@@ -267,7 +267,7 @@ export class GuideGapService {
     this.charItems = mine;
     for (const line of new Set([...report.damage, ...report.defence])) {
       if (!line.slot || (line.kind !== "gear" && line.kind !== "flask" && line.kind !== "jewel")) continue;
-      if (tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem)) line.trade = true;
+      if (tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem, undefined, this.poe1())) line.trade = true;
       if (line.kind === "jewel") continue;
       if (editable.has(line.slot)) line.editSlot = line.slot;
       const craft = line.kind === "gear" ? craftHint(mine.get(line.slot), this.slotTarget(line.slot), this.poe1()) : undefined;
@@ -280,7 +280,7 @@ export class GuideGapService {
     const r = this.status.report;
     const line = r && [...r.damage, ...r.defence].find((l) => l.id === lineId);
     if (!line?.slot || !line.trade) return undefined;
-    return tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem, this.charItems.get(line.slot));
+    return tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem, this.charItems.get(line.slot), this.poe1());
   }
 
   /** Hides a line (or shows it again) for this character and guide stage. */
