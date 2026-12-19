@@ -328,17 +328,22 @@ function bridge.setDps(mode, skillName)
 	})
 end
 
---- What equipping an item (pasted item text) would do, per slot it fits.
-function bridge.compare(itemText)
+--- An item from its text, the way PoB's ItemsTab reads a pasted item.
+local function parseItem(itemText)
 	-- Two styles: newer PoB (PoE1 2.69, PoE2 0.24+) refuses constructor arguments, so create,
 	-- then parse with :Item(raw), as its ItemsTab does. Older PoE2 PoB (0.23) parses in the
 	-- constructor: new("Item", raw). The class says which: only the newer style has :Item.
 	local cls = common and common.classes and common.classes.Item
 	local methodStyle = cls ~= nil and type(rawget(cls, "Item")) == "function"
-	local okItem, item = pcall(function()
+	return pcall(function()
 		if methodStyle then return new("Item"):Item(itemText) end
 		return new("Item", itemText)
 	end)
+end
+
+--- What equipping an item (pasted item text) would do, per slot it fits.
+function bridge.compare(itemText)
+	local okItem, item = parseItem(itemText)
 	if not okItem or not item then
 		return encode({ ok = false, error = "Path of Building couldn't read this item: " .. tostring(item) })
 	end
@@ -866,6 +871,343 @@ function bridge.treeWhatIfJson(text)
 	if type(arg) ~= "table" then return bridge.treeWhatIf({}) end
 	if arg.ids ~= nil then return bridge.treeWhatIf(type(arg.ids) == "table" and arg.ids or {}, arg.sets) end
 	return bridge.treeWhatIf(arg)
+end
+
+-- ---- Guide gap report (docs/spec-guide-gap.md): what one build has that another hasn't ----
+
+--- An item's text as PoB would save it (falls back to the text it was read from).
+local function itemRaw(item)
+	local ok, raw = pcall(function() return item:BuildRaw() end)
+	if ok and type(raw) == "string" then return raw end
+	return item.raw
+end
+
+--- PoB's config options by name (Modules/ConfigOptions, which ConfigTab already loaded).
+local configOptions
+local function configOption(var)
+	if not configOptions then
+		configOptions = {}
+		local ok, list = pcall(require, "Modules.ConfigOptions")
+		for _, opt in ipairs(ok and type(list) == "table" and list or {}) do
+			if type(opt) == "table" and opt.var then configOptions[opt.var] = opt end
+		end
+	end
+	return configOptions[var]
+end
+
+local function plainText(s)
+	if type(s) ~= "string" then return nil end
+	return (s:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""))
+end
+
+--- How PoB's Configuration tab names an option and a value of it: { label, type, value }.
+local function configMeta(var, value)
+	local opt = configOption(var)
+	if not opt then return nil end
+	local valueLabel
+	if opt.type == "list" and type(opt.list) == "table" then
+		for _, entry in ipairs(opt.list) do
+			if entry.val == value then valueLabel = plainText(entry.label) end
+		end
+	end
+	return { label = plainText(opt.label), type = opt.type, value = valueLabel }
+end
+
+local function isSupport(gem)
+	local ok, v = pcall(function() return gem.gemData.grantedEffect.support end)
+	return ok and v == true
+end
+
+--- What the loaded build is made of, for comparing it with another: worn items with their text,
+-- skill groups and their gems, allocated passives (with their weapon set in PoE2), the active
+-- config's options, and the main numbers.
+function bridge.gapSnapshot()
+	local s = build.spec
+	local out = {
+		ok = true, items = {}, groups = {}, nodes = {}, config = {},
+		className = s and s.curClassName, ascendancy = s and s.curAscendClassName,
+		level = build.characterLevel, treeVersion = s and s.treeVersion,
+		mainSkill = mainSkillName(), mainGroup = build.mainSocketGroup,
+		weaponSet = activeWeaponSet(), stats = pick(build.calcsTab.mainOutput),
+	}
+	local itemsTab = build.itemsTab
+	for name, slot in pairs(itemsTab.slots) do
+		local it = itemsTab.items[slot.selItemId]
+		if it then
+			table.insert(out.items, {
+				slot = name, nodeId = slot.nodeId, weaponSet = slot.weaponSet, inactive = slot.inactive or nil,
+				name = it.name, rarity = it.rarity, base = it.baseName or (it.base and it.base.name) or nil,
+				raw = itemRaw(it),
+			})
+		end
+	end
+	for gi, g in ipairs(build.skillsTab.socketGroupList or {}) do
+		local gems = {}
+		for _, gem in ipairs(g.gemList or {}) do
+			table.insert(gems, {
+				name = gem.gemData and gem.gemData.name or gem.nameSpec, nameSpec = gem.nameSpec,
+				gemId = gem.gemId, skillId = gem.skillId, level = gem.level, quality = gem.quality,
+				qualityId = gem.qualityId, enabled = gem.enabled ~= false, support = isSupport(gem),
+			})
+		end
+		local actives = {}
+		for _, sk in ipairs(g.displaySkillList or {}) do
+			local ge = sk.activeEffect and sk.activeEffect.grantedEffect
+			if ge and type(ge.name) == "string" then table.insert(actives, ge.name) end
+		end
+		table.insert(out.groups, {
+			index = gi, label = g.label, slot = g.slot, enabled = g.enabled ~= false,
+			fromItem = g.source ~= nil or nil, actives = actives, gems = gems,
+		})
+	end
+	if s then
+		for id, node in pairs(s.allocNodes) do
+			if type(id) == "number" and nodeVisible(node, s.curAscendClassName, s.curSecondaryAscendClassName)
+				and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
+				local mode = tonumber(node.allocMode) or 0
+				table.insert(out.nodes, { id = id, set = mode > 0 and mode or nil })
+			end
+		end
+		table.sort(out.nodes, function(a, b) return a.id < b.id end)
+	end
+	local cfg = build.configTab
+	local cs = cfg.configSets and cfg.configSets[cfg.activeConfigSetId]
+	for k, v in pairs((cs and cs.input) or cfg.input or {}) do
+		local t = type(v)
+		if t == "boolean" or t == "string" or (t == "number" and finite(v)) then out.config[k] = v end
+	end
+	out.configMeta = {}
+	for k, v in pairs(out.config) do out.configMeta[k] = configMeta(k, v) end
+	return encode(out)
+end
+
+local HEAD_TYPES = { Notable = true, Keystone = true, Socket = true }
+
+--- Groups the passives another build has (want: node ids) that this build hasn't: each notable,
+-- keystone or jewel socket with the missing passives on the shortest way to it from this build's
+-- tree, through the other build's passives. Ascendancy passives the same way, on their own tree.
+-- rest: missing passives on no group's way; masteries: missing mastery passives (their effect is
+-- picked in PoB, so they aren't calculated); extra: passives this build has and the other hasn't.
+function bridge.gapNodeGroups(text)
+	local spec = build.spec
+	local ids = json.decode(tostring(text or "[]"))
+	if type(ids) ~= "table" then ids = {} end
+	local wanted, missing = {}, {}
+	for _, raw in ipairs(ids) do
+		local node = spec.nodes[tonumber(raw)]
+		if node and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
+			wanted[node.id] = node
+			if not spec.allocNodes[node.id] then missing[node.id] = node end
+		end
+	end
+	local function isHead(node)
+		return HEAD_TYPES[node.type] or node.containJewelSocket or (node.ascendancyName and node.isNotable) or false
+	end
+	-- Shortest way from a head back to this build's tree, only through the other build's passives.
+	local function wayIn(head)
+		local prev, queue, i = { [head.id] = head }, { head }, 1
+		while queue[i] do
+			local node = queue[i]
+			i = i + 1
+			if spec.allocNodes[node.id] and node ~= head then
+				local way, n = {}, prev[node.id]
+				while n do
+					if missing[n.id] then table.insert(way, n.id) end
+					if n == head then break end
+					n = prev[n.id]
+				end
+				return way, true
+			end
+			for _, other in ipairs(node.linked or {}) do
+				if not prev[other.id] and (wanted[other.id] or spec.allocNodes[other.id]) then
+					prev[other.id] = node
+					table.insert(queue, other)
+				end
+			end
+		end
+		return { head.id }, false
+	end
+	local groups, onWay, masteries = {}, {}, {}
+	for id, node in pairs(missing) do
+		if node.type == "Mastery" then
+			table.insert(masteries, { id = id, name = node.dn })
+		elseif isHead(node) then
+			local way, reached = wayIn(node)
+			table.insert(groups, {
+				head = id, name = node.dn, type = TREE_TYPES[node.type] or node.type,
+				ascendancy = node.ascendancyName, nodes = way, reached = reached,
+			})
+		end
+	end
+	table.sort(groups, function(a, b)
+		if #a.nodes ~= #b.nodes then return #a.nodes < #b.nodes end
+		return a.head < b.head
+	end)
+	for _, g in ipairs(groups) do
+		for _, id in ipairs(g.nodes) do onWay[id] = true end
+	end
+	local rest = {}
+	for id, node in pairs(missing) do
+		if not onWay[id] and node.type ~= "Mastery"
+			and nodeVisible(node, spec.curAscendClassName, spec.curSecondaryAscendClassName) then
+			table.insert(rest, id)
+		end
+	end
+	table.sort(rest)
+	local extra = {}
+	for id, node in pairs(spec.allocNodes) do
+		if type(id) == "number" and not wanted[id] and node.type ~= "ClassStart" and node.type ~= "AscendClassStart"
+			and nodeVisible(node, spec.curAscendClassName, spec.curSecondaryAscendClassName) then
+			table.insert(extra, id)
+		end
+	end
+	table.sort(extra)
+	local points = treePoints(spec)
+	return encode({ ok = true, groups = groups, rest = rest, masteries = masteries, extra = extra, points = points })
+end
+
+--- A gem for a skill group, from a gapSnapshot gem (gemId first: it names the same gem in every
+-- build of this PoB version).
+local function newGem(g)
+	return {
+		nameSpec = g.nameSpec or g.name or "", gemId = g.gemId, skillId = g.skillId,
+		level = tonumber(g.level) or 20, quality = tonumber(g.quality) or 0, qualityId = g.qualityId or "Default",
+		enabled = g.enabled ~= false, enableGlobal1 = true, enableGlobal2 = true, count = 1,
+	}
+end
+
+--- Changes skill groups in place (undone by the caller). Each op works on the list as the ops
+-- before it left it:
+--   { op = "set", group, gem, level?, quality?, qualityId? }   a gem's level or quality
+--   { op = "add", group, gem = {…} }                           a gem added to a group
+--   { op = "remove", group, gem }                              a gem taken out
+--   { op = "replaceGroup", group, gems = {…} }                 a group's gems swapped for others
+--   { op = "addGroup", label?, gems = {…} }                    a new group (an aura, a curse…)
+-- Returns the names of gems PoB didn't recognise.
+local function applyGemOps(ops)
+	local list = build.skillsTab.socketGroupList
+	local touched, unknown = {}, {}
+	for _, op in ipairs(ops) do
+		local g = op.group and list[tonumber(op.group)]
+		if op.op == "addGroup" then
+			g = { label = op.label or "", enabled = true, gemList = {} }
+			for _, gem in ipairs(op.gems or {}) do table.insert(g.gemList, newGem(gem)) end
+			table.insert(list, g)
+		elseif not g then
+			error("No skill group " .. tostring(op.group), 0)
+		elseif op.op == "set" then
+			local gem = g.gemList[tonumber(op.gem)]
+			if not gem then error("No gem " .. tostring(op.gem) .. " in group " .. tostring(op.group), 0) end
+			if op.level then gem.level = tonumber(op.level) end
+			if op.quality then gem.quality = tonumber(op.quality) end
+			if op.qualityId then gem.qualityId = op.qualityId end
+		elseif op.op == "add" then
+			table.insert(g.gemList, newGem(op.gem or {}))
+		elseif op.op == "remove" then
+			table.remove(g.gemList, tonumber(op.gem))
+		elseif op.op == "replaceGroup" then
+			g.gemList = {}
+			for _, gem in ipairs(op.gems or {}) do table.insert(g.gemList, newGem(gem)) end
+		else
+			error("Unknown gem op " .. tostring(op.op), 0)
+		end
+		touched[g] = true
+	end
+	for g in pairs(touched) do
+		build.skillsTab:ProcessSocketGroup(g)
+		for _, gem in ipairs(g.gemList) do
+			if gem.errMsg then table.insert(unknown, gem.nameSpec) end
+		end
+	end
+	return unknown
+end
+
+--- Changes the active config's options in place (undone by the caller):
+--   { replace = {…} }  every option as given (another build's config)
+--   { set = {…}, unset = { keys } }  just these options
+local function applyConfig(c)
+	local cfg = build.configTab
+	local input = cfg.configSets[cfg.activeConfigSetId].input
+	if type(c.replace) == "table" then
+		for k in pairs(input) do input[k] = nil end
+		for k, v in pairs(c.replace) do input[k] = v end
+	end
+	for k, v in pairs(type(c.set) == "table" and c.set or {}) do input[k] = v end
+	for _, k in ipairs(type(c.unset) == "table" and c.unset or {}) do input[k] = nil end
+	cfg:BuildModList()
+end
+
+--- One what-if: gem and config changes (made, calculated, undone) and/or an item in a slot and
+-- passives added (PoB's misc calculator, which changes nothing). The build is as before after.
+local function runScenario(sc)
+	local skUndo, cfgUndo
+	local ok, res = pcall(function()
+		local unknown
+		if type(sc.gems) == "table" then
+			skUndo = build.skillsTab:CreateUndoState()
+			unknown = applyGemOps(sc.gems)
+		end
+		if type(sc.config) == "table" then
+			cfgUndo = build.configTab:CreateUndoState()
+			applyConfig(sc.config)
+		end
+		if skUndo or cfgUndo then recalc() end
+		if not sc.item and not sc.nodes then
+			return { ok = true, stats = pick(build.calcsTab.mainOutput), unknownGems = unknown }
+		end
+		local override, restoreSets = {}, function() end
+		if sc.item then
+			local okItem, item = parseItem(tostring(sc.item.raw or ""))
+			if not okItem or not item or not item.base then error("Path of Building couldn't read the item for " .. tostring(sc.item.slot), 0) end
+			if not build.itemsTab.slots[sc.item.slot] then error("This build has no slot " .. tostring(sc.item.slot), 0) end
+			override.repSlotName, override.repItem = sc.item.slot, item
+		end
+		if type(sc.nodes) == "table" then
+			local spec = build.spec
+			local add = {}
+			for _, raw in ipairs(sc.nodes.ids or {}) do
+				local node = spec.nodes[tonumber(raw)]
+				if node and not spec.allocNodes[node.id] and node.type ~= "Mastery"
+					and nodeVisible(node, spec.curAscendClassName, spec.curSecondaryAscendClassName) then
+					add[node] = true
+				end
+			end
+			override.addNodes = add
+			if weaponSetsOn(spec) and type(sc.nodes.sets) == "table" then
+				local sets = sc.nodes.sets
+				restoreSets = tagNodes(add, function(n)
+					if isGlobalNode(n) then return 0 end
+					return math.floor(tonumber(sets[tostring(n.id)]) or 0)
+				end)
+			end
+		end
+		local calcFunc = build.calcsTab:GetMiscCalculator(build)
+		local okBase, base = pcall(calcFunc, {}, true)
+		local okCalc, out = pcall(calcFunc, override, true)
+		restoreSets()
+		if not okCalc then error(out, 0) end
+		return { ok = true, base = okBase and pick(base) or nil, stats = pick(out), unknownGems = unknown }
+	end)
+	if skUndo then pcall(function() build.skillsTab:RestoreUndoState(skUndo) end) end
+	if cfgUndo then pcall(function() build.configTab:RestoreUndoState(cfgUndo) build.configTab:BuildModList() end) end
+	if skUndo or cfgUndo then recalc() end
+	if not ok then return { ok = false, error = tostring(res) } end
+	return res
+end
+
+--- Many what-ifs in one call: a JSON array of { id, item = { slot, raw }, nodes = { ids, sets },
+-- gems = { ops }, config = { … } }. Returns { ok, results = { [i] = { id, ok, stats, base?,
+-- unknownGems?, error? } } } in the same order.
+function bridge.whatIfBatch(text)
+	local list = json.decode(tostring(text or "[]"))
+	if type(list) ~= "table" then return encode({ ok = false, error = "Not a list of what-ifs." }) end
+	local results = {}
+	for i, sc in ipairs(list) do
+		local r = type(sc) == "table" and runScenario(sc) or { ok = false, error = "Not a what-if." }
+		r.id = type(sc) == "table" and sc.id or nil
+		results[i] = r
+	end
+	return encode({ ok = true, results = results })
 end
 
 return encode({ ok = true, ready = true, version = launch and launch.versionNumber or nil })

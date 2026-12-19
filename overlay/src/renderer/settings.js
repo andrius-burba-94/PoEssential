@@ -802,6 +802,7 @@ function guideNotice(n, state) {
   if (!n) return;
   toast(n.message, n.status === "updated" && state?.guide?.canUndo ? () => api.undoGuide() : null);
 }
+$("gap-open").addEventListener("click", () => void api.gap.openWindow());
 $("guide-refetch").addEventListener("click", async () => {
   $("guide-refetch").disabled = true;
   const state = await api.refetchGuide();
@@ -1090,6 +1091,8 @@ function renderGear(g, state) {
   const empty = $("gear-empty");
   empty.hidden = !!g?.slots.length;
   $("gear-import").hidden = !!g;
+  // The Guide gap report needs both builds.
+  $("gap-open").hidden = !(g && state.character?.active);
   $("gear-empty-text").textContent = custom
     ? g
       ? "This gear has no items. Your own list is what items are checked against."

@@ -12,6 +12,7 @@ import { paths } from "./paths.js";
 import { answerUpdate, applyInstallerChoices, checkForUpdatesNow, HIDDEN_ARG, installUpdate, migrateSourceSettings, pendingUpdate, setStartup, shellState, startUpdates } from "./appShell.js";
 import { isUpdateChoice } from "./updatePrefs.js";
 import { isTreeSource, PassiveTreeService, treeArtPaths } from "./passiveTree.js";
+import { GapStore, GuideGapService } from "./gap/service.js";
 import { runEngineCheck } from "./engineCheck.js";
 import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
@@ -73,6 +74,8 @@ let settings: BrowserWindow | null = null;
 let updatePrompt: BrowserWindow | null = null;
 let treeWindow: BrowserWindow | null = null;
 let treeService: PassiveTreeService | undefined;
+let gapWindow: BrowserWindow | null = null;
+let gapService: GuideGapService | undefined;
 /** A found update is waiting to be asked about (held back while the game is in front). */
 let updateAskPending = false;
 /** The open update window got an answer (closing it otherwise means "ask me later"). */
@@ -1044,6 +1047,8 @@ async function selfTest(): Promise<void> {
   log.push({ shot: tOut, tourVideo: video, tourHiddenAtNextStart: tourHidden(app.getPath("userData")) });
   // --tree: the Passive tree with real PoB (both builds, an allocation, hover, reset, comparison).
   if (argv.includes("--tree") && treeService) log.push({ tree: await treeSelfTest(shots) });
+  // --gap: the Guide gap report with real PoB (needs --character and --guide), and its window.
+  if (argv.includes("--gap") && gapService) log.push({ gap: await gapSelfTest(shots) });
   // The game chooser shown at start.
   void chooseGame(game().id);
   await new Promise((r) => setTimeout(r, 900));
@@ -1064,6 +1069,33 @@ async function selfTest(): Promise<void> {
     return;
   }
   app.exit(0);
+}
+
+/** Self-test of the Guide gap report against real PoB: the report's outline, and the window. */
+async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
+  const t0 = Date.now();
+  const status = await gapService!.run(true);
+  const r = status.report;
+  const out: Record<string, unknown> = {
+    state: status.state, error: status.error, ms: Date.now() - t0,
+    ...(r ? {
+      dps: r.dpsLabel, total: r.total, settings: r.settings.map((s) => `${s.label}: ${s.guide} vs ${s.yours} (${s.dpsPct.toFixed(1)}% / ${s.ehpPct.toFixed(1)}%)`),
+      smallSettings: r.smallSettings,
+      damage: r.damage.map((l) => `${l.title} [${l.subtitle ?? ""}]: ${l.delta.dpsPct.toFixed(1)}% (${l.parts.length} parts)`),
+      defence: r.defence.map((l) => `${l.title}: EHP ${l.delta.ehpPct.toFixed(1)}%, life ${Math.round(l.delta.life)}`),
+      other: r.other, notes: r.notes, errors: r.errors,
+    } : {}),
+  };
+  openGapWindow();
+  await new Promise<void>((res) => gapWindow!.webContents.once("did-finish-load", () => setTimeout(res, 1500)));
+  const shot = join(shots, "gap-window.png");
+  writeFileSync(shot, (await gapWindow!.webContents.capturePage()).toPNG());
+  // The side panel for the first line, as hovering shows it.
+  await gapWindow!.webContents.executeJavaScript('document.querySelector(".gap-line")?.dispatchEvent(new MouseEvent("mouseenter")); true', true);
+  await new Promise((res) => setTimeout(res, 400));
+  const detailShot = join(shots, "gap-window-detail.png");
+  writeFileSync(detailShot, (await gapWindow!.webContents.capturePage()).toPNG());
+  return { ...out, shots: [shot, detailShot] };
 }
 
 /** Self-test of the Passive tree against real PoB: returns what happened, writes screenshots. */
@@ -1354,6 +1386,55 @@ function registerTreeIpc(): void {
   });
 }
 
+// ---- Guide gap (see gap/service.ts and docs/spec-guide-gap.md): its own window.
+
+/** Opens the Guide gap report in its own window (one at a time). */
+function openGapWindow(): void {
+  if (gapWindow && !gapWindow.isDestroyed()) {
+    if (gapWindow.isMinimized()) gapWindow.restore();
+    gapWindow.focus();
+    return;
+  }
+  const work = screen.getPrimaryDisplay().workAreaSize;
+  gapWindow = new BrowserWindow({
+    width: Math.min(1180, work.width - 40),
+    height: Math.min(900, work.height - 40),
+    minWidth: 640,
+    minHeight: 480,
+    title: `${APP_NAME} · ${game().short} · Guide gap`,
+    icon: trayIcon(),
+    backgroundColor: "#0b0a09",
+    autoHideMenuBar: true,
+    ...WINDOW_CHROME,
+    titleBarOverlay: { ...WINDOW_CHROME.titleBarOverlay, height: 48 },
+    show: true,
+    webPreferences: { preload: paths.preloadGap(), contextIsolation: true, sandbox: true },
+  });
+  gapWindow.setMenu(null);
+  void gapWindow.loadFile(join(RENDERER, "gap.html"));
+  gapWindow.on("closed", () => (gapWindow = null));
+}
+
+/** The Guide gap window's calls (and the main window's button that opens it); anything else is refused. */
+function registerGapIpc(): void {
+  const handle = (channel: string, pages: [() => BrowserWindow | null, string][], fn: (...args: unknown[]) => unknown) =>
+    ipcMain.handle(channel, (e: IpcMainInvokeEvent, ...args: unknown[]) => {
+      if (!pages.some(([w, page]) => fromPage(e, w(), page))) {
+        refused(channel);
+        throw new Error("Not allowed.");
+      }
+      return fn(...args);
+    });
+  const gapPage: [() => BrowserWindow | null, string] = [() => gapWindow, "gap.html"];
+  handle("gap:status", [gapPage], () => ({ ...gapService!.current(), ready: gapService!.ready() }));
+  handle("gap:run", [gapPage], (force) => gapService!.run(force === true));
+  handle("gap:skip", [gapPage], (id, skipped) => (typeof id === "string" && id.length < 300 ? gapService!.skip(id, skipped !== false) : gapService!.current()));
+  handle("gap:open-window", [[() => settings, "settings.html"]], () => {
+    openGapWindow();
+    return true;
+  });
+}
+
 // ---- "Update available" (see appShell.ts): asked in a small window, never over the game.
 
 /** Shows the update question, unless Path of Exile is in front (then it waits until it isn't). */
@@ -1495,6 +1576,9 @@ app.whenReady().then(async () => {
   );
   guide = new GuideState(store);
   treeService = new PassiveTreeService(character, (e, d) => diag.log(e, d));
+  gapService = new GuideGapService(character, new GapStore(join(paths.gameUserData(), "guide-gap.json")), (e, d) => diag.log(e, d), (s) => {
+    if (gapWindow && !gapWindow.isDestroyed()) gapWindow.webContents.send("gap:changed", s);
+  });
   // With no character added (or by choice), Path of Building uses the guide build.
   character.setGuideSource(() => guide.pobTarget());
   character.targetChanged();
@@ -1508,6 +1592,7 @@ app.whenReady().then(async () => {
   });
   registerIpc();
   registerTreeIpc();
+  registerGapIpc();
   if (SELF_TEST) {
     if (argv.includes("--managed-engine")) {
       const t = Date.now();
@@ -1556,4 +1641,5 @@ app.on("will-quit", () => {
   globalShortcut.unregisterAll();
   character?.stop();
   treeService?.stop();
+  gapService?.stop();
 });
