@@ -49,6 +49,8 @@ export interface GapLine {
   editSlot?: string;
   /** The trade site can search for the guide's item here (see actions.ts tradeQuery). */
   trade?: boolean;
+  /** "Hunt this" can mark the slot (see actions.ts huntFor). */
+  huntable?: boolean;
 }
 
 export interface GapSetting {

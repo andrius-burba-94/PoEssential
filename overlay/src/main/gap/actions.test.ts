@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SlotTarget } from "@poe-build-checker/importer";
-import { craftHint, tradeQuery, tradeStatId, tradeUrl } from "./actions.js";
+import { craftHint, huntFor, huntMatch, tradeQuery, tradeStatId, tradeUrl } from "./actions.js";
 
 const target = (stats: SlotTarget["stats"]): SlotTarget => ({ slot: "Ring 1", source: "guide", stats, niceAtLeast: 0 });
 const life = { key: "stat_3299347043", label: "+# to maximum Life", min: 60, priority: "must" as const };
@@ -48,4 +48,18 @@ test("trade: with the character's item, only the stats it lacks or rolls lower",
   const t = { ...target([life, int]), baseTypes: ["Two-Stone Ring"] };
   const q = tradeQuery(t, undefined, ring());
   assert.deepEqual((q!.query.stats as { filters: { id: string }[] }[])[0]!.filters.map((f) => f.id), ["explicit.stat_328541901"]);
+});
+
+test("hunt: the stats the character's item lacks, and how an item found in game stands against them", () => {
+  const t = { ...target([life, int]), baseTypes: ["Two-Stone Ring"] };
+  const line = { id: "gear:Ring 1", slot: "Ring 1", title: "Ring 1", delta: { dpsPct: 31.2, ehpPct: 4 } };
+  const hunt = huntFor(line, "Full DPS", t, ring());
+  assert.deepEqual(hunt, { slot: "Ring 1", lineId: "gear:Ring 1", title: "Ring 1", worth: "+31% Full DPS", keys: ["stat_328541901"] });
+  const row = (key: string, status: string) => ({ requirement: { key }, status });
+  assert.deepEqual(huntMatch(hunt!, { slot: "Ring 1", rows: [row("stat_3299347043", "match"), row("stat_328541901", "match")] }), { matched: 1, total: 1 });
+  assert.deepEqual(huntMatch(hunt!, { slot: "Ring 1", rows: [row("stat_328541901", "partial")] }), { matched: 0, total: 1 });
+  assert.equal(huntMatch(hunt!, { slot: "Ring 2", rows: [] }), undefined);
+  const u = huntFor({ ...line, delta: { dpsPct: 0, ehpPct: 12 } }, "Full DPS", { ...t, unique: "Kalandra's Touch" });
+  assert.equal(u?.worth, "+12% EHP");
+  assert.deepEqual(huntMatch(u!, { slot: "Ring 1", rows: [], uniqueMatch: true }), { matched: 1, total: 1 });
 });

@@ -128,9 +128,10 @@ function lineRow(line, r) {
   const secondary = tab === "damage"
     ? (Math.abs(line.delta.ehpPct) >= 1 ? `${pct(line.delta.ehpPct)} EHP` : "")
     : (Math.abs(line.delta.dpsPct) >= 1 ? `${pct(line.delta.dpsPct)} ${r.dpsLabel}` : line.delta.life ? `${signed(line.delta.life)} Life` : "");
+  const hunting = (r.hunted ?? []).includes(line.id);
   const row = el("button", `gap-line${pinned === line.id ? " pinned" : ""}`,
     svg(iconFor(line), "icon kind"),
-    el("span", "gl-text", el("span", "gl-title", titleOf(line)), sub ? el("span", "gl-sub", sub) : null),
+    el("span", "gl-text", el("span", "gl-title", titleOf(line), hunting ? el("span", "gl-badge", "Hunting") : null), sub ? el("span", "gl-sub", sub) : null),
     el("span", "gl-num", change(`${pct(m)} ${tab === "damage" ? r.dpsLabel : "EHP"}`, Math.sign(m)), secondary ? el("span", "gl-sec muted", secondary) : null),
   );
   row.type = "button";
@@ -194,6 +195,20 @@ function detail(line, r) {
     render();
   });
   const actions = el("div", "gd-actions");
+  if (line.huntable) {
+    const on = (status.report?.hunted ?? []).includes(line.id);
+    const hunt = el("button", `btn sm${on ? " primary" : ""}`, svg(on ? "check" : "diamond", "icon"), on ? "Hunting" : "Hunt this");
+    hunt.type = "button";
+    hunt.setAttribute("aria-pressed", on ? "true" : "false");
+    hunt.title = on
+      ? "In game, items for this slot that have what yours lacks say so. Click to stop."
+      : "In game, items for this slot that have what yours lacks will say so";
+    hunt.addEventListener("click", async () => {
+      status = await api.hunt(line.id, !on);
+      render();
+    });
+    actions.append(hunt);
+  }
   if (line.trade) {
     const trade = el("button", "btn sm", svg("search", "icon"), "Trade search");
     trade.type = "button";

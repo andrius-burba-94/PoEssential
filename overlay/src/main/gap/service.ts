@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { editorSlots, type SlotTarget } from "@poe-build-checker/importer";
 import type { Character, PobTarget } from "../character.js";
 import type { GapSnapshot, PobEngine, WhatIf, WhatIfResult } from "../pob/engine.js";
-import { craftHint, tradeQuery, type TradeQuery } from "./actions.js";
+import { craftHint, huntFor, huntMatch, tradeQuery, type Hunt, type TradeQuery } from "./actions.js";
 import { assembleGap, closedGaps, planGap, planSettings, planWhatIfs, type ClosedGap, type GapReport } from "./report.js";
 
 /**
@@ -23,6 +23,8 @@ export interface GapView extends GapReport {
   characterUpdatedAt?: string;
   closed: ClosedGap[];
   skipped: string[];
+  /** Line ids being hunted (Hunt this). */
+  hunted: string[];
 }
 
 export interface GapStatus {
@@ -35,11 +37,12 @@ export interface GapStatus {
   report?: GapView;
 }
 
-/** What's kept between runs, per pair: the last report's lines (for closed gaps), skipped ids, closed gaps. */
+/** What's kept between runs, per pair: the last report's lines (for closed gaps), skipped ids, closed gaps, hunts. */
 interface PairState {
   last?: Pick<GapReport, "damage" | "defence">;
   skipped: string[];
   closed: ClosedGap[];
+  hunted: Hunt[];
 }
 
 const IDLE_STOP_MS = 5 * 60 * 1000;
@@ -72,6 +75,7 @@ export class GapStore {
       ...(s?.last ? { last: s.last } : {}),
       skipped: Array.isArray(s?.skipped) ? s.skipped.filter((x) => typeof x === "string").slice(0, 500) : [],
       closed: Array.isArray(s?.closed) ? s.closed.slice(0, 200) : [],
+      hunted: Array.isArray(s?.hunted) ? s.hunted.filter((h) => h && typeof h.slot === "string" && Array.isArray(h.keys)).slice(0, 20) : [],
     };
   }
 
@@ -161,7 +165,7 @@ export class GuideGapService {
 
   private withPairState(r: GapView): GapView {
     const st = this.store.get(r.pair);
-    return { ...r, skipped: st.skipped, closed: st.closed };
+    return { ...r, skipped: st.skipped, closed: st.closed, hunted: st.hunted.map((h) => h.lineId) };
   }
 
   private getEngine(): PobEngine | undefined {
@@ -245,9 +249,11 @@ export class GuideGapService {
       const closed = [...closedGaps(st.last, report, now), ...st.closed.filter((x) => !open.has(x.id))]
         .filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i)
         .slice(0, 50);
-      this.store.set(pair, { last: slim(report), skipped: st.skipped, closed });
+      // A hunt whose gap has closed (or gone) ends.
+      const hunted = st.hunted.filter((h) => open.has(h.lineId));
+      this.store.set(pair, { last: slim(report), skipped: st.skipped, closed, hunted });
       const updatedAt = this.character.active()?.updatedAt ?? this.character.active()?.importedAt;
-      const view: GapView = { ...report, pair, createdAt: now, ...(updatedAt ? { characterUpdatedAt: updatedAt } : {}), closed, skipped: st.skipped };
+      const view: GapView = { ...report, pair, createdAt: now, ...(updatedAt ? { characterUpdatedAt: updatedAt } : {}), closed, skipped: st.skipped, hunted: hunted.map((h) => h.lineId) };
       this.cache.clear();
       this.cache.set(key, view);
       this.log("gap-report", { ms: Date.now() - started, whatIfs: planWhatIfs(plan).length + settingsPlan.whatIfs.length, damage: report.damage.length, defence: report.defence.length, errors: report.errors.length });
@@ -270,6 +276,7 @@ export class GuideGapService {
       if (tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem, undefined, this.poe1())) line.trade = true;
       if (line.kind === "jewel") continue;
       if (editable.has(line.slot)) line.editSlot = line.slot;
+      if (huntFor({ ...line, slot: line.slot }, report.dpsLabel, this.slotTarget(line.slot), mine.get(line.slot))) line.huntable = true;
       const craft = line.kind === "gear" ? craftHint(mine.get(line.slot), this.slotTarget(line.slot), this.poe1()) : undefined;
       if (craft) line.craft = craft;
     }
@@ -281,6 +288,34 @@ export class GuideGapService {
     const line = r && [...r.damage, ...r.defence].find((l) => l.id === lineId);
     if (!line?.slot || !line.trade) return undefined;
     return tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem, this.charItems.get(line.slot), this.poe1());
+  }
+
+  /** Starts or stops hunting a line's slot (one hunt per slot) for this character and guide stage. */
+  hunt(lineId: string, on: boolean): GapStatus {
+    const r = this.status.report;
+    const line = r && [...r.damage, ...r.defence].find((l) => l.id === lineId);
+    if (!r || !line?.slot) return this.status;
+    const st = this.store.get(r.pair);
+    let hunted = st.hunted.filter((h) => h.lineId !== lineId && h.slot !== line.slot);
+    if (on) {
+      const h = huntFor({ ...line, slot: line.slot }, r.dpsLabel, this.slotTarget(line.slot), this.charItems.get(line.slot));
+      if (h) hunted = [...hunted, h];
+    }
+    this.store.set(r.pair, { ...st, hunted });
+    this.setStatus({ ...this.status, report: { ...r, hunted: hunted.map((h) => h.lineId) } });
+    return this.status;
+  }
+
+  /**
+   * For the in-game panel: an item checked against a slot the player is hunting (for the character
+   * and guide stage picked now), and how many of the hunted stats it has.
+   */
+  huntNote(result: { slot: string; rows: { requirement: { key: string }; status: string }[]; uniqueMatch?: boolean }): { title: string; worth: string; matched: number; total: number } | undefined {
+    const t = this.character.treeTargets();
+    if (!t.guide || !t.character) return undefined;
+    const hunt = this.store.get(this.pairKey(t.character, t.guide)).hunted.find((h) => h.slot === result.slot);
+    const m = hunt && huntMatch(hunt, result);
+    return hunt && m && m.matched > 0 ? { title: hunt.title, worth: hunt.worth, ...m } : undefined;
   }
 
   /** Hides a line (or shows it again) for this character and guide stage. */

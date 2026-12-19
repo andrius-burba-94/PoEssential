@@ -71,18 +71,7 @@ export function tradeQuery(target: SlotTarget | undefined, guideItem?: { name?: 
     return { query: { status, name: uniqueName, ...(type ? { type } : {}) } };
   }
   if (!target) return undefined;
-  let wanted = target.stats.filter((s) => s.priority === "must");
-  if (charItemText) {
-    try {
-      const lacking = new Set(checkItem(charItemText, target).rows.filter((r) => r.status !== "match").map((r) => r.requirement.key));
-      const rank = (s: SlotTarget["stats"][number]) => (s.priority === "must" ? 0 : 1);
-      const missing = target.stats.filter((s) => lacking.has(s.key)).sort((a, b) => rank(a) - rank(b));
-      if (missing.length) wanted = missing.slice(0, 4);
-    } catch {
-      // An item the check can't read: search for the guide's must-haves.
-    }
-  }
-  const filters = wanted
+  const filters = lackingStats(target, charItemText)
     .map((s) => ({ id: tradeStatId(s.key), min: s.min }))
     .filter((f): f is { id: string; min: number | undefined } => !!f.id)
     .slice(0, 8)
@@ -96,4 +85,63 @@ export function tradeQuery(target: SlotTarget | undefined, guideItem?: { name?: 
 export function tradeUrl(game: "poe1" | "poe2", league: string, q: TradeQuery): string {
   const site = game === "poe2" ? "https://www.pathofexile.com/trade2/search/poe2" : "https://www.pathofexile.com/trade/search";
   return `${site}/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify(q))}`;
+}
+
+/**
+ * The guide's stats the character's item lacks or rolls lower, must-haves first (at most four);
+ * with no item to compare (or one the check can't read), the guide's must-have stats.
+ */
+export function lackingStats(target: SlotTarget, charItemText?: string): SlotTarget["stats"] {
+  const musts = target.stats.filter((s) => s.priority === "must");
+  if (!charItemText) return musts;
+  try {
+    const lacking = new Set(checkItem(charItemText, target).rows.filter((r) => r.status !== "match").map((r) => r.requirement.key));
+    const rank = (s: SlotTarget["stats"][number]) => (s.priority === "must" ? 0 : 1);
+    const missing = target.stats.filter((s) => lacking.has(s.key)).sort((a, b) => rank(a) - rank(b));
+    return missing.length ? missing.slice(0, 4) : musts;
+  } catch {
+    return musts;
+  }
+}
+
+/** A slot the player is hunting (Guide gap's "Hunt this"): what an item there needs to close the gap. */
+export interface Hunt {
+  slot: string;
+  /** The report line it came from. */
+  lineId: string;
+  /** "Gloves" */
+  title: string;
+  /** What closing it is worth, e.g. "+31% Full DPS". */
+  worth: string;
+  /** Stat keys the character's item lacks (rares); empty for a unique. */
+  keys: string[];
+  /** Hunting the guide's unique instead. */
+  unique?: string;
+}
+
+/** What hunting a line means: the unique, or the stats the character's item lacks. */
+export function huntFor(
+  line: { id: string; slot: string; title: string; delta: { dpsPct: number; ehpPct: number } },
+  dpsLabel: string,
+  target: SlotTarget | undefined,
+  charItemText?: string,
+): Hunt | undefined {
+  if (!target) return undefined;
+  const pct = (p: number) => `+${p >= 10 ? p.toFixed(0) : p.toFixed(1)}%`;
+  const worth = line.delta.dpsPct >= 1 ? `${pct(line.delta.dpsPct)} ${dpsLabel}` : `${pct(line.delta.ehpPct)} EHP`;
+  const base = { slot: line.slot, lineId: line.id, title: line.title, worth };
+  if (target.unique) return { ...base, keys: [], unique: target.unique };
+  const keys = lackingStats(target, charItemText).map((s) => s.key);
+  return keys.length ? { ...base, keys } : undefined;
+}
+
+/** How an item checked in game stands against a hunt for its slot: the hunted stats it has. */
+export function huntMatch(
+  hunt: Hunt,
+  r: { slot: string; rows: { requirement: { key: string }; status: string }[]; uniqueMatch?: boolean },
+): { matched: number; total: number } | undefined {
+  if (r.slot !== hunt.slot) return undefined;
+  if (hunt.unique) return { matched: r.uniqueMatch ? 1 : 0, total: 1 };
+  const have = new Set(r.rows.filter((x) => x.status === "match").map((x) => x.requirement.key));
+  return { matched: hunt.keys.filter((k) => have.has(k)).length, total: hunt.keys.length };
 }

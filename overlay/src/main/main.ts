@@ -496,9 +496,12 @@ function showItemCheck(text: string, guidePayload: OverlayPayload, at?: { x: num
   } catch {
     item = undefined;
   }
+  const best = payload.kind === "result" ? payload.results[0] : undefined;
+  const hunt = best ? gapService?.huntNote(best) : undefined;
   const full: OverlayPayload = {
     ...payload,
     requestId,
+    ...(hunt ? { hunt } : {}),
     ...(item ? { item } : {}),
     ...(initial ? { pob: initial } : {}),
     ...(payload.kind === "result" ? { verdict: verdictFor(initial) } : {}),
@@ -1134,6 +1137,18 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
     out.tradeUrl = lastTradeUrl ?? null;
     out.leagueSaved = store.get().tradeLeague ?? null;
     shotsOut.push(leagueShot);
+    // Hunt this: hunt the line, then check the guide's own item for that slot in the in-game panel.
+    const hunted = gapService!.hunt(editable.id, true);
+    out.hunted = hunted.report?.hunted ?? [];
+    const raw = editable.guideItem?.raw;
+    if (raw) {
+      await showItemCheck(raw, guide.check(raw, store.get().hotkey), TEST_ANCHOR);
+      await new Promise((res) => setTimeout(res, 700));
+      out.huntNote = await overlay?.webContents.executeJavaScript('document.querySelector(".line.hunt")?.textContent ?? null', true);
+      const huntShot = join(shots, "overlay-hunt.png");
+      if (overlay) writeFileSync(huntShot, (await overlay.webContents.capturePage()).toPNG());
+      shotsOut.push(huntShot);
+    }
   }
   return { ...out, shots: shotsOut };
 }
@@ -1494,6 +1509,7 @@ function registerGapIpc(): void {
     else void shell.openExternal(url);
     return { ok: true, league: saved };
   });
+  handle("gap:hunt", [gapPage], (id, on) => (typeof id === "string" && id.length < 300 ? gapService!.hunt(id, on !== false) : gapService!.current()));
   handle("gap:skip", [gapPage], (id, skipped) => (typeof id === "string" && id.length < 300 ? gapService!.skip(id, skipped !== false) : gapService!.current()));
   handle("gap:open-window", [[() => settings, "settings.html"]], () => {
     openGapWindow();

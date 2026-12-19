@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("poeGap", {
   editSlot: (slot) => ipcRenderer.invoke("gap:edit-slot", String(slot)),
   league: () => ipcRenderer.invoke("gap:league"),
   trade: (id, league) => ipcRenderer.invoke("gap:trade", String(id), typeof league === "string" ? league : undefined),
+  hunt: (id, on) => ipcRenderer.invoke("gap:hunt", String(id), on !== false),
   skip: (id, skipped) => ipcRenderer.invoke("gap:skip", String(id), skipped !== false),
   onChanged: (cb) => ipcRenderer.on("gap:changed", (_e, status) => cb(status)),
 });
