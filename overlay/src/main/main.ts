@@ -1078,6 +1078,11 @@ async function selfTest(): Promise<void> {
   app.exit(0);
 }
 
+/** A JavaScript string literal safe to put in a script: JSON, with characters that could end the script escaped. */
+function jsString(v: string): string {
+  return JSON.stringify(v).replace(/[<>/\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
 /** Self-test of the Guide gap report against real PoB: the report's outline, and the window. */
 async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
   const t0 = Date.now();
@@ -1114,7 +1119,7 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
   out.editable = lines.filter((l) => l.editSlot).map((l) => l.editSlot);
   const shotsOut = [shot, detailShot, defenceShot];
   if (editable) {
-    await gapWindow!.webContents.executeJavaScript(`const b = [...document.querySelectorAll(".gap-line")].find((b) => b.querySelector(".gl-title")?.textContent === ${JSON.stringify(editable.title)}); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); true`, true);
+    await gapWindow!.webContents.executeJavaScript(`const b = [...document.querySelectorAll(".gap-line")].find((b) => b.querySelector(".gl-title")?.textContent === ${jsString(editable.title)}); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); true`, true);
     await new Promise((res) => setTimeout(res, 400));
     const pinnedShot = join(shots, "gap-window-actions.png");
     writeFileSync(pinnedShot, (await gapWindow!.webContents.capturePage()).toPNG());
