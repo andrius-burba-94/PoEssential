@@ -1,5 +1,5 @@
 import { app } from "electron";
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { filterBaseList, gameData } from "@poe-build-checker/importer";
 import {
@@ -34,7 +34,9 @@ import {
   type Looks,
   type PlainMode,
   type ResolvedLook,
+  strictnessLevel,
 } from "./lootFilter.js";
+import { styleSamples, type SampleLook, type StyleTable } from "./filterStyles.js";
 import { game } from "./game.js";
 import { paths } from "./paths.js";
 import { localFolder, type SettingsStore } from "./store.js";
@@ -96,7 +98,12 @@ export interface LootFilterState {
   lastFile?: string;
   lastAt?: string;
   message?: { text: string; tone: "ok" | "bad" };
+  /** A few common drops (Chaos Orb, Exalted Orb) as the base filter shows them, in the chosen style. */
+  baseSamples: SampleLook[];
 }
+
+/** The drops shown to give an idea of a base filter's look (filterStyles.ts styleSamples). */
+const SAMPLE_DROPS = ["Chaos Orb", "Exalted Orb"];
 
 /** The game's own folder: Documents\My Games\Path of Exile (or "Path of Exile 2"). Electron follows OneDrive-redirected Documents. */
 function defaultFolder(): string {
@@ -136,6 +143,8 @@ export class LootFilters {
   private message?: LootFilterState["message"];
   /** The base catalogue of one game: it only changes with the game. */
   private catalogue?: { game: string; data: BaseCatalogue };
+  /** The base filter's sample drops, for the last base, style and file version asked about. */
+  private samples?: { key: string; looks: SampleLook[] };
 
   constructor(
     private readonly store: SettingsStore,
@@ -320,7 +329,33 @@ export class LootFilters {
       ...(s.lastFile ? { lastFile: s.lastFile } : {}),
       ...(s.lastAt ? { lastAt: s.lastAt } : {}),
       ...(this.message ? { message: this.message } : {}),
+      baseSamples: this.baseSamples(o, folder),
     };
+  }
+
+  /** How the base filter (bundled, in its style, or the player's own file) shows a few common drops. */
+  private baseSamples(o: LootFilterOptions, folder: string): SampleLook[] {
+    const bundled = BUNDLED_FILTERS[game().id].find((b) => b.id === o.base);
+    const file = bundled ? join(paths.filtersDir(), bundled.file) : join(folder, basename(o.base));
+    let mtime: number;
+    try {
+      mtime = statSync(file).mtimeMs;
+    } catch {
+      return [];
+    }
+    const key = `${file}|${mtime}|${bundled ? o.style : ""}`;
+    if (this.samples?.key === key) return this.samples.looks;
+    let looks: SampleLook[] = [];
+    try {
+      const text = readFileSync(file, "utf8");
+      const tableFile = join(paths.filtersDir(), "styles", `${o.style}.json`);
+      const table = bundled && existsSync(tableFile) ? (JSON.parse(readFileSync(tableFile, "utf8")) as StyleTable) : undefined;
+      looks = styleSamples(text, table, bundled ? strictnessLevel(bundled) : 0, SAMPLE_DROPS);
+    } catch {
+      looks = [];
+    }
+    this.samples = { key, looks };
+    return looks;
   }
 
   /** Writes the filter (and the bundled base filter, if that's the base). */

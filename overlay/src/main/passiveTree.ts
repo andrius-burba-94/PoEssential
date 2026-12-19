@@ -59,10 +59,11 @@ export class PassiveTreeService {
   ) {}
 
   /** Which trees can be shown, for the view's source switch. */
-  sources(): { guide?: { label: string; hash: string }; character?: { label: string; hash: string }; pob: boolean; warm: boolean } {
+  sources(): { guide?: { label: string; hash: string; hasPath: boolean }; character?: { label: string; hash: string }; pob: boolean; warm: boolean } {
     const t = this.character.treeTargets();
     return {
-      ...(t.guide ? { guide: { label: t.guide.label, hash: t.guide.hash } } : {}),
+      // hasPath: the guide's loadout has a leveling path, so the view can offer it before loading the guide.
+      ...(t.guide ? { guide: { label: t.guide.label, hash: t.guide.hash, hasPath: !!levelingOrder(t.guide) } } : {}),
       ...(t.character ? { character: { label: t.character.label, hash: t.character.hash } } : {}),
       pob: !!this.character.pobDir(),
       // PoB is already running (or starting) for the tree: no cold start to warn about.

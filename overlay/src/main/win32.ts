@@ -24,6 +24,7 @@ interface Api {
   CloseHandle: Fn;
   GetAsyncKeyState: Fn;
   keybd_event: Fn;
+  MapVirtualKeyW: Fn;
   GetClipboardSequenceNumber: Fn;
   OpenClipboard: Fn;
   EmptyClipboard: Fn;
@@ -65,6 +66,7 @@ function load(): Api | null {
       CloseHandle: kernel32.func("bool __stdcall CloseHandle(void* h)"),
       GetAsyncKeyState: user32.func("int16_t __stdcall GetAsyncKeyState(int vKey)"),
       keybd_event: user32.func("void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)"),
+      MapVirtualKeyW: user32.func("uint32_t __stdcall MapVirtualKeyW(uint32_t code, uint32_t mapType)"),
       GetClipboardSequenceNumber: user32.func("uint32_t __stdcall GetClipboardSequenceNumber()"),
       OpenClipboard: user32.func("bool __stdcall OpenClipboard(intptr_t hWnd)"),
       EmptyClipboard: user32.func("bool __stdcall EmptyClipboard()"),
@@ -200,26 +202,32 @@ export function writePrivateText(text: string, owner: bigint): boolean {
   }
 }
 
-const VK = { CONTROL: 0x11, MENU: 0x12, C: 0x43 } as const;
+const VK = { CONTROL: 0x11, MENU: 0x12, LCONTROL: 0xa2, LMENU: 0xa4, C: 0x43 } as const;
 const KEYUP = 0x0002;
+/** MapVirtualKeyW: virtual key to the keyboard's scan code (for the current layout). */
+const MAPVK_VK_TO_VSC = 0;
 
 /**
  * Sends Ctrl+Alt+C (advanced item copy) once. Modifiers the user is still holding from the
- * hotkey are reused; the rest are pressed and released here.
+ * hotkey are reused; the rest are pressed and released here. Each key goes with its real scan
+ * code, as a key on the keyboard would: with scan code 0 the game can miss which key went up,
+ * and its item tooltip then stays in the advanced (Alt) view after the copy.
  */
 export function sendAdvancedCopy(): boolean {
   const a = load();
   if (!a) return false;
   const held = (vk: number) => ((a.GetAsyncKeyState(vk) as number) & 0x8000) !== 0;
+  const scan = (vk: number) => ((a.MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) as number) ?? 0) & 0xff;
+  const key = (vk: number, flags: number) => a.keybd_event(vk, scan(vk), flags, 0);
   const pressed: number[] = [];
-  for (const vk of [VK.CONTROL, VK.MENU]) {
-    if (!held(vk)) {
-      a.keybd_event(vk, 0, 0, 0);
-      pressed.push(vk);
+  for (const [any, left] of [[VK.CONTROL, VK.LCONTROL], [VK.MENU, VK.LMENU]] as const) {
+    if (!held(any)) {
+      key(left, 0);
+      pressed.push(left);
     }
   }
-  a.keybd_event(VK.C, 0, 0, 0);
-  a.keybd_event(VK.C, 0, KEYUP, 0);
-  for (const vk of pressed.reverse()) a.keybd_event(vk, 0, KEYUP, 0);
+  key(VK.C, 0);
+  key(VK.C, KEYUP);
+  for (const vk of pressed.reverse()) key(vk, KEYUP);
   return true;
 }

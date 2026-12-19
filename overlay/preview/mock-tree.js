@@ -188,7 +188,7 @@
     const listeners = [];
     return {
       sources: async () => ({
-        guide: { label: builds.guide.label, hash: builds.guide.hash },
+        guide: { label: builds.guide.label, hash: builds.guide.hash, hasPath: true },
         character: { label: builds.character.label, hash: "c1" },
         guideSets: { loadouts: guideSets.map(({ size, ...l }) => ({ ...l, kind: "loadout" })), selected: guideSet, current: guideSets.find((s) => s.key === guideSet).label },
         pob: true,

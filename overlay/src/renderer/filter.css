@@ -276,9 +276,6 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
   .fb-create { width: auto; height: 36px; font-size: 16px; }
   .fb-go-row { display: contents; }
   .fb-status { padding-top: 0; }
-  /* The settings sit at the bottom: their tips open upwards, and in the left column rightwards. */
-  .fb-side-body .tip { top: auto; bottom: calc(100% + 8px); }
-  .fb-pane > .fb-field:first-child .tip.right, .fb-plain-field .tip.right, .fb-look .fb-tip-wide .tip.right { left: -8px; right: auto; }
 }
 /* Shorter windows: the settings tighten step by step, and drop their title bar (the fields say what they are). */
 @media (max-height: 900px) {

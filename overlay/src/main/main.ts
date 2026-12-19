@@ -9,8 +9,9 @@ import { decideHover, initialHover } from "./hover.js";
 import { parseItemText, setGame as setImporterGame, setGameDataDir, slotCatalog } from "@poe-build-checker/importer";
 import { game, gameAtLaunch, GAMES, isGameId, setGame, setTourHidden, tourHidden, writeGameChoice, type GameId } from "./game.js";
 import { paths } from "./paths.js";
-import { answerUpdate, applyInstallerChoices, checkForUpdatesNow, HIDDEN_ARG, installUpdate, migrateSourceSettings, pendingUpdate, setStartup, shellState, startUpdates } from "./appShell.js";
+import { answerUpdate, applyInstallerChoices, checkForUpdatesNow, HIDDEN_ARG, installUpdate, migrateSourceSettings, pendingUpdate, setAutoUpdates, setStartup, shellState, startUpdates } from "./appShell.js";
 import { isUpdateChoice } from "./updatePrefs.js";
+import { centredOn, readWindowPrefs, restoreBounds, writeWindowPrefs, type Rect } from "./windowPlace.js";
 import { isTreeSource, PassiveTreeService, treeArtPaths } from "./passiveTree.js";
 import { GapStore, GuideGapService } from "./gap/service.js";
 import { tradeUrl } from "./gap/actions.js";
@@ -170,6 +171,42 @@ function isFolder(path: string): boolean {
   }
 }
 
+// ---- Where windows open (windowPlace.ts): the main window where the player left it, the others
+// centred on the main window's monitor.
+const windowPrefsFile = () => join(app.getPath("userData"), "window.json");
+const MAIN_MIN = { width: 760, height: 560 };
+
+/** The monitor the main window is on (else the one under the mouse): where other windows open. */
+function homeWorkArea(): Rect {
+  if (settings && !settings.isDestroyed() && !settings.isMinimized()) return screen.getDisplayMatching(settings.getBounds()).workArea;
+  const saved = restoreBounds(readWindowPrefs(windowPrefsFile()).main, screen.getAllDisplays().map((d) => d.workArea), MAIN_MIN);
+  if (saved) return screen.getDisplayMatching(saved).workArea;
+  return screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+}
+
+/** Bounds for a window of up to `size`, centred on the main window's monitor. */
+function besideMain(size: { width: number; height: number }): Rect {
+  return centredOn(homeWorkArea(), size);
+}
+
+/** Keeps window.json up to date as the main window moves, resizes or (un)maximizes. */
+function rememberMainWindow(win: BrowserWindow): void {
+  let timer: NodeJS.Timeout | undefined;
+  const save = () => {
+    if (win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
+    writeWindowPrefs(windowPrefsFile(), { main: { ...win.getNormalBounds(), ...(win.isMaximized() ? { maximized: true } : {}) } });
+  };
+  const later = () => {
+    clearTimeout(timer);
+    timer = setTimeout(save, 400);
+  };
+  for (const e of ["move", "resize", "maximize", "unmaximize"] as const) win.on(e as "move", later);
+  win.on("close", () => {
+    clearTimeout(timer);
+    save();
+  });
+}
+
 /** Opens Settings, optionally on a view ("start" screen or "targets" editor). */
 function openSettings(view?: "start" | "targets", slot?: string): void {
   if (settings && !settings.isDestroyed()) {
@@ -180,13 +217,17 @@ function openSettings(view?: "start" | "targets", slot?: string): void {
     return;
   }
   pendingView = view && slot ? `${view}/${encodeURIComponent(slot)}` : view;
-  // Wide enough for guide | gear | character side by side, without outgrowing the screen.
-  const work = screen.getPrimaryDisplay().workAreaSize;
+  // Where the player left it (any monitor), else wide enough for guide | gear | character side by
+  // side, on the monitor under the mouse, without outgrowing it.
+  const saved = restoreBounds(readWindowPrefs(windowPrefsFile()).main, screen.getAllDisplays().map((d) => d.workArea), MAIN_MIN);
+  const bounds = saved ?? centredOn(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea, { width: 1320, height: 880 });
   settings = new BrowserWindow({
-    width: Math.min(1320, work.width - 40),
-    height: Math.min(880, work.height - 40),
-    minWidth: 760,
-    minHeight: 560,
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    minWidth: MAIN_MIN.width,
+    minHeight: MAIN_MIN.height,
     title: `${APP_NAME} · ${game().short} · Settings`,
     icon: trayIcon(),
     backgroundColor: "#0b0a09",
@@ -201,6 +242,8 @@ function openSettings(view?: "start" | "targets", slot?: string): void {
   // No menu bar: with one, Windows uses the Alt key for the menu and the hotkey recorder
   // never sees Alt combinations.
   settings.setMenu(null);
+  if (saved?.maximized) settings.maximize();
+  rememberMainWindow(settings);
   settings.loadFile(join(RENDERER, "settings.html"), pendingView ? { hash: pendingView } : undefined);
   pendingView = undefined;
   settings.webContents.setWindowOpenHandler(({ url }) => {
@@ -499,7 +542,22 @@ function showItemCheck(text: string, guidePayload: OverlayPayload, at?: { x: num
     };
   }
   const facts = payload.kind === "result" ? guideFacts(payload.results[0]) : undefined;
+  // What kind of item it is, in words ("buckler"), for the no-slot verdict.
+  let kind = "an item like this";
+  try {
+    const cls = parseItemText(text).itemClass?.toLowerCase();
+    // "Bucklers" -> "a buckler"; boots and gloves stay as they are.
+    if (cls) kind = /^(boots|gloves)$/.test(cls) ? cls : ((w) => `${/^[aeiou]/.test(w) ? "an" : "a"} ${w}`)(cls.replace(/s$/, ""));
+  } catch {
+    /* keep the plain words */
+  }
   const verdictFor = (pob?: PobSection): Verdict => {
+    // Neither the guide's gear nor the character has a slot for it: say so plainly, it isn't for this build.
+    if (payload.kind === "result" && payload.noGuide && pob?.noSlot) {
+      const who = pob.comparing === "guide" ? "the guide build" : "your character";
+      const reason = payload.guideNote ? `Neither the guide's gear nor ${who} uses ${kind}.` : `${who.charAt(0).toUpperCase()}${who.slice(1)} doesn't use ${kind}.`;
+      return { action: "skip", title: "Not for this build", reason, tone: "dim" };
+    }
     if (payload.kind === "result" && payload.noGuide && pob && pob.state !== "loading" && pob.state !== "ready") {
       return { action: "maybe", title: "Unknown", reason: pob.message ?? "Path of Building couldn't check it", tone: "dim" };
     }
@@ -822,6 +880,10 @@ function registerIpc(): void {
   });
   handleSettings("settings:startup", (enabled: unknown) => {
     setStartup(enabled === true);
+    return fullState();
+  });
+  handleSettings("settings:auto-updates", (on: unknown) => {
+    setAutoUpdates(on === true);
     return fullState();
   });
   handleSettings("settings:update-check", async () => {
@@ -1405,9 +1467,8 @@ function chooseGame(last: GameId): Promise<GameId | undefined> {
   return new Promise((resolve) => {
     let done = false;
     const win = new BrowserWindow({
-      // The page's size: the chooser fits it without scrolling.
-      width: 600,
-      height: 430,
+      // The page's size: the chooser fits it without scrolling. On the main window's monitor.
+      ...besideMain({ width: 600, height: 430 }),
       useContentSize: true,
       resizable: false,
       maximizable: false,
@@ -1472,10 +1533,9 @@ function openTreeWindow(): void {
     treeWindow.focus();
     return;
   }
-  const work = screen.getPrimaryDisplay().workAreaSize;
+  // On the main window's monitor.
   treeWindow = new BrowserWindow({
-    width: Math.min(1400, work.width - 40),
-    height: Math.min(900, work.height - 40),
+    ...besideMain({ width: 1400, height: 900 }),
     minWidth: 720,
     minHeight: 480,
     title: `${APP_NAME} · ${game().short} · Passive tree`,
@@ -1551,10 +1611,9 @@ function openGapWindow(): void {
     gapWindow.focus();
     return;
   }
-  const work = screen.getPrimaryDisplay().workAreaSize;
+  // On the main window's monitor.
   gapWindow = new BrowserWindow({
-    width: Math.min(1180, work.width - 40),
-    height: Math.min(900, work.height - 40),
+    ...besideMain({ width: 1180, height: 900 }),
     minWidth: 640,
     minHeight: 480,
     title: `${APP_NAME} · ${game().short} · Guide gap`,
@@ -1627,10 +1686,9 @@ function openPatchWindow(): void {
     patchWindow.focus();
     return;
   }
-  const work = screen.getPrimaryDisplay().workAreaSize;
+  // On the main window's monitor.
   patchWindow = new BrowserWindow({
-    width: Math.min(1180, work.width - 40),
-    height: Math.min(900, work.height - 40),
+    ...besideMain({ width: 1180, height: 900 }),
     minWidth: 640,
     minHeight: 480,
     title: `${APP_NAME} · ${game().short} · Patch impact`,
@@ -1687,8 +1745,7 @@ function showUpdatePrompt(): void {
   }
   updateAnswered = false;
   const win = new BrowserWindow({
-    width: 520,
-    height: 330,
+    ...besideMain({ width: 520, height: 330 }),
     useContentSize: true,
     resizable: false,
     maximizable: false,

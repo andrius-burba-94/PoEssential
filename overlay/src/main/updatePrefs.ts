@@ -12,6 +12,8 @@ export interface UpdatePrefs {
   remindAfter?: number;
   /** "Install now" or "Not now": downloaded (again after a failed download, without asking) and installed. */
   installLater?: string;
+  /** Settings' "Check for updates automatically" switched off: only the Check button looks. */
+  autoCheck?: false;
 }
 
 /** How long "Remind me later" waits. */
@@ -51,6 +53,7 @@ export function readUpdatePrefs(file: string): UpdatePrefs {
     if (skipped) prefs.skipped = skipped;
     if (installLater) prefs.installLater = installLater;
     if (typeof raw.remindAfter === "number" && Number.isFinite(raw.remindAfter)) prefs.remindAfter = raw.remindAfter;
+    if (raw.autoCheck === false) prefs.autoCheck = false;
     return prefs;
   } catch {
     return {};

@@ -37,6 +37,8 @@ export interface ShellState {
   packaged: boolean;
   startup: { available: boolean; enabled: boolean };
   update: UpdateState;
+  /** Checks for new versions on their own (Settings > General > Updates). */
+  autoUpdates: boolean;
 }
 
 let update: UpdateState = { state: "off" };
@@ -96,6 +98,7 @@ export function shellState(): ShellState {
     packaged: app.isPackaged,
     startup: { available: app.isPackaged, enabled: startupEnabled() },
     update: { ...update },
+    autoUpdates: readUpdatePrefs(prefsFile()).autoCheck !== false,
   };
 }
 
@@ -187,9 +190,24 @@ export function startUpdates(logTo: (event: string, detail?: unknown) => void, o
     setUpdate({ ...update, state: "error", message });
   });
   update = { state: "idle" };
-  const check = () => void u.checkForUpdates().catch(() => undefined);
+  // Switched off in Settings: no checks on their own, only the Check for updates button.
+  const check = () => {
+    if (readUpdatePrefs(prefsFile()).autoCheck === false) return;
+    void u.checkForUpdates().catch(() => undefined);
+  };
   check();
   setInterval(check, 6 * 60 * 60 * 1000).unref?.();
+}
+
+/** Settings' "Check for updates automatically" (on by default). Turning it on checks now. */
+export function setAutoUpdates(on: boolean): void {
+  const prefs = readUpdatePrefs(prefsFile());
+  const next = { ...prefs };
+  if (on) delete next.autoCheck;
+  else next.autoCheck = false as const;
+  writeUpdatePrefs(prefsFile(), next);
+  log("update-auto", { on });
+  if (on && updater && !found()) void updater.checkForUpdates().catch(() => undefined);
 }
 
 /**

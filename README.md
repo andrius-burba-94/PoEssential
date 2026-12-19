@@ -49,15 +49,15 @@ defences. It all happens in game, right next to your cursor.
   turquoise, set II pink, set III violet), and you can allocate into any set. Nothing is saved to
   your build. Maxroll guides bring their leveling path: step through the order the guide takes
   its passives in, on its tree or over yours.
-- **Guide gap.** Why is your character weaker than the guide? Click **Guide gap…** on the
-  gear panel: Path of Building tries each piece of the guide on your character, one at a time,
+- **Guide gap.** Why is your character weaker than the guide? Click **Guide gap** on the
+  Home page: Path of Building tries each piece of the guide on your character, one at a time,
   and ranks what to fix first, by damage or by defence. Each line shows its numbers, and which
   missing mods or gems matter most. The guide's own Path of Building settings (charges, enemy
   shocked…) are listed with what they're worth, and the comparison uses your settings on both.
-  From a line: **Hunt this** (in game, items for that slot that have what yours lacks say so),
+  From a line: **Track in game** (when you check an item for that slot in game, the panel says which of the missing mods it has),
   **Trade search** (the official trade site, Instant Buyout in Path of Exile 1, in your league),
   a crafting bench hint when your item has room for a missing stat, and **Edit slot rule**.
-- **Patch impact.** After Path of Building updates, click **Patch impact…**: your build (or the
+- **Patch impact.** After Path of Building updates, click **Patch impact** on the Home page: your build (or the
   guide's) runs in the old and the new version, and each change your build uses (a skill, an item
   base, a unique, a passive) is put back on its own to show what it does to your DPS, life and
   EHP. What's left, Path of Building's own calculation changes, is shown apart, with its release

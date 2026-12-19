@@ -10,7 +10,7 @@
 .pt-other p { margin: 0 0 8px; }
 .pt-files { font-size: 13px; color: var(--note); }
 /* The side panel scrolls on its own instead of running over the cards below. */
-#patch-detail { max-height: 62vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5a4a30 transparent; }
+#patch-detail { max-height: 62vh; overflow-y: auto; }
 .pt-raw { margin-top: 12px; }
 .pt-raw summary { cursor: pointer; font-family: var(--display); font-weight: 500; font-size: 13px; letter-spacing: 0.05em; color: var(--dim); }
 .pt-noeffect { columns: 2; font-size: 13px; color: var(--note); margin: 8px 0 0; padding-left: 18px; }

@@ -32,7 +32,7 @@
           <p id="game-status" class="menu-status"></p>
           <button id="game-switch" class="btn wide" type="button">Switch game</button>
           <p class="hint">Each game keeps its own guides, characters and settings. Switching restarts PoEssential.</p>
-          <button id="game-trouble" class="btn ghost" type="button">Hotkey not working? Troubleshooting…</button>
+          <button id="game-trouble" class="btn ghost" type="button">Hotkey not working?</button>
         </div>
       </div>
       <button id="open-settings" class="btn square" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog"></button>
@@ -62,14 +62,14 @@
         <div id="loadout-block" class="block" hidden>
           <div class="sub-head">
             <span id="loadout-h" class="sub-title">Compare items against</span>
-            <button id="sets-open" class="btn ghost" type="button" aria-haspopup="dialog">Choose sets…</button>
+            <button id="sets-open" class="btn ghost" type="button" aria-haspopup="dialog">Choose sets</button>
           </div>
           <div id="loadouts" class="list" role="radiogroup" aria-labelledby="loadout-h"></div>
           <button id="match-level" class="btn wide" type="button" hidden></button>
           <p id="loadout-status" class="status" role="status"></p>
         </div>
             <div class="block import-block">
-              <button id="import-toggle" class="btn ghost import-toggle" type="button" aria-expanded="false" aria-controls="import-body" hidden>Import a different guide…</button>
+              <button id="import-toggle" class="btn ghost import-toggle" type="button" aria-expanded="false" aria-controls="import-body" hidden>Import a different guide</button>
               <div id="import-body" class="import-body">
               <label for="guide-input" class="sub-title" id="guide-input-label">Import a guide</label>
               <div class="inline">
@@ -104,7 +104,7 @@
           <p id="char-missing" class="note-line" role="status" hidden></p>
           <div class="pob-line">
             <p id="pob-status" class="status"></p>
-            <button id="pob-locate" class="btn" type="button" hidden>Locate Path of Building…</button>
+            <button id="pob-locate" class="btn" type="button" hidden>Locate Path of Building</button>
           </div>
         </div>
         <div class="block add-section">
@@ -124,8 +124,8 @@
             </div>
           </div>
           <div class="inline more-ways">
-            <button id="char-open" class="btn ghost" type="button">Open a PoB file…</button>
-            <button id="char-code-toggle" class="btn ghost" type="button" aria-expanded="false" aria-controls="char-code">Paste a PoB code…</button>
+            <button id="char-open" class="btn ghost" type="button">Open a PoB file</button>
+            <button id="char-code-toggle" class="btn ghost" type="button" aria-expanded="false" aria-controls="char-code">Paste a PoB code</button>
           </div>
           <div id="char-code" class="inline" hidden>
             <input id="char-input" type="text" placeholder="PoB code or link" autocomplete="off" spellcheck="false" aria-label="PoB code or link for a character">
@@ -177,7 +177,7 @@
             <select id="start-char-builds" aria-label="Your Path of Building builds"></select>
             <button id="start-char-go" class="btn primary" type="button">Add</button>
           </div>
-          <button id="start-char-open" class="btn ghost start-link" type="button">Open a PoB file instead…</button>
+          <button id="start-char-open" class="btn ghost start-link" type="button">Open a PoB file instead</button>
           <p id="start-char-status" class="status" role="status"></p>
         </article>
         <article class="start-card plate">
@@ -217,6 +217,15 @@
           <p class="purpose">Decide what counts as a <strong>good item</strong> for each slot. The in-game check uses these rules.</p>
           <span id="targets-sub" hidden></span>
         </div>
+        <!-- How close a stat's roll must be to count: for every slot (was Settings > Item matching) -->
+        <label class="tg-slack" title="Tiers are the game's own for that base. Totals (like all resistances together) allow about 12% less per tier.">
+          <span>Rolls that count</span>
+          <select id="tier-slack">
+            <option value="0">The guide's or better</option>
+            <option value="1">Up to 1 tier lower</option>
+            <option value="2">Up to 2 tiers lower</option>
+          </select>
+        </label>
         <div class="seg" role="radiogroup" aria-label="Check items against">
           <button id="mode-guide" class="seg-btn" type="button" role="radio">Guide's gear</button>
           <button id="mode-custom" class="seg-btn" type="button" role="radio">My own list</button>
@@ -230,9 +239,22 @@
 
     <!-- Home: the guide's gear, then flasks/charms/jewels, the in-game numbers and the gems -->
     <div id="view-setup" class="view home">
-      <div class="page-head">
-        <h1 class="page-title">Your guide's gear</h1>
-        <p class="purpose">PoEssential checks every item you find against this gear. <strong>In game: hover an item, press <span class="kbd hotkey-text">Ctrl+D</span>, and see if it's worth keeping.</strong></p>
+      <div class="home-top">
+        <div class="page-head">
+          <h1 class="page-title">Your guide's gear</h1>
+          <p class="purpose">PoEssential checks every item you find against this gear. <strong>In game: hover an item, press <span class="kbd hotkey-text">Ctrl+D</span>, and see if it's worth keeping.</strong></p>
+        </div>
+        <!-- Reports: each opens its own window, with Path of Building's numbers -->
+        <div class="reports" role="group" aria-label="Reports">
+          <button id="gap-open" class="report" type="button" hidden aria-describedby="gap-open-v">
+            <span class="ctx-icon" data-icon="gap"></span>
+            <span class="report-text"><span class="report-k">Guide gap</span><span id="gap-open-v" class="report-v">What to fix first to match the guide</span></span>
+          </button>
+          <button id="patch-open" class="report" type="button" hidden aria-describedby="patch-open-v">
+            <span class="ctx-icon" data-icon="patch"></span>
+            <span class="report-text"><span class="report-k">Patch impact</span><span id="patch-open-v" class="report-v">What the last Path of Building update changed</span></span>
+          </button>
+        </div>
       </div>
       <div class="home-tabs seg small" role="tablist" aria-label="Show">
         <button class="seg-btn" type="button" role="tab" data-home-tab="gear" aria-selected="true">Gear</button>
@@ -245,8 +267,6 @@
             <h2 id="gear-h">Guide gear</h2>
             <span id="gear-loadout" class="pane-meta"></span>
             <span id="gear-info"></span>
-            <button id="gap-open" class="btn ghost" type="button" hidden title="Which differences from the guide cost your character the most, with Path of Building's numbers">Guide gap…</button>
-            <button id="patch-open" class="btn ghost" type="button" hidden title="What Path of Building's last update did to your build, each change with its own numbers">Patch impact…</button>
             <button id="notes-btn" class="notes-btn" type="button" hidden aria-describedby="gear-tip"></button>
             <div id="weapon-sets" class="seg small weapon-sets" role="radiogroup" aria-label="Weapon set shown" hidden></div>
           </header>
@@ -329,9 +349,8 @@
   <div class="modal-body">
     <nav class="modal-nav" role="tablist" aria-label="Settings sections" aria-orientation="vertical">
       <button class="modal-tab" type="button" role="tab" data-pane="general" id="mt-general" aria-controls="pane-general">General</button>
-      <button class="modal-tab" type="button" role="tab" data-pane="matching" id="mt-matching" aria-controls="pane-matching">Item matching</button>
       <button class="modal-tab" type="button" role="tab" data-pane="pob" id="mt-pob" aria-controls="pane-pob">Path of Building</button>
-      <button class="modal-tab" type="button" role="tab" data-pane="trouble" id="mt-trouble" aria-controls="pane-trouble">Troubleshooting</button>
+      <button class="modal-tab" type="button" role="tab" data-pane="trouble" id="mt-trouble" aria-controls="pane-trouble">Hotkey help</button>
       <button class="modal-tab" type="button" role="tab" data-pane="about" id="mt-about" aria-controls="pane-about">How it works</button>
       <button class="modal-tab" type="button" role="tab" data-pane="credits" id="mt-credits" aria-controls="pane-credits">About</button>
     </nav>
@@ -344,7 +363,7 @@
           </div>
           <div class="setting-ctl">
             <span id="hotkey-display" class="hotkey-box" aria-labelledby="hotkey-h" aria-live="polite"></span>
-            <button id="record-hotkey" class="btn" type="button">Change…</button>
+            <button id="record-hotkey" class="btn" type="button">Change</button>
           </div>
           <p id="hotkey-problem" class="status bad" role="alert"></p>
         </div>
@@ -370,22 +389,15 @@
           </div>
           <div class="setting-ctl">
             <button id="update-check" class="btn" type="button">Check for updates</button>
-            <button id="update-install" class="btn primary" type="button" hidden>Restart to update</button>
+            <button id="update-install" class="btn primary" type="button" hidden>Install update</button>
           </div>
         </div>
-      </section>
-
-      <section id="pane-matching" class="modal-pane" role="tabpanel" aria-labelledby="mt-matching" hidden>
-        <div class="setting stack">
+        <div class="setting">
           <div class="setting-text">
-            <h3><label for="tier-slack">A stat counts as a match when it's</label></h3>
+            <h3>Look for updates automatically</h3>
+            <p class="hint">When a new version is out, PoEssential asks before it downloads anything. Switched off, it only looks when you press Check for updates.</p>
           </div>
-          <select id="tier-slack" aria-describedby="tier-slack-hint">
-            <option value="0">at least the guide's roll</option>
-            <option value="1">up to 1 tier below the guide's</option>
-            <option value="2">up to 2 tiers below the guide's</option>
-          </select>
-          <p id="tier-slack-hint" class="hint">Tiers are the game's own for that base. Totals (like all resistances together) allow about 12% less per tier.</p>
+          <div class="setting-ctl"><label class="check"><input id="auto-updates" type="checkbox"><span>On</span></label></div>
         </div>
       </section>
 
@@ -401,39 +413,79 @@
         </div>
         <div class="setting stack">
           <div class="setting-text">
-            <h3>Keeping a character current</h3>
-            <p class="hint">Re-import it in Path of Building (Import/Export → Import character) and save. PoEssential picks up the change on the next item.</p>
+            <h3>Keeping your character up to date</h3>
+            <p class="hint">After you level up or change gear, import your character again in Path of Building and save. PoEssential uses it from the next item you check.</p>
           </div>
         </div>
       </section>
 
       <section id="pane-trouble" class="modal-pane" role="tabpanel" aria-labelledby="mt-trouble" hidden>
-        <p id="poe-status" class="status"></p>
-        <dl id="diag" class="diag"></dl>
-        <div class="inline gap-top">
-          <button id="check-clipboard" class="btn" type="button">Check the item in my clipboard</button>
+        <div class="setting stack">
+          <div class="setting-text">
+            <h3>When the hotkey does nothing</h3>
+            <ol class="steps">
+              <li>Run <span class="game-name">Path of Exile</span> in Windowed Fullscreen and click into the game, so it's the active window.</li>
+              <li>Hover an item and press <span class="kbd hotkey-text">Ctrl+D</span> once.</li>
+              <li>Come back here and read <strong>Last press</strong> below: it says what happened.</li>
+            </ol>
+          </div>
         </div>
-        <p class="hint gap-top">If the hotkey does nothing: switch to the game, press it once over an item, come back and read "Last press". To test without the game, copy an item's text and use the button.</p>
+        <div class="setting stack">
+          <div class="setting-text">
+            <h3>What PoEssential sees right now</h3>
+            <p id="poe-status" class="status"></p>
+          </div>
+          <dl id="diag" class="diag"></dl>
+        </div>
+        <div class="setting stack">
+          <div class="setting-text">
+            <h3>Test without the game</h3>
+            <p class="hint">Copy an item's text (in game, Ctrl+C over an item; or from a trade site), then check it here. The in-game panel opens as if you had pressed the hotkey.</p>
+          </div>
+          <div class="inline"><button id="check-clipboard" class="btn" type="button">Check the item in my clipboard</button></div>
+        </div>
       </section>
 
       <section id="pane-about" class="modal-pane" role="tabpanel" aria-labelledby="mt-about" hidden>
-        <ul class="plain">
-          <li>The hotkey sends one advanced copy (Ctrl+Alt+C) to the game, the same as pressing it yourself, and reads the item text from the clipboard. Your clipboard is put back after.</li>
-          <li>Nothing reads the game's memory or files. Path of Building runs on your PC; builds you add are only read, never changed.</li>
-          <li>The numbers come from <span class="game-pob">Path of Building Community</span> itself. PoEssential downloads it from PoB's official GitHub releases, checks every file, and switches to a new version only after it has been tested with PoEssential.</li>
-          <li>Item pictures and passive tree icons are downloaded once and kept on your PC. PoEssential comes with none of its own, apart from the few that appear in the tour's videos. PoE1's item pictures come from Grinding Gear Games' image server and its passive icons from poedb.tw; PoE2's from poe2db.tw. You can turn them off in General.</li>
-          <li>The overlay needs <span class="game-name">Path of Exile</span> in windowed fullscreen.</li>
-        </ul>
-        <div class="inline gap-top">
-          <button id="tour-open" class="btn" type="button">Watch the tour</button>
-          <button id="tab-start" class="btn" type="button">Show the start screen</button>
+        <div class="setting stack">
+          <div class="setting-text">
+            <h3>Check an item in game</h3>
+            <p class="hint">Hover an item and press <span class="kbd hotkey-text">Ctrl+D</span>. A panel opens next to it: whether it's worth keeping for your guide, and what it would do to your character's DPS, life and defences. Move the mouse away or press Esc to close it. <span class="game-name">Path of Exile</span> needs to run in Windowed Fullscreen.</p>
+          </div>
+        </div>
+        <div class="setting stack">
+          <div class="setting-text">
+            <h3>Your guide and your character</h3>
+            <p class="hint">Pick them in the bar at the top. The guide says what each slot should have; your character, from <span class="game-pob">Path of Building</span>, is what the numbers are worked out for. Save your build in Path of Building and PoEssential uses the new version on the next item.</p>
+          </div>
+        </div>
+        <div class="setting stack">
+          <div class="setting-text">
+            <h3>The pages</h3>
+            <ul class="steps">
+              <li><strong>Home</strong>: the guide's gear and gems, and the Guide gap and Patch impact reports.</li>
+              <li><strong>Item targets</strong>: what counts as a good item in each slot. The in-game check uses these.</li>
+              <li><strong>Passive tree</strong>: try passives and see what Path of Building says they change. Nothing is saved to your build.</li>
+              <li><strong>Loot filter</strong>: make the game highlight your build's items when they drop.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="setting stack">
+          <div class="setting-text">
+            <h3>What it touches</h3>
+            <p class="hint">The hotkey sends one advanced copy (Ctrl+Alt+C) to the game, the same as pressing it yourself, and puts your clipboard back after. PoEssential never reads the game's memory or files, and never changes your builds. Its own copy of Path of Building comes from PoB's official releases and is kept up to date.</p>
+          </div>
+          <div class="inline">
+            <button id="tour-open" class="btn" type="button">Watch the tour</button>
+            <button id="tab-start" class="btn" type="button">Show the start screen</button>
+          </div>
         </div>
       </section>
 
       <section id="pane-credits" class="modal-pane about" role="tabpanel" aria-labelledby="mt-credits" hidden>
         <div class="about-head">
           <h3><span id="about-mark"></span>PoEssential <span id="about-version" class="about-version"></span></h3>
-          <p class="hint">Checks Path of Exile items against your build guide and your own character while you play. Free and open source (MIT License).</p>
+          <p class="hint">The companion for Path of Exile 1 and 2: checks items against your build guide and your own character while you play, lets you try passives, and makes a loot filter for your build. Free and open source (MIT License).</p>
         </div>
         <dl class="about-facts">
           <dt>Source code</dt>

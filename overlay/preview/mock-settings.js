@@ -263,6 +263,7 @@
   const filterSource = () =>
     [filterOptions.fromGuide && guide ? `the guide's "${guide.current.label}" gear (${guide.title})` : "", filterOptions.fromCharacter && !nochar ? `your character (${character.active.label})` : ""].filter(Boolean).join(" + ") || "nothing selected";
   const filterRun = { folderOk: !q.has("nofolder") };
+  const BASE_SAMPLES = {"aura":[{"name":"Chaos Orb","size":45,"text":[203,176,255,255],"border":[203,176,255,255],"bg":[32,19,50,255],"beam":"Yellow"},{"name":"Exalted Orb","size":45,"text":[154,222,210,255],"border":[154,222,210,255],"bg":[20,20,0,255],"beam":"White"}],"cobalt":[{"name":"Chaos Orb","size":45,"text":[255,255,255,255],"border":[255,255,255,255],"bg":[130,30,190,255],"beam":"Yellow"},{"name":"Exalted Orb","size":45,"text":[255,255,255,255],"border":[255,255,255,255],"bg":[130,30,190,255],"beam":"White"}],"darkmode":[{"name":"Chaos Orb","size":45,"text":[245,105,90,255],"border":[245,105,90,255],"beam":"Yellow"},{"name":"Exalted Orb","size":45,"text":[245,139,87,255],"border":[245,139,87,255],"beam":"White"}],"default":[{"name":"Chaos Orb","size":42,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[245,105,90,255],"beam":"Yellow"},{"name":"Exalted Orb","size":42,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[245,139,87,255],"beam":"White"}],"mythic":[{"name":"Chaos Orb","size":45,"text":[163,53,238,255],"border":[163,53,238,255],"beam":"Purple"},{"name":"Exalted Orb","size":45,"text":[0,112,221,255],"border":[0,112,221,255],"beam":"Blue"}],"nebula":[{"name":"Chaos Orb","size":42,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[72,182,255,255],"beam":"Yellow"},{"name":"Exalted Orb","size":42,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[148,228,255,255],"beam":"White"}],"sunprism":[{"name":"Chaos Orb","size":40,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[255,122,26,224],"beam":"Yellow"},{"name":"Exalted Orb","size":40,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[255,176,32,224],"beam":"White"}],"vaal":[{"name":"Chaos Orb","size":45,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[190,30,30,255],"beam":"Yellow"},{"name":"Exalted Orb","size":45,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[180,76,58,255],"beam":"White"}],"zen":[{"name":"Chaos Orb","size":35,"text":[220,170,100,255],"border":[220,170,100,255],"beam":"Yellow"},{"name":"Exalted Orb","size":35,"text":[220,170,100,255],"beam":"White"}]};
   const filterMock = async () => {
     const L = await loadFilterLogic();
     return {
@@ -279,6 +280,8 @@
       folder: filterRun.folderOk ? `C:/Users/you/Documents/My Games/Path of Exile${poe2 ? " 2" : ""}` : "C:/Users/you/Documents/My Games/Path of Exile Old",
       plan: filterPlan(L),
       sourceLabel: filterSource(),
+      // Chaos Orb and Exalted Orb as NeverSink's Semi-strict shows them, per style (filterStyles.ts styleSamples).
+      baseSamples: filterOptions.base.startsWith("neversink") ? (BASE_SAMPLES[filterOptions.style] ?? BASE_SAMPLES.default) : [],
       ...(filterRun.lastAt ? { lastAt: filterRun.lastAt } : {}),
       ...(filterRun.message ? { message: filterRun.message } : {}),
     };

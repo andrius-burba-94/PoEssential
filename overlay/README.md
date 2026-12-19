@@ -19,7 +19,7 @@ everything and starts the app.
   the panel with **Esc**, by moving the mouse away, or by pressing Ctrl+D again.
 - **Without the game:** copy an item's text and use **Check item in clipboard** (tray menu or
   settings window).
-- **Change the hotkey:** click **Change…** and press the keys you want. It refuses keys that
+- **Change the hotkey:** click **Change** and press the keys you want. It refuses keys that
   clash with the game or that another program (e.g. Awakened PoE Trade) already uses.
 - **Troubleshooting:** the **Status** section of the settings window shows whether PoE is
   detected, whether the hotkey is on, and what happened on the last press. Everything is also
@@ -32,7 +32,7 @@ Under **Characters** in the settings window you can keep several characters (you
 friend's) and switch between them there or from the tray menu (**Character**). Add one by:
 - **A saved PoB build:** picked from the list of builds in Path of Building's default folder
   (`Documents\Path of Building\Builds`).
-- **Open PoB file…:** any `.xml` build from any folder, e.g. one someone sent you.
+- **Open a PoB file:** any `.xml` build from any folder, e.g. one someone sent you.
 - **A PoB code or link** (pobb.in, poe.ninja, Maxroll, pastebin…), including other people's
   characters.
 
