@@ -1,6 +1,6 @@
 # Guide gap report: spec
 
-**Status:** the report is built (0.9.6); the line actions in section 7 come after it. **Games:** PoE1 and PoE2.
+**Status:** built: the report in 0.9.6, the line actions (section 7) in 0.9.7. **Games:** PoE1 and PoE2.
 
 ## 1. The problem
 
