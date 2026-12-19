@@ -1,6 +1,6 @@
 {
   "name": "@poe-build-checker/overlay",
-  "version": "0.9.7",
+  "version": "0.9.8",
   "description": "In-game overlay for Path of Exile 1: hover an item, press the hotkey, see how it compares with your guide.",
   "license": "MIT",
   "private": true,
@@ -34,6 +34,7 @@
   "overrides": {
     "tar": "^8.1.7",
     "minimatch@>=7.0.0 <11.0.8": "^11.0.8",
+    "semver@>=7.0.0 <7.8.6": "^7.8.6",
     "app-builder-lib": {
       "@electron/asar": "^4.3.4"
     },
