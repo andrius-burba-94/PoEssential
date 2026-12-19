@@ -128,6 +128,9 @@ const sameItem = (a: GapItem, b: GapItem) => {
   return norm(a.raw) === norm(b.raw);
 };
 
+/** PoB names unnamed crafted items "New Item": the base says more. */
+const itemName = (i: GapItem) => (i.name && !/^New Item/.test(i.name) ? i.name : i.base ?? i.name);
+
 const isFlaskSlot = (slot: string) => /^(Flask|Charm) \d/.test(slot);
 const isRareOrMagic = (r?: string) => r === "RARE" || r === "MAGIC";
 
@@ -205,13 +208,13 @@ function planItems(c: GapSnapshot, g: GapSnapshot, lines: LinePlan[], jewelsBySo
     lines.push({
       id, kind,
       title: gi.nodeId ? "Jewel" : gi.slot,
-      subtitle: gi.name ?? gi.base,
+      subtitle: itemName(gi),
       slot: gi.slot,
       ...(gi.nodeId ? { nodeId: gi.nodeId } : {}),
       whatIf: { id, item: { slot: gi.slot, raw: gi.raw } },
       parts,
       notes: ci ? [] : ["You have nothing in this slot."],
-      guideItem: { ...(gi.name ? { name: gi.name } : {}), ...(gi.base ? { base: gi.base } : {}), ...(gi.rarity ? { rarity: gi.rarity } : {}), raw: gi.raw },
+      guideItem: { ...(itemName(gi) ? { name: itemName(gi) } : {}), ...(gi.base ? { base: gi.base } : {}), ...(gi.rarity ? { rarity: gi.rarity } : {}), raw: gi.raw },
       ...(missing.length ? { missingMods: missing.map(cleanMod) } : {}),
     });
   }
@@ -281,32 +284,44 @@ function planPassives(c: GapSnapshot, g: GapSnapshot, ng: GapNodeGroups, lines: 
   for (const n of g.nodes) if (n.set) sets[String(n.id)] = n.set;
   const nodes = (ids: number[]) => ({ ids, ...(Object.keys(sets).length ? { sets } : {}) });
   let otherAscendancy = 0;
+  // Each missing passive counts once: in the first (shortest) group whose way takes it. A notable on
+  // another notable's way is part of that group.
+  const taken = new Set<number>();
+  const headName = new Map(ng.groups.map((g) => [g.head, g.name]));
   for (const grp of ng.groups) {
     if (grp.ascendancy && grp.ascendancy !== c.ascendancy) {
       otherAscendancy++;
       continue;
     }
+    if (taken.has(grp.head)) continue;
+    const own = grp.nodes.filter((id) => !taken.has(id));
+    for (const id of own) taken.add(id);
     const kind: GapKind = grp.ascendancy ? "ascendancy" : "passives";
     const id = `${kind}:${grp.head}`;
-    const onWay = grp.nodes.length - 1;
+    const onWay = own.length - 1;
     const jewel = jewelsBySocket.get(grp.head);
     const name = grp.name ?? (grp.type === "J" ? "Jewel socket" : "Passive");
-    const lineNotes = [`Needs ${grp.nodes.length} point${grp.nodes.length === 1 ? "" : "s"}.`];
+    const lineNotes = [`Needs ${own.length} point${own.length === 1 ? "" : "s"}.`];
+    const shared = grp.nodes.length - own.length;
+    if (shared > 0) lineNotes.push(`Its way in also goes through ${shared} passive${shared === 1 ? "" : "s"} counted on another line.`);
+    const alongTheWay = own.filter((n) => n !== grp.head && headName.has(n)).map((n) => headName.get(n)).filter(Boolean);
+    if (alongTheWay.length) lineNotes.push(`On the way: ${alongTheWay.join(", ")}.`);
     if (!grp.reached) lineNotes.push("The guide's passives don't connect it to your tree.");
     lines.push({
       id, kind,
-      title: `${name}${jewel ? ` + ${jewel.name ?? "jewel"}` : ""}${onWay > 0 ? ` + ${onWay} on the way` : ""}`,
+      title: `${name}${jewel ? ` + ${itemName(jewel) ?? "jewel"}` : ""}${onWay > 0 ? ` + ${onWay} on the way` : ""}`,
       nodeId: grp.head,
-      whatIf: { id, nodes: nodes(grp.nodes), ...(jewel ? { item: { slot: jewel.slot, raw: jewel.raw } } : {}) },
+      whatIf: { id, nodes: nodes(own), ...(jewel ? { item: { slot: jewel.slot, raw: jewel.raw } } : {}) },
       parts: [],
       notes: lineNotes,
     });
   }
-  if (ng.rest.length) {
+  const rest = ng.rest.filter((id) => !taken.has(id));
+  if (rest.length) {
     lines.push({
       id: "smallPassives", kind: "smallPassives",
-      title: `${ng.rest.length} other small passive${ng.rest.length === 1 ? "" : "s"}`,
-      whatIf: { id: "smallPassives", nodes: nodes(ng.rest) },
+      title: `${rest.length} other small passive${rest.length === 1 ? "" : "s"}`,
+      whatIf: { id: "smallPassives", nodes: nodes(rest) },
       parts: [], notes: [],
     });
   }
@@ -385,7 +400,8 @@ export function deltaOf(before: PobStats, after: PobStats, dpsKey: string): GapD
   };
 }
 
-const defenceScore = (d: GapDelta) => Math.max(d.ehpPct, d.lifePct);
+/** Defence ranks by EHP: more life with fewer resistances isn't a gain. */
+const defenceScore = (d: GapDelta) => d.ehpPct;
 
 export interface AssembleInput {
   character: GapSnapshot;
@@ -457,7 +473,7 @@ export function assembleGap(input: AssembleInput): GapReport {
   }
 
   const damage = lines.filter((l) => l.delta.dpsPct >= MIN_PCT).sort((a, b) => b.delta.dpsPct - a.delta.dpsPct);
-  const defence = lines.filter((l) => defenceScore(l.delta) >= MIN_PCT).sort((a, b) => defenceScore(b.delta) - defenceScore(a.delta) || b.delta.life - a.delta.life);
+  const defence = lines.filter((l) => defenceScore(l.delta) >= MIN_PCT).sort((a, b) => b.delta.ehpPct - a.delta.ehpPct || b.delta.life - a.delta.life);
   const total = deltaOf(yours, guideFair, dpsKey);
   const sum = (ls: GapLine[], f: (d: GapDelta) => number) => ls.reduce((a, l) => a + f(l.delta), 0);
 
@@ -471,7 +487,11 @@ export function assembleGap(input: AssembleInput): GapReport {
     total,
     settings, smallSettings,
     damage, defence,
-    other: { dpsPct: total.dpsPct - sum(damage, (d) => d.dpsPct), ehpPct: total.ehpPct - sum(defence, (d) => d.ehpPct) },
+    // Only meaningful when the guide is ahead: then it's what the lines don't explain.
+    other: {
+      dpsPct: total.dpsPct > 0 ? total.dpsPct - sum(damage, (d) => d.dpsPct) : 0,
+      ehpPct: total.ehpPct > 0 ? total.ehpPct - sum(defence, (d) => d.ehpPct) : 0,
+    },
     extraPassives: plan.extraPassives,
     notes: [...plan.notes, ...(input.notes ?? [])],
     errors,
@@ -502,7 +522,7 @@ export function closedGaps(prev: Pick<GapReport, "damage" | "defence"> | undefin
   for (const l of [...prev.damage, ...prev.defence]) {
     if (seen.has(l.id) || still.has(l.id)) continue;
     seen.add(l.id);
-    out.push({ id: l.id, title: l.title, dpsPct: l.delta.dpsPct, ehpPct: Math.max(l.delta.ehpPct, l.delta.lifePct), closedAt: now });
+    out.push({ id: l.id, title: l.title, dpsPct: l.delta.dpsPct, ehpPct: l.delta.ehpPct, closedAt: now });
   }
   return out;
 }

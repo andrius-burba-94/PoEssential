@@ -1095,7 +1095,12 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
   await new Promise((res) => setTimeout(res, 400));
   const detailShot = join(shots, "gap-window-detail.png");
   writeFileSync(detailShot, (await gapWindow!.webContents.capturePage()).toPNG());
-  return { ...out, shots: [shot, detailShot] };
+  // The Defence tab, with its first line pinned (a click keeps it in the side panel).
+  await gapWindow!.webContents.executeJavaScript('[...document.querySelectorAll(".seg-btn")].find((b) => b.textContent === "Defence")?.click(); setTimeout(() => document.querySelector(".gap-line")?.click(), 100); true', true);
+  await new Promise((res) => setTimeout(res, 600));
+  const defenceShot = join(shots, "gap-window-defence.png");
+  writeFileSync(defenceShot, (await gapWindow!.webContents.capturePage()).toPNG());
+  return { ...out, shots: [shot, detailShot, defenceShot] };
 }
 
 /** Self-test of the Passive tree against real PoB: returns what happened, writes screenshots. */

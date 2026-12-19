@@ -74,6 +74,27 @@ test("a jewel in a socket the character hasn't taken goes with that socket's pas
   assert.deepEqual(plan.lines[0]!.whatIf.item, { slot: "Jewel 26725", raw: jewel });
 });
 
+test("passive groups: each missing passive counts once, in the shortest group that takes it", () => {
+  const c = snap({ nodes: [{ id: 1 }] });
+  const g = snap({ nodes: [1, 2, 3, 4, 5, 6].map((id) => ({ id })) });
+  const plan = planGap(c, g, {
+    ...noNodes,
+    groups: [
+      { head: 3, name: "Near", type: "N", nodes: [3, 2], reached: true },
+      { head: 5, name: "Far", type: "N", nodes: [5, 4, 3, 2], reached: true },
+      { head: 2, name: "On the way", type: "N", nodes: [2], reached: true },
+    ],
+    rest: [2, 6],
+  });
+  assert.deepEqual(plan.lines.map((l) => [l.title, l.whatIf.nodes?.ids]), [
+    ["Near + 1 on the way", [3, 2]],
+    ["Far + 1 on the way", [5, 4]],
+    ["1 other small passive", [6]],
+  ]);
+  assert.ok(plan.lines[0]!.notes.some((n) => n === "On the way: On the way."));
+  assert.ok(plan.lines[1]!.notes.some((n) => n.includes("2 passives counted on another line")));
+});
+
 test("settings: the guide's assumptions, worth over 1%, ranked; same or both-off options skipped", () => {
   const c = snap({ stats: { CombinedDPS: 100, Life: 1000, TotalEHP: 5000 }, config: { useFrenzyCharges: true, enemyIsBoss: "Pinnacle", conditionEnemyChilled: false } });
   const g = snap({

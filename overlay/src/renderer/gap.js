@@ -34,7 +34,7 @@ function signed(n) {
 /** A change, never colour alone: an arrow and a signed number. */
 function change(text, dir) {
   const s = el("span", `d ${dir > 0 ? "up" : dir < 0 ? "down" : ""}`);
-  if (dir) s.append(svg(dir > 0 ? "up" : "below", "tri"));
+  if (dir) s.append(svg(dir > 0 ? "up" : "below", "icon tri"));
   s.append(text);
   return s;
 }
@@ -49,7 +49,7 @@ function ago(iso) {
   return `${Math.round(h / 24)} days ago`;
 }
 
-const metricOf = (line) => (tab === "damage" ? line.delta.dpsPct : Math.max(line.delta.ehpPct, line.delta.lifePct));
+const metricOf = (line) => (tab === "damage" ? line.delta.dpsPct : line.delta.ehpPct);
 
 // ---- Pieces ----
 
@@ -69,15 +69,13 @@ const titleOf = (line) => (line.kind === "gear" && line.slot ? slotName(line.slo
 
 function head(r) {
   const age = r.characterUpdatedAt ? `Character data from ${ago(r.characterUpdatedAt)}` : "";
-  const who = [r.character.level ? `Level ${r.character.level}` : "", r.character.ascendancy ?? r.character.className ?? ""].filter(Boolean).join(" ");
   const refresh = el("button", "btn sm", svg("undo", "icon"), "Run again");
   refresh.type = "button";
   refresh.title = "Read your character and the guide again and redo every comparison";
   refresh.addEventListener("click", () => void run(true));
   return el("section", "gap-head plate",
     el("div", "gap-who",
-      el("p", "gap-pair", el("strong", null, r.character.label), who ? el("span", "muted", ` · ${who}`) : null,
-        el("span", "gap-vs", " against "), el("strong", null, r.guide.label)),
+      el("p", "gap-pair", el("strong", null, r.character.label), el("span", "gap-vs", " against "), el("strong", null, r.guide.label)),
       el("p", "muted small", age, age ? " · " : "", `Report from ${ago(r.createdAt)}`),
     ),
     refresh,
@@ -133,7 +131,7 @@ function lineRow(line, r) {
   const row = el("button", `gap-line${pinned === line.id ? " pinned" : ""}`,
     svg(iconFor(line), "icon kind"),
     el("span", "gl-text", el("span", "gl-title", titleOf(line)), sub ? el("span", "gl-sub", sub) : null),
-    el("span", "gl-num", change(`${pct(m)} ${tab === "damage" ? r.dpsLabel : "EHP"}`, 1), secondary ? el("span", "gl-sec muted", secondary) : null),
+    el("span", "gl-num", change(`${pct(m)} ${tab === "damage" ? r.dpsLabel : "EHP"}`, Math.sign(m)), secondary ? el("span", "gl-sec muted", secondary) : null),
   );
   row.type = "button";
   row.setAttribute("aria-pressed", pinned === line.id ? "true" : "false");
@@ -223,16 +221,24 @@ function lines(r) {
   if (!list.length) body.append(el("p", "muted gap-none", tab === "damage" ? "No gap worth 1% or more of your damage." : "No gap worth 1% or more of your life or EHP."));
   for (const l of list) body.append(lineRow(l, r));
   const other = tab === "damage" ? r.other.dpsPct : r.other.ehpPct;
-  if (list.length && Math.abs(other) >= 1) {
+  if (list.length && other >= 1) {
     body.append(el("div", "gap-other", el("span", null, "Other"), el("span", "muted", pct(other)),
-      infoTip("What Other is", el("p", null, "Changes work together: matching everything gives more (or less) than the lines added up. Other is that difference, plus gaps under 1% each."), { side: "right" })));
+      infoTip("What Other is", el("p", null, "Changes work together: matching everything gives more than the lines added up. Other is that difference, plus gaps under 1% each."), { side: "right" })));
+  } else if (list.length && other <= -1) {
+    body.append(el("p", "gap-other muted", "These overlap: together they're worth less than their sum."));
   }
   queueMicrotask(() => watchScroll(body));
   const current = [...r.damage, ...r.defence].find((l) => l.id === (pinned ?? shown));
   return el("section", "gap-card plate gap-main",
     el("header", "gap-main-head", el("h2", "gap-h", "What to fix first"), tabs),
-    el("div", "gap-split", body, el("aside", "gap-detail", el("div", null, detail(current, r)))),
+    el("div", "gap-split", body, aside(detail(current, r))),
   );
+}
+
+function aside(content) {
+  const a = el("aside", "gap-detail", content);
+  a.id = "gap-detail";
+  return a;
 }
 
 function extras(r) {
