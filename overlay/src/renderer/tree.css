@@ -185,6 +185,11 @@
 .tree-key-btn .sw { width: 9px; height: 9px; margin-right: -3px; }
 .tree-key-btn > span:last-child { margin-left: 4px; }
 .tree-key-tip { width: 290px; }
+/* Shorter trees: the key in two columns, half as tall, so the leveling path keeps its room. */
+.tree-key-tip.wide { width: 560px; max-width: calc(100vw - 32px); }
+.tree-app .tree-key-tip.wide .key { display: block; columns: 2; column-gap: 24px; }
+.tree-app .tree-key-tip.wide .key li { break-inside: avoid; margin-bottom: 5px; }
+.tree-app .tree-key-tip.wide .key .key-sub { margin-top: 0; }
 .tree-key-btn.on { border-color: var(--frame-hi); color: #f6e7c1; }
 .tree-app .key { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
 .tree-app .key li { display: flex; align-items: center; gap: 9px; font-size: 14px; color: var(--note); }

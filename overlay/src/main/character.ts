@@ -283,6 +283,7 @@ export class Character {
 
   /** Earlier versions kept one character; move it into the list and find its PoB file. */
   private migrate(): void {
+    this.fixNoneLabels();
     const s = this.store.get();
     if (!s.character || s.characters?.length) return;
     const id = randomUUID();
@@ -296,6 +297,23 @@ export class Character {
     const migrated: StoredCharacter = { ...s.character, id, ...(match ? { file: match.full, fileMtime: match.mtime } : {}) };
     this.store.update({ characters: [migrated], activeCharacterId: id, character: undefined });
     this.log("character-migrated", { synced: !!match });
+  }
+
+  /** Labels saved before 0.9.12 say "None" for a character with no ascendancy: use the class. */
+  private fixNoneLabels(): void {
+    const list = this.list();
+    if (!list.some((c) => / · None( · |$)/.test(c.sourceLabel))) return;
+    const fixed = list.map((c) => {
+      if (!/ · None( · |$)/.test(c.sourceLabel)) return c;
+      let cls: string | undefined;
+      try {
+        cls = parseBuildXml(c.xml).meta.className;
+      } catch {
+        cls = undefined;
+      }
+      return { ...c, sourceLabel: c.sourceLabel.replace(/ · None( · |$)/, (_m, tail: string) => (cls ? ` · ${cls}${tail}` : tail)) };
+    });
+    this.store.update({ characters: fixed });
   }
 
   /** First start, no character yet: use the most recently saved build in PoB's default folder. */
@@ -690,7 +708,7 @@ export class Character {
       characters: this.list().map((c) => ({
         id: c.id,
         label: c.sourceLabel,
-        source: c.account ? "your account, through Path of Building" : c.file ? basename(c.file) : c.input || "pasted PoB code",
+        source: c.account ? "imported in Path of Building" : c.file ? basename(c.file) : c.input || "pasted PoB code",
         importedAt: c.importedAt,
         synced: !!c.file || !!c.account,
         auto: !!c.auto,

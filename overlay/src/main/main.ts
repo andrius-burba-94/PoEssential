@@ -178,6 +178,8 @@ const MAIN_MIN = { width: 760, height: 560 };
 
 /** The monitor the main window is on (else the one under the mouse): where other windows open. */
 function homeWorkArea(): Rect {
+  const test = testDisplay();
+  if (test) return test.workArea;
   if (settings && !settings.isDestroyed() && !settings.isMinimized()) return screen.getDisplayMatching(settings.getBounds()).workArea;
   const saved = restoreBounds(readWindowPrefs(windowPrefsFile()).main, screen.getAllDisplays().map((d) => d.workArea), MAIN_MIN);
   if (saved) return screen.getDisplayMatching(saved).workArea;
@@ -220,7 +222,7 @@ function openSettings(view?: "start" | "targets", slot?: string): void {
   // Where the player left it (any monitor), else wide enough for guide | gear | character side by
   // side, on the monitor under the mouse, without outgrowing it.
   const saved = restoreBounds(readWindowPrefs(windowPrefsFile()).main, screen.getAllDisplays().map((d) => d.workArea), MAIN_MIN);
-  const bounds = saved ?? centredOn(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea, { width: 1320, height: 880 });
+  const bounds = saved ?? centredOn(testDisplay()?.workArea ?? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea, { width: 1320, height: 880 });
   settings = new BrowserWindow({
     x: bounds.x,
     y: bounds.y,
@@ -291,7 +293,22 @@ const MIN_WIDE_AREA = 700;
 /** Self-tests can pretend the screen is shorter, to see the two-column layout. */
 const AREA_CAP = Number(arg("--panel-max-height")) || undefined;
 /** Self-tests: where the panel opens (default near the top left; `--panel-anchor 200,980` to test low on the screen). */
-const TEST_ANCHOR = ((a) => (a && a.length === 2 && a.every(Number.isFinite) ? { x: a[0]!, y: a[1]! } : { x: 200, y: 120 }))(arg("--panel-anchor")?.split(",").map(Number));
+const PANEL_ANCHOR = ((a) => (a && a.length === 2 && a.every(Number.isFinite) ? { x: a[0]!, y: a[1]! } : { x: 200, y: 120 }))(arg("--panel-anchor")?.split(",").map(Number));
+/**
+ * Self-tests: `--test-display <name or number>` opens every window on that monitor (by the name
+ * Windows shows, e.g. "P2425DE", or 1-based in Electron's order), so a test run stays off the
+ * player's main screen. The panel's anchor is then relative to that monitor.
+ */
+function testDisplay(): Electron.Display | undefined {
+  const want = SELF_TEST ? arg("--test-display") : undefined;
+  if (!want) return undefined;
+  const all = screen.getAllDisplays();
+  return all.find((d) => d.label.toLowerCase().includes(want.toLowerCase())) ?? all[Number(want) - 1];
+}
+const testAnchor = () => {
+  const d = testDisplay();
+  return d ? { x: d.workArea.x + PANEL_ANCHOR.x, y: d.workArea.y + PANEL_ANCHOR.y } : PANEL_ANCHOR;
+};
 
 function showOverlay(payload: OverlayPayload, at?: { x: number; y: number }): void {
   if (!overlay || overlay.isDestroyed()) overlay = createOverlay();
@@ -1085,7 +1102,7 @@ async function selfTest(): Promise<void> {
       });
     });
     const text = readFileSync(file, "utf8");
-    const pobDone = showItemCheck(text, payload, TEST_ANCHOR);
+    const pobDone = showItemCheck(text, payload, testAnchor());
     const resizeAnswered = await answered;
     const tPob = Date.now();
     await pobDone;
@@ -1107,7 +1124,7 @@ async function selfTest(): Promise<void> {
   // A plain message panel too (what a miss looks like).
   hideOverlay("self-test");
   await new Promise((r) => setTimeout(r, 300));
-  showOverlay({ kind: "message", title: "No item copied", message: "Hover an item in game, then press the hotkey.", hotkey: store.get().hotkey }, TEST_ANCHOR);
+  showOverlay({ kind: "message", title: "No item copied", message: "Hover an item in game, then press the hotkey.", hotkey: store.get().hotkey }, testAnchor());
   await new Promise((r) => setTimeout(r, 700));
   const mOut = join(shots, "overlay-message.png");
   writeFileSync(mOut, (await overlay.webContents.capturePage()).toPNG());
@@ -1124,7 +1141,9 @@ async function selfTest(): Promise<void> {
   const sImg = await settings!.webContents.capturePage();
   const sOut = join(shots, "settings.png");
   writeFileSync(sOut, sImg.toPNG());
-  log.push({ shot: sOut });
+  // Which monitor the windows opened on (--test-display).
+  const onDisplay = (w: BrowserWindow | null) => (w && !w.isDestroyed() ? { bounds: w.getBounds(), display: screen.getDisplayMatching(w.getBounds()).label } : undefined);
+  log.push({ shot: sOut, windows: { settings: onDisplay(settings), overlay: onDisplay(overlay), gap: onDisplay(gapWindow), patch: onDisplay(patchWindow) } });
   // The other views: the slot editor and the start screen.
   for (const view of ["targets", "start"] as const) {
     settings!.webContents.send("settings:view", view);
@@ -1186,7 +1205,7 @@ async function selfTest(): Promise<void> {
   if (argv.includes("--hold")) {
     if (items.length) {
       const lastText = readFileSync(items[items.length - 1]!, "utf8");
-      await showItemCheck(lastText, guide.check(lastText, store.get().hotkey), TEST_ANCHOR);
+      await showItemCheck(lastText, guide.check(lastText, store.get().hotkey), testAnchor());
     }
     return;
   }
@@ -1226,7 +1245,7 @@ async function patchSelfTest(shots: string): Promise<Record<string, unknown>> {
   }
   openPatchWindow();
   await new Promise<void>((res) => patchWindow!.webContents.once("did-finish-load", () => setTimeout(res, 1500)));
-  await patchWindow!.webContents.executeJavaScript('document.querySelector(".gap-line")?.click(); true', true);
+  await patchWindow!.webContents.executeJavaScript('document.querySelector(".rl")?.click(); true', true);
   await new Promise((res) => setTimeout(res, 500));
   const shot = join(shots, "patch-window.png");
   const png = await capturePng(patchWindow!);
@@ -1261,12 +1280,12 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
   const shot = join(shots, "gap-window.png");
   writeFileSync(shot, (await gapWindow!.webContents.capturePage()).toPNG());
   // The side panel for the first line, as hovering shows it.
-  await gapWindow!.webContents.executeJavaScript('document.querySelector(".gap-line")?.dispatchEvent(new MouseEvent("mouseenter")); true', true);
+  await gapWindow!.webContents.executeJavaScript('document.querySelector(".rl")?.dispatchEvent(new MouseEvent("mouseenter")); true', true);
   await new Promise((res) => setTimeout(res, 400));
   const detailShot = join(shots, "gap-window-detail.png");
   writeFileSync(detailShot, (await gapWindow!.webContents.capturePage()).toPNG());
   // The Defence tab, with its first line pinned (a click keeps it in the side panel).
-  await gapWindow!.webContents.executeJavaScript('[...document.querySelectorAll(".seg-btn")].find((b) => b.textContent === "Defence")?.click(); setTimeout(() => document.querySelector(".gap-line")?.click(), 100); true', true);
+  await gapWindow!.webContents.executeJavaScript('[...document.querySelectorAll(".seg-btn")].find((b) => b.textContent === "Defence")?.click(); setTimeout(() => document.querySelector(".rl")?.click(), 100); true', true);
   await new Promise((res) => setTimeout(res, 600));
   const defenceShot = join(shots, "gap-window-defence.png");
   writeFileSync(defenceShot, (await gapWindow!.webContents.capturePage()).toPNG());
@@ -1277,11 +1296,11 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
   out.editable = lines.filter((l) => l.editSlot).map((l) => l.editSlot);
   const shotsOut = [shot, detailShot, defenceShot];
   if (editable) {
-    await gapWindow!.webContents.executeJavaScript(`const b = [...document.querySelectorAll(".gap-line")].find((b) => b.querySelector(".gl-title")?.textContent === ${jsString(editable.title)}); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); true`, true);
+    await gapWindow!.webContents.executeJavaScript(`const b = [...document.querySelectorAll(".rl")].find((b) => b.dataset.id === ${jsString(editable.id)}); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); true`, true);
     await new Promise((res) => setTimeout(res, 400));
     const pinnedShot = join(shots, "gap-window-actions.png");
     writeFileSync(pinnedShot, (await gapWindow!.webContents.capturePage()).toPNG());
-    await gapWindow!.webContents.executeJavaScript('[...document.querySelectorAll(".gd-actions .btn")].find((b) => b.textContent.includes("Edit slot rule"))?.click(); true', true);
+    await gapWindow!.webContents.executeJavaScript('[...document.querySelectorAll(".rd-actions .btn")].find((b) => b.textContent.includes("Edit slot rule"))?.click(); true', true);
     await new Promise((res) => setTimeout(res, 4000));
     out.targetsShown = await settings?.webContents.executeJavaScript('!document.getElementById("view-targets").hidden', true);
     out.editSlotOpened = await settings?.webContents.executeJavaScript('document.querySelector(".tg-slot[aria-pressed=\\"true\\"]")?.dataset.slot ?? null', true);
@@ -1290,12 +1309,12 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
     if (settings) writeFileSync(targetsShot, (await settings.webContents.capturePage()).toPNG());
     shotsOut.push(pinnedShot, targetsShot);
     // Trade search: asks for the league the first time, then makes the link.
-    await gapWindow!.webContents.executeJavaScript('[...document.querySelectorAll(".gd-actions .btn")].find((b) => b.textContent.includes("Trade search"))?.click(); true', true);
+    await gapWindow!.webContents.executeJavaScript('[...document.querySelectorAll(".rd-actions .btn")].find((b) => b.textContent.includes("Trade search"))?.click(); true', true);
     await new Promise((res) => setTimeout(res, 600));
     const leagueShot = join(shots, "gap-trade-league.png");
     writeFileSync(leagueShot, (await gapWindow!.webContents.capturePage()).toPNG());
-    out.leagueAsked = await gapWindow!.webContents.executeJavaScript('!!document.querySelector(".gd-league input")', true);
-    await gapWindow!.webContents.executeJavaScript('(() => { const i = document.querySelector(".gd-league input"); if (!i) return false; i.value = "Standard"; i.form.requestSubmit(); return true; })()', true);
+    out.leagueAsked = await gapWindow!.webContents.executeJavaScript('!!document.querySelector(".rd-league input")', true);
+    await gapWindow!.webContents.executeJavaScript('(() => { const i = document.querySelector(".rd-league input"); if (!i) return false; i.value = "Standard"; i.form.requestSubmit(); return true; })()', true);
     await new Promise((res) => setTimeout(res, 600));
     out.tradeUrl = lastTradeUrl ?? null;
     out.leagueSaved = store.get().tradeLeague ?? null;
@@ -1305,7 +1324,7 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
     out.hunted = hunted.report?.hunted ?? [];
     const raw = editable.guideItem?.raw;
     if (raw) {
-      await showItemCheck(raw, guide.check(raw, store.get().hotkey), TEST_ANCHOR);
+      await showItemCheck(raw, guide.check(raw, store.get().hotkey), testAnchor());
       await new Promise((res) => setTimeout(res, 700));
       out.huntNote = await overlay?.webContents.executeJavaScript('document.querySelector(".line.hunt")?.textContent ?? null', true);
       const huntShot = join(shots, "overlay-hunt.png");
@@ -1640,19 +1659,20 @@ function registerGapIpc(): void {
       }
       return fn(...args);
     });
-  const gapPage: [() => BrowserWindow | null, string] = [() => gapWindow, "gap.html"];
-  handle("gap:status", [gapPage], () => ({ ...gapService!.current(), ready: gapService!.ready() }));
-  handle("gap:run", [gapPage], (force) => gapService!.run(force === true));
+  // The report runs in its own window or in the main window's report dialog: both may call.
+  const gapPage: [() => BrowserWindow | null, string][] = [[() => gapWindow, "gap.html"], [() => settings, "settings.html"]];
+  handle("gap:status", gapPage, () => ({ ...gapService!.current(), ready: gapService!.ready() }));
+  handle("gap:run", gapPage, (force) => gapService!.run(force === true));
   // "Edit slot rule": Settings' Item targets editor, on that slot.
-  handle("gap:edit-slot", [gapPage], (slot) => {
+  handle("gap:edit-slot", gapPage, (slot) => {
     if (typeof slot !== "string" || slot.length > 60) return false;
     openSettings("targets", slot);
     return true;
   });
   // Trade search: the guide's item for that slot on the official trade site, in the player's league
   // (asked once, then remembered per game). The app only opens the site; it never calls the trade API.
-  handle("gap:league", [gapPage], () => store.get().tradeLeague ?? null);
-  handle("gap:trade", [gapPage], (lineId, league) => {
+  handle("gap:league", gapPage, () => store.get().tradeLeague ?? null);
+  handle("gap:trade", gapPage, (lineId, league) => {
     if (league !== undefined && league !== null) {
       const valid = validLeague(league);
       if (!valid) return { ok: false, error: "That doesn't look like a league name." };
@@ -1669,8 +1689,8 @@ function registerGapIpc(): void {
     else void shell.openExternal(url);
     return { ok: true, league: saved };
   });
-  handle("gap:hunt", [gapPage], (id, on) => (typeof id === "string" && id.length < 300 ? gapService!.hunt(id, on !== false) : gapService!.current()));
-  handle("gap:skip", [gapPage], (id, skipped) => (typeof id === "string" && id.length < 300 ? gapService!.skip(id, skipped !== false) : gapService!.current()));
+  handle("gap:hunt", gapPage, (id, on) => (typeof id === "string" && id.length < 300 ? gapService!.hunt(id, on !== false) : gapService!.current()));
+  handle("gap:skip", gapPage, (id, skipped) => (typeof id === "string" && id.length < 300 ? gapService!.skip(id, skipped !== false) : gapService!.current()));
   handle("gap:open-window", [[() => settings, "settings.html"]], () => {
     openGapWindow();
     return true;
@@ -1709,24 +1729,32 @@ function openPatchWindow(): void {
 
 /** The Patch impact window's calls (and the main window's button that opens it); anything else is refused. */
 function registerPatchIpc(): void {
-  const handle = (channel: string, w: () => BrowserWindow | null, page: string, fn: (...args: unknown[]) => unknown) =>
+  const handle = (channel: string, pages: [() => BrowserWindow | null, string][], fn: (...args: unknown[]) => unknown) =>
     ipcMain.handle(channel, (e: IpcMainInvokeEvent, ...args: unknown[]) => {
-      if (!fromPage(e, w(), page)) {
+      if (!pages.some(([w, page]) => fromPage(e, w(), page))) {
         refused(channel);
         throw new Error("Not allowed.");
       }
       return fn(...args);
     });
-  const win = () => patchWindow;
-  handle("patch:status", win, "patch.html", () => ({ ...patchService!.current(), ready: patchService!.ready() }));
-  handle("patch:run", win, "patch.html", (source, force) => (isPatchSource(source) ? patchService!.run(source, force === true) : patchService!.current()));
+  // Its own window, or the main window's report dialog.
+  const pages: [() => BrowserWindow | null, string][] = [[() => patchWindow, "patch.html"], [() => settings, "settings.html"]];
+  const main: [() => BrowserWindow | null, string][] = [[() => settings, "settings.html"]];
+  handle("patch:status", pages, () => ({ ...patchService!.current(), ready: patchService!.ready() }));
+  handle("patch:run", pages, (source, force) => (isPatchSource(source) ? patchService!.run(source, force === true) : patchService!.current()));
+  // Opened in the main window's dialog: Home's summary of the last update has done its job.
+  handle("patch:opened", main, () => {
+    patchNotice?.opened();
+    pushSettingsState();
+    return true;
+  });
   // Only PoB's own release notes on GitHub.
-  handle("patch:notes", win, "patch.html", () => {
+  handle("patch:notes", pages, () => {
     const url = patchService!.current().report?.notesUrl;
     if (url && /^https:\/\/github\.com\/PathOfBuildingCommunity\/PathOfBuilding(-PoE2)?\/releases\/tag\/v[\d.]+$/.test(url)) void shell.openExternal(url);
     return true;
   });
-  handle("patch:open-window", () => settings, "settings.html", () => {
+  handle("patch:open-window", main, () => {
     openPatchWindow();
     return true;
   });
@@ -1881,13 +1909,13 @@ app.whenReady().then(async () => {
     new GapStore(join(paths.gameUserData(), "guide-gap.json")),
     (e, d) => diag.log(e, d),
     (s) => {
-      if (gapWindow && !gapWindow.isDestroyed()) gapWindow.webContents.send("gap:changed", s);
+      for (const w of [gapWindow, settings]) if (w && !w.isDestroyed()) w.webContents.send("gap:changed", s);
     },
     (slot) => guide.slotTarget(slot),
     () => game().id === "poe1",
   );
   patchService = new PatchService(character, (e, d) => diag.log(e, d), (s) => {
-    if (patchWindow && !patchWindow.isDestroyed()) patchWindow.webContents.send("patch:changed", s);
+    for (const w of [patchWindow, settings]) if (w && !w.isDestroyed()) w.webContents.send("patch:changed", s);
   });
   patchNotice = new PatchNotice(noticeFile(paths.gameUserData()), character, patchService, {
     gameInFront: () => poeActive,

@@ -1,10 +1,27 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { editorSlots, type SlotTarget } from "@poe-build-checker/importer";
+import { editorSlots, gemArtPath, itemArtPath, parseItemText, type SlotTarget } from "@poe-build-checker/importer";
 import type { Character, PobTarget } from "../character.js";
 import type { GapSnapshot, PobEngine, WhatIf, WhatIfResult } from "../pob/engine.js";
 import { craftHint, huntFor, huntMatch, tradeQuery, type Hunt, type TradeQuery } from "./actions.js";
 import { assembleGap, closedGaps, planGap, planSettings, planWhatIfs, type ClosedGap, type GapReport } from "./report.js";
+
+/** A line's picture: the guide's item (gear, flasks, jewels), or the skill's gem (its first gem). */
+function artOf(line: GapReport["damage"][number]): string | undefined {
+  try {
+    if (line.guideItem?.raw) {
+      const p = parseItemText(line.guideItem.raw);
+      return itemArtPath({ name: p.name, baseType: p.baseType, rarity: p.rarity });
+    }
+    if ((line.kind === "skill" || line.kind === "newSkill") && line.subtitle) {
+      const first = line.subtitle.split(", ")[0]?.trim();
+      return first ? gemArtPath(first) : undefined;
+    }
+  } catch {
+    /* no picture: the page shows the line's icon */
+  }
+  return undefined;
+}
 
 /**
  * Runs the guide gap report (docs/spec-guide-gap.md) in its own PoB process, like the passive
@@ -272,6 +289,8 @@ export class GuideGapService {
     const mine = new Map(c.items.map((i) => [i.slot, i.raw]));
     this.charItems = mine;
     for (const line of new Set([...report.damage, ...report.defence])) {
+      const art = artOf(line);
+      if (art) line.art = art;
       if (!line.slot || (line.kind !== "gear" && line.kind !== "flask" && line.kind !== "jewel")) continue;
       if (tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem, undefined, this.poe1())) line.trade = true;
       if (line.kind === "jewel") continue;

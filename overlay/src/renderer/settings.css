@@ -76,7 +76,9 @@ body { overflow: hidden; }
 .tab:focus-visible { outline: 2px solid var(--select-line); outline-offset: -6px; }
 
 /* ---- Main area ---- */
-.main { min-height: 0; overflow: auto; padding: var(--gap) var(--gutter); }
+/* The page is one layer under the header: nothing inside it (sticky headings, cards) can rise
+   above the Guide / Your character / game menus, whatever its own z-index. */
+.main { position: relative; z-index: 1; isolation: isolate; min-height: 0; overflow: auto; padding: var(--gap) var(--gutter); }
 .view[hidden] { display: none !important; }
 /* The Passive tree fills the main area instead of scrolling with it. */
 .main.fill { overflow: hidden; display: flex; flex-direction: column; }
@@ -225,7 +227,6 @@ input[type="number"] { width: 84px; }
 .compare-row { gap: 6px; }
 .pob-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .pob-line:not(:has(:not(:empty, [hidden]))) { display: none; }
-.account-line { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
 .more-ways { gap: 4px; margin-left: -6px; }
 .more-ways .btn.ghost { font-size: 14px; }
 
@@ -416,6 +417,12 @@ input[type="number"] { width: 84px; }
 }
 .modal[open] { display: flex; flex-direction: column; animation: modal-in 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
 .modal.small { width: min(480px, calc(100vw - 32px)); }
+/* Guide gap and Patch impact: nearly the whole window, the report scrolling inside. */
+.modal.report-modal { width: min(1320px, calc(100vw - 32px)); height: calc(100vh - 32px); max-height: none; }
+.report-modal .modal-head .report-window { margin-left: auto; font-size: 14px; }
+.report-modal .modal-head .report-window .icon { width: 14px; height: 14px; margin-right: 6px; }
+.report-modal .modal-head .report-window + .btn.square { margin-left: 4px; }
+.report-modal-body { flex: 1; min-height: 0; padding: 14px 16px 18px; }
 .modal::backdrop { background: radial-gradient(ellipse at 50% 40%, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.8)); }
 @keyframes modal-in { from { opacity: 0; transform: translateY(6px) scale(0.99); } to { opacity: 1; transform: none; } }
 .modal-head { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 10px 0 18px; background: linear-gradient(180deg, rgb(201 171 108 / 0.1), rgb(201 171 108 / 0.01)); border-bottom: 1px solid #3a2f20; }
@@ -674,10 +681,19 @@ img.gslot-art { width: 100%; height: 100%; }
 .menu-status { margin: 0; font-size: 15px; color: var(--text); }
 .menu .hint { font-size: 13.5px; }
 .menu .guide-card { padding: 8px 10px; }
-.add-section { padding-top: 12px; border-top: 1px solid #2b251c; }
-.add-row { display: flex; flex-direction: column; gap: 4px; }
-.add-row[hidden] { display: none; }
-.add-k { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--note); }
+.add-section { padding-top: 12px; border-top: 1px solid #2b251c; gap: 12px; }
+/* Ways to add a character: each a small label over one line of the same height, built like the
+   character rows above (dark plate, thin bronze edge), with the same Add button. */
+.add-src { display: flex; flex-direction: column; gap: 5px; }
+.add-src[hidden] { display: none; }
+.add-k { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--dim); }
+.add-line { display: grid; grid-template-columns: minmax(0, 1fr) 76px; gap: 6px; align-items: stretch; }
+.add-line > select { height: 42px; }
+.add-card { display: flex; flex-direction: column; justify-content: center; gap: 1px; min-height: 42px; min-width: 0; padding: 4px 12px; background: rgb(20 17 13 / 0.85); border: 1px solid #2b251c; }
+.add-name { font-size: 15px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add-sub { font-size: 13px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn.add-btn { height: auto; min-height: 42px; padding: 0; }
+.more-ways .icon { width: 13px; height: 13px; margin-right: 6px; }
 
 /* Game picker (app bar): the game, and a dot that says whether it's running. */
 .game-pick { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid #3d3427; background: rgb(0 0 0 / 0.35); color: var(--text); font-family: var(--display); font-weight: 500; font-size: 15px; letter-spacing: 0.04em; cursor: pointer; white-space: nowrap; }
@@ -842,3 +858,4 @@ img.gslot-art { width: 100%; height: 100%; }
   .tab { padding: 0 10px; font-size: 15px; }
   .ctx-slot, .ctx-slot + .ctx-slot { flex-basis: 0; }
 }
+.report-modal-body > [hidden] { display: none !important; }

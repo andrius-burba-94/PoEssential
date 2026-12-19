@@ -56,8 +56,10 @@ function itemFrom(raw: Obj, slot: string): GuideItem | undefined {
   const path = text(raw.base, 300);
   const base = path ? d.baseIds[path] : undefined;
   const rarity = String(raw.rarity ?? "rare").toLowerCase();
-  const name = text(raw.name, 200);
   const mods = isObj(raw.mods) ? raw.mods : {};
+  // Maxroll often names a unique only by the game's id ("unique": "FourUniqueRing1" is Blackheart).
+  const uniqueId = text(raw.unique, 100);
+  const name = text(raw.name, 200) ?? (rarity === "unique" && uniqueId && Object.hasOwn(d.uniqueIds ?? {}, uniqueId) ? d.uniqueIds![uniqueId] : undefined);
   if (rarity === "unique") {
     if (!name) return undefined;
     return { slot, rarity: "UNIQUE", name, ...(base ? { base } : {}), explicits: [] };

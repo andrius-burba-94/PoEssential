@@ -70,12 +70,26 @@ contextBridge.exposeInMainWorld("poeSettings", {
     openWindow: () => ipcRenderer.invoke("tree:open-window"),
     onChanged: (cb) => ipcRenderer.on("tree:changed", (_e, spec) => cb(spec)),
   },
-  // The Guide gap report opens in its own window (see preload-gap.cjs).
+  // The Guide gap report: in the main window's report dialog (the same calls as preload-gap.cjs),
+  // or in its own window.
   gap: {
     openWindow: () => ipcRenderer.invoke("gap:open-window"),
+    status: () => ipcRenderer.invoke("gap:status"),
+    run: (force) => ipcRenderer.invoke("gap:run", force === true),
+    editSlot: (slot) => ipcRenderer.invoke("gap:edit-slot", String(slot)),
+    league: () => ipcRenderer.invoke("gap:league"),
+    trade: (id, league) => ipcRenderer.invoke("gap:trade", String(id), typeof league === "string" ? league : undefined),
+    hunt: (id, on) => ipcRenderer.invoke("gap:hunt", String(id), on !== false),
+    skip: (id, skipped) => ipcRenderer.invoke("gap:skip", String(id), skipped !== false),
+    onChanged: (cb) => ipcRenderer.on("gap:changed", (_e, status) => cb(status)),
   },
-  // The Patch impact report opens in its own window (see preload-patch.cjs).
+  // The Patch impact report: the same, with preload-patch.cjs's calls.
   patch: {
     openWindow: () => ipcRenderer.invoke("patch:open-window"),
+    opened: () => ipcRenderer.invoke("patch:opened"),
+    status: () => ipcRenderer.invoke("patch:status"),
+    run: (source, force) => ipcRenderer.invoke("patch:run", String(source), force === true),
+    openNotes: () => ipcRenderer.invoke("patch:notes"),
+    onChanged: (cb) => ipcRenderer.on("patch:changed", (_e, status) => cb(status)),
   },
 });

@@ -1,5 +1,7 @@
 // Small UI helpers shared by the windows' pages: info tooltips and quiet scrolling panels.
 import { svg } from "./icons.js";
+// Every page that uses these helpers gets the same smooth mouse wheel.
+import "./smooth-scroll.js";
 
 export function el(tag, cls, ...children) {
   const e = document.createElement(tag);
@@ -34,6 +36,13 @@ export function infoTip(label, content, opts = {}) {
  * (tree key). Runs once per page, for tips made by infoTip and by hand.
  */
 const OPEN_TIPS = new Set();
+/** An open tip whose content changes size (e.g. the tree key gains a line) is placed again. */
+const tipSizes = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver((entries) => {
+  for (const e of entries) {
+    const wrap = e.target.parentElement;
+    if (wrap && OPEN_TIPS.has(wrap) && e.target.matches(":popover-open")) placeTipNear(wrap, e.target);
+  }
+});
 function tipOf(wrap) {
   return wrap?.querySelector(":scope > .tip") ?? undefined;
 }
@@ -49,6 +58,7 @@ function showTip(wrap) {
     }
   }
   OPEN_TIPS.add(wrap);
+  tipSizes?.observe(tip);
   placeTipNear(wrap, tip);
 }
 function hideTip(wrap) {
@@ -141,4 +151,38 @@ function update(p) {
   p.classList.toggle("more-below", room - pos > 2);
   // At 125% display scaling content that fits can measure a pixel too tall: no scrollbar for that.
   p.classList.toggle("fits", room <= 1);
+}
+
+/**
+ * An item or gem picture (poess-art path, see itemArt.ts) in a frame, over `fallback` (an icon
+ * node) until it loads; the icon stays if there's no picture. Flasks and some gems come as a
+ * strip of three layers (frame, liquid, symbol) that are stacked here.
+ */
+export function artTile(path, fallback, cls = "art-tile") {
+  const tile = el("span", cls, fallback);
+  if (!path) return tile;
+  const url = `poess-art://item/${path.split("/").map(encodeURIComponent).join("/")}`;
+  const img = el("img", "art-img");
+  img.alt = "";
+  img.decoding = "async";
+  img.draggable = false;
+  img.addEventListener("load", () => {
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const order = path.startsWith("Flasks/") && w * 2 === h * 3 ? [0, 2, 1] : path.startsWith("Gems/") && w === h * 3 ? [2, 1, 0] : null;
+    let shown = img;
+    if (order) {
+      shown = el("span", "art-img art-strip");
+      for (const i of order) {
+        const layer = el("span", "art-layer");
+        layer.style.backgroundImage = `url("${url}")`;
+        layer.style.backgroundPosition = `${i * 50}% 0`;
+        shown.append(layer);
+      }
+    }
+    tile.replaceChildren(shown);
+    tile.classList.add("has-art");
+  });
+  img.addEventListener("error", () => img.remove());
+  img.src = url;
+  return tile;
 }
