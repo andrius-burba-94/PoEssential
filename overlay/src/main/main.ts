@@ -13,11 +13,12 @@ import { answerUpdate, applyInstallerChoices, checkForUpdatesNow, HIDDEN_ARG, in
 import { isUpdateChoice } from "./updatePrefs.js";
 import { isTreeSource, PassiveTreeService, treeArtPaths } from "./passiveTree.js";
 import { GapStore, GuideGapService } from "./gap/service.js";
+import { tradeUrl } from "./gap/actions.js";
 import { runEngineCheck } from "./engineCheck.js";
 import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
 import { GuideState, guideFacts, type OverlayPayload } from "./guide.js";
-import { SettingsStore, validSelection } from "./store.js";
+import { SettingsStore, validLeague, validSelection } from "./store.js";
 import { ART_HOSTS, ART_SCHEME, ART_SOURCES, ItemArt, PASSIVE_ART_HOSTS, PASSIVE_ART_SOURCES } from "./itemArt.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
 import type { PobSection } from "./character.js";
@@ -76,6 +77,8 @@ let treeWindow: BrowserWindow | null = null;
 let treeService: PassiveTreeService | undefined;
 let gapWindow: BrowserWindow | null = null;
 let gapService: GuideGapService | undefined;
+/** Self-test: the last trade link Trade search made (it isn't opened). */
+let lastTradeUrl: string | undefined;
 /** A found update is waiting to be asked about (held back while the game is in front). */
 let updateAskPending = false;
 /** The open update window got an answer (closing it otherwise means "ask me later"). */
@@ -1120,6 +1123,17 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
     const targetsShot = join(shots, "gap-edit-slot.png");
     if (settings) writeFileSync(targetsShot, (await settings.webContents.capturePage()).toPNG());
     shotsOut.push(pinnedShot, targetsShot);
+    // Trade search: asks for the league the first time, then makes the link.
+    await gapWindow!.webContents.executeJavaScript('[...document.querySelectorAll(".gd-actions .btn")].find((b) => b.textContent.includes("Trade search"))?.click(); true', true);
+    await new Promise((res) => setTimeout(res, 600));
+    const leagueShot = join(shots, "gap-trade-league.png");
+    writeFileSync(leagueShot, (await gapWindow!.webContents.capturePage()).toPNG());
+    out.leagueAsked = await gapWindow!.webContents.executeJavaScript('!!document.querySelector(".gd-league input")', true);
+    await gapWindow!.webContents.executeJavaScript('(() => { const i = document.querySelector(".gd-league input"); if (!i) return false; i.value = "Standard"; i.form.requestSubmit(); return true; })()', true);
+    await new Promise((res) => setTimeout(res, 600));
+    out.tradeUrl = lastTradeUrl ?? null;
+    out.leagueSaved = store.get().tradeLeague ?? null;
+    shotsOut.push(leagueShot);
   }
   return { ...out, shots: shotsOut };
 }
@@ -1459,6 +1473,26 @@ function registerGapIpc(): void {
     if (typeof slot !== "string" || slot.length > 60) return false;
     openSettings("targets", slot);
     return true;
+  });
+  // Trade search: the guide's item for that slot on the official trade site, in the player's league
+  // (asked once, then remembered per game). The app only opens the site; it never calls the trade API.
+  handle("gap:league", [gapPage], () => store.get().tradeLeague ?? null);
+  handle("gap:trade", [gapPage], (lineId, league) => {
+    if (league !== undefined && league !== null) {
+      const valid = validLeague(league);
+      if (!valid) return { ok: false, error: "That doesn't look like a league name." };
+      store.update({ tradeLeague: valid });
+    }
+    const saved = store.get().tradeLeague;
+    if (!saved) return { ok: false, needLeague: true };
+    const q = typeof lineId === "string" ? gapService!.tradeQueryFor(lineId) : undefined;
+    if (!q) return { ok: false, error: "Nothing to search for on this line." };
+    const url = tradeUrl(game().id, saved, q);
+    diag.log("gap-trade", { league: saved, length: url.length });
+    // Self-tests record the link instead of opening the player's browser.
+    if (SELF_TEST) lastTradeUrl = url;
+    else void shell.openExternal(url);
+    return { ok: true, league: saved };
   });
   handle("gap:skip", [gapPage], (id, skipped) => (typeof id === "string" && id.length < 300 ? gapService!.skip(id, skipped !== false) : gapService!.current()));
   handle("gap:open-window", [[() => settings, "settings.html"]], () => {

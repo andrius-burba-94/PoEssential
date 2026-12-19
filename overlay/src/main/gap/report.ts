@@ -47,6 +47,8 @@ export interface GapLine {
   craft?: { label: string; name: string; affix: "prefix" | "suffix"; replacesCraft: boolean };
   /** The Item targets editor has this slot: the line can open it. */
   editSlot?: string;
+  /** The trade site can search for the guide's item here (see actions.ts tradeQuery). */
+  trade?: boolean;
 }
 
 export interface GapSetting {

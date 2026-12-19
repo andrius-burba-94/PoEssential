@@ -101,6 +101,8 @@ export interface Settings {
   itemArt?: boolean;
   /** Download the guide's link again now and then, and take its changes. Default on. */
   guideAutoUpdate?: boolean;
+  /** The league the trade site searches in (Guide gap's Trade search), as the site names it. */
+  tradeLeague?: string;
 }
 
 /** A tier or two below the guide's roll is a fine item for most players. */
@@ -286,7 +288,16 @@ export function validateSettings(raw: unknown): Settings {
   if (r.tierSlack === 0 || r.tierSlack === 1 || r.tierSlack === 2) s.tierSlack = r.tierSlack;
   if (r.itemArt === false) s.itemArt = false;
   if (r.guideAutoUpdate === false) s.guideAutoUpdate = false;
+  const league = validLeague(r.tradeLeague);
+  if (league) s.tradeLeague = league;
   return s;
+}
+
+/** A league name as the trade site shows it ("Standard", "Hardcore Mercenaries"…): short, one line, no slashes. */
+export function validLeague(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const s = v.trim().replace(/\s+/g, " ");
+  return s && s.length <= 60 && !/[\/\\?#%<>"\u0000-\u001f]/.test(s) ? s : undefined;
 }
 
 export class SettingsStore {

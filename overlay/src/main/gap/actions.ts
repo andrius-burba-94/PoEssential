@@ -5,6 +5,8 @@ import { checkItem, type SlotTarget } from "@poe-build-checker/importer";
  * item check rather than PoB: the craft hint, and which lines can open the Item targets editor.
  */
 
+export type TradeQuery = { query: Record<string, unknown> };
+
 export interface CraftHint {
   /** The stat as the bench offers it, e.g. "+# to Maximum Frenzy Charges". */
   label: string;
@@ -44,4 +46,52 @@ export function craftHint(itemText: string | undefined, target: SlotTarget | und
     };
   }
   return undefined;
+}
+
+/** "stat_3299347043" -> "explicit.stat_3299347043"; "pseudo.total_life" -> "pseudo.pseudo_total_life". */
+export function tradeStatId(key: string): string | undefined {
+  if (/^stat_\d+$/.test(key)) return `explicit.${key}`;
+  const m = /^pseudo\.([a-z_]+)$/.exec(key);
+  return m ? `pseudo.pseudo_${m[1]}` : undefined;
+}
+
+/**
+ * A trade site search for the guide's item in a slot: a unique by name, else the base the guide
+ * names (when it names one) with the guide's stats the character's item lacks or rolls lower
+ * (must-haves first, at most four), at the guide's minimums. With no item of the character's to
+ * compare, the guide's must-have stats.
+ */
+export function tradeQuery(target: SlotTarget | undefined, guideItem?: { name?: string; base?: string; rarity?: string }, charItemText?: string): TradeQuery | undefined {
+  const status = { option: "online" };
+  const uniqueName = target?.unique ?? (guideItem?.rarity === "UNIQUE" ? guideItem.name : undefined);
+  if (uniqueName) {
+    const type = target?.guideItem?.baseType ?? guideItem?.base;
+    return { query: { status, name: uniqueName, ...(type ? { type } : {}) } };
+  }
+  if (!target) return undefined;
+  let wanted = target.stats.filter((s) => s.priority === "must");
+  if (charItemText) {
+    try {
+      const lacking = new Set(checkItem(charItemText, target).rows.filter((r) => r.status !== "match").map((r) => r.requirement.key));
+      const rank = (s: SlotTarget["stats"][number]) => (s.priority === "must" ? 0 : 1);
+      const missing = target.stats.filter((s) => lacking.has(s.key)).sort((a, b) => rank(a) - rank(b));
+      if (missing.length) wanted = missing.slice(0, 4);
+    } catch {
+      // An item the check can't read: search for the guide's must-haves.
+    }
+  }
+  const filters = wanted
+    .map((s) => ({ id: tradeStatId(s.key), min: s.min }))
+    .filter((f): f is { id: string; min: number | undefined } => !!f.id)
+    .slice(0, 8)
+    .map((f) => ({ id: f.id, ...(f.min !== undefined ? { value: { min: f.min } } : {}) }));
+  const type = target.baseTypes?.length === 1 ? target.baseTypes[0] : undefined;
+  if (!filters.length && !type) return undefined;
+  return { query: { status, ...(type ? { type } : {}), ...(filters.length ? { stats: [{ type: "and", filters }] } : {}) } };
+}
+
+/** The trade site's address for a search (PoE2's site has its own path). */
+export function tradeUrl(game: "poe1" | "poe2", league: string, q: TradeQuery): string {
+  const site = game === "poe2" ? "https://www.pathofexile.com/trade2/search/poe2" : "https://www.pathofexile.com/trade/search";
+  return `${site}/${encodeURIComponent(league)}?q=${encodeURIComponent(JSON.stringify(q))}`;
 }

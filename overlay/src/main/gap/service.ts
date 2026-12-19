@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { editorSlots, type SlotTarget } from "@poe-build-checker/importer";
 import type { Character, PobTarget } from "../character.js";
 import type { GapSnapshot, PobEngine, WhatIf, WhatIfResult } from "../pob/engine.js";
-import { craftHint } from "./actions.js";
+import { craftHint, tradeQuery, type TradeQuery } from "./actions.js";
 import { assembleGap, closedGaps, planGap, planSettings, planWhatIfs, type ClosedGap, type GapReport } from "./report.js";
 
 /**
@@ -95,6 +95,8 @@ export class GuideGapService {
   private running?: Promise<GapStatus>;
   /** The last report per (pair + both builds' hashes + DPS choice): opening the window again is instant. */
   private cache = new Map<string, GapView>();
+  /** The character's items (PoB text by slot) in the report shown, for trade searches. */
+  private charItems = new Map<string, string>();
 
   constructor(
     private readonly character: Character,
@@ -262,12 +264,23 @@ export class GuideGapService {
   private addActions(report: GapReport, c: GapSnapshot): void {
     const editable = new Set(editorSlots());
     const mine = new Map(c.items.map((i) => [i.slot, i.raw]));
+    this.charItems = mine;
     for (const line of new Set([...report.damage, ...report.defence])) {
-      if (!line.slot || (line.kind !== "gear" && line.kind !== "flask")) continue;
+      if (!line.slot || (line.kind !== "gear" && line.kind !== "flask" && line.kind !== "jewel")) continue;
+      if (tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem)) line.trade = true;
+      if (line.kind === "jewel") continue;
       if (editable.has(line.slot)) line.editSlot = line.slot;
       const craft = line.kind === "gear" ? craftHint(mine.get(line.slot), this.slotTarget(line.slot), this.poe1()) : undefined;
       if (craft) line.craft = craft;
     }
+  }
+
+  /** The trade search for a line of the report shown now (the guide's item in that slot). */
+  tradeQueryFor(lineId: string): TradeQuery | undefined {
+    const r = this.status.report;
+    const line = r && [...r.damage, ...r.defence].find((l) => l.id === lineId);
+    if (!line?.slot || !line.trade) return undefined;
+    return tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem, this.charItems.get(line.slot));
   }
 
   /** Hides a line (or shows it again) for this character and guide stage. */

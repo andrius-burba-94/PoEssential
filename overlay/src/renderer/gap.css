@@ -87,7 +87,14 @@
 .gd-note.craft { color: var(--text); }
 .gd-note.craft .icon { color: var(--chrome); }
 .gd-note strong { font-weight: 500; color: #f3dfae; }
-.gd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.gd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.gd-league-btn { height: 28px; font-size: 13px; }
+.gd-league { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line-2); background: var(--panel-2); }
+.gd-league label { display: block; margin-bottom: 6px; color: var(--text); }
+.gd-league p { margin: 6px 0 0; }
+.gd-league-row { display: flex; gap: 8px; }
+.gd-league-row input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; background: #0b0907; border: 1px solid var(--line-2); color: var(--text); font: inherit; }
+.gd-league-row input:focus-visible { outline: none; border-color: var(--select-line); }
 
 /* Folded lists and notes. */
 .gap-fold summary { cursor: pointer; font-family: var(--display); font-weight: 700; font-size: 16px; color: var(--chrome); }

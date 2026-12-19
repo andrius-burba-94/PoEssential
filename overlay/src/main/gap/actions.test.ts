@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SlotTarget } from "@poe-build-checker/importer";
-import { craftHint } from "./actions.js";
+import { craftHint, tradeQuery, tradeStatId, tradeUrl } from "./actions.js";
 
 const target = (stats: SlotTarget["stats"]): SlotTarget => ({ slot: "Ring 1", source: "guide", stats, niceAtLeast: 0 });
 const life = { key: "stat_3299347043", label: "+# to maximum Life", min: 60, priority: "must" as const };
@@ -23,4 +23,28 @@ test("craft hint: none in PoE2, for uniques, or when that affix type is full", (
   const full = ring("+40% to Cold Resistance\n+30% to Lightning Resistance");
   assert.equal(craftHint(full, target([int]), true), undefined);
   assert.equal(craftHint(undefined, target([int]), true), undefined);
+});
+
+test("trade: unique by name, rares by base and must-have stats, the league in the path", () => {
+  const q = tradeQuery({ ...target([life]), unique: "Headhunter", guideItem: { name: "Headhunter", baseType: "Leather Belt", rarity: "UNIQUE" } });
+  assert.deepEqual(q, { query: { status: { option: "online" }, name: "Headhunter", type: "Leather Belt" } });
+  const rare = tradeQuery({ ...target([life, { ...int, priority: "nice" }, { key: "pseudo.total_elemental_resistance", label: "+#% total Elemental Resistance", min: 80, priority: "must" }]), baseTypes: ["Two-Stone Ring"] });
+  assert.deepEqual(rare, {
+    query: {
+      status: { option: "online" }, type: "Two-Stone Ring",
+      stats: [{ type: "and", filters: [{ id: "explicit.stat_3299347043", value: { min: 60 } }, { id: "pseudo.pseudo_total_elemental_resistance", value: { min: 80 } }] }],
+    },
+  });
+  assert.equal(tradeQuery(undefined), undefined);
+  const url = tradeUrl("poe1", "Hardcore Mercenaries", rare!);
+  assert.ok(url.startsWith("https://www.pathofexile.com/trade/search/Hardcore%20Mercenaries?q=%7B"));
+  assert.deepEqual(JSON.parse(decodeURIComponent(url.split("?q=")[1]!)), rare);
+  assert.ok(tradeUrl("poe2", "Standard", rare!).startsWith("https://www.pathofexile.com/trade2/search/poe2/Standard?q="));
+  assert.equal(tradeStatId("text:foo"), undefined);
+});
+
+test("trade: with the character's item, only the stats it lacks or rolls lower", () => {
+  const t = { ...target([life, int]), baseTypes: ["Two-Stone Ring"] };
+  const q = tradeQuery(t, undefined, ring());
+  assert.deepEqual((q!.query.stats as { filters: { id: string }[] }[])[0]!.filters.map((f) => f.id), ["explicit.stat_328541901"]);
 });

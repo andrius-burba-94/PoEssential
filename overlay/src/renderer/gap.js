@@ -194,6 +194,13 @@ function detail(line, r) {
     render();
   });
   const actions = el("div", "gd-actions");
+  if (line.trade) {
+    const trade = el("button", "btn sm", svg("search", "icon"), "Trade search");
+    trade.type = "button";
+    trade.title = "Search the official trade site for the guide's item in this slot (opens your browser)";
+    trade.addEventListener("click", () => void searchTrade(line, box));
+    actions.append(trade);
+  }
   if (line.editSlot) {
     const edit = el("button", "btn sm", svg("edit", "icon"), "Edit slot rule");
     edit.type = "button";
@@ -202,8 +209,51 @@ function detail(line, r) {
     actions.append(edit);
   }
   actions.append(skip);
+  if (line.trade) {
+    const league = el("button", "btn ghost gd-league-btn", "League…");
+    league.type = "button";
+    league.title = "Change the league Trade search uses";
+    league.addEventListener("click", () => {
+      box.querySelector(".gd-league")?.remove();
+      box.append(leagueForm(line, box));
+    });
+    void api.league().then((l) => { if (l) league.textContent = `League: ${l}`; });
+    actions.append(league);
+  }
   box.append(actions);
   return box;
+}
+
+/** Trade search: opens the browser, or first asks for the league (once; remembered per game). */
+async function searchTrade(line, box, league) {
+  const res = await api.trade(line.id, league);
+  box.querySelector(".gd-league")?.remove();
+  if (res.ok) return;
+  if (!res.needLeague && !league) return box.append(el("p", "gd-note bad", svg("warn", "icon"), res.error ?? "Couldn't open the trade site."));
+  box.append(leagueForm(line, box, res.error));
+}
+
+function leagueForm(line, box, error) {
+  const input = el("input");
+  input.type = "text";
+  input.maxLength = 60;
+  input.placeholder = "e.g. Standard";
+  input.setAttribute("aria-label", "League");
+  const go = el("button", "btn sm primary", "Search");
+  go.type = "submit";
+  const form = el("form", "gd-league",
+    el("label", null, "Which league do you trade in?"),
+    el("div", "gd-league-row", input, go),
+    el("p", "muted small", "Its name as the trade site shows it. Asked once; change it with the League button any time."),
+    error ? el("p", "small bad", error) : null,
+  );
+  void api.league().then((l) => { if (l && !input.value) input.value = l; });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void searchTrade(line, box, input.value);
+  });
+  queueMicrotask(() => input.focus());
+  return form;
 }
 
 function showDetail(line) {
