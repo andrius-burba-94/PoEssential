@@ -50,6 +50,32 @@ describe("guide imports (PoE2)", () => {
     expect(v.skills[0]!.gems.map((g) => g.ref)).toEqual(["Metadata/Items/Gem/SkillGemIceShot", "Metadata/Items/Gems/SupportGemFork"]);
   });
 
+  it("reads a Build Planner stat priority note: markup, headings, base hints, stats without values", () => {
+    const note = "Ascetic Garb (Dex/Int Base)\r\n\r\n<b>{<m>{Stat Priority}}\r\n-------------------\r\n<s>{1. # to Evasion Rating (local)\r\n2. #% to Fire Resistance\r\n3. Instant Recovery (local)}";
+    const runeforged = "<rgb(162, 207, 251)>{<b>{<m>{Runeforged Feathered Sandals (Int Base)}}}\r\n<s>{1. #% increased Movement Speed}";
+    const f = parseBuildFile(
+      JSON.stringify({ name: "Campaign - Test", ascendancy: "Ranger1", inventory_slots: [{ inventory_id: "BodyArmour1", additional_text: note }, { inventory_id: "Boots1", additional_text: runeforged }] }),
+      "c.build",
+    );
+    expect(f.variant.items[0]).toMatchObject({ base: "Ascetic Garb", explicits: ["# to Evasion Rating", "#% to Fire Resistance", "Instant Recovery"] });
+    expect(f.variant.items[1]).toMatchObject({ base: "Runeforged Feathered Sandals", explicits: ["#% increased Movement Speed"] });
+    // Path of Building stops loading a build at a "#" it has no number for: "any value" is 1.
+    const xml = guideToPobXml(guideFromBuildFiles([f]));
+    expect(xml).not.toContain("#");
+    expect(xml).toContain("+1 to Evasion Rating\n+1% to Fire Resistance\nInstant Recovery");
+    expect(xml).toContain("1% increased Movement Speed");
+  });
+
+  it("repairs Build Planner items imported before 0.9.4", () => {
+    const old = guideToPobXml(guideFromBuildFiles([parseBuildFile(buildFile("Endgame"), "g.build")])).replace(
+      /<Item id="2">[\s\S]*?<\/Item>/,
+      `<Item id="2">\nRarity: RARE\n&lt;b&gt;{Ancestral Tiara (Int Base)}\n&lt;b&gt;{Ancestral Tiara (Int Base)}\nItem Level: 82\nImplicits: 0\n&lt;b&gt;{&lt;m&gt;{Stat Priority}}\n-------------------\n&lt;s&gt;{1. # to maximum Life\n#% to Fire Resistance}\n</Item>`,
+    );
+    const xml = repairGuideXml(old);
+    expect(xml).toContain(`<Item id="2">\nRarity: RARE\nAncestral Tiara\nAncestral Tiara\nItem Level: 82\nImplicits: 0\n+1 to maximum Life\n+1% to Fire Resistance\n</Item>`);
+    expect(repairGuideXml(xml)).toBe(xml);
+  });
+
   it("refuses files that aren't Build Planner files", () => {
     expect(() => parseBuildFile("not json", "x.build")).toThrowError(/isn't a Build Planner file/);
     expect(() => parseBuildFile('{"hello":1}', "x.build")).toThrowError(/no gear, passives or skills/);

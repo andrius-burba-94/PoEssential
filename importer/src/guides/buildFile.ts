@@ -55,6 +55,42 @@ function slotFor(id: string, counters: { flask: number; charm: number }): string
   return undefined;
 }
 
+/** In-game markup off ("<b>{…}", "<rgb(162, 207, 251)>{…}"), nested ones too: until nothing changes. */
+function stripMarkup(line: string): string {
+  let out = line;
+  let before: string;
+  do {
+    before = out;
+    out = out.replace(/<[^<>{}]*>\{|\}/g, "");
+  } while (out !== before);
+  return out;
+}
+
+/**
+ * A slot's note: the base on the first line, then the guide's mods, most important first. Guide
+ * sites write either plain lines or a "Stat Priority" list in the game's markup:
+ *
+ *   Ascetic Garb (Dex/Int Base)
+ *   <b>{<m>{Stat Priority}}
+ *   -------------------
+ *   <s>{1. # to maximum Life
+ *   2. #% to Fire Resistance (local)}
+ *
+ * Bold lines after the base are headings and dashes are rules: both are left out.
+ */
+export function itemNote(text: string): { base: string; explicits: string[] } | undefined {
+  const [base, ...mods] = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .filter((l, i) => i === 0 || !/^<b>\{.*\}$/.test(l))
+    .map((l) => stripMarkup(l).trim())
+    .filter((l) => l && !/^-{3,}$/.test(l));
+  if (!base) return undefined;
+  const explicits = mods.map((l) => l.replace(/^\d+[.)]\s*/, "").replace(/\s*\(local\)$/i, "")).filter(Boolean).slice(0, 12);
+  return { base: base.replace(/\s*\([^()]*\bbase\)$/i, ""), explicits };
+}
+
 export function parseBuildFile(text: string, fileName = "build"): BuildFile {
   if (text.length > MAX_BUILD_FILE_CHARS) throw new BuildImportError("NOT_A_BUILD", `${fileName} is far too large to be a Build Planner file.`);
   let raw: unknown;
@@ -80,12 +116,9 @@ export function parseBuildFile(text: string, fileName = "build"): BuildFile {
       items.push({ slot, rarity: "UNIQUE", name: unique, explicits: [], ...(levelRange ? { levelRange } : {}) });
       continue;
     }
-    const lines = (str(s.additional_text, 4000) ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const base = lines[0];
-    if (!base) continue;
-    // "1. +42 to maximum Life": the guide's mods for this slot, most important first.
-    const explicits = lines.slice(1).map((l) => l.replace(/^\d+[.)]\s*/, "")).filter(Boolean).slice(0, 12);
-    items.push({ slot, rarity: explicits.length ? "RARE" : "NORMAL", base, explicits, ...(levelRange ? { levelRange } : {}) });
+    const note = itemNote(str(s.additional_text, 4000) ?? "");
+    if (!note) continue;
+    items.push({ slot, rarity: note.explicits.length ? "RARE" : "NORMAL", base: note.base, explicits: note.explicits, ...(levelRange ? { levelRange } : {}) });
   }
 
   // Each passive once; weapon_set 1, 2 or 3 marks a weapon-set passive. A passive listed for

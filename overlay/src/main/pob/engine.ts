@@ -204,7 +204,12 @@ export class PobEngine {
       // The managed engine fetches any older passive tree version the build uses first.
       await this.prepareBuild?.(xml);
       let res = await this.request<PobLoad>("bridge.load", [xml], 120_000);
-      if (!res.ok) throw new Error(res.error ?? "The build didn't load.");
+      if (!res.ok) {
+        // PoB can't load another build after one failed (see bridge.load): the next request starts a fresh one.
+        this.log("pob-load-failed", { label, error: res.error });
+        this.stop();
+        throw new Error(res.error ?? "Path of Building couldn't load this build.");
+      }
       // A guide loadout: switch to its tree, items, skills and config (like picking it in PoB).
       if (sets?.length) {
         const after = await this.request<{ ok: boolean; mainSkill?: string; stats?: PobStats }>("bridge.setSets", sets, 60_000);

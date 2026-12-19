@@ -169,14 +169,25 @@ local function fillUniques(xml)
 	end))
 end
 
+-- PoB's error popup text as one plain line: "Modules/ItemTools.lua:262: attempt to ...".
+local function promptError(msg)
+	if type(msg) ~= "string" then return nil end
+	local plain = msg:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")
+	return plain:match("In '%w+': ([^\n]+)") or plain:match("([^\n]*%S[^\n]*)")
+end
+
 --- Loads a build from PoB XML and returns its stats.
+-- A build that fails to load leaves PoB with a half-made build that breaks every later load
+-- (its Shutdown and Init throw), so the engine restarts PoB after one (see PobEngine.loadCharacter).
 function bridge.load(xml)
 	xml = fillUniques(xml)
+	__mainObject__.promptMsg = nil
 	__mainObject__.main:SetMode("BUILD", false, "overlay", xml)
 	runCallback("OnFrame")
+	local err = promptError(__mainObject__.promptMsg)
 	build = __mainObject__.main.modes["BUILD"]
-	if not build or not build.calcsTab or not build.calcsTab.mainOutput then
-		return encode({ ok = false, error = "The build didn't load." })
+	if err or not build or not build.calcsTab or not build.calcsTab.mainOutput then
+		return encode({ ok = false, error = "Path of Building couldn't load this build" .. (err and (": " .. err) or ".") })
 	end
 	ownMainGroup = build.mainSocketGroup
 	local s = build.spec

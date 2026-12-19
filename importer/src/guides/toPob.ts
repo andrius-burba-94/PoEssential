@@ -1,4 +1,5 @@
 import { BuildImportError } from "../errors.js";
+import { itemNote } from "./buildFile.js";
 import { findClass, findGem, gemSlug, guideData, isGemSlug, nameFromSlug } from "./data.js";
 import { WEAPON_SETS, type GuideBuild, type GuideItem, type GuideVariant } from "./model.js";
 
@@ -18,6 +19,12 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 /** Guide text comes from web pages: no control characters, one line, bounded. */
 const line = (s: string, max = 300) => s.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max);
+/**
+ * A mod line for PoB. Guides that list stats without values ("# to maximum Life", a Build Planner
+ * stat priority) mean "any amount": PoB reads "#" as a number it must have and stops loading the
+ * whole build, so it becomes 1 (the item check then asks for the stat at any value).
+ */
+const modLine = (s: string) => line(s).replace(/^#(%?) to /, "+#$1 to ").replace(/#/g, "1");
 
 /** PoB item text for a guide item. */
 export function itemText(item: GuideItem): string {
@@ -35,10 +42,10 @@ export function itemText(item: GuideItem): string {
     lines.push("Implicits: 0");
     return lines.join("\n");
   }
-  const enchants = (item.enchants ?? []).map((e) => `{enchant}${line(e)}`);
+  const enchants = (item.enchants ?? []).map((e) => `{enchant}${modLine(e)}`);
   // Guides usually list explicit mods only: the base's own implicits come from game data.
-  const implicits = (item.implicits ?? d.implicits[base] ?? []).map((m) => line(m));
-  lines.push(`Implicits: ${enchants.length + implicits.length}`, ...enchants, ...implicits, ...item.explicits.map((m) => line(m)));
+  const implicits = (item.implicits ?? d.implicits[base] ?? []).map((m) => modLine(m));
+  lines.push(`Implicits: ${enchants.length + implicits.length}`, ...enchants, ...implicits, ...item.explicits.map((m) => modLine(m)));
   return lines.join("\n");
 }
 
@@ -199,9 +206,22 @@ export function repairGuideXml(xml: string): string {
       : `nameSpec="${nameOf(nameSpec)}"`;
     return `<Gem ${attrs.replace(`nameSpec="${nameSpec}"`, named)}/>`;
   });
-  return gems.replace(/<Skill ([^<>]*)>/g, (whole, attrs: string) => {
+  const skills = gems.replace(/<Skill ([^<>]*)>/g, (whole, attrs: string) => {
     const label = attr(attrs, "label");
     if (!label || !isGemSlug(label)) return whole;
     return `<Skill ${attrs.replace(`label="${label}"`, `label="${findGem(label) ? esc(findGem(label)!.name) : nameOf(label)}"`)}>`;
+  });
+  if (!xml.includes("Imported by PoEssential from Build Planner file")) return skills;
+  // Before 0.9.5 Build Planner notes went into items as written (markup, headings, "(Dex/Int
+  // Base)", stats without values), which stops PoB loading the build: make such items again.
+  return skills.replace(/<Item id="(\d+)">\n([\s\S]*?)\n<\/Item>/g, (whole, id: string, body: string) => {
+    const lines = unesc(body).split("\n");
+    // Rarity, name, [base], Item Level, Implicits: n, the implicits, then the note's mods.
+    const at = lines.findIndex((l) => l.startsWith("Implicits: "));
+    const mods = lines.slice(at + 1 + Number(lines[at]?.slice("Implicits: ".length)));
+    if (at < 2 || !lines.slice(1).some((l) => /[<>{}#]/.test(l))) return whole;
+    const note = itemNote([lines[at - 2]!, ...mods].join("\n"));
+    if (!note) return whole;
+    return `<Item id="${id}">\n${esc(itemText({ slot: "", rarity: note.explicits.length ? "RARE" : "NORMAL", base: note.base, explicits: note.explicits }))}\n</Item>`;
   });
 }

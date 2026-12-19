@@ -253,6 +253,7 @@ input:disabled, select:disabled { opacity: 0.5; cursor: default; }
 /* ---- Panels that scroll on their own: quiet bronze bar, smooth, never drags the page along. ---
    ui.js watchScroll sets .more-below / .more-above so a soft fade shows where more content waits. */
 .scroll-panel { overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: #5a4a30 transparent; scrollbar-gutter: stable; }
+.scroll-panel.fits { overflow: hidden; }
 .scroll-panel::-webkit-scrollbar { width: 8px; height: 8px; }
 .scroll-panel::-webkit-scrollbar-thumb { background: #5a4a30; border: 2px solid transparent; border-radius: 4px; background-clip: padding-box; }
 .scroll-panel::-webkit-scrollbar-thumb:hover { background: var(--frame-hi); background-clip: padding-box; }
