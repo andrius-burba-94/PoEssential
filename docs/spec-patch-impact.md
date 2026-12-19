@@ -1,6 +1,10 @@
 # Patch impact report: spec
 
-**Status:** design agreed 2026-12-19, not built yet. **Games:** PoE1 and PoE2.
+**Status:** the real report (section 7) is built: old vs new PoB, a line per changed skill, item
+base, list unique, passive and the game's numbers (Data/Misc.lua), passives the new tree dropped,
+and Other with PoB's changed code files. Not built yet: patch-note quotes, the early estimate, the
+accuracy check, the notification, and installing an older version for players who installed after
+an update. **Games:** PoE1 and PoE2.
 
 ## 1. The problem
 

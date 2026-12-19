@@ -10,6 +10,7 @@ import { game } from "./game.js";
 import { paths } from "./paths.js";
 import { findPobInstall, PobEngine, type DpsFocus, type EngineStatus } from "./pob/engine.js";
 import { EngineManager, type ManagedState } from "./pob/engineManager.js";
+import { compareVersions } from "./pob/engineList.js";
 import { betterImpact, impactFor, pickSlot, type Impact } from "./pob/impact.js";
 import { localFolder, type SettingsStore, type StoredCharacter } from "./store.js";
 
@@ -531,6 +532,26 @@ export class Character {
     if (!pob) return undefined;
     const managed = this.source() === "managed";
     return new PobEngine(pob.dir, this.log, onStatus, managed ? (xml) => this.manager.ensureTrees(pob.dir, xml) : undefined);
+  }
+
+  // ---- The patch impact report: PoEssential's own PoB before and after its last update ----
+
+  /**
+   * The engine in use and the newest older one on disk (kept after an update), or why there
+   * aren't two: the report needs PoEssential's own Path of Building.
+   */
+  patchEngines(): { old: { dir: string; version: string }; new: { dir: string; version: string } } | { reason: string } {
+    if (this.source() !== "managed") return { reason: "The patch report needs PoEssential's own Path of Building (Settings › Path of Building)." };
+    const now = this.manager.current();
+    if (!now) return { reason: "Path of Building is being set up." };
+    const older = this.manager.installed().find((e) => compareVersions(e.version, now.version) < 0);
+    if (!older) return { reason: `There's no earlier Path of Building to compare ${now.version} with yet: the report shows up after PoEssential's next Path of Building update.` };
+    return { old: older, new: now };
+  }
+
+  /** A PoB process on one installed engine folder (the patch report's old or new version). */
+  engineAt(dir: string): PobEngine {
+    return new PobEngine(dir, this.log, () => undefined, (xml) => this.manager.ensureTrees(dir, xml));
   }
 
   /** The builds the tree view can show: the guide's (picked loadout) and the active character. */
