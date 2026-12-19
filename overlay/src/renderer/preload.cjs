@@ -40,7 +40,7 @@ contextBridge.exposeInMainWorld("poeSettings", {
   restoreCharacter: () => ipcRenderer.invoke("settings:character-restore"),
   levelFromCharacter: () => ipcRenderer.invoke("settings:level-from-character"),
   onState: (cb) => ipcRenderer.on("settings:state", (_e, state) => cb(state)),
-  onView: (cb) => ipcRenderer.on("settings:view", (_e, view) => cb(view)),
+  onView: (cb) => ipcRenderer.on("settings:view", (_e, view, slot) => cb(view, typeof slot === "string" ? slot : undefined)),
   setupDone: () => ipcRenderer.invoke("setup:done"),
   tourShown: () => ipcRenderer.invoke("tour:shown"),
   setTourHidden: (hidden) => ipcRenderer.invoke("tour:hide", hidden === true),

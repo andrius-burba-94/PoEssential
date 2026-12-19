@@ -86,7 +86,8 @@ let busy = false;
 let lastError: string | undefined;
 let overlayAnchor: { x: number; y: number } | null = null;
 let cursorTimer: NodeJS.Timeout | null = null;
-let pendingView: "start" | "targets" | undefined;
+/** The view Settings opens on: "start", "targets", or "targets/<slot>". */
+let pendingView: string | undefined;
 /** The tour's "Don't show this at start" (game.json), and whether the tour already opened this run. */
 let hideTour = false;
 let tourOpened = false;
@@ -137,15 +138,15 @@ function createOverlay(): BrowserWindow {
 }
 
 /** Opens Settings, optionally on a view ("start" screen or "targets" editor). */
-function openSettings(view?: "start" | "targets"): void {
+function openSettings(view?: "start" | "targets", slot?: string): void {
   if (settings && !settings.isDestroyed()) {
     settings.show();
     settings.focus();
-    if (view) settings.webContents.send("settings:view", view);
+    if (view) settings.webContents.send("settings:view", view, slot);
     scheduleTreeWarmUp();
     return;
   }
-  pendingView = view;
+  pendingView = view && slot ? `${view}/${encodeURIComponent(slot)}` : view;
   // Wide enough for guide | gear | character side by side, without outgrowing the screen.
   const work = screen.getPrimaryDisplay().workAreaSize;
   settings = new BrowserWindow({
@@ -1100,7 +1101,27 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
   await new Promise((res) => setTimeout(res, 600));
   const defenceShot = join(shots, "gap-window-defence.png");
   writeFileSync(defenceShot, (await gapWindow!.webContents.capturePage()).toPNG());
-  return { ...out, shots: [shot, detailShot, defenceShot] };
+  // Line actions: craft hints, and "Edit slot rule" opening Item targets on that slot.
+  const lines = r ? [...new Set([...r.damage, ...r.defence])] : [];
+  out.craftHints = lines.filter((l) => l.craft).map((l) => `${l.slot}: ${l.craft!.label} (${l.craft!.affix})`);
+  const editable = lines.find((l) => l.editSlot && l.editSlot !== "Weapon 1");
+  out.editable = lines.filter((l) => l.editSlot).map((l) => l.editSlot);
+  const shotsOut = [shot, detailShot, defenceShot];
+  if (editable) {
+    await gapWindow!.webContents.executeJavaScript(`const b = [...document.querySelectorAll(".gap-line")].find((b) => b.querySelector(".gl-title")?.textContent === ${JSON.stringify(editable.title)}); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); true`, true);
+    await new Promise((res) => setTimeout(res, 400));
+    const pinnedShot = join(shots, "gap-window-actions.png");
+    writeFileSync(pinnedShot, (await gapWindow!.webContents.capturePage()).toPNG());
+    await gapWindow!.webContents.executeJavaScript('[...document.querySelectorAll(".gd-actions .btn")].find((b) => b.textContent.includes("Edit slot rule"))?.click(); true', true);
+    await new Promise((res) => setTimeout(res, 4000));
+    out.targetsShown = await settings?.webContents.executeJavaScript('!document.getElementById("view-targets").hidden', true);
+    out.editSlotOpened = await settings?.webContents.executeJavaScript('document.querySelector(".tg-slot[aria-pressed=\\"true\\"]")?.dataset.slot ?? null', true);
+    out.editSlotWanted = editable.editSlot;
+    const targetsShot = join(shots, "gap-edit-slot.png");
+    if (settings) writeFileSync(targetsShot, (await settings.webContents.capturePage()).toPNG());
+    shotsOut.push(pinnedShot, targetsShot);
+  }
+  return { ...out, shots: shotsOut };
 }
 
 /** Self-test of the Passive tree against real PoB: returns what happened, writes screenshots. */
@@ -1433,6 +1454,12 @@ function registerGapIpc(): void {
   const gapPage: [() => BrowserWindow | null, string] = [() => gapWindow, "gap.html"];
   handle("gap:status", [gapPage], () => ({ ...gapService!.current(), ready: gapService!.ready() }));
   handle("gap:run", [gapPage], (force) => gapService!.run(force === true));
+  // "Edit slot rule": Settings' Item targets editor, on that slot.
+  handle("gap:edit-slot", [gapPage], (slot) => {
+    if (typeof slot !== "string" || slot.length > 60) return false;
+    openSettings("targets", slot);
+    return true;
+  });
   handle("gap:skip", [gapPage], (id, skipped) => (typeof id === "string" && id.length < 300 ? gapService!.skip(id, skipped !== false) : gapService!.current()));
   handle("gap:open-window", [[() => settings, "settings.html"]], () => {
     openGapWindow();
@@ -1581,9 +1608,16 @@ app.whenReady().then(async () => {
   );
   guide = new GuideState(store);
   treeService = new PassiveTreeService(character, (e, d) => diag.log(e, d));
-  gapService = new GuideGapService(character, new GapStore(join(paths.gameUserData(), "guide-gap.json")), (e, d) => diag.log(e, d), (s) => {
-    if (gapWindow && !gapWindow.isDestroyed()) gapWindow.webContents.send("gap:changed", s);
-  });
+  gapService = new GuideGapService(
+    character,
+    new GapStore(join(paths.gameUserData(), "guide-gap.json")),
+    (e, d) => diag.log(e, d),
+    (s) => {
+      if (gapWindow && !gapWindow.isDestroyed()) gapWindow.webContents.send("gap:changed", s);
+    },
+    (slot) => guide.slotTarget(slot),
+    () => game().id === "poe1",
+  );
   // With no character added (or by choice), Path of Building uses the guide build.
   character.setGuideSource(() => guide.pobTarget());
   character.targetChanged();

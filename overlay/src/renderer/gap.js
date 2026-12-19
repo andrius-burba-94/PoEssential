@@ -178,6 +178,12 @@ function detail(line, r) {
     box.append(el("h4", "gd-h", what), parts);
   }
   for (const n of line.notes) box.append(el("p", "gd-note", svg("info", "icon"), n));
+  if (line.craft) {
+    const c = line.craft;
+    const where = `your ${titleOf(line).toLowerCase()} (open ${c.affix})`;
+    box.append(el("p", "gd-note craft", svg("craft", "icon"),
+      el("span", null, "Crafting bench: add ", el("strong", null, c.name), ` to ${where}.`, c.replacesCraft ? " It replaces your current bench craft." : "")));
+  }
   const skip = el("button", "btn sm", svg("skip", "icon"), "Skip this");
   skip.type = "button";
   skip.title = "Hide this line for this character and guide stage (for example an item you won't chase)";
@@ -187,7 +193,16 @@ function detail(line, r) {
     status = await api.skip(line.id, true);
     render();
   });
-  box.append(el("div", "gd-actions", skip));
+  const actions = el("div", "gd-actions");
+  if (line.editSlot) {
+    const edit = el("button", "btn sm", svg("edit", "icon"), "Edit slot rule");
+    edit.type = "button";
+    edit.title = "Open Item targets on this slot, to change what counts as a good item there";
+    edit.addEventListener("click", () => void api.editSlot(line.editSlot));
+    actions.append(edit);
+  }
+  actions.append(skip);
+  box.append(actions);
   return box;
 }
 
@@ -313,7 +328,7 @@ function render() {
   const r = s.report;
   const settingsCard = settings(r);
   root.replaceChildren(
-    el("div", "gap-top", head(r), totals(r), ...(settingsCard ? [settingsCard] : [])),
+    el("div", `gap-top${settingsCard ? "" : " solo"}`, head(r), totals(r), ...(settingsCard ? [settingsCard] : [])),
     lines(r),
     ...extras(r),
   );

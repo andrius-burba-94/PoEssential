@@ -27,6 +27,7 @@
 
 /* Top: who against what, totals, the guide's settings. */
 .gap-top { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; }
+.gap-top.solo { grid-template-columns: minmax(0, 1fr); }
 .gap-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 10px 16px; }
 .gap-who { min-width: 0; flex: 1; }
 .gap-who p { margin: 0; }
@@ -83,6 +84,9 @@
 .gp-num { display: flex; gap: 8px; flex: none; }
 .gd-note { display: flex; gap: 6px; align-items: flex-start; margin: 10px 0 0; font-size: 13px; color: var(--note); }
 .gd-note .icon { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--info); }
+.gd-note.craft { color: var(--text); }
+.gd-note.craft .icon { color: var(--chrome); }
+.gd-note strong { font-weight: 500; color: #f3dfae; }
 .gd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 
 /* Folded lists and notes. */

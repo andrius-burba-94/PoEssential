@@ -607,6 +607,11 @@ export class GuideState {
     this.targets = this.mode() === "custom" ? { ...(this.store.get().customTargets ?? {}) } : applyEdits(this.guideTargets, this.edits());
   }
 
+  /** What items in a slot are checked against now (the guide's gear with your edits, or your own list). */
+  slotTarget(slot: string): SlotTarget | undefined {
+    return this.targets[slot];
+  }
+
   check(itemText: string, hotkey: string): OverlayPayload {
     const custom = this.mode() === "custom";
     if (!Object.keys(this.targets).length) {

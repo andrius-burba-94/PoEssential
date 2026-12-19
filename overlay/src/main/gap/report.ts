@@ -43,6 +43,10 @@ export interface GapLine {
   /** For line actions: the guide's item, and its mods the character's item lacks. */
   guideItem?: { name?: string; base?: string; rarity?: string; raw: string };
   missingMods?: string[];
+  /** PoE1: a missing guide stat the bench can add to the character's item (see actions.ts). */
+  craft?: { label: string; name: string; affix: "prefix" | "suffix"; replacesCraft: boolean };
+  /** The Item targets editor has this slot: the line can open it. */
+  editSlot?: string;
 }
 
 export interface GapSetting {

@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { SlotTarget } from "@poe-build-checker/importer";
+import { craftHint } from "./actions.js";
+
+const target = (stats: SlotTarget["stats"]): SlotTarget => ({ slot: "Ring 1", source: "guide", stats, niceAtLeast: 0 });
+const life = { key: "stat_3299347043", label: "+# to maximum Life", min: 60, priority: "must" as const };
+const int = { key: "stat_328541901", label: "+# to Intelligence", min: 30, priority: "must" as const };
+
+// PoB's text for a rare ring: one prefix (life), one suffix (fire resistance).
+const ring = (extra = "") => ["Rarity: RARE", "Doom Loop", "Two-Stone Ring", "Item Level: 84", "Implicits: 1", "+12% to Fire and Cold Resistances", "+70 to maximum Life", "+40% to Fire Resistance", extra].filter(Boolean).join("\n");
+
+test("craft hint: a missing stat the bench can add, into an open affix of its kind", () => {
+  const hint = craftHint(ring(), target([life, int]), true);
+  assert.equal(hint?.label, "+# to Intelligence");
+  assert.equal(hint?.affix, "suffix");
+  assert.equal(hint?.replacesCraft, false);
+});
+
+test("craft hint: none in PoE2, for uniques, or when that affix type is full", () => {
+  assert.equal(craftHint(ring(), target([life, int]), false), undefined);
+  assert.equal(craftHint(ring(), { ...target([int]), unique: "Kalandra's Touch" }, true), undefined);
+  const full = ring("+40% to Cold Resistance\n+30% to Lightning Resistance");
+  assert.equal(craftHint(full, target([int]), true), undefined);
+  assert.equal(craftHint(undefined, target([int]), true), undefined);
+});

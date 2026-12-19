@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { editorSlots, type SlotTarget } from "@poe-build-checker/importer";
 import type { Character, PobTarget } from "../character.js";
 import type { GapSnapshot, PobEngine, WhatIf, WhatIfResult } from "../pob/engine.js";
+import { craftHint } from "./actions.js";
 import { assembleGap, closedGaps, planGap, planSettings, planWhatIfs, type ClosedGap, type GapReport } from "./report.js";
 
 /**
@@ -99,6 +101,9 @@ export class GuideGapService {
     private readonly store: GapStore,
     private readonly log: (event: string, detail?: unknown) => void,
     private readonly onStatus: (s: GapStatus) => void,
+    /** The guide's target for a slot (with the player's edits), for craft hints. */
+    private readonly slotTarget: (slot: string) => SlotTarget | undefined = () => undefined,
+    private readonly poe1: () => boolean = () => true,
   ) {}
 
   /** Whether a report can run, and why not. */
@@ -229,6 +234,7 @@ export class GuideGapService {
         character: c, guide: g, labels: { character: t.character.label, guide: t.guide.label },
         plan, settings: settingsPlan.settings, charResults, guideResults,
       });
+      this.addActions(report, c);
       const pair = this.pairKey(t.character, t.guide);
       const now = new Date().toISOString();
       const st = this.store.get(pair);
@@ -250,6 +256,18 @@ export class GuideGapService {
       this.setStatus({ state: "error", error: message });
     }
     return this.status;
+  }
+
+  /** Line actions that come from the item check, not PoB: craft hints, and the slots the Item targets editor has. */
+  private addActions(report: GapReport, c: GapSnapshot): void {
+    const editable = new Set(editorSlots());
+    const mine = new Map(c.items.map((i) => [i.slot, i.raw]));
+    for (const line of new Set([...report.damage, ...report.defence])) {
+      if (!line.slot || (line.kind !== "gear" && line.kind !== "flask")) continue;
+      if (editable.has(line.slot)) line.editSlot = line.slot;
+      const craft = line.kind === "gear" ? craftHint(mine.get(line.slot), this.slotTarget(line.slot), this.poe1()) : undefined;
+      if (craft) line.craft = craft;
+    }
   }
 
   /** Hides a line (or shows it again) for this character and guide stage. */

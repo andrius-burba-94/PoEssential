@@ -1277,9 +1277,10 @@ function render(state) {
   renderStart(state);
   if (firstRender) {
     firstRender = false;
-    const fromHash = location.hash.replace("#", "");
+    // #targets/<slot> opens the Item targets editor on that slot (Guide gap's "Edit slot rule").
+    const [fromHash, hashSlot] = location.hash.replace("#", "").split("/");
     const nothingSetUp = !state.guide && !state.character?.active && !state.targets.customCount;
-    if (VIEWS[fromHash]) showView(fromHash);
+    if (VIEWS[fromHash]) showView(fromHash, hashSlot ? decodeURIComponent(hashSlot) : undefined);
     else if (!state.setupDone && nothingSetUp) showView("start");
     // Once per start (or #tour, for the design preview): the tour opens over the window.
     tourHidden = !!state.tour?.hidden;

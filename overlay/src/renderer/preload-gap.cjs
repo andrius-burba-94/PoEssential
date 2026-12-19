@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("poeGap", {
   status: () => ipcRenderer.invoke("gap:status"),
   run: (force) => ipcRenderer.invoke("gap:run", force === true),
+  editSlot: (slot) => ipcRenderer.invoke("gap:edit-slot", String(slot)),
   skip: (id, skipped) => ipcRenderer.invoke("gap:skip", String(id), skipped !== false),
   onChanged: (cb) => ipcRenderer.on("gap:changed", (_e, status) => cb(status)),
 });
