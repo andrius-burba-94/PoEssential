@@ -1715,7 +1715,11 @@ export function mountTree(root, api, { standalone = false } = {}) {
     for (const p of panes) p.wrap.remove();
     panes = [];
     message.className = `tree-message ${kind}`;
-    message.textContent = text;
+    // "Path of Building couldn't load this build: Modules/ItemTools.lua:262: …": the reason
+    // goes on a smaller line of its own.
+    const cut = kind === "bad" ? text.indexOf(": ") : -1;
+    if (cut > 0) message.replaceChildren(el("span", "", `${text.slice(0, cut)}.`), el("span", "tree-message-detail", text.slice(cut + 2)));
+    else message.textContent = text;
     message.hidden = false;
     hud.hidden = true;
     pathCard.hidden = true;

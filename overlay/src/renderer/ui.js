@@ -35,7 +35,7 @@ export function watchScroll(panel) {
   panel.dataset.watched = "1";
   panel.addEventListener("scroll", () => update(panel), { passive: true });
   new ResizeObserver(() => update(panel)).observe(panel);
-  new MutationObserver(() => update(panel)).observe(panel, { childList: true, subtree: true });
+  new MutationObserver(() => update(panel)).observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
   update(panel);
 }
 function update(p) {
@@ -44,4 +44,6 @@ function update(p) {
   const room = side ? p.scrollWidth - p.clientWidth : p.scrollHeight - p.clientHeight;
   p.classList.toggle("more-above", pos > 2);
   p.classList.toggle("more-below", room - pos > 2);
+  // At 125% display scaling content that fits can measure a pixel too tall: no scrollbar for that.
+  p.classList.toggle("fits", room <= 1);
 }

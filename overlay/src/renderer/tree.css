@@ -48,7 +48,8 @@
 .tree-app .sw.sm { width: 9px; height: 9px; margin-right: 6px; }
 
 /* ---- The stage: the tree fills it ---------------------------------------------------------- */
-.tree-stage { --hud-w: 290px; position: relative; height: 100%; overflow: hidden; background: radial-gradient(ellipse 60% 55% at 50% 50%, rgb(60 46 28 / 0.28), transparent 75%), #0a0907; border: 1px solid #4b3e2a; box-shadow: 0 0 0 1px #000, inset 0 0 24px rgb(0 0 0 / 0.55); }
+/* isolation: the stage's own layers (toolbar, numbers, corner) stay under the page's menus. */
+.tree-stage { --hud-w: 290px; position: relative; isolation: isolate; height: 100%; overflow: hidden; background: radial-gradient(ellipse 60% 55% at 50% 50%, rgb(60 46 28 / 0.28), transparent 75%), #0a0907; border: 1px solid #4b3e2a; box-shadow: 0 0 0 1px #000, inset 0 0 24px rgb(0 0 0 / 0.55); }
 .tree-panes { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .tree-panes.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .tree-pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
@@ -65,6 +66,7 @@
 .tree-pane-tag .btn.ghost { height: 26px; font-size: 13.5px; }
 .tree-message { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; align-content: center; padding: 0 12%; text-align: center; font-family: var(--display); font-size: 18px; color: var(--note); }
 .tree-message.bad { color: var(--bad); }
+.tree-message-detail { margin-top: 8px; font-family: var(--body); font-size: 14px; color: var(--dim); overflow-wrap: anywhere; }
 .tree-message.loading::after { content: ""; display: block; width: 26px; height: 26px; margin: 14px auto 0; border: 2px solid #3a3023; border-top-color: var(--chrome); border-radius: 50%; animation: tree-spin 0.9s linear infinite; }
 @keyframes tree-spin { to { transform: rotate(360deg); } }
 

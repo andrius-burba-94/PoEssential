@@ -55,6 +55,53 @@ function slotFor(id: string, counters: { flask: number; charm: number }): string
   return undefined;
 }
 
+/** In-game text markup: `<b>{…}`, `<rgb(162, 207, 251)>{…}`, nested, possibly over several lines. */
+export function stripMarkup(text: string): string {
+  let out = text;
+  for (let i = 0; i < 10; i++) {
+    const next = out.replace(/<[^<>{}\n]{1,40}>\{([^{}]*)\}/g, "$1");
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+/** "Ascetic Garb (Dex/Int Base)": guide sites add which attributes the base is for. */
+const ATTRIBUTE_HINT = /\s*\((?:str|dex|int)(?:\s*\/\s*(?:str|dex|int))*\s+base\)\s*$/i;
+
+/**
+ * A slot's note: the base on the first line, then the guide's mods, most important first. Guide
+ * sites write either plain lines or a "Stat Priority" list in the game's markup:
+ *
+ *   Ascetic Garb (Dex/Int Base)
+ *   <b>{<m>{Stat Priority}}
+ *   -------------------
+ *   <s>{1. # to maximum Life
+ *   2. #% to Fire Resistance (local)}
+ *
+ * When some lines are numbered, only those are mods (the others are headings). A line that is
+ * all bold ("<b>{…}") is a heading too.
+ */
+export function itemNote(text: string, opts: { numberedOnly?: boolean } = {}): { base: string; explicits: string[] } | undefined {
+  // Bold lines after the base are headings ("<b>{<m>{Stat Priority}}").
+  const raw = text.split(/\r?\n/);
+  const first = raw.findIndex((l) => l.trim());
+  const lines = stripMarkup(raw.filter((l, i) => i <= first || !/^\s*<b>\{.*\}\s*$/.test(l)).join("\n"))
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !/^[-=_*~]{3,}$/.test(l));
+  const base = lines[0]?.replace(ATTRIBUTE_HINT, "").trim();
+  if (!base) return undefined;
+  const rest = lines.slice(1);
+  const numbered = /^\d+[.)]\s*/;
+  const mods = (opts.numberedOnly ?? true) && rest.some((l) => numbered.test(l)) ? rest.filter((l) => numbered.test(l)) : rest;
+  const explicits = mods
+    .map((l) => l.replace(numbered, "").replace(/\s*\(local\)$/i, "").trim())
+    .filter(Boolean)
+    .slice(0, 12);
+  return { base, explicits };
+}
+
 export function parseBuildFile(text: string, fileName = "build"): BuildFile {
   if (text.length > MAX_BUILD_FILE_CHARS) throw new BuildImportError("NOT_A_BUILD", `${fileName} is far too large to be a Build Planner file.`);
   let raw: unknown;
@@ -80,12 +127,9 @@ export function parseBuildFile(text: string, fileName = "build"): BuildFile {
       items.push({ slot, rarity: "UNIQUE", name: unique, explicits: [], ...(levelRange ? { levelRange } : {}) });
       continue;
     }
-    const lines = (str(s.additional_text, 4000) ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const base = lines[0];
-    if (!base) continue;
-    // "1. +42 to maximum Life": the guide's mods for this slot, most important first.
-    const explicits = lines.slice(1).map((l) => l.replace(/^\d+[.)]\s*/, "")).filter(Boolean).slice(0, 12);
-    items.push({ slot, rarity: explicits.length ? "RARE" : "NORMAL", base, explicits, ...(levelRange ? { levelRange } : {}) });
+    const note = itemNote(str(s.additional_text, 4000) ?? "");
+    if (!note) continue;
+    items.push({ slot, rarity: note.explicits.length ? "RARE" : "NORMAL", base: note.base, explicits: note.explicits, ...(levelRange ? { levelRange } : {}) });
   }
 
   // Each passive once; weapon_set 1, 2 or 3 marks a weapon-set passive. A passive listed for

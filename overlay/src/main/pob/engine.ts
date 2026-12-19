@@ -143,6 +143,8 @@ export class PobEngine {
       child.on("exit", (code) => {
         clearTimeout(bootTimer);
         this.log("pob-exit", { code, stderr: stderr.slice(-500) });
+        // Already let go of (see discard): a new one may be running.
+        if (this.child !== child) return;
         for (const p of this.pending.values()) p.reject(new Error("Path of Building stopped."));
         this.pending.clear();
         this.child = undefined;
@@ -204,7 +206,12 @@ export class PobEngine {
       // The managed engine fetches any older passive tree version the build uses first.
       await this.prepareBuild?.(xml);
       let res = await this.request<PobLoad>("bridge.load", [xml], 120_000);
-      if (!res.ok) throw new Error(res.error ?? "The build didn't load.");
+      if (!res.ok) {
+        // PoB can't load another build after one failed (see bridge.load): start a fresh one next time.
+        this.log("pob-load-failed", { label, error: res.error });
+        this.discard();
+        throw new Error(res.error ?? "Path of Building couldn't load this build.");
+      }
       // A guide loadout: switch to its tree, items, skills and config (like picking it in PoB).
       if (sets?.length) {
         const after = await this.request<{ ok: boolean; mainSkill?: string; stats?: PobStats }>("bridge.setSets", sets, 60_000);
@@ -301,6 +308,22 @@ export interface TreeNode {
   /** Links drawn as arcs (PoE2): other id -> the arc's radius, signed by the side it bends to as seen from this node. */
   c?: Record<string, number>;
   /** Its picture: the icon's art path ("Art/2DArt/SkillIcons/passives/Life"), or a group emblem's pattern. */
+
+  /** Lets go of the running PoB at once (the next request starts a new one) and stops it. */
+  private discard(): void {
+    const child = this.child;
+    if (!child) return;
+    this.child = undefined;
+    this.ready = undefined;
+    this.loadedHash = undefined;
+    this.dps = undefined;
+    for (const p of this.pending.values()) {
+      clearTimeout(p.timer);
+      p.reject(new Error("Path of Building stopped."));
+    }
+    this.pending.clear();
+    child.kill();
+  }
   ic?: string;
   g?: number;
   o?: number;

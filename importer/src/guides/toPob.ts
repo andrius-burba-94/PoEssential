@@ -1,4 +1,5 @@
 import { BuildImportError } from "../errors.js";
+import { itemNote } from "./buildFile.js";
 import { findClass, findGem, gemSlug, guideData, isGemSlug, nameFromSlug } from "./data.js";
 import { WEAPON_SETS, type GuideBuild, type GuideItem, type GuideVariant } from "./model.js";
 
@@ -18,6 +19,13 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 /** Guide text comes from web pages: no control characters, one line, bounded. */
 const line = (s: string, max = 300) => s.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max);
+/**
+ * A mod line for PoB. Guides that list stats without values ("# to maximum Life", a Build Planner
+ * stat priority) mean "any amount": PoB reads "#" as a number it must have and stops loading the
+ * whole build, so it becomes 1 (the item check then asks for the stat at any value).
+ */
+const modLine = (s: string) => fillPlaceholders(line(s));
+const fillPlaceholders = (s: string) => s.replace(/^#(%?) to /, "+#$1 to ").replace(/#/g, "1");
 
 /** PoB item text for a guide item. */
 export function itemText(item: GuideItem): string {
@@ -35,10 +43,10 @@ export function itemText(item: GuideItem): string {
     lines.push("Implicits: 0");
     return lines.join("\n");
   }
-  const enchants = (item.enchants ?? []).map((e) => `{enchant}${line(e)}`);
+  const enchants = (item.enchants ?? []).map((e) => `{enchant}${modLine(e)}`);
   // Guides usually list explicit mods only: the base's own implicits come from game data.
-  const implicits = (item.implicits ?? d.implicits[base] ?? []).map((m) => line(m));
-  lines.push(`Implicits: ${enchants.length + implicits.length}`, ...enchants, ...implicits, ...item.explicits.map((m) => line(m)));
+  const implicits = (item.implicits ?? d.implicits[base] ?? []).map((m) => modLine(m));
+  lines.push(`Implicits: ${enchants.length + implicits.length}`, ...enchants, ...implicits, ...item.explicits.map((m) => modLine(m)));
   return lines.join("\n");
 }
 
@@ -199,9 +207,37 @@ export function repairGuideXml(xml: string): string {
       : `nameSpec="${nameOf(nameSpec)}"`;
     return `<Gem ${attrs.replace(`nameSpec="${nameSpec}"`, named)}/>`;
   });
-  return gems.replace(/<Skill ([^<>]*)>/g, (whole, attrs: string) => {
+  const skills = gems.replace(/<Skill ([^<>]*)>/g, (whole, attrs: string) => {
     const label = attr(attrs, "label");
     if (!label || !isGemSlug(label)) return whole;
     return `<Skill ${attrs.replace(`label="${label}"`, `label="${findGem(label) ? esc(findGem(label)!.name) : nameOf(label)}"`)}>`;
   });
+  return skills.replace(/<Item id="(\d+)">\n([\s\S]*?)\n<\/Item>/g, (whole, id: string, body: string) => {
+    const fixed = repairItemText(unesc(body));
+    return fixed === undefined ? whole : `<Item id="${id}">\n${esc(fixed)}\n</Item>`;
+  });
+}
+
+/**
+ * Before 0.9.4 Build Planner notes went into items as written: the game's markup
+ * ("<b>{<m>{Stat Priority}}"), headings, "(Dex/Int Base)" in the base name and stats without
+ * values ("# to maximum Life"), which stop Path of Building loading the build at all. Such an
+ * item is made again from its note, the way an import does now; one with only "#" in its mods
+ * gets 1 there (see modLine). Anything else: undefined (unchanged).
+ */
+function repairItemText(text: string): string | undefined {
+  const lines = text.split("\n");
+  const at = lines.findIndex((l) => /^Implicits: \d+$/.test(l));
+  if (at < 0 || !/^Rarity: (RARE|NORMAL|MAGIC)$/.test(lines[0] ?? "")) return undefined;
+  const head = lines.slice(1, at).filter((l) => !/^(Item Level|Sockets|Quality|LevelReq):/.test(l));
+  const mods = lines.slice(at + 1);
+  if (head.some((l) => /[<>{}]/.test(l)) || mods.some((l) => /[<>{}]/.test(l))) {
+    const implicitCount = Number(lines[at]!.slice("Implicits: ".length));
+    // Numbers were taken off every line but the first then: keep every line that isn't a heading.
+    const note = itemNote([head.at(-1) ?? "", ...mods.slice(implicitCount)].join("\n"), { numberedOnly: false });
+    if (!note) return undefined;
+    return itemText({ slot: "", rarity: note.explicits.length ? "RARE" : "NORMAL", base: note.base, explicits: note.explicits });
+  }
+  if (!mods.some((l) => l.includes("#"))) return undefined;
+  return [...lines.slice(0, at + 1), ...mods.map(fillPlaceholders)].join("\n");
 }
