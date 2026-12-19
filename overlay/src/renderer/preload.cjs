@@ -73,4 +73,8 @@ contextBridge.exposeInMainWorld("poeSettings", {
   gap: {
     openWindow: () => ipcRenderer.invoke("gap:open-window"),
   },
+  // The Patch impact report opens in its own window (see preload-patch.cjs).
+  patch: {
+    openWindow: () => ipcRenderer.invoke("patch:open-window"),
+  },
 });

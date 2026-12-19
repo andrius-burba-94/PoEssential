@@ -14,6 +14,7 @@ import { isUpdateChoice } from "./updatePrefs.js";
 import { isTreeSource, PassiveTreeService, treeArtPaths } from "./passiveTree.js";
 import { GapStore, GuideGapService } from "./gap/service.js";
 import { tradeUrl } from "./gap/actions.js";
+import { isPatchSource, PatchService } from "./patch/service.js";
 import { runEngineCheck } from "./engineCheck.js";
 import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
@@ -77,6 +78,8 @@ let treeWindow: BrowserWindow | null = null;
 let treeService: PassiveTreeService | undefined;
 let gapWindow: BrowserWindow | null = null;
 let gapService: GuideGapService | undefined;
+let patchWindow: BrowserWindow | null = null;
+let patchService: PatchService | undefined;
 /** Self-test: the last trade link Trade search made (it isn't opened). */
 let lastTradeUrl: string | undefined;
 /** A found update is waiting to be asked about (held back while the game is in front). */
@@ -1065,6 +1068,8 @@ async function selfTest(): Promise<void> {
   if (argv.includes("--tree") && treeService) log.push({ tree: await treeSelfTest(shots) });
   // --gap: the Guide gap report with real PoB (needs --character and --guide), and its window.
   if (argv.includes("--gap") && gapService) log.push({ gap: await gapSelfTest(shots) });
+  // --patch: the Patch impact report with real PoB (needs two installed managed engines, --managed-engine).
+  if (argv.includes("--patch") && patchService) log.push({ patch: await patchSelfTest(shots) });
   // The game chooser shown at start.
   void chooseGame(game().id);
   await new Promise((r) => setTimeout(r, 900));
@@ -1085,6 +1090,44 @@ async function selfTest(): Promise<void> {
     return;
   }
   app.exit(0);
+}
+
+/** Self-test of the Patch impact report: each source's outline, and the window. */
+async function patchSelfTest(shots: string): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = { ready: patchService!.ready() };
+  for (const source of ["character", "guide"] as const) {
+    if (!character.treeTargets()[source]) continue;
+    const t0 = Date.now();
+    const s = await patchService!.run(source, true);
+    const r = s.report;
+    out[source] = {
+      state: s.state, error: s.error, ms: Date.now() - t0,
+      ...(r ? {
+        versions: `${r.oldVersion} -> ${r.newVersion}`, dps: r.dpsLabel, total: r.total,
+        lines: r.lines.map((l) => `${l.kind} ${l.name}: ${l.delta.dpsPct.toFixed(2)}% DPS, life ${Math.round(l.delta.life)}, EHP ${l.delta.ehpPct.toFixed(2)}%`),
+        noEffect: r.noEffect.length, other: r.other, codeFiles: r.codeFiles.length, errors: r.errors,
+      } : {}),
+    };
+  }
+  openPatchWindow();
+  await new Promise<void>((res) => patchWindow!.webContents.once("did-finish-load", () => setTimeout(res, 1500)));
+  await patchWindow!.webContents.executeJavaScript('document.querySelector(".gap-line")?.click(); true', true);
+  await new Promise((res) => setTimeout(res, 500));
+  const shot = join(shots, "patch-window.png");
+  // A window that isn't painted yet can't be captured (Chromium's UnknownVizError): show it, try again.
+  let png: Buffer | undefined;
+  for (let i = 0; i < 3 && !png; i++) {
+    try {
+      png = (await patchWindow!.webContents.capturePage()).toPNG();
+    } catch {
+      patchWindow!.show();
+      await new Promise((res) => setTimeout(res, 800));
+    }
+  }
+  if (png) writeFileSync(shot, png);
+  // Closed again, so the later steps' windows can be captured.
+  patchWindow?.close();
+  return { ...out, ...(png ? { shot } : { shotError: "the window couldn't be captured" }) };
 }
 
 /** A JavaScript string literal safe to put in a script: JSON, with characters that could end the script escaped. */
@@ -1531,6 +1574,60 @@ function registerGapIpc(): void {
   });
 }
 
+// ---- Patch impact (see patch/service.ts and docs/spec-patch-impact.md): its own window.
+
+/** Opens the Patch impact report in its own window (one at a time). */
+function openPatchWindow(): void {
+  if (patchWindow && !patchWindow.isDestroyed()) {
+    if (patchWindow.isMinimized()) patchWindow.restore();
+    patchWindow.focus();
+    return;
+  }
+  const work = screen.getPrimaryDisplay().workAreaSize;
+  patchWindow = new BrowserWindow({
+    width: Math.min(1180, work.width - 40),
+    height: Math.min(900, work.height - 40),
+    minWidth: 640,
+    minHeight: 480,
+    title: `${APP_NAME} · ${game().short} · Patch impact`,
+    icon: trayIcon(),
+    backgroundColor: "#0b0a09",
+    autoHideMenuBar: true,
+    ...WINDOW_CHROME,
+    titleBarOverlay: { ...WINDOW_CHROME.titleBarOverlay, height: 48 },
+    show: true,
+    webPreferences: { preload: paths.preloadPatch(), contextIsolation: true, sandbox: true },
+  });
+  patchWindow.setMenu(null);
+  void patchWindow.loadFile(join(RENDERER, "patch.html"));
+  patchWindow.on("closed", () => (patchWindow = null));
+}
+
+/** The Patch impact window's calls (and the main window's button that opens it); anything else is refused. */
+function registerPatchIpc(): void {
+  const handle = (channel: string, w: () => BrowserWindow | null, page: string, fn: (...args: unknown[]) => unknown) =>
+    ipcMain.handle(channel, (e: IpcMainInvokeEvent, ...args: unknown[]) => {
+      if (!fromPage(e, w(), page)) {
+        refused(channel);
+        throw new Error("Not allowed.");
+      }
+      return fn(...args);
+    });
+  const win = () => patchWindow;
+  handle("patch:status", win, "patch.html", () => ({ ...patchService!.current(), ready: patchService!.ready() }));
+  handle("patch:run", win, "patch.html", (source, force) => (isPatchSource(source) ? patchService!.run(source, force === true) : patchService!.current()));
+  // Only PoB's own release notes on GitHub.
+  handle("patch:notes", win, "patch.html", () => {
+    const url = patchService!.current().report?.notesUrl;
+    if (url && /^https:\/\/github\.com\/PathOfBuildingCommunity\/PathOfBuilding(-PoE2)?\/releases\/tag\/v[\d.]+$/.test(url)) void shell.openExternal(url);
+    return true;
+  });
+  handle("patch:open-window", () => settings, "settings.html", () => {
+    openPatchWindow();
+    return true;
+  });
+}
+
 // ---- "Update available" (see appShell.ts): asked in a small window, never over the game.
 
 /** Shows the update question, unless Path of Exile is in front (then it waits until it isn't). */
@@ -1682,6 +1779,9 @@ app.whenReady().then(async () => {
     (slot) => guide.slotTarget(slot),
     () => game().id === "poe1",
   );
+  patchService = new PatchService(character, (e, d) => diag.log(e, d), (s) => {
+    if (patchWindow && !patchWindow.isDestroyed()) patchWindow.webContents.send("patch:changed", s);
+  });
   // With no character added (or by choice), Path of Building uses the guide build.
   character.setGuideSource(() => guide.pobTarget());
   character.targetChanged();
@@ -1696,6 +1796,7 @@ app.whenReady().then(async () => {
   registerIpc();
   registerTreeIpc();
   registerGapIpc();
+  registerPatchIpc();
   if (SELF_TEST) {
     if (argv.includes("--managed-engine")) {
       const t = Date.now();
@@ -1745,4 +1846,5 @@ app.on("will-quit", () => {
   character?.stop();
   treeService?.stop();
   gapService?.stop();
+  patchService?.stop();
 });

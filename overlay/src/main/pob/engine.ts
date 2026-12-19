@@ -298,6 +298,18 @@ export class PobEngine {
     return this.request<GapNodeGroups>("bridge.gapNodeGroups", [JSON.stringify(ids)], 30_000);
   }
 
+  // ---- Patch impact report (see bridge.lua and docs/spec-patch-impact.md) ----
+
+  /** Each older definition put back on its own; the build is unchanged afterwards. */
+  putBack(list: PutBack[]): Promise<PutBackBatch> {
+    return this.request<PutBackBatch>("bridge.putBack", [JSON.stringify(list)], 60_000 + list.length * 5_000);
+  }
+
+  /** Passives' stat lines on the loaded build's tree. */
+  nodeStats(ids: number[]): Promise<{ ok: boolean; nodes: Record<string, { name?: string; sd: string[] }> }> {
+    return this.request("bridge.nodeStats", [JSON.stringify(ids)], 30_000);
+  }
+
   /** Many what-ifs in one round trip; the build is unchanged afterwards. */
   whatIfBatch(list: WhatIf[]): Promise<WhatIfBatch> {
     return this.request<WhatIfBatch>("bridge.whatIfBatch", [JSON.stringify(list)], 60_000 + list.length * 5_000);
@@ -404,6 +416,8 @@ export interface GapItem {
   nodeId?: number;
   weaponSet?: number;
   inactive?: boolean;
+  /** A unique the load filled in from PoB's own list (its text is the list's). */
+  fromList?: boolean;
   name?: string;
   rarity?: string;
   base?: string;
@@ -416,6 +430,8 @@ export interface GapGem {
   nameSpec?: string;
   /** PoB's gem id: names the same gem in every build of one PoB version. */
   gemId?: string;
+  /** The skill it grants, as PoB's data names it ("IceShotPlayer"). */
+  effectId?: string;
   skillId?: string;
   level?: number;
   quality?: number;
@@ -505,7 +521,7 @@ export type GemOp =
 export interface WhatIf {
   id: string;
   item?: { slot: string; raw: string };
-  nodes?: { ids: number[]; sets?: Record<string, number> };
+  nodes?: { ids: number[]; sets?: Record<string, number>; remove?: number[] };
   gems?: GemOp[];
   config?: { replace?: Record<string, unknown>; set?: Record<string, unknown>; unset?: string[] };
 }
@@ -519,6 +535,21 @@ export interface WhatIfResult {
   base?: PobStats;
   /** Gems PoB didn't recognise (left out of the numbers). */
   unknownGems?: string[];
+}
+
+/** One older definition to put back (bridge.putBack). */
+export type PutBack = { id: string } & (
+  | { kind: "skill"; skillId: string; file: string }
+  | { kind: "base"; name: string; key: string; file: string }
+  | { kind: "unique"; name: string; text: string }
+  | { kind: "node"; node: number; sd: string[] }
+  | { kind: "misc"; file: string }
+);
+
+export interface PutBackBatch {
+  ok: boolean;
+  error?: string;
+  results: { id?: string; ok: boolean; error?: string; stats?: PobStats }[];
 }
 
 export interface WhatIfBatch {

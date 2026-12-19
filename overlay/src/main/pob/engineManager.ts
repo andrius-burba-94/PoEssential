@@ -133,13 +133,18 @@ export class EngineManager {
 
   /** The newest installed version that's still approved (same pinned manifest). */
   private newestInstalled(): { dir: string; version: string } | undefined {
+    return this.installed()[0];
+  }
+
+  /** Approved, verified engines on disk, newest first (the patch report compares the top two). */
+  installed(): { dir: string; version: string }[] {
     const approved = new Map(this.approved().map((e) => [e.pob, e]));
-    let best: { dir: string; version: string } | undefined;
+    const found: { dir: string; version: string }[] = [];
     let names: string[] = [];
     try {
       names = readdirSync(this.o.enginesDir);
     } catch {
-      return undefined;
+      return [];
     }
     for (const name of names) {
       const dir = join(this.o.enginesDir, name);
@@ -151,9 +156,9 @@ export class EngineManager {
       }
       const entry = approved.get(info.pob);
       if (!entry || entry.manifestSha256 !== info.manifestSha256) continue;
-      if (!best || compareVersions(info.pob, best.version) > 0) best = { dir, version: info.pob };
+      found.push({ dir, version: info.pob });
     }
-    return best;
+    return found.sort((a, b) => compareVersions(b.version, a.version));
   }
 
   private async refreshOnlineList(): Promise<void> {

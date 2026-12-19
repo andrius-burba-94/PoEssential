@@ -155,7 +155,12 @@ local function xmlEscape(s)
 	return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
 end
 
+-- Names of the uniques the last load filled in from PoB's list (lower case): their text is the
+-- list's, so a change to the list changes them (the patch impact report needs to know).
+local filledUniques = {}
+
 local function fillUniques(xml)
+	filledUniques = {}
 	if not xml:find('poessentialUnique="1"', 1, true) then return xml end
 	local byTitle = uniqueIndex()
 	if not byTitle then return xml end
@@ -165,6 +170,7 @@ local function fillUniques(xml)
 		local name = xmlUnescape(body):match("Rarity: UNIQUE%s*\n%s*([^\n]-)%s*\n")
 		local it = name and byTitle[name:lower()]
 		if not it then return head .. ">" .. body .. "</Item>" end
+		filledUniques[name:lower()] = true
 		-- Some PoB versions keep the rarity line in the unique list's text, some don't.
 		local raw = it.raw:match("^%s*Rarity:") and it.raw or ("Rarity: UNIQUE\n" .. it.raw)
 		return head .. ">\n" .. xmlEscape(raw) .. "\n</Item>"
@@ -938,6 +944,7 @@ function bridge.gapSnapshot()
 		if it then
 			table.insert(out.items, {
 				slot = name, nodeId = slot.nodeId, weaponSet = slot.weaponSet, inactive = slot.inactive or nil,
+				fromList = (it.rarity == "UNIQUE" and it.title and filledUniques[it.title:lower()]) or nil,
 				name = it.name, rarity = it.rarity, base = it.baseName or (it.base and it.base.name) or nil,
 				raw = itemRaw(it),
 			})
@@ -948,6 +955,7 @@ function bridge.gapSnapshot()
 		for _, gem in ipairs(g.gemList or {}) do
 			table.insert(gems, {
 				name = gem.gemData and gem.gemData.name or gem.nameSpec, nameSpec = gem.nameSpec,
+				effectId = (gem.grantedEffect and gem.grantedEffect.id) or (gem.gemData and gem.gemData.grantedEffectId) or nil,
 				gemId = gem.gemId, skillId = gem.skillId, level = gem.level, quality = gem.quality,
 				qualityId = gem.qualityId, enabled = gem.enabled ~= false, support = isSupport(gem),
 			})
@@ -1175,6 +1183,12 @@ local function runScenario(sc)
 				end
 			end
 			override.addNodes = add
+			local remove = {}
+			for _, raw in ipairs(sc.nodes.remove or {}) do
+				local node = spec.nodes[tonumber(raw)]
+				if node and spec.allocNodes[node.id] then remove[node] = true end
+			end
+			if next(remove) then override.removeNodes = remove end
 			if weaponSetsOn(spec) and type(sc.nodes.sets) == "table" then
 				local sets = sc.nodes.sets
 				restoreSets = tagNodes(add, function(n)
@@ -1210,6 +1224,196 @@ function bridge.whatIfBatch(text)
 		results[i] = r
 	end
 	return encode({ ok = true, results = results })
+end
+
+-- ---- Patch impact report (docs/spec-patch-impact.md): one definition from an older PoB version ----
+
+--- PoB's own processMod (private to Modules/Data.lua): an upvalue of the stat map metatable it installs.
+local function pobProcessMod()
+	local idx = data.skillStatMapMeta and data.skillStatMapMeta.__index
+	for i = 1, 80 do
+		local name, val = debug.getupvalue(idx, i)
+		if not name then break end
+		if name == "processMod" then return val end
+	end
+	error("Path of Building's skill data loader has changed (processMod not found).", 0)
+end
+
+--- The helpers PoB passes to every skill file (Modules/Data.lua; the same in every version).
+local function makeSkillMod(modName, modType, modVal, flags, keywordFlags, ...)
+	return { name = modName, type = modType, value = modVal, flags = flags or 0, keywordFlags = keywordFlags or 0, ... }
+end
+local function makeFlagMod(modName, ...) return makeSkillMod(modName, "FLAG", true, 0, 0, ...) end
+local function makeSkillDataMod(k, v, ...) return makeSkillMod("SkillData", "LIST", { key = k, value = v }, 0, 0, ...) end
+
+--- A data file of another PoB version, run into a scratch table (each file once per call).
+local function oldDataFile(cache, path, fill)
+	if cache[path] == nil then
+		local f = io.open(path, "rb")
+		if not f then error("Can't read " .. path, 0) end
+		local text = f:read("*a")
+		f:close()
+		local chunk, err = loadstring(text, "=" .. path)
+		if not chunk then error(err, 0) end
+		local t = {}
+		fill(chunk(), t)
+		cache[path] = t
+	end
+	return cache[path]
+end
+
+--- PoB's post-processing for one skill definition (Modules/Data.lua's loop, PoE1 and PoE2).
+local function setupSkill(ge, id, processMod)
+	local n, ctx = ge.name:match("^(.-)%s*%(<<support_context_(%a+)>>%)$")
+	if n then ge.name, ge.supportContext = n, ctx end
+	if sanitiseText then ge.name = sanitiseText(ge.name) end
+	ge.id = id
+	ge.modSource = "Skill:" .. id
+	local poe2 = ge.statSets ~= nil
+	local parts = poe2 and tableConcat({ ge }, ge.statSets) or { ge }
+	for _, part in pairs(parts) do
+		for _, list in pairs({ part.baseMods, part.qualityMods, part.levelMods }) do
+			for _, mod in pairs(list) do
+				if mod.name then processMod(ge, mod) else for _, m in ipairs(mod) do processMod(ge, m) end end
+			end
+		end
+	end
+	for _, set in pairs(parts) do
+		set.statMap = set.statMap or {}
+		setmetatable(set.statMap, data.skillStatMapMeta)
+		set.statMap._grantedEffect = ge
+		for name, map in pairs(set.statMap) do
+			if name ~= "_grantedEffect" and type(map) == "table" then
+				for _, mg in ipairs(map) do
+					if mg.name then processMod(ge, mg, name) else for _, m in ipairs(mg) do processMod(ge, m, name) end end
+				end
+			end
+		end
+	end
+	return ge
+end
+
+local function reprocessSkills()
+	for _, g in ipairs(build.skillsTab.socketGroupList or {}) do build.skillsTab:ProcessSocketGroup(g) end
+end
+
+--- The items in the build whose text matches test(item); replaces them with parse(item), returns how
+-- to put them back.
+local function swapItems(test, parse)
+	local items, undo = build.itemsTab.items, {}
+	for _, slot in pairs(build.itemsTab.slots) do
+		local it = items[slot.selItemId]
+		if it and not undo[slot.selItemId] and test(it) then
+			local ok, fresh = parseItem(parse(it))
+			if ok and fresh and fresh.base then
+				fresh.id = it.id
+				undo[slot.selItemId] = it
+				items[slot.selItemId] = fresh
+			end
+		end
+	end
+	return function() for id, it in pairs(undo) do items[id] = it end end, next(undo) ~= nil
+end
+
+--- Puts one older definition back and returns how to undo it:
+--   { kind = "skill", skillId, file }         a skill from that version's data file
+--   { kind = "base", name, key, file }    an item base, and the build's items on it read again
+--   { kind = "unique", name, text }      a unique from PoB's list (only uniques the load filled in)
+--   { kind = "node", node, sd = { lines } }
+--   { kind = "misc", file }             the game's numbers from that version's Data/Misc.lua a passive's stat lines
+local function putBackOne(p, cache)
+	if p.kind == "skill" then
+		local old = oldDataFile(cache, p.file, function(fn, t) fn(t, makeSkillMod, makeFlagMod, makeSkillDataMod) end)
+		local def = old[p.skillId]
+		if not def then error("Not in the older data: " .. tostring(p.skillId), 0) end
+		-- A fresh copy each time: setup changes the table.
+		local ge = setupSkill(copyTable(def), p.skillId, pobProcessMod())
+		local prev = data.skills[p.skillId]
+		data.skills[p.skillId] = ge
+		local gems = {}
+		for _, gem in pairs(data.gems) do
+			if gem.grantedEffect == prev then gems[#gems + 1] = gem; gem.grantedEffect = ge; if gem.grantedEffectList then gem.grantedEffectList[1] = ge end end
+		end
+		if prev then data.gemForSkill[ge] = data.gemForSkill[prev] end
+		reprocessSkills()
+		return function()
+			data.skills[p.skillId] = prev
+			for _, gem in ipairs(gems) do gem.grantedEffect = prev; if gem.grantedEffectList then gem.grantedEffectList[1] = prev end end
+			reprocessSkills()
+		end
+	elseif p.kind == "base" then
+		local old = oldDataFile(cache, p.file, function(fn, t) fn(t) end)
+		local def = old[p.key]
+		if not def then error("Not in the older data: " .. tostring(p.key), 0) end
+		local base = copyTable(def)
+		base.id = p.key
+		base.implicitLines = {}
+		for line in (base.implicit or ""):gmatch("[^\n]+") do table.insert(base.implicitLines, line) end
+		local prevByKey, prevByName = data.itemBases[p.key], data.itemBasesByName and data.itemBasesByName[p.name]
+		data.itemBases[p.key] = base
+		if data.itemBasesByName then data.itemBasesByName[p.name] = { base } end
+		local restoreItems = swapItems(function(it) return it.baseName == p.name or (it.base and it.base.name == p.name) end, function(it) return itemRaw(it) end)
+		return function()
+			restoreItems()
+			data.itemBases[p.key] = prevByKey
+			if data.itemBasesByName then data.itemBasesByName[p.name] = prevByName end
+		end
+	elseif p.kind == "unique" then
+		local want = tostring(p.name):lower()
+		if not filledUniques[want] then return function() end end
+		local text = tostring(p.text or "")
+		local raw = text:match("^%s*Rarity:") and text or ("Rarity: UNIQUE\n" .. text)
+		return (swapItems(function(it) return it.rarity == "UNIQUE" and it.title and it.title:lower() == want end, function() return raw end))
+	elseif p.kind == "misc" then
+		-- The game's numbers in Data/Misc.lua (life per level, monster tables, constants): that file
+		-- returns a table PoB copies into data at load.
+		local old = oldDataFile(cache, p.file, function(t, out) for k, v in pairs(t) do out[k] = v end end)
+		local prev = {}
+		for k, v in pairs(old) do prev[k] = data[k]; data[k] = v end
+		return function() for k in pairs(old) do data[k] = prev[k] end end
+	elseif p.kind == "node" then
+		local tree = build.spec.tree
+		local node = tree.nodes[tonumber(p.node)]
+		if not node then error("No passive " .. tostring(p.node), 0) end
+		local prev = node.sd
+		node.sd = p.sd or {}
+		tree:ProcessStats(node)
+		return function()
+			node.sd = prev
+			tree:ProcessStats(node)
+		end
+	end
+	error("Unknown kind " .. tostring(p.kind), 0)
+end
+
+--- Each older definition put back on its own: a JSON array of { id, ...putBackOne fields }. Returns
+-- the numbers with it ({ id, ok, stats, error? }) in the same order; the build is as before after.
+function bridge.putBack(text)
+	local list = json.decode(tostring(text or "[]"))
+	if type(list) ~= "table" then return encode({ ok = false, error = "Not a list." }) end
+	local cache, results = {}, {}
+	for i, p in ipairs(list) do
+		local undo
+		local ok, err = pcall(function()
+			undo = putBackOne(p, cache)
+			recalc()
+		end)
+		results[i] = ok and { id = p.id, ok = true, stats = pick(build.calcsTab.mainOutput) } or { id = p.id, ok = false, error = tostring(err) }
+		if undo then pcall(undo) end
+		recalc()
+	end
+	return encode({ ok = true, results = results })
+end
+
+--- The stat lines of passives (for comparing two versions' trees): { [id] = { name, sd } }.
+function bridge.nodeStats(text)
+	local ids = json.decode(tostring(text or "[]"))
+	local tree, out = build.spec.tree, {}
+	for _, raw in ipairs(type(ids) == "table" and ids or {}) do
+		local node = tree.nodes[tonumber(raw)]
+		if node then out[tostring(node.id)] = { name = node.dn, sd = node.sd or {} } end
+	end
+	return encode({ ok = true, nodes = out })
 end
 
 return encode({ ok = true, ready = true, version = launch and launch.versionNumber or nil })
