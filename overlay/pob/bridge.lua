@@ -159,7 +159,9 @@ local function fillUniques(xml)
 	if not xml:find('poessentialUnique="1"', 1, true) then return xml end
 	local byTitle = uniqueIndex()
 	if not byTitle then return xml end
-	return (xml:gsub('(<Item id="%d+") poessentialUnique="1">(.-)</Item>', function(head, body)
+	-- Item bodies are XML-escaped (no "<"), so [^<]* stays linear; a lazy (.-) took 75 s on
+	-- 20,000 unclosed tags (security audit 2026-12-19).
+	return (xml:gsub('(<Item id="%d+") poessentialUnique="1">([^<]*)</Item>', function(head, body)
 		local name = xmlUnescape(body):match("Rarity: UNIQUE%s*\n%s*([^\n]-)%s*\n")
 		local it = name and byTitle[name:lower()]
 		if not it then return head .. ">" .. body .. "</Item>" end

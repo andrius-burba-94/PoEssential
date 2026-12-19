@@ -44,7 +44,7 @@ export function itemText(item: GuideItem): string {
   }
   const enchants = (item.enchants ?? []).map((e) => `{enchant}${modLine(e)}`);
   // Guides usually list explicit mods only: the base's own implicits come from game data.
-  const implicits = (item.implicits ?? d.implicits[base] ?? []).map((m) => modLine(m));
+  const implicits = (item.implicits ?? (Object.hasOwn(d.implicits, base) ? d.implicits[base] : undefined) ?? []).map((m) => modLine(m));
   lines.push(`Implicits: ${enchants.length + implicits.length}`, ...enchants, ...implicits, ...item.explicits.map((m) => modLine(m)));
   return lines.join("\n");
 }
@@ -188,8 +188,17 @@ export function guideToPobXml(g: GuideBuild): string {
  * does now; anything else is returned unchanged. Only PoEssential's own guide XML is touched: Path
  * of Building writes a gemId on every gem it knows.
  */
+/** The text of the build's <Notes> element (PoEssential writes one, near the end), or "". */
+function notesOf(xml: string): string {
+  const start = xml.lastIndexOf("<Notes>");
+  const end = start < 0 ? -1 : xml.indexOf("</Notes>", start);
+  return end < 0 ? "" : xml.slice(start + "<Notes>".length, end);
+}
+
 export function repairGuideXml(xml: string): string {
-  if (!xml.startsWith('<?xml') || !xml.includes("<PathOfBuilding2>") || !xml.includes("Imported by PoEssential from")) return xml;
+  // Only PoEssential's own guide XML: its root right after the prolog, the marker in its Notes.
+  const notes = notesOf(xml);
+  if (!/^<\?xml[^>]*\?>\s*<PathOfBuilding2>/.test(xml) || !notes.includes("Imported by PoEssential from")) return xml;
   const attr = (attrs: string, name: string) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs)?.[1];
   // Skill labels kept the page's own names ("Ruzhan's Trap"), which a slug alone can't spell.
   const named = new Map<string, string>();
@@ -211,10 +220,12 @@ export function repairGuideXml(xml: string): string {
     if (!label || !isGemSlug(label)) return whole;
     return `<Skill ${attrs.replace(`label="${label}"`, `label="${findGem(label) ? esc(findGem(label)!.name) : nameOf(label)}"`)}>`;
   });
-  if (!xml.includes("Imported by PoEssential from Build Planner file")) return skills;
+  if (!notes.includes("Imported by PoEssential from Build Planner file")) return skills;
   // Before 0.9.5 Build Planner notes went into items as written (markup, headings, "(Dex/Int
   // Base)", stats without values), which stops PoB loading the build: make such items again.
-  return skills.replace(/<Item id="(\d+)">\n([\s\S]*?)\n<\/Item>/g, (whole, id: string, body: string) => {
+  // Item bodies are XML-escaped, so a body never holds "<": [^<]* keeps this linear (a lazy
+  // [\s\S]*? was quadratic on many unclosed <Item> tags, security audit 2026-12-19).
+  return skills.replace(/<Item id="(\d+)">\n([^<]*)\n<\/Item>/g, (whole, id: string, body: string) => {
     const lines = unesc(body).split("\n");
     // Rarity, name, [base], Item Level, Implicits: n, the implicits, then the note's mods.
     const at = lines.findIndex((l) => l.startsWith("Implicits: "));

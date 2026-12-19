@@ -43,7 +43,7 @@ const LEVELS = [
 /** Our style ids (FILTER_STYLES in src/main/lootFilter.ts); "default" is the repo's top folder. */
 const STYLES = ["default", "aura", "cobalt", "darkmode", "mythic", "nebula", "sunprism", "vaal", "zen"];
 
-const read = (file) => readFileSync(file, "utf8").replace(/^﻿/, "").split(/\r?\n/).join("\n");
+const read = (file) => readFileSync(file, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).join("\n");
 function fbFile(level) {
   const f = readdirSync(fbDir).find((n) => n.endsWith(".filter") && n.includes(`_${level}_`));
   if (!f) throw new Error(`No FilterBlade file for strictness ${level} in ${fbDir}`);

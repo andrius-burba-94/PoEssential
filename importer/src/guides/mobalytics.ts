@@ -160,6 +160,9 @@ function detectAscendancy(variants: GuideVariant[]): string | undefined {
  */
 export type MobalyticsResult = { kind: "code"; code: string; name: string; guide?: GuideBuild } | { kind: "guide"; guide: GuideBuild };
 
+/** The most variants (levelling stages, budgets…) read from one Mobalytics build. */
+const MAX_VARIANTS = 30;
+
 export function mobalyticsFromHtml(html: string, url: string): MobalyticsResult {
   const state = embeddedJson(html, "window.__PRELOADED_STATE__");
   const doc = findKey(state, ["userGeneratedDocumentBySlug", "userGeneratedDocumentBySlugifiedName"], (v) => isObj(v) && isObj(v.data) && isObj((v.data as Obj).data));
@@ -170,7 +173,8 @@ export function mobalyticsFromHtml(html: string, url: string): MobalyticsResult 
   const name = text(data.name, 200) ?? "Mobalytics build";
   const pob = text(data.pobCode, 4 * 1024 * 1024);
 
-  const raw = arr(data.buildVariants.values).filter(isObj);
+  // Guides have a handful; a page with thousands would make each one scan the page (audit 2026-12-19).
+  const raw = arr(data.buildVariants.values).filter(isObj).slice(0, MAX_VARIANTS);
   const variants = raw.map((v, i) => variantFrom(v, text(v.title, 80) ?? text(v.name, 80) ?? (text(v.id, 80) ? tabLabel(html, String(v.id)) : undefined) ?? `Variant ${i + 1}`));
   const usable = variants.filter((v) => v.items.length || v.passives.length || v.skills.length);
   const author = isObj(data.author) ? text(data.author.name, 100) : text(data.author, 100);
