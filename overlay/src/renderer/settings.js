@@ -33,6 +33,7 @@ for (const e of document.querySelectorAll("[data-icon]")) e.append(svg(e.dataset
 const settingsDialog = $("settings-dialog");
 const modalTabs = [...settingsDialog.querySelectorAll(".modal-tab")];
 function showPane(name) {
+  if (name !== "general" && recording) stopRecording();
   for (const t of modalTabs) {
     const on = t.dataset.pane === name;
     t.setAttribute("aria-selected", String(on));
@@ -61,8 +62,13 @@ $("settings-close").addEventListener("click", () => settingsDialog.close());
 settingsDialog.addEventListener("cancel", (e) => {
   if (recording) e.preventDefault();
 });
+// Closing Settings (or leaving General) while a hotkey is being recorded cancels the recording,
+// so it never waits for keys out of sight.
+settingsDialog.addEventListener("close", () => {
+  if (recording) stopRecording();
+});
 // A click on the backdrop (outside the dialog box) closes it.
-for (const d of [settingsDialog, $("sets-dialog")]) {
+for (const d of [settingsDialog, $("sets-dialog"), $("report-dialog")]) {
   d.addEventListener("click", (e) => {
     if (e.target !== d) return;
     const r = d.getBoundingClientRect();
@@ -149,7 +155,7 @@ $("gear-info").replaceWith(
 const numsTipText = el("span", "");
 $("nums-info").replaceWith(infoTip("About the in-game numbers", numsTipText, { side: "right" }));
 $("char-account-tip").replaceWith(
-  infoTip("About adding from your account", "The character Path of Building last imported from your Path of Exile account. PoEssential reads it again with its own, newer Path of Building, so recent skills show up, and keeps it in sync."),
+  infoTip("About your last import", "When you import a character in Path of Building (Import/Export Build), it keeps a copy of what it got from your Path of Exile account. PoEssential reads that copy with its own, newer Path of Building, so recent skills show up, and follows your next imports there."),
 );
 watchScroll($("equip"));
 watchScroll($("skills-list"));
@@ -557,7 +563,8 @@ function renderCharacter(c, g) {
   $("char-account").hidden = !d;
   if (d) {
     const when = new Date(d.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-    $("char-account-text").textContent = [d.name, [d.className, d.level ? `Lv ${d.level}` : ""].filter(Boolean).join(" "), d.league, `downloaded ${when}`].filter(Boolean).join(" · ");
+    $("char-account-name").textContent = [d.name, d.className, d.level ? `Lv ${d.level}` : ""].filter(Boolean).join(" · ");
+    $("char-account-text").textContent = [d.league, `imported ${when}`].filter(Boolean).join(" · ");
   }
   // Skills the active character has that this Path of Building doesn't know (account imports).
   const active = c.characters.find((ch) => ch.id === c.activeId);
@@ -814,8 +821,36 @@ function guideNotice(n, state) {
   if (!n) return;
   toast(n.message, n.status === "updated" && state?.guide?.canUndo ? () => api.undoGuide() : null);
 }
-$("gap-open").addEventListener("click", () => void api.gap.openWindow());
-$("patch-open").addEventListener("click", () => void api.patch.openWindow());
+// ---- Guide gap and Patch impact: in a dialog inside the app, or moved to their own window.
+const reportDialog = $("report-dialog");
+$("report-close").append(svg("remove", "icon"));
+$("report-close").addEventListener("click", () => reportDialog.close());
+/** Each report is mounted once, the first time it opens (gap.js / patch.js load then). */
+const reports = {};
+let reportShown;
+async function openReport(kind) {
+  closeMenus(false);
+  reportShown = kind;
+  $("report-h").textContent = kind === "gap" ? "Guide gap" : "Patch impact";
+  $("report-gap").hidden = kind !== "gap";
+  $("report-patch").hidden = kind !== "patch";
+  if (!reportDialog.open) reportDialog.showModal();
+  if (kind === "patch") void api.patch.opened();
+  if (reports[kind]) return void reports[kind].refresh();
+  if (kind === "gap") {
+    const { mountGap } = await import("./gap.js");
+    reports.gap = mountGap($("report-gap"), api.gap, { onLeave: () => reportDialog.close() });
+  } else {
+    const { mountPatch } = await import("./patch.js");
+    reports.patch = mountPatch($("report-patch"), api.patch);
+  }
+}
+$("gap-open").addEventListener("click", () => void openReport("gap"));
+$("patch-open").addEventListener("click", () => void openReport("patch"));
+$("report-window").addEventListener("click", () => {
+  void (reportShown === "patch" ? api.patch.openWindow() : api.gap.openWindow());
+  reportDialog.close();
+});
 $("guide-refetch").addEventListener("click", async () => {
   $("guide-refetch").disabled = true;
   const state = await api.refetchGuide();

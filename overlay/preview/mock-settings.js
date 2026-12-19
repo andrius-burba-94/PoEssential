@@ -435,6 +435,8 @@
       },
       onGuideCheck: () => {},
       tree: window.makeFakeTreeApi ? window.makeFakeTreeApi() : undefined,
+      gap: window.makeFakeGapApi?.(),
+      patch: window.makeFakePatchApi?.(),
       filterState: async () => filterMock(),
       filterBases: async () => (await loadFilterLogic()).catalogue,
       setFilterOptions: async (patch) => {

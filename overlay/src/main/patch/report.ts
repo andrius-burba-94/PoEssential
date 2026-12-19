@@ -23,6 +23,8 @@ export interface PatchLine {
   /** The build with the old definition put back, and as it is now. */
   before: PobStats;
   after: PobStats;
+  /** Its picture (poess-art path): a skill's gem, an item base's or a unique's art. */
+  art?: string;
 }
 
 export interface PatchReport {

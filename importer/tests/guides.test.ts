@@ -319,6 +319,21 @@ describe("guide imports (PoE2)", () => {
     expect(v.skills[0]!.gems[0]).toEqual({ ref: "Metadata/Items/Gems/SkillGemIceShot", level: 19 });
   });
 
+  it("names a Maxroll unique stored only by its game id (Blackheart)", () => {
+    const planner = {
+      planner: { ascendancy: "Monk2", equipment: { variants: [{ name: "Campaign", items: { Ring2: 1, Gloves: 2 } }] } },
+      items: {
+        "1": { rarity: "unique", unique: "FourUniqueRing1", base: Object.entries(guideData().baseIds).find(([, n]) => n === "Iron Ring")![0] },
+        "2": { rarity: "unique", unique: "FourUniqueGlovesDexInt1" },
+      },
+    };
+    const ctx = { state: { loaderData: { "poe2-planner-by-id": { profile: { name: "Poisonburst", data: JSON.stringify(planner) } } } } };
+    const g = maxrollFromPlannerHtml(`<script>window.__remixContext = ${JSON.stringify(ctx)};</script>`, "https://maxroll.gg/poe2/planner/abc");
+    const items = g.variants[0]!.items;
+    expect(items.find((i) => i.slot === "Ring 2")).toMatchObject({ rarity: "UNIQUE", name: "Blackheart", base: "Iron Ring" });
+    expect(items.find((i) => i.slot === "Gloves")).toMatchObject({ rarity: "UNIQUE", name: "Plaguefinger" });
+  });
+
   it("imports every profile of a 2026 Maxroll planner, named by profile and step", () => {
     const { evasion11, criticals13 } = guideData().passiveIds;
     const profile = (name: string, steps: string[], history: unknown[]) => ({

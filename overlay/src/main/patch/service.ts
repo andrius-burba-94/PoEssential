@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { gemArtPath, itemArtPath } from "@poe-build-checker/importer";
 import { join } from "node:path";
 import type { Character, PobTarget } from "../character.js";
 import type { GapSnapshot, PobEngine, PutBack } from "../pob/engine.js";
@@ -182,6 +183,11 @@ export class PatchService {
         codeFiles: changedCodeFiles(manifest(e.old.dir), manifest(e.new.dir)),
       });
       const repo = game().id === "poe2" ? "PathOfBuildingCommunity/PathOfBuilding-PoE2" : "PathOfBuildingCommunity/PathOfBuilding";
+      // Pictures for the lines the page can show one for.
+      for (const l of report.lines) {
+        const art = l.kind === "skill" ? gemArtPath(l.name) : l.kind === "unique" ? itemArtPath({ name: l.name, rarity: "UNIQUE" }) : l.kind === "base" ? itemArtPath({ baseType: l.name }) : undefined;
+        if (art) l.art = art;
+      }
       const view: PatchView = { ...report, createdAt: new Date().toISOString(), notesUrl: `https://github.com/${repo}/releases/tag/v${e.new.version}` };
       this.cache.set(key, view);
       this.log("patch-report", { ms: Date.now() - started, from: e.old.version, to: e.new.version, source, changes: list.length, lines: report.lines.length, errors: report.errors.length });

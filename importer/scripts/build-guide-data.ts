@@ -184,6 +184,17 @@ for (const [path, b] of Object.entries(baseItems)) {
   if (texts.length && !implicits[b.name]) implicits[b.name] = texts;
 }
 
+// ---- RePoE: unique ids -> names. Maxroll often stores a unique by its id ("FourUniqueRing1")
+// with no name; the game's id is the unique's visual identity, written with a trailing "_" in
+// some entries. Where one id names several uniques (alternate versions), the one PoB knows wins.
+const uniquesRaw = JSON.parse(readFileSync(join(RAW, "uniques.min.json"), "utf8")) as Record<string, { name?: string; visual_identity?: { id?: string } }>;
+const uniqueIds: Record<string, string> = {};
+for (const u of Object.values(uniquesRaw)) {
+  const id = u.visual_identity?.id?.replace(/_+$/, "");
+  if (!id || !u.name) continue;
+  if (!uniqueIds[id] || (!uniqueBases[uniqueIds[id]!] && uniqueBases[u.name])) uniqueIds[id] = u.name;
+}
+
 mkdirSync(OUT, { recursive: true });
 const out = {
   meta: { pob: TAG, treeVersion, tree: TREE_EXPORT, treeTag: TREE_TAG, built: new Date().toISOString().slice(0, 10) },
@@ -197,6 +208,7 @@ const out = {
   gems,
   uniqueBases,
   uniqueMods,
+  uniqueIds,
   modTexts,
   baseIds,
   implicits,
@@ -205,5 +217,5 @@ const text = JSON.stringify(out);
 writeFileSync(join(OUT, "guide-data.json"), text);
 console.log(
   `guide-data.json ${(text.length / 1024).toFixed(0)} KB: ${Object.keys(passiveIds).length} passives, ${classes.length} classes, ${gems.length} gems, ` +
-    `${Object.keys(uniqueBases).length} uniques, ${Object.keys(modTexts).length} mod texts, ${Object.keys(baseIds).length} bases (tree ${treeVersion}, PoB ${TAG}, tree export ${TREE_TAG})`,
+    `${Object.keys(uniqueBases).length} uniques (${Object.keys(uniqueIds).length} ids), ${Object.keys(modTexts).length} mod texts, ${Object.keys(baseIds).length} bases (tree ${treeVersion}, PoB ${TAG}, tree export ${TREE_TAG})`,
 );

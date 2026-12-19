@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="targets.css">
 <link rel="stylesheet" href="filter.css">
 <link rel="stylesheet" href="tour.css">
+<link rel="stylesheet" href="report.css">
 </head>
 <body class="stone-bg">
 <div class="app">
@@ -109,23 +110,24 @@
         </div>
         <div class="block add-section">
           <span class="sub-title">Add a character</span>
-          <div id="char-account" class="add-row" hidden>
-            <span class="add-k">From your account<span id="char-account-tip"></span></span>
-            <div class="inline">
-              <p id="char-account-text" class="account-line"></p>
-              <button id="char-account-add" class="btn primary" type="button" aria-describedby="char-account-text">Add</button>
+          <!-- PoE2: the character Path of Building last imported from the player's account -->
+          <div id="char-account" class="add-src" hidden>
+            <span class="add-k">Your last import in Path of Building<span id="char-account-tip"></span></span>
+            <div class="add-line">
+              <div class="add-card"><span id="char-account-name" class="add-name"></span><span id="char-account-text" class="add-sub"></span></div>
+              <button id="char-account-add" class="btn add-btn" type="button" aria-describedby="char-account-name char-account-text">Add</button>
             </div>
           </div>
-          <div class="add-row">
-            <label for="char-builds" class="add-k">From Path of Building</label>
-            <div class="inline">
+          <div class="add-src">
+            <label for="char-builds" class="add-k">Saved in Path of Building</label>
+            <div class="add-line">
               <select id="char-builds" title="Builds saved in Path of Building. They stay in sync: save in PoB and PoEssential picks it up."></select>
-              <button id="char-use-build" class="btn primary" type="button">Add</button>
+              <button id="char-use-build" class="btn add-btn" type="button">Add</button>
             </div>
           </div>
           <div class="inline more-ways">
-            <button id="char-open" class="btn ghost" type="button">Open a PoB file</button>
-            <button id="char-code-toggle" class="btn ghost" type="button" aria-expanded="false" aria-controls="char-code">Paste a PoB code</button>
+            <button id="char-open" class="btn ghost" type="button"><span data-icon="folder"></span>Open a PoB file</button>
+            <button id="char-code-toggle" class="btn ghost" type="button" aria-expanded="false" aria-controls="char-code"><span data-icon="plus"></span>Paste a PoB code</button>
           </div>
           <div id="char-code" class="inline" hidden>
             <input id="char-input" type="text" placeholder="PoB code or link" autocomplete="off" spellcheck="false" aria-label="PoB code or link for a character">
@@ -509,6 +511,19 @@
         <p class="hint">Full licence texts: THIRD-PARTY-NOTICES.md in the install folder's resources. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
       </section>
     </div>
+  </div>
+</dialog>
+
+<!-- Guide gap or Patch impact, inside the app (gap.js, patch.js); each can move to its own window -->
+<dialog id="report-dialog" class="modal report-modal plate" aria-labelledby="report-h">
+  <header class="modal-head">
+    <h2 id="report-h">Guide gap</h2>
+    <button id="report-window" class="btn ghost report-window" type="button" title="Keep the report open beside the app, in its own window"><span data-icon="window"></span>Open in its own window</button>
+    <button id="report-close" class="btn square" type="button" aria-label="Close" title="Close (Esc)"></button>
+  </header>
+  <div class="report-modal-body scroll-panel">
+    <div id="report-gap" hidden></div>
+    <div id="report-patch" hidden></div>
   </div>
 </dialog>
 

@@ -119,8 +119,9 @@ Files:
   and are made by [`tour-videos/`](tour-videos/README.md) from the real windows, with
   HyperFrames. Full screen is the one permission the main window may ask for.
 - **Self-test.** It sends no keys and doesn't touch your saved settings. It imports a guide,
-  checks the items, saves screenshots of the overlay and the settings window, then exits. Use
-  absolute paths:
+  checks the items, saves screenshots of the overlay and the settings window, then exits.
+  `--test-display <name or number>` opens its windows on that monitor (e.g. `P2425DE`), so a run
+  stays off your main screen. Use absolute paths:
   ```powershell
   node_modules\electron\dist\electron.exe . --self-test --guide C:\path\guide.txt --item C:\path\item1.txt --item C:\path\item2.txt --shots C:\path\shots
   ```

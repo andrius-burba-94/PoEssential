@@ -6,6 +6,7 @@
 // Item text comes from the game/clipboard, so everything is inserted with textContent.
 import { fmt, rarityClass, rollSpan, slotName, statLabel } from "./format.js";
 import { svg } from "./icons.js";
+import "./smooth-scroll.js";
 
 const root = document.getElementById("root");
 

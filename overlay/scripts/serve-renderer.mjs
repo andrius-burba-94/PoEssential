@@ -1,6 +1,6 @@
 // Design preview: serves src/renderer over http with mock bridges (preview/*.js), so the pages
 // can be opened in a normal browser at any size. Not part of the app.
-//   npm run preview            -> http://localhost:5178/settings.html (#tour for the tour), /overlay.html?case=keep, /chooser.html, /update.html, /tree.html
+//   npm run preview            -> http://localhost:5178/settings.html (#tour for the tour), /overlay.html?case=keep, /chooser.html, /update.html, /tree.html, /gap.html, /patch.html
 //   PORT=5200 npm run preview
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -25,7 +25,9 @@ async function sendFile(file, res) {
 }
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json", ".mp4": "video/mp4", ".jpg": "image/jpeg" };
 const MOCKS = {
-  "settings.html": ["mock-tree.js", "mock-settings.js"],
+  "settings.html": ["mock-tree.js", "mock-reports.js", "mock-settings.js"],
+  "gap.html": ["mock-reports.js"],
+  "patch.html": ["mock-reports.js"],
   "overlay.html": ["mock-overlay.js"],
   "chooser.html": ["mock-chooser.js"],
   "update.html": ["mock-update.js"],
@@ -80,7 +82,7 @@ const server = createServer(async (req, res) => {
     let body = await readFile(file);
     const name = file.split(/[\\/]/).pop();
     // The app's private picture scheme becomes the preview's /art/ proxy.
-    if (name === "settings.js" || name === "targets.js") body = Buffer.from(body.toString("utf8").replace("poess-art://item/", "/art/"));
+    if (name === "settings.js" || name === "targets.js" || name === "ui.js") body = Buffer.from(body.toString("utf8").replace("poess-art://item/", "/art/"));
     if (name === "tree.js") body = Buffer.from(body.toString("utf8").replaceAll("poess-art://passive/", "/passive-art/"));
     if (MOCKS[name]) body = Buffer.from(body.toString("utf8").replace("</head>", `${MOCKS[name].map((m) => `<script src="/preview/${m}"></script>`).join("\n")}\n</head>`));
     res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }).end(body);

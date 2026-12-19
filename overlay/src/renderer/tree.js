@@ -416,6 +416,20 @@ export function mountTree(root, api, { standalone = false } = {}) {
   keyTip.id = `tree-key-${Math.random().toString(36).slice(2, 8)}`;
   keyBtn.setAttribute("aria-describedby", keyTip.id);
   keyWrap.append(keyBtn, keyTip);
+  // While the key is open, the leveling path card stops above it (its list scrolls), so the two
+  // never cover each other.
+  const fitPathToKey = () => {
+    // A short tree takes the two-column key.
+    keyTip.classList.toggle("wide", stage.clientHeight > 0 && stage.clientHeight < 900);
+    const open = keyTip.matches(":popover-open") && keyTip.getBoundingClientRect().height > 0;
+    if (!open || pathCard.hidden) return void pathCard.style.removeProperty("max-height");
+    const top = pathCard.getBoundingClientRect().top;
+    const room = keyTip.getBoundingClientRect().top - 10 - top;
+    pathCard.style.maxHeight = `${Math.max(150, Math.floor(room))}px`;
+  };
+  keyTip.addEventListener("toggle", () => requestAnimationFrame(fitPathToKey));
+  new ResizeObserver(() => requestAnimationFrame(fitPathToKey)).observe(keyTip);
+  window.addEventListener("resize", () => requestAnimationFrame(fitPathToKey));
   // Hover shows the key; a click keeps it open (like the numbers card) until it's clicked again.
   keyBtn.setAttribute("aria-expanded", "false");
   keyBtn.title = "Click to keep the key open";
@@ -1323,6 +1337,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     const open = !!path && guideShown() && pathOn;
     pathCard.hidden = !open;
     pathCard.classList.toggle("below-tag", mode === "compare");
+    fitPathToKey();
     if (!open) return;
     const total = path.steps.length;
     const k = stepsShown(path);

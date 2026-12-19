@@ -51,6 +51,8 @@ export interface GapLine {
   trade?: boolean;
   /** "Hunt this" can mark the slot (see actions.ts huntFor). */
   huntable?: boolean;
+  /** Its picture (poess-art path, see itemArt.ts): the guide's item, or the skill's gem. */
+  art?: string;
 }
 
 export interface GapSetting {

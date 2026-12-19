@@ -17,6 +17,8 @@ export interface GuideData {
   uniqueBases: Record<string, string>;
   /** A unique's own stats, [implicits, explicits], PoB's text with ranges, its newest variant. */
   uniqueMods?: Record<string, [string[], string[]]>;
+  /** The game's unique ids ("FourUniqueRing1") -> names ("Blackheart"): Maxroll often stores only the id. */
+  uniqueIds?: Record<string, string>;
   modTexts: Record<string, string>;
   baseIds: Record<string, string>;
   implicits: Record<string, string[]>;

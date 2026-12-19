@@ -83,6 +83,12 @@ local STAT_KEYS = {
 	"Spirit", "SpiritUnreserved", "DeflectChance", "DeflectionRating", "EvadeChance",
 }
 
+-- Path of Building names a character without an ascendancy "None": that's no ascendancy.
+local function realAscendancy(name)
+	if name == nil or name == "None" then return nil end
+	return name
+end
+
 local function finite(v)
 	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
@@ -202,7 +208,7 @@ function bridge.load(xml)
 	return encode({
 		ok = true,
 		className = s and s.curClassName,
-		ascendancy = s and s.curAscendClassName,
+		ascendancy = realAscendancy(s and s.curAscendClassName),
 		level = build.characterLevel,
 		mainSkill = mainSkillName(),
 		stats = pick(build.calcsTab.mainOutput),
@@ -246,7 +252,7 @@ function bridge.describe()
 	local out = { items = {}, skills = {}, mainSkill = mainSkillName(), nodes = 0 }
 	local s = build.spec
 	out.className = s and s.curClassName
-	out.ascendancy = s and s.curAscendClassName
+	out.ascendancy = realAscendancy(s and s.curAscendClassName)
 	for name, slot in pairs(build.itemsTab.slots) do
 		local it = build.itemsTab.items[slot.selItemId]
 		if it and not slot.nodeId then
@@ -525,7 +531,7 @@ local function specState()
 		attributes = okAttr and attributes or nil,
 		treeVersion = spec.treeVersion,
 		className = spec.curClassName,
-		ascendancy = spec.curAscendClassName,
+		ascendancy = realAscendancy(spec.curAscendClassName),
 		allocated = alloc,
 		points = treePoints(spec),
 		weaponSets = weaponSetNodes(spec),
@@ -933,7 +939,7 @@ function bridge.gapSnapshot()
 	local s = build.spec
 	local out = {
 		ok = true, items = {}, groups = {}, nodes = {}, config = {},
-		className = s and s.curClassName, ascendancy = s and s.curAscendClassName,
+		className = s and s.curClassName, ascendancy = realAscendancy(s and s.curAscendClassName),
 		level = build.characterLevel, treeVersion = s and s.treeVersion,
 		mainSkill = mainSkillName(), mainGroup = build.mainSocketGroup,
 		weaponSet = activeWeaponSet(), stats = pick(build.calcsTab.mainOutput),

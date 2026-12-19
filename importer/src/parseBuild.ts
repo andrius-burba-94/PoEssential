@@ -37,7 +37,8 @@ export function parseBuildXml(xml: string): PobBuild {
   if (buildEl) {
     meta.level = intAttr(buildEl, "level");
     meta.className = buildEl.attrs.className;
-    meta.ascendClassName = buildEl.attrs.ascendClassName;
+    // PoB writes "None" for a character that hasn't picked an ascendancy.
+    if (buildEl.attrs.ascendClassName && buildEl.attrs.ascendClassName !== "None") meta.ascendClassName = buildEl.attrs.ascendClassName;
     meta.bandit = buildEl.attrs.bandit;
     meta.pantheonMajorGod = buildEl.attrs.pantheonMajorGod;
     meta.pantheonMinorGod = buildEl.attrs.pantheonMinorGod;
