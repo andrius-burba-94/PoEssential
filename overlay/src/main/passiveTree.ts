@@ -26,9 +26,18 @@ export interface TreeView {
   /** As the build was loaded (what Reset returns to). */
   base?: { allocated: number[]; stats: PobStats; points?: TreeSpec["points"] };
   current?: TreeSpec;
+  /** The guide's levelling order (Maxroll's Leveling Path): its passives in the order it takes them. */
+  order?: number[];
 }
 
 const IDLE_STOP_MS = 5 * 60 * 1000;
+
+/** The levelling order of the loadout's tree, when the guide has one (see the importer's poessentialOrder). */
+export function levelingOrder(target: Pick<PobTarget, "build" | "loadout">): number[] | undefined {
+  const index = target.loadout?.treeSpecIndex;
+  const order = target.build?.treeSpecs.find((s) => s.index === index)?.levelingOrder;
+  return order && order.length > 1 ? order : undefined;
+}
 
 /** Art paths of the trees loaded so far: the only passive icons the app will download (see itemArt.ts). */
 export const treeArtPaths = new Set<string>();
@@ -37,7 +46,7 @@ export class PassiveTreeService {
   private engine?: PobEngine;
   private engineDir?: string;
   /** The build loaded for editing, and its tree as loaded. */
-  private editing?: { source: TreeSource; hash: string; label: string; nodes: TreeNode[]; base: NonNullable<TreeView["base"]> };
+  private editing?: { source: TreeSource; hash: string; label: string; nodes: TreeNode[]; base: NonNullable<TreeView["base"]>; order?: number[] };
   private idle?: NodeJS.Timeout;
   /** Loads run one after another, so a warm-up and the view never load builds at the same time. */
   private queue: Promise<unknown> = Promise.resolve();
@@ -135,7 +144,8 @@ export class PassiveTreeService {
       if (!data.ok || !data.nodes) return { ok: false, error: data.error ?? "Path of Building couldn't read this tree." };
       const { nodes, ...spec } = data;
       for (const n of nodes) if (n.ic) treeArtPaths.add(n.ic);
-      this.editing = { source, hash: target.hash, label: target.label, nodes, base: { allocated: spec.allocated ?? [], stats: spec.stats ?? {}, points: spec.points } };
+      const order = levelingOrder(target);
+      this.editing = { source, hash: target.hash, label: target.label, nodes, base: { allocated: spec.allocated ?? [], stats: spec.stats ?? {}, points: spec.points }, ...(order ? { order } : {}) };
       this.log("tree-loaded", { source, nodes: nodes.length, allocated: spec.allocated?.length, treeVersion: spec.treeVersion });
       return this.view(spec);
     } catch (err) {
@@ -145,7 +155,7 @@ export class PassiveTreeService {
 
   private view(current: TreeSpec): TreeView {
     const e = this.editing!;
-    return { ok: true, source: e.source, label: e.label, hash: e.hash, nodes: e.nodes, base: e.base, current };
+    return { ok: true, source: e.source, label: e.label, hash: e.hash, nodes: e.nodes, base: e.base, current, ...(e.order ? { order: e.order } : {}) };
   }
 
   /** The edited build's id, so the view can tell whether an answer is about what it shows. */

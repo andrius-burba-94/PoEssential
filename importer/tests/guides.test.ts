@@ -312,6 +312,31 @@ describe("guide imports (PoE2)", () => {
     expect(parseBuildXml(guideToPobXml(g)).meta.className).toBe("Monk");
   });
 
+  it("keeps a Maxroll planner's passive order as the loadout's levelling order", () => {
+    const { evasion11, evasion12, criticals13 } = guideData().passiveIds;
+    // Taken out of id order, with a respec: evasion12 comes off, then back on last.
+    const history = [criticals13, evasion12, evasion11, { remove: [evasion12] }, { add: [evasion12] }];
+    const data = { planner: { ascendancy: "Ranger1", passives: { variants: [{ name: "Campaign", history }, { name: "Start", history: [evasion11] }] } }, items: {} };
+    const ctx = { state: { loaderData: { "poe2-planner-by-id": { profile: { name: "Deadeye", data: JSON.stringify(data) } } } } };
+    const g = maxrollFromPlannerHtml(`<script>window.__remixContext = ${JSON.stringify(ctx)};</script>`, "https://maxroll.gg/poe2/planner/abc");
+    expect(g.variants[0]!.levelingOrder).toEqual([criticals13, evasion11, evasion12]);
+    // One passive is no path.
+    expect(g.variants[1]!.levelingOrder).toBeUndefined();
+    const xml = guideToPobXml(g);
+    expect(xml).toContain(`poessentialOrder="${[criticals13, evasion11, evasion12].join(",")}"`);
+    const specs = parseBuildXml(xml).treeSpecs;
+    expect(specs[0]!.levelingOrder).toEqual([criticals13, evasion11, evasion12]);
+    expect(specs[1]!.levelingOrder).toBeUndefined();
+  });
+
+  it("reads a levelling order of the spec's own passives only, and none from other builds", () => {
+    const { evasion11, criticals13 } = guideData().passiveIds;
+    const g = guideFromBuildFiles([parseBuildFile(buildFile("Early"), "e.build")]);
+    expect(guideToPobXml(g)).not.toContain("poessentialOrder");
+    const xml = guideToPobXml(g).replace(/<Spec ([^>]*)nodes="([^"]*)"/, (_, a: string, n: string) => `<Spec ${a}nodes="${n}" poessentialOrder="999999,${criticals13},${evasion11},${evasion11}"`);
+    expect(parseBuildXml(xml).treeSpecs[0]!.levelingOrder).toEqual([criticals13, evasion11]);
+  });
+
   it("follows a Maxroll passive history, removals included", () => {
     expect(splitWeaponSets(nodeList([1, 2, { id: 3, set: 2 }, { remove: [2, 3] }, 4, 2]))).toEqual({ passives: [1, 4, 2] });
     // 2026 planners: steps of { add, remove }.

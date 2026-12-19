@@ -64,6 +64,9 @@ const COLORS = {
   emblemLit: "rgba(231, 201, 127, 0.12)",
   labelLit: "#f6e7c1",
   label: "#b3a68d",
+  step: "#ffe9a8", // the leveling path's current step: ring and number
+  badge: "rgba(16, 13, 9, 0.92)", // the leveling path's earlier numbers
+  badgeEdge: "#8a7244",
 };
 /**
  * Allocated passives glow gold; ones you added, bright white. Small attribute passives take Path of
@@ -165,6 +168,39 @@ export function pathTo(graph, alloc, id, sets, set = 0) {
   const out = [];
   for (let c = id; c !== null && !alloc.has(c); c = prev.get(c)) out.push(c);
   return out;
+}
+
+/**
+ * A guide's levelling order (Maxroll's Leveling Path) cut into steps, as Maxroll lists them: a step
+ * ends at each notable, keystone or jewel socket, and where the order moves between the main tree
+ * and the ascendancy. Passives the tree doesn't have, class starts and masteries are left out.
+ * Returns { ids, steps: [{ ids, end, total, asc }], stepOf: id -> step index, rank: id -> 1-based place }.
+ */
+export function pathSteps(order, byId) {
+  const ids = [...new Set(order)].filter((id) => {
+    const t = byId.get(id)?.t;
+    return t && t !== "C" && t !== "I" && t !== "A" && t !== "M";
+  });
+  const steps = [];
+  const stepOf = new Map();
+  const rank = new Map();
+  let run = [];
+  const close = () => {
+    if (!run.length) return;
+    const end = run.at(-1);
+    steps.push({ ids: run, end, total: rank.get(end), asc: !!byId.get(end).a });
+    run = [];
+  };
+  ids.forEach((id, i) => {
+    const n = byId.get(id);
+    if (run.length && !!byId.get(run[0]).a !== !!n.a) close();
+    run.push(id);
+    rank.set(id, i + 1);
+    stepOf.set(id, steps.length);
+    if (n.t === "N" || n.t === "K" || n.t === "J") close();
+  });
+  close();
+  return { ids, steps, stepOf, rank };
 }
 
 /** The allocated passives that come off with `id` (no longer joined to a start). Masteries are left to PoB's answer. */
@@ -292,12 +328,51 @@ export function mountTree(root, api, { standalone = false } = {}) {
   otherBox.type = "checkbox";
   const otherText = el("span", "", "Show the guide's passives");
   otherWrap.append(otherBox, otherText);
+  // The guide's levelling order (Maxroll guides): shown only when the loaded guide has one.
+  const pathWrap = el("label", "check tree-path-toggle");
+  const pathBox = el("input");
+  pathBox.type = "checkbox";
+  pathWrap.append(pathBox, el("span", "", "Leveling path"));
+  pathWrap.title = "The order the guide takes its passives in, step by step";
+  pathWrap.hidden = true;
   const windowBtn = button("btn square tree-window");
   windowBtn.title = "Open the tree in its own window";
   windowBtn.setAttribute("aria-label", "Open the tree in its own window");
   windowBtn.append(svg("window", "icon"));
   windowBtn.hidden = standalone;
-  tools.append(viewSwitch, searchWrap, otherWrap, windowBtn);
+  tools.append(viewSwitch, searchWrap, otherWrap, pathWrap, windowBtn);
+
+  // Leveling path card (left): a step slider and the steps, like the guide's own Leveling Path.
+  const pathCard = el("aside", "tree-path");
+  pathCard.setAttribute("aria-label", "Leveling path");
+  const pathHead = el("div", "path-head");
+  const pathTitle = el("h2", "", "Leveling path");
+  const pathCount = el("span", "path-count");
+  const pathClose = button("btn ghost path-close");
+  pathClose.append(svg("cross", "icon sm"));
+  pathClose.setAttribute("aria-label", "Hide the leveling path");
+  pathClose.title = "Hide the leveling path";
+  pathHead.append(pathTitle, pathCount, pathClose);
+  const pathNav = el("div", "path-nav");
+  const pathPrev = button("btn sm square path-prev");
+  pathPrev.append(svg("chevron", "icon sm"));
+  pathPrev.setAttribute("aria-label", "Previous step");
+  pathPrev.title = "Previous step";
+  const pathNow = el("output", "path-now");
+  pathNow.setAttribute("aria-live", "polite");
+  const pathNext = button("btn sm square path-next");
+  pathNext.append(svg("chevron", "icon sm"));
+  pathNext.setAttribute("aria-label", "Next step");
+  pathNext.title = "Next step";
+  pathNav.append(pathPrev, pathNow, pathNext);
+  const pathRange = el("input", "path-range");
+  pathRange.type = "range";
+  pathRange.min = "0";
+  pathRange.step = "1";
+  pathRange.setAttribute("aria-label", "Leveling path: steps shown on the tree");
+  const pathList = el("ol", "path-list");
+  pathCard.append(pathHead, pathNav, pathRange, pathList);
+  pathCard.hidden = true;
 
   // Numbers card (top right): points, PoB's numbers, weapon sets. Folds to its title on small windows.
   const hud = el("aside", "tree-hud");
@@ -343,7 +418,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
   hint.append(glyph(MOUSE, "icon sm"), hintMain, hintMore);
   corner.append(keyWrap, hint);
 
-  stage.append(panesBox, message, tools, hud, bottom, corner);
+  stage.append(panesBox, message, tools, pathCard, hud, bottom, corner);
   root.append(stage);
 
   // ---- State
@@ -372,6 +447,10 @@ export function mountTree(root, api, { standalone = false } = {}) {
   let hudFolded;
   /** The numbers card shows every number even where it's compact. */
   let hudAll = false;
+  /** The guide's leveling path is shown (when it has one). */
+  let pathOn = false;
+  /** How many of its steps the tree shows (0: none yet); undefined: all of them. */
+  let pathShown;
 
   // ---- Panes (one canvas each; they share the camera so they pan and zoom together)
   function makePane(src, editable) {
@@ -425,6 +504,38 @@ export function mountTree(root, api, { standalone = false } = {}) {
   const baseOf = (src) => new Set(data[src]?.base?.allocated ?? []);
   const otherOf = (src) => (src === "guide" ? "character" : "guide");
 
+  // ---- Leveling path: the guide's passives in the order it takes them (Maxroll guides)
+  const paths = new WeakMap();
+  /** The loaded guide's path, cut into steps (see pathSteps); undefined when it has none. */
+  function pathOf() {
+    const d = data.guide;
+    if (!d?.order?.length || !d.nodes) return undefined;
+    let p = paths.get(d);
+    if (!p) {
+      p = pathSteps(d.order, graphOf(d.nodes).byId);
+      paths.set(d, p);
+    }
+    return p.steps.length ? p : undefined;
+  }
+  /** Steps the tree shows. */
+  const stepsShown = (p) => Math.min(pathShown ?? p.steps.length, p.steps.length);
+  /** The path is on and stops before its end: the guide's later passives are hidden. */
+  const pathPartial = () => {
+    const p = pathOn ? pathOf() : undefined;
+    return !!p && stepsShown(p) < p.steps.length;
+  };
+  /** A source's passives as drawn: the guide's without those later on its path. */
+  function shown(src, set) {
+    if (src !== "guide" || !pathPartial()) return set;
+    const p = pathOf();
+    const k = stepsShown(p);
+    return new Set([...set].filter((id) => !(p.stepOf.get(id) >= k)));
+  }
+  /** This pane carries the path's numbers: the guide's tree, or yours with the guide's passives over it (side by side, the guide's own pane has them). */
+  const marksPath = (p) => p.src === "guide" || (mode !== "compare" && showOther && !!data.guide);
+  /** Clicks change this pane's tree (not the guide's while its path stops part way). */
+  const canEdit = (p) => p.editable && !(p.src === "guide" && pathPartial());
+
   function layoutPanes() {
     for (const p of panes) p.wrap.remove();
     panes = [];
@@ -474,10 +585,12 @@ export function mountTree(root, api, { standalone = false } = {}) {
     const pad = 600;
     // One tree: fit it into the room the numbers card (top right) and the tools (top, bottom) leave.
     const card = panes.length === 1 && !hud.hidden && !hud.classList.contains("folded") ? hud.offsetWidth + 24 : 0;
-    const w = Math.max(200, p.w - card);
+    // And the leveling path card on the left.
+    const left = pathCard.hidden ? 0 : pathCard.offsetWidth + 24;
+    const w = Math.max(200, p.w - card - left);
     const h = Math.max(200, p.h - 100);
     camera.scale = clampScale(Math.min(w / (maxX - minX + pad * 2), h / (maxY - minY + pad * 2)));
-    camera.x = (minX + maxX) / 2 + card / 2 / camera.scale;
+    camera.x = (minX + maxX) / 2 + (card - left) / 2 / camera.scale;
     camera.y = (minY + maxY) / 2;
     camera.fitted = true;
     redraw();
@@ -537,15 +650,16 @@ export function mountTree(root, api, { standalone = false } = {}) {
     const sy = (y) => y * s + oy;
     ctx.fillStyle = COLORS.bg;
     ctx.fillRect(0, 0, w, h);
-    const alloc = allocOf(p.src);
-    const base = baseOf(p.src);
+    // The guide's leveling path stopped part way: its later passives are drawn as not taken yet.
+    const alloc = shown(p.src, allocOf(p.src));
+    const base = shown(p.src, baseOf(p.src));
     const sets = setsOf(p.src);
     const picked = attrsOf(p.src);
     const attrOf = (id) => picked.get(id) ?? graph.fixedAttr.get(id);
     // Previews (the way to the hovered passive) take the colour of the set clicks allocate into.
     const pathColor = p.editable && allocSet ? LIT[`set${allocSet}`].core : COLORS.path;
     const pathFrame = p.editable && allocSet ? LIT[`set${allocSet}`].rim : COLORS.pathFrame;
-    const other = (mode === "compare" || showOther) && data[otherOf(p.src)] ? allocOf(otherOf(p.src)) : undefined;
+    const other = (mode === "compare" || showOther) && data[otherOf(p.src)] ? shown(otherOf(p.src), allocOf(otherOf(p.src))) : undefined;
     const margin = 120 * s + 40;
     const onScreen = (x, y, m = margin) => x > -m && x < w + m && y > -m && y < h + m;
     const visible = (n) => onScreen(sx(n.x), sy(n.y));
@@ -804,6 +918,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
       }
       if (n.n && ((t === "K" && s > 0.06) || (t === "N" && s > 0.15) || (t === "J" && s > 0.3) || (n === p.hover && t !== "n"))) labels.push({ x, y: y + r + Math.max(5, (big ? 14 : 6) * s), text: n.n, lit, key: t === "K" });
     }
+    drawPathMarks(p, { sx, sy, visible, alloc, other });
     // Names of keystones and notables once zoomed in far enough to read them.
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
@@ -815,6 +930,65 @@ export function mountTree(root, api, { standalone = false } = {}) {
       ctx.strokeText(l.text, l.x, l.y);
       ctx.fillStyle = l.lit ? COLORS.labelLit : COLORS.label;
       ctx.fillText(l.text, l.x, l.y);
+    }
+  }
+
+  /**
+   * The leveling path on a tree that shows the guide's passives (its own, or as the other tree's):
+   * each passive's place in the order, and a ring round the step the slider is on. Zoomed out, only
+   * the ends of steps carry their number, so the numbers stay readable.
+   */
+  function drawPathMarks(p, { sx, sy, visible }) {
+    const path = pathOn ? pathOf() : undefined;
+    if (!path || !marksPath(p)) return;
+    const { ctx } = p;
+    const s = camera.scale;
+    const k = stepsShown(path);
+    const current = new Set(path.steps[k - 1]?.ids ?? []);
+    const ends = new Set(path.steps.map((st) => st.end));
+    const every = s >= 0.11;
+    const some = s >= 0.035;
+    const rad = (n) => Math.max(n.t === "n" ? 1.4 : 2.2, (RADIUS[n.t] ?? 26) * (n.attr ? 0.85 : 1) * s);
+    // The step the slider is on: a bright ring round each of its passives.
+    for (const id of current) {
+      const n = p.byId.get(id);
+      if (!n || !visible(n)) continue;
+      const x = sx(n.x), y = sy(n.y), big = n.t === "N" || n.t === "K";
+      ctx.beginPath();
+      ctx.arc(x, y, rad(n) + Math.max(3.5, (big ? 22 : 12) * s), 0, TAU);
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = "rgba(6, 5, 4, 0.85)";
+      ctx.stroke();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = COLORS.step;
+      ctx.stroke();
+    }
+    if (!some) return;
+    ctx.font = `700 ${s >= 0.3 ? 13 : 11.5}px "Alegreya Sans", system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const id of path.ids) {
+      const step = path.stepOf.get(id);
+      if (step >= k) break;
+      const on = current.has(id);
+      if (!every && !on && !ends.has(id)) continue;
+      const n = p.byId.get(id);
+      if (!n || !visible(n)) continue;
+      const r = rad(n);
+      const text = String(path.rank.get(id));
+      const w = ctx.measureText(text).width + 8;
+      const h = s >= 0.3 ? 17 : 15;
+      const x = sx(n.x) + r * 0.72 + w / 2 - 2;
+      const y = sy(n.y) - r * 0.72 - h / 2 + 3;
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
+      ctx.fillStyle = on ? COLORS.step : COLORS.badge;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = on ? "#fff8e4" : COLORS.badgeEdge;
+      ctx.stroke();
+      ctx.fillStyle = on ? "#1a140c" : COLORS.labelLit;
+      ctx.fillText(text, x, y + 0.5);
     }
   }
 
@@ -919,11 +1093,11 @@ export function mountTree(root, api, { standalone = false } = {}) {
       return;
     }
     p.hover = n;
-    p.canvas.style.cursor = n && p.editable && n.t !== "C" ? "pointer" : "";
+    p.canvas.style.cursor = n && canEdit(p) && n.t !== "C" ? "pointer" : "";
     // Path preview, at once from the links: what allocating it would add, or what would come off with it.
     // PoB's own answer replaces it when the hover numbers come back.
     p.preview = undefined;
-    if (n && p.editable && !isPicture(n) && n.t !== "A") {
+    if (n && canEdit(p) && !isPicture(n) && n.t !== "A") {
       const al = allocOf(p.src);
       const ids = al.has(n.id) ? dependentsOf(p.graph, al, n.id) : pathTo(p.graph, al, n.id, setsOf(p.src), allocSet);
       if (ids) p.preview = { id: n.id, ids: new Set(ids), remove: al.has(n.id) };
@@ -950,10 +1124,18 @@ export function mountTree(root, api, { standalone = false } = {}) {
       lines.append(el("li", "", line));
     }
     if (lines.childElementCount) p.tip.append(lines);
+    // Its place on the guide's leveling path.
+    const path = pathOn && marksPath(p) ? pathOf() : undefined;
+    if (path?.rank.has(n.id)) {
+      const st = path.stepOf.get(n.id);
+      const later = st >= stepsShown(path);
+      p.tip.append(el("p", "tree-tip-path", `Leveling path: point ${path.rank.get(n.id)}, step ${st + 1}${later ? " (later)" : ""}`));
+    }
     const other = mode === "compare" || showOther ? data[otherOf(p.src)] : undefined;
     if (other && allocOf(otherOf(p.src)).has(n.id) !== alloc) p.tip.append(el("p", "tree-tip-other", allocOf(otherOf(p.src)).has(n.id) ? `${otherOf(p.src) === "guide" ? "The guide" : "Your character"} has this passive.` : `${otherOf(p.src) === "guide" ? "The guide" : "Your character"} doesn't have this passive.`));
     const impact = el("div", "tree-tip-impact");
-    if (p.editable && n.t !== "C" && n.t !== "A") {
+    if (p.editable && !canEdit(p) && n.t !== "C" && n.t !== "A") impact.append(el("p", "tree-tip-note", "Move the leveling path to its last step to try changes."));
+    else if (canEdit(p) && n.t !== "C" && n.t !== "A") {
       impact.append(el("p", "tree-tip-note", "Calculating…"));
       const seq = ++hoverSeq;
       hoverTimer = setTimeout(async () => {
@@ -1027,7 +1209,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
 
   // ---- Editing (only the build PoB has loaded)
   async function toggle(p, n) {
-    if (!p.editable || busy || n.t === "C" || n.t === "A") return;
+    if (!canEdit(p) || busy || n.t === "C" || n.t === "A") return;
     busy = true;
     root.classList.add("busy");
     try {
@@ -1078,9 +1260,145 @@ export function mountTree(root, api, { standalone = false } = {}) {
   // ---- Numbers card, change bar and key
   function renderInfo() {
     renderHud();
+    renderPath();
     renderChanges();
     renderKey();
   }
+
+  /** A tree on screen shows the guide's passives: the guide's own, or as the other tree's. */
+  const guideShown = () => !!data.guide && (mode === "compare" || source === "guide" || showOther);
+
+  /** The leveling path card: its toggle in the tools, the step slider and the list of steps. */
+  let pathRows;
+  function renderPath() {
+    const path = pathOf();
+    pathWrap.hidden = !path || !guideShown();
+    pathBox.checked = pathOn;
+    const open = !pathWrap.hidden && pathOn;
+    pathCard.hidden = !open;
+    pathCard.classList.toggle("below-tag", mode === "compare");
+    if (!open) return;
+    const total = path.steps.length;
+    const k = stepsShown(path);
+    const points = k ? path.steps[k - 1].total : 0;
+    pathCount.textContent = `${path.ids.length} points`;
+    pathRange.max = String(total);
+    pathRange.value = String(k);
+    pathRange.setAttribute("aria-valuetext", k ? `Step ${k} of ${total}, ${points} points` : "Empty tree");
+    pathNow.replaceChildren(...(k ? [el("b", "", `Step ${k}`), ` of ${total}`, el("span", "sep", "·"), `${points} points`] : [el("b", "", "Empty tree")]));
+    pathPrev.disabled = k <= 0;
+    pathNext.disabled = k >= total;
+    // The list is built once per path; moving the slider only marks the rows.
+    if (pathRows?.path !== path) {
+      const byId = graphOf(data.guide.nodes).byId;
+      const rows = [];
+      const row = (k, name, sub, ic) => {
+        const li = el("li");
+        const b = button("path-row");
+        b.dataset.k = String(k);
+        const face = ic ? el("img", "path-ic") : el("span", "path-ic none");
+        if (ic) {
+          face.src = artUrl(ic);
+          face.alt = "";
+          face.decoding = "async";
+        }
+        const txt = el("span", "path-txt");
+        txt.append(el("span", "path-name", name), ...(sub ? [el("span", "path-sub", sub)] : []));
+        b.append(el("span", "path-idx", k ? String(k) : ""), face, txt);
+        li.append(b);
+        pathList.append(li);
+        rows.push(b);
+      };
+      pathList.replaceChildren();
+      row(0, "Empty tree");
+      path.steps.forEach((st, i) => {
+        const n = byId.get(st.end);
+        const name = n?.attr ? "Attribute" : n?.n || TYPE_NAME[n?.t] || "Passive";
+        row(i + 1, name, `${st.ids.length} point${st.ids.length === 1 ? "" : "s"}, ${st.total} total${st.asc ? " · Ascendancy" : ""}`, n?.ic);
+      });
+      pathRows = { path, rows };
+      pathList.classList.add("scroll-panel");
+      watchScroll(pathList);
+    }
+    for (const b of pathRows.rows) {
+      const i = Number(b.dataset.k);
+      b.classList.toggle("on", i === k);
+      b.classList.toggle("later", i > k);
+      if (i === k) b.setAttribute("aria-current", "step");
+      else b.removeAttribute("aria-current");
+    }
+  }
+
+  /** Shows the path up to step k (0: none). `focus`: "always" moves the view to that step, "offscreen" only when it's off screen. */
+  function setPathStep(k, focus) {
+    const path = pathOf();
+    if (!path) return;
+    k = Math.max(0, Math.min(path.steps.length, k));
+    pathShown = k >= path.steps.length ? undefined : k;
+    const step = path.steps[k - 1];
+    if (step && focus) focusStep(step, focus === "offscreen");
+    // Hover previews and tips were for the tree as it was.
+    for (const p of panes) if (p.hover) {
+      const n = p.hover;
+      p.hover = undefined;
+      setHover(p, n);
+    }
+    redraw();
+    renderPath();
+    renderKey();
+    pathRows?.rows[k]?.scrollIntoView({ block: "nearest" });
+  }
+
+  /** Moves the view to a step of the path: all its passives in view, zoomed in enough to see them. */
+  function focusStep(step, onlyIfOff) {
+    const byId = graphOf(data.guide.nodes).byId;
+    const pts = step.ids.map((id) => byId.get(id)).filter(Boolean);
+    const pane = panes.find((p) => p.src === "guide") ?? panes[0];
+    if (!pts.length || !pane) return;
+    // The room the cards leave: the path card on the left, the numbers card on the right.
+    const left = pathCard.hidden ? 0 : pathCard.offsetWidth + 24;
+    const right = panes.length === 1 && !hud.hidden && !hud.classList.contains("folded") ? hud.offsetWidth + 24 : 0;
+    const top = 70, bottom = 70;
+    const inView = (n) => {
+      const x = (n.x - camera.x) * camera.scale + pane.w / 2;
+      const y = (n.y - camera.y) * camera.scale + pane.h / 2;
+      return x > left + 20 && x < pane.w - right - 20 && y > top && y < pane.h - bottom;
+    };
+    if (onlyIfOff && pts.every(inView)) return;
+    const xs = pts.map((n) => n.x), ys = pts.map((n) => n.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const w = Math.max(200, pane.w - left - right), h = Math.max(200, pane.h - top - bottom);
+    const pad = 500;
+    camera.scale = clampScale(Math.min(0.2, w / (maxX - minX + pad * 2), h / (maxY - minY + pad * 2)));
+    camera.x = (minX + maxX) / 2 - (left - right) / 2 / camera.scale;
+    camera.y = (minY + maxY) / 2;
+    camera.fitted = true;
+  }
+
+  pathBox.addEventListener("change", () => {
+    pathOn = pathBox.checked;
+    redraw();
+    renderInfo();
+  });
+  pathClose.addEventListener("click", () => {
+    pathOn = false;
+    redraw();
+    renderInfo();
+    pathBox.focus();
+  });
+  pathRange.addEventListener("input", () => setPathStep(Number(pathRange.value)));
+  pathPrev.addEventListener("click", () => {
+    const p = pathOf();
+    if (p) setPathStep(stepsShown(p) - 1, "offscreen");
+  });
+  pathNext.addEventListener("click", () => {
+    const p = pathOf();
+    if (p) setPathStep(stepsShown(p) + 1, "offscreen");
+  });
+  pathList.addEventListener("click", (e) => {
+    const b = e.target.closest(".path-row");
+    if (b) setPathStep(Number(b.dataset.k), "always");
+  });
 
   /** "Your numbers": points, PoB's numbers (▲/▼ where your test changed them), weapon sets, a comparison. */
   function renderHud() {
@@ -1355,6 +1673,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     if (mode === "compare" || showOther) item("other", `Only in ${otherOf(editing) === "guide" ? "the guide's" : "your"} tree`);
     item("jewel", "Jewel socket");
     if (searchHits.size) item("search", "Matches your search");
+    if (!pathCard.hidden) item("step", "Leveling path: the step it's on");
     keyTip.append(ul);
   }
 
@@ -1399,6 +1718,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     message.textContent = text;
     message.hidden = false;
     hud.hidden = true;
+    pathCard.hidden = true;
     changeBar.hidden = true;
     noticeBox.hidden = true;
     corner.hidden = true;
@@ -1444,7 +1764,8 @@ export function mountTree(root, api, { standalone = false } = {}) {
     }
     started = true;
     corner.hidden = false;
-    renderHud(); // before the first fit, which leaves room for the card
+    renderHud(); // before the first fit, which leaves room for the cards
+    renderPath();
     layoutPanes();
     renderInfo();
     if (mode === "compare") void runWhatIf();
@@ -1532,6 +1853,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
       activated = true;
       for (const k of Object.keys(data)) delete data[k];
       editing = undefined;
+      pathShown = undefined;
       if (!keepView) camera.fitted = false;
       await show();
     } else {

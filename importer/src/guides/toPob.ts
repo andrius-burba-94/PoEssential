@@ -9,6 +9,9 @@ import { WEAPON_SETS, type GuideBuild, type GuideItem, type GuideVariant } from 
  *
  * Uniques are written with their name and base only and marked with poessentialUnique="1":
  * the PoB bridge fills in their mods from PoB's own unique list when it loads the build.
+ *
+ * A variant's levelling order (Maxroll's Leveling Path) goes on its <Spec> as
+ * poessentialOrder="…": Path of Building ignores the attribute, the tree view reads it.
  */
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -125,8 +128,11 @@ export function guideToPobXml(g: GuideBuild): string {
       .filter((w) => w.list?.length)
       .map((w) => `<WeaponSet${w.n} nodes="${w.list!.join(",")}"/>`);
     const a = attributes[i]!;
+    const taken = new Set(nodes);
+    const order = [...new Set(v.levelingOrder ?? [])].filter((n) => taken.has(n));
+    const orderAttr = order.length > 1 ? ` poessentialOrder="${order.join(",")}"` : "";
     specs.push(
-      `<Spec title="${esc(title)}" treeVersion="${d.treeVersion}" classInternalId="${cls.integerId}" ascendancyInternalId="${esc(cls.ascendancy?.internalId ?? "")}" secondaryAscendClassId="0" nodes="${nodes.join(",")}" masteryEffects="">\n` +
+      `<Spec title="${esc(title)}" treeVersion="${d.treeVersion}" classInternalId="${cls.integerId}" ascendancyInternalId="${esc(cls.ascendancy?.internalId ?? "")}" secondaryAscendClassId="0" nodes="${nodes.join(",")}"${orderAttr} masteryEffects="">\n` +
         `${weaponSets.join("\n")}\n<Sockets>${sockets.join("")}</Sockets>\n` +
         `<Overrides><AttributeOverride strNodes="${a.str.join(",")}" dexNodes="${a.dex.join(",")}" intNodes="${a.int.join(",")}"/></Overrides>\n</Spec>`,
     );

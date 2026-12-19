@@ -203,7 +203,9 @@
         modes = new Map(baseModes[src]);
         weaponSet = 1;
         const b = spec(src, base[src]);
-        return { ok: true, source: src, label: builds[src].label, hash: builds[src].hash, nodes, base: { allocated: b.allocated, stats: b.stats, points: b.points }, current: b };
+        // The guide's leveling path (a Maxroll guide's): its passives in the order they were grown.
+        const order = src === "guide" ? [...builds.guide.alloc].filter((id) => id !== 1) : undefined;
+        return { ok: true, source: src, label: builds[src].label, hash: builds[src].hash, nodes, base: { allocated: b.allocated, stats: b.stats, points: b.points }, current: b, ...(order ? { order } : {}) };
       },
       toggle: async (nid, set = 0) => {
         await wait(120);

@@ -68,7 +68,10 @@ in a second PoB process, started when the tab or the tree window opens and stopp
 idle minutes, so trying changes never touches the build the hotkey uses. A click allocates or
 removes a passive with PoB's own pathing (`spec:AllocNode` / `DeallocNode`); hovering shows
 what PoB's tooltip would (`GetMiscCalculator` with `addNodes` / `removeNodes`); "Compare side
-by side" shows both trees and what the character would get from the guide's passives. The guide's loadout is picked in the
+by side" shows both trees and what the character would get from the guide's passives. A
+Maxroll guide's leveling path (the planner's passive history, kept by the importer as each
+spec's `poessentialOrder`, which PoB ignores) shows as numbered steps with a slider; while the
+slider stops part way, the guide's later passives are hidden and its tree takes no clicks. The guide's loadout is picked in the
 window's Guide menu, the same choice the overlay follows. PoE2's weapon
 set passives follow PoB (`allocMode`): set I turquoise, set II pink, set III violet (red, green and
 blue belong to Strength, Dexterity and Intelligence: allocated attribute passives take PoB's
