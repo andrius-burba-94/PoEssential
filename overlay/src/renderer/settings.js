@@ -806,6 +806,10 @@ function renderGuideUpdate(g) {
   const note = $("guide-manual-note");
   note.hidden = !u.manualOnly;
   note.textContent = u.manualOnly ? `${u.site} guides are checked only when you ask.` : "";
+  // Imported before PoEssential read this site's guides better: a new download brings in what it missed.
+  const outdated = $("guide-outdated");
+  outdated.hidden = !u.outdated;
+  outdated.textContent = u.outdated ? `PoEssential reads more of ${u.site}'s guides now (${u.outdated}). Check for updates to bring it in.` : "";
   // The page the guide came from, opened in the browser (the window's open handler takes https links only).
   const open = $("guide-open");
   open.hidden = !u.page;
@@ -1159,8 +1163,9 @@ function renderGear(g, state) {
   renderSkills(g, state);
   importNotes = g?.warnings ?? [];
   $("notes-btn").hidden = !importNotes.length;
-  $("notes-btn").replaceChildren(svg("warn", "icon sm"), `Couldn't read ${importNotes.length} part${importNotes.length === 1 ? "" : "s"}`);
-  $("notes-btn").setAttribute("aria-label", `${importNotes.length} parts of the guide PoEssential couldn't fully read`);
+  // Quiet: item checks still work, so it's a note on the import, not an alarm.
+  $("notes-btn").replaceChildren(svg("info", "icon sm"), `${importNotes.length} import note${importNotes.length === 1 ? "" : "s"}`);
+  $("notes-btn").setAttribute("aria-label", `${importNotes.length} note${importNotes.length === 1 ? "" : "s"} on how the guide was imported`);
 
   if (focused) document.querySelector(`.gslot[data-slot="${CSS.escape(focused)}"], .extra[data-slot="${CSS.escape(focused)}"]`)?.focus();
   const reopen = tipSlot && bySlot.get(tipSlot)?.target ? document.querySelector(`[data-slot="${CSS.escape(tipSlot)}"].has-card`) : null;
@@ -1229,15 +1234,15 @@ function renderSkills(g, state) {
 // ---- Hover cards: what a slot is checked against, and a gem group's gems
 /** The slot whose card is open (kept across re-renders). */
 let tipSlot = null;
-/** Notes from the guide import (parts it couldn't fully read), shown on the "Couldn't read N parts" button. */
+/** Notes from the guide import (parts it couldn't fully read), shown on the "N import notes" button. */
 let importNotes = [];
 {
   const b = $("notes-btn");
   const open = () =>
     placeTip(b, [
-      el("p", "tip-head", el("span", "", "Parts of this guide PoEssential couldn't fully read")),
+      el("p", "tip-head", el("span", "", "About this guide's import")),
       el("ul", "tip-list", ...importNotes.map((x) => el("li", "", x))),
-      el("p", "tip-foot", "Item checks still work. Only the parts named here may be less exact."),
+      el("p", "tip-foot", "Item checks still work. Only what's named here may be less exact."),
     ]);
   b.addEventListener("mouseenter", open);
   b.addEventListener("focus", open);

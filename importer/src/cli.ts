@@ -126,7 +126,7 @@ async function main(argv: string[]): Promise<number> {
 
   if (build.warnings.length) {
     console.log(`\nWarnings (${build.warnings.length}):`);
-    for (const w of build.warnings) console.log(`  - ${w.message}`);
+    for (const w of build.warnings) console.log(`  - ${w.message}${w.detail ? ` (${w.detail})` : ""}`);
   }
   return 0;
 }

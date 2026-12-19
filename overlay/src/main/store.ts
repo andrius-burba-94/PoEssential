@@ -17,6 +17,8 @@ export interface StoredGuide {
   updatedAt?: string;
   /** A newer version the player went back from (undo after an update): automatic checks leave it alone. */
   skippedHash?: string;
+  /** How well PoEssential read the guide's site when it was downloaded (guide.ts GUIDE_READER). */
+  reader?: number;
 }
 
 export interface StoredCharacter extends StoredGuide {
@@ -163,6 +165,7 @@ function validGuide(v: unknown): StoredGuide | undefined {
     ...(isoDate(v.checkedAt) ? { checkedAt: isoDate(v.checkedAt) } : {}),
     ...(isoDate(v.updatedAt) ? { updatedAt: isoDate(v.updatedAt) } : {}),
     ...(str(v.skippedHash, 128) ? { skippedHash: str(v.skippedHash, 128) } : {}),
+    ...(Number.isInteger(v.reader) && (v.reader as number) > 0 && (v.reader as number) < 1000 ? { reader: v.reader as number } : {}),
   };
 }
 

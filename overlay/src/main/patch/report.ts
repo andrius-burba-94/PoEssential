@@ -2,6 +2,7 @@ import type { PobStats } from "../pob/engine.js";
 import { headlineDps } from "../pob/impact.js";
 import { deltaOf, type GapDelta } from "../gap/report.js";
 import type { DataChange } from "./data.js";
+import { describeChange, type ChangePoint } from "./describe.js";
 
 /**
  * The patch impact report (docs/spec-patch-impact.md), real numbers: the same build in the old
@@ -18,6 +19,8 @@ export interface PatchLine {
   name: string;
   /** What changed in its definition, old and new side by side (a few lines). */
   changes: { old?: string; new?: string }[];
+  /** The same, in plain words (describe.ts). */
+  points: ChangePoint[];
   /** What this change does to the build: positive is a buff. */
   delta: GapDelta;
   /** The build with the old definition put back, and as it is now. */
@@ -41,8 +44,8 @@ export interface PatchReport {
   total: GapDelta;
   /** Changes worth at least MIN_PCT on DPS, life or EHP, biggest first. */
   lines: PatchLine[];
-  /** Changed definitions this build uses that don't move its numbers. */
-  noEffect: { kind: PatchLineKind; name: string }[];
+  /** Changed definitions this build uses that don't move its numbers, and what changed in them. */
+  noEffect: { kind: PatchLineKind; name: string; points: ChangePoint[]; changes: { old?: string; new?: string }[] }[];
   /** What the lines don't explain: PoB's own calculation changes and changes that work together. */
   other: { dpsPct: number; lifePct: number; ehpPct: number };
   /** PoB's code files that changed (shown with "Other"). */
@@ -119,7 +122,7 @@ export function assemblePatch(input: PatchInput): PatchReport {
   const lines: PatchLine[] = [];
   const noEffect: PatchReport["noEffect"] = [];
 
-  const add = (id: string, kind: PatchLineKind, name: string, changes: PatchLine["changes"]) => {
+  const add = (id: string, kind: PatchLineKind, name: string, changes: PatchLine["changes"], points: ChangePoint[]) => {
     const r = input.putBack.get(id);
     if (!r) return;
     if (!r.ok || !r.stats) {
@@ -128,12 +131,12 @@ export function assemblePatch(input: PatchInput): PatchReport {
     }
     // This change: the build with the old definition, against the build now.
     const delta = deltaOf(r.stats, newStats, dpsKey);
-    if (worth(delta) < MIN_PCT) noEffect.push({ kind, name });
-    else lines.push({ id, kind, name, changes, delta, before: r.stats, after: newStats });
+    if (worth(delta) < MIN_PCT) noEffect.push({ kind, name, points, changes });
+    else lines.push({ id, kind, name, changes, points, delta, before: r.stats, after: newStats });
   };
-  for (const c of input.dataChanges) add(lineId.data(c), c.kind, c.name, c.lines);
-  for (const p of input.passiveChanges) add(lineId.passive(p.node), "passive", p.name, sdChanges(p.oldSd, p.newSd));
-  if (input.miscChanged) add(lineId.misc, "misc", "The game's numbers (life per level, monster stats, constants)", []);
+  for (const c of input.dataChanges) add(lineId.data(c), c.kind, c.name, c.lines, describeChange(c.kind, c.old.text, c.new.text));
+  for (const p of input.passiveChanges) add(lineId.passive(p.node), "passive", p.name, sdChanges(p.oldSd, p.newSd), describeChange("passive", p.oldSd.join("\n"), p.newSd.join("\n")));
+  if (input.miscChanged) add(lineId.misc, "misc", "The game's numbers (life per level, monster stats, constants)", [], [{ note: "Base numbers the game uses everywhere: life and mana per level, monster damage and defences, and other constants" }]);
 
   if (input.removed?.names.length) {
     if (input.removed.without) {
@@ -144,6 +147,7 @@ export function assemblePatch(input: PatchInput): PatchReport {
         kind: "removed",
         name: `${input.removed.names.length} passive${input.removed.names.length === 1 ? "" : "s"} no longer exist: refund and reallocate`,
         changes: input.removed.names.slice(0, 12).map((n) => ({ old: n })),
+        points: input.removed.names.slice(0, 12).map((n) => ({ was: n })),
         delta,
         before: oldStats,
         after: input.removed.without,

@@ -218,6 +218,8 @@ input[type="number"] { width: 84px; }
 .guide-update a.btn.ghost:not(:hover) { text-decoration: none; }
 .guide-update .guide-auto { flex-basis: 100%; min-height: 26px; font-size: 14px; }
 .guide-update .guide-manual { flex-basis: 100%; font-size: 14px; }
+.guide-update .guide-outdated { flex-basis: 100%; margin: 4px 0 2px; padding: 6px 9px; font-size: 14px; line-height: 1.35; color: #ecd9a8; background: rgb(201 171 108 / 0.08); border: 1px solid rgb(201 171 108 / 0.32); }
+.guide-update .guide-outdated[hidden] { display: none; }
 .guide-update .guide-auto input { width: 16px; height: 16px; }
 .guide-title { font-family: var(--display); font-weight: 700; font-size: 18px; line-height: 1.2; color: #f6e7c1; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .planner { display: flex; flex-direction: column; gap: 6px; }
@@ -406,11 +408,15 @@ input[type="number"] { width: 84px; }
 .toast span { flex: 1; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
-/* ---- Modals (Settings, Choose sets) ---- */
+/* ---- Modals (Settings, Choose sets, the reports) ---- */
+/* Modals open under the app bar, never over it: the bar is the window's title bar, and Windows
+   takes clicks there (its drag area and its own buttons sit above every page element). */
+:root { --titlebar: 58px; }
 .modal {
+  top: var(--titlebar);
   background: linear-gradient(180deg, #1a1611, #0b0a08 60%);
   width: min(820px, calc(100vw - 32px));
-  max-height: min(640px, calc(100vh - 48px));
+  max-height: min(640px, calc(100vh - var(--titlebar) - 24px));
   padding: 0;
   color: var(--text);
   overflow: hidden;
@@ -418,7 +424,7 @@ input[type="number"] { width: 84px; }
 .modal[open] { display: flex; flex-direction: column; animation: modal-in 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
 .modal.small { width: min(480px, calc(100vw - 32px)); }
 /* Guide gap and Patch impact: nearly the whole window, the report scrolling inside. */
-.modal.report-modal { width: min(1320px, calc(100vw - 32px)); height: calc(100vh - 32px); max-height: none; }
+.modal.report-modal { width: min(1320px, calc(100vw - 32px)); height: calc(100vh - var(--titlebar) - 16px); max-height: none; }
 .report-modal .modal-head .report-window { margin-left: auto; font-size: 14px; }
 .report-modal .modal-head .report-window .icon { width: 14px; height: 14px; margin-right: 6px; }
 .report-modal .modal-head .report-window + .btn.square { margin-left: 4px; }
@@ -440,7 +446,7 @@ input[type="number"] { width: 84px; }
 .modal-panes { min-height: 0; overflow-y: auto; padding: 8px 22px 20px; display: grid; }
 .modal-pane { grid-area: 1 / 1; min-width: 0; }
 .modal-pane[hidden] { display: block; visibility: hidden; }
-#settings-dialog { max-height: calc(100vh - 32px); }
+#settings-dialog { max-height: calc(100vh - var(--titlebar) - 24px); }
 
 /* About */
 .about, .about[hidden] { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; }
@@ -539,8 +545,9 @@ input[type="number"] { width: 84px; }
 /* Gear summary line, with the import notes as a small warning button at its end. */
 .gear-top { display: flex; align-items: center; gap: 12px; min-height: 22px; }
 .gear-top .gear-summary { flex: 1; min-width: 0; }
-.notes-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; flex: none; background: rgb(242 168 59 / 0.06); border: 1px solid rgb(242 168 59 / 0.35); color: var(--warn); font: inherit; font-size: 13px; cursor: help; }
-.notes-btn:hover, .notes-btn:focus-visible { border-color: var(--warn); outline: none; }
+.notes-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; flex: none; background: transparent; border: 1px solid #3d3427; color: var(--dim); font: inherit; font-size: 13px; cursor: help; }
+.notes-btn .icon { color: var(--chrome); opacity: 0.8; }
+.notes-btn:hover, .notes-btn:focus-visible { border-color: var(--frame); color: var(--text); outline: none; }
 .notes-btn[hidden] { display: none; }
 .view > .hint, .view-head .hint { color: var(--note); }
 @media (max-width: 999px), (max-height: 619px) { .foot { background: rgb(8 7 6 / 0.94); } }

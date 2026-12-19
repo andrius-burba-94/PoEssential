@@ -48,6 +48,18 @@ describe("parseBuildXml", () => {
     expect(build.warnings.map((w) => w.code)).toEqual(["ITEM_PARSE_FAILED"]);
   });
 
+  it("reads a tree's class in either of PoB's forms, and says so in plain words when it has neither", () => {
+    const xml = makeBuildXml({ specs: [{ title: "Campaign", nodes: [1, 2] }] });
+    // PoE2 PoB's newer form (what the Maxroll converter writes): no warning.
+    const poe2 = parseBuildXml(xml.replace('classId="2" ascendClassId="3"', 'classInternalId="10" ascendancyInternalId="Monk3"'));
+    expect(poe2.warnings).toEqual([]);
+    expect(poe2.treeSpecs[0]).toMatchObject({ classInternalId: 10, ascendancyInternalId: "Monk3" });
+    const none = parseBuildXml(xml.replace('classId="2" ascendClassId="3"', ""));
+    expect(none.warnings.map((w) => w.message)).toEqual([
+      "The \"Campaign\" passive tree doesn't say which class it's for, so Path of Building may not load it.",
+    ]);
+  });
+
   it("warns about slots pointing at missing items", () => {
     const build = parseBuildXml(makeBuildXml({ items: {}, itemSets: [{ title: "End", slots: { Belt: 9 } }] }));
     expect(build.warnings.map((w) => w.code)).toEqual(["ITEM_MISSING"]);

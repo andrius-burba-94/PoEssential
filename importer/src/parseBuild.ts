@@ -136,7 +136,7 @@ function parseItems(itemsEl: XmlElement | undefined, warnings: ImportWarning[]) 
       if (item.variant !== undefined) item.parsed.selectedVariant = item.variant;
     } catch (err) {
       item.parseError = err instanceof Error ? err.message : String(err);
-      warnings.push({ code: "ITEM_PARSE_FAILED", message: `Item ${id} couldn't be read: ${item.parseError}` });
+      warnings.push({ code: "ITEM_PARSE_FAILED", message: "One of the guide's items couldn't be read, so it isn't checked.", detail: `Item ${id}: ${item.parseError}` });
     }
     items[id] = item;
   }
@@ -177,7 +177,8 @@ function parseItems(itemsEl: XmlElement | undefined, warnings: ImportWarning[]) 
       if (!items[slot.itemId]) {
         warnings.push({
           code: "ITEM_MISSING",
-          message: `Item set "${set.title}" puts item ${slot.itemId} in ${slot.name}, but that item isn't in the build.`,
+          message: `The "${set.title}" gear has nothing in ${slot.name}: the guide points to an item it doesn't include.`,
+          detail: `Item set "${set.title}" puts item ${slot.itemId} in ${slot.name}, but that item isn't in the build.`,
         });
       }
     }
@@ -254,6 +255,8 @@ function parseTree(treeEl: XmlElement | undefined, warnings: ImportWarning[]) {
       treeVersion: el.attrs.treeVersion,
       classId: intAttr(el, "classId"),
       ascendClassId: intAttr(el, "ascendClassId"),
+      classInternalId: intAttr(el, "classInternalId"),
+      ascendancyInternalId: el.attrs.ascendancyInternalId,
       secondaryAscendClassId: intAttr(el, "secondaryAscendClassId"),
       nodes: (el.attrs.nodes?.match(/\d+/g) ?? []).map(Number),
       masteryEffects: [...(el.attrs.masteryEffects ?? "").matchAll(/\{(\d+),(\d+)\}/g)].map(
@@ -264,10 +267,14 @@ function parseTree(treeEl: XmlElement | undefined, warnings: ImportWarning[]) {
     };
     const order = levelingOrder(el.attrs.poessentialOrder, spec.nodes);
     if (order) spec.levelingOrder = order;
-    if (spec.nodes.length > 0 && (spec.classId === undefined || spec.ascendClassId === undefined)) {
+    // PoB reads the class either way: classId/ascendClassId, or PoE2's classInternalId/ascendancyInternalId.
+    const hasClass = spec.classId !== undefined || spec.classInternalId !== undefined;
+    const hasAscendancy = spec.ascendClassId !== undefined || spec.ascendancyInternalId !== undefined;
+    if (spec.nodes.length > 0 && (!hasClass || !hasAscendancy)) {
       warnings.push({
         code: "SPEC_MISSING_CLASS",
-        message: `Passive tree "${spec.title}" has nodes but no classId/ascendClassId.`,
+        message: `The "${spec.title}" passive tree doesn't say which class it's for, so Path of Building may not load it.`,
+        detail: `Passive tree "${spec.title}" has nodes but no classId/ascendClassId (or classInternalId/ascendancyInternalId).`,
       });
     }
     treeSpecs.push(spec);

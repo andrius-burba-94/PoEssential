@@ -71,7 +71,8 @@ export function resolveLoadouts(
         if (treeLinks.has(id)) {
           warnings.push({
             code: "DUPLICATE_LINK_ID",
-            message: `Two passive trees use the link {${id}}; the later one ("${spec.title}") is used.`,
+            message: `Two passive trees belong to the same loadout; the later one ("${spec.title}") is used.`,
+            detail: `Two passive trees use the link {${id}}.`,
           });
         } else {
           treeLinkOrder.push(id);
@@ -144,8 +145,7 @@ export function resolveLoadouts(
   if (loadouts.length === 0 && build.itemSets.length > 0) {
     warnings.push({
       code: "LOADOUT_FALLBACK",
-      message:
-        "No loadouts link this build's sets, so each item set is offered on its own with the active tree, skill and config sets.",
+      message: "The guide has no loadouts, so each of its gear sets is offered on its own, with the guide's main tree and skills.",
     });
     for (const set of build.itemSets) {
       loadouts.push({
