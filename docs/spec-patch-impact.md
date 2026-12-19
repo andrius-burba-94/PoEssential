@@ -150,8 +150,15 @@ have, and the patch notes usually say so. The two builds are treated differently
     is shown without a number, and its share goes into "Other".
 - **Quotes:** each changed thing is matched to its patch note line by target. A data change with
   no matching line is shown as **Undocumented change** ("not in the patch notes").
-- **Other:** total minus the lines. It covers interactions between changes and changes in PoB's
-  calculation code. Hover links to PoB's release notes.
+- **Other** ("Changes to Path of Building's own maths"): total minus the lines. It covers
+  interactions between changes and changes in PoB's calculation code, explained in plain words on
+  the card, with the changed code files named by what they work out (damage, defences, triggered
+  skills…) and the screen-only ones set apart. The release notes for the new version are a button
+  by the versions, at the top of the report.
+- **What changed, in words:** every line and every no-effect change carries plain-English points
+  (patch/describe.ts): unique and passive lines as "was → now", skill and base data as sentences
+  (stats, gem levels, skill types, tags, requirements). PoB's raw lines stay in a fold under them.
+  No-effect changes open one by one to show theirs.
 
 ### Passive tree reworks
 

@@ -1144,6 +1144,21 @@ async function selfTest(): Promise<void> {
   // Which monitor the windows opened on (--test-display).
   const onDisplay = (w: BrowserWindow | null) => (w && !w.isDestroyed() ? { bounds: w.getBounds(), display: screen.getDisplayMatching(w.getBounds()).label } : undefined);
   log.push({ shot: sOut, windows: { settings: onDisplay(settings), overlay: onDisplay(overlay), gap: onDisplay(gapWindow), patch: onDisplay(patchWindow) } });
+  // The report dialog's buttons sit below the title bar, where Windows doesn't take the clicks
+  // (its drag area and window buttons are above every page element).
+  const reportHead = await settings!.webContents.executeJavaScript(`(async () => {
+    const d = document.getElementById("report-dialog");
+    if (!d) return null;
+    d.showModal();
+    await new Promise((r) => setTimeout(r, 300));
+    const bar = navigator.windowControlsOverlay?.getTitlebarAreaRect?.();
+    const appbar = document.querySelector(".appbar")?.getBoundingClientRect();
+    const titleBottom = Math.max(bar?.bottom ?? 0, appbar?.bottom ?? 0);
+    const buttons = ["report-window", "report-close"].map((id) => document.getElementById(id).getBoundingClientRect());
+    d.close();
+    return { titleBottom, buttonsTop: Math.min(...buttons.map((b) => b.top)), clear: buttons.every((b) => b.top >= titleBottom) };
+  })()`, true);
+  log.push({ reportHead });
   // The other views: the slot editor and the start screen.
   for (const view of ["targets", "start"] as const) {
     settings!.webContents.send("settings:view", view);

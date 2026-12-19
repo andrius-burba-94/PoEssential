@@ -1,7 +1,7 @@
 // The Patch impact report (docs/spec-patch-impact.md): what Path of Building's last update did to
 // the character or the guide build, with each changed definition's own number. Mounted in its own
 // window (patch-window.js) or in the main window's report dialog (settings.js). Text only.
-import { artTile, el, infoTip, watchScroll } from "./ui.js";
+import { artTile, el, watchScroll } from "./ui.js";
 import { svg } from "./icons.js";
 
 const MINUS = "−";
@@ -33,6 +33,35 @@ const KIND = {
   misc: ["cog", "The game's own numbers"],
   removed: ["tree", "Passives taken off the tree"],
 };
+/**
+ * Path of Building's code files, as what they work out: the calculation ones by name, the screens
+ * (which only show numbers) apart. A file not listed here counts as calculation code.
+ */
+const CODE_AREAS = {
+  CalcOffence: "damage", CalcDefence: "defences", CalcTriggers: "triggered skills", CalcPerform: "buffs, auras and charges",
+  CalcSetup: "how your build is prepared for the maths", CalcActiveSkill: "how each skill is put together", CalcMirages: "mirage and copied skills",
+  Calcs: "the calculation core", CalcTools: "calculation helpers", ModParser: "how item and passive text is read", ModTools: "how modifiers add up",
+  ModDB: "how modifiers add up", ModList: "how modifiers add up", ModStore: "how modifiers add up", Item: "how items are read", PassiveSpec: "the passive tree",
+  PassiveTree: "the passive tree", SkillStatMap: "what skill stats do", StatDescriber: "how stats are worded", Common: "shared code", Data: "game data loading",
+};
+const SCREENS = {
+  BuildDisplayStats: "the stats sidebar", CalcsTab: "Calcs tab", CalcSections: "Calcs tab", CalcBreakdownControl: "Calcs tab", CompareTab: "Compare tab",
+  ItemsTab: "Items tab", SkillsTab: "Skills tab", TreeTab: "Tree tab", PassiveTreeView: "Tree tab", ConfigTab: "Configuration tab", ImportTab: "Import tab",
+  NotesTab: "Notes tab", PartyTab: "Party tab", Main: "the main window", Build: "the build screen", BuildList: "the build list",
+};
+function codeAreas(files) {
+  const calc = new Set(), screens = new Set();
+  for (const f of files) {
+    if (SCREENS[f]) screens.add(SCREENS[f]);
+    else if (/(Tab|Control|View|Popup|List)$/.test(f)) screens.add(f.replace(/([a-z])([A-Z])/g, "$1 $2"));
+    else calc.add(CODE_AREAS[f] ?? f.replace(/^Calc/, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase());
+  }
+  // Damage and defences first: the order of CODE_AREAS, then the rest.
+  const order = Object.values(CODE_AREAS);
+  const rank = (x) => (order.includes(x) ? order.indexOf(x) : order.length);
+  return { calc: [...calc].sort((a, b) => rank(a) - rank(b)), screens: [...screens] };
+}
+
 /** The number a line leads with: damage, else EHP, else life. */
 function lead(d) {
   if (Math.abs(d.dpsPct) >= 0.1) return [`${pct(d.dpsPct)} damage`, Math.sign(d.dpsPct), Math.abs(d.dpsPct)];
@@ -87,6 +116,7 @@ export function mountPatch(root, api) {
     return el("section", "report-hero plate",
       el("div", "rh-who",
         el("p", "rh-pair", el("strong", null, `Path of Building ${r.oldVersion}`), el("span", "rh-vs", "→"), el("strong", null, r.newVersion)),
+        notesButton(r),
         el("p", "rh-meta", `${r.source === "guide" ? "The guide build" : "Your character"}: ${r.label}`, both ? sourceSwitch() : null, again),
       ),
       el("div", "rh-body",
@@ -98,6 +128,15 @@ export function mountPatch(root, api) {
         ),
       ),
     );
+  }
+
+  /** Path of Building's own list of what the new version changed, on GitHub. */
+  function notesButton(r) {
+    const b = el("button", "btn primary pt-notes", svg("book", "icon"), `Release notes for ${r.newVersion}`, svg("window", "icon ext"));
+    b.type = "button";
+    b.title = `Path of Building ${r.newVersion}'s release notes, on GitHub: everything this update changed, in its authors' words`;
+    b.addEventListener("click", () => void api.openNotes());
+    return b;
   }
 
   function sourceSwitch() {
@@ -143,6 +182,29 @@ export function mountPatch(root, api) {
     return row;
   }
 
+  /** What changed in a definition, in plain words (main's describe.ts): "was → now" or a sentence. */
+  function points(list) {
+    const ul = el("ul", "pt-points");
+    for (const p of list) {
+      if (p.note) ul.append(el("li", null, p.note));
+      else if (p.was !== undefined && p.now !== undefined) ul.append(el("li", "pair", el("span", "was", p.was), el("span", "to", "→"), el("span", "now", p.now)));
+      else if (p.was !== undefined) ul.append(el("li", "gone", el("span", "tag", "Removed"), el("span", "was", p.was)));
+      else if (p.now !== undefined) ul.append(el("li", "came", el("span", "tag", "New"), el("span", "now", p.now)));
+    }
+    return ul;
+  }
+
+  /** The raw lines, folded: for whoever wants Path of Building's data itself. */
+  function rawLines(changes) {
+    const cut = (s) => (s.length > 160 ? `${s.slice(0, 157)}…` : s);
+    const ul = el("ul", "pt-change");
+    for (const c of changes.slice(0, 6)) {
+      if (c.old !== undefined) ul.append(el("li", null, el("span", "was", MINUS), el("code", null, cut(c.old))));
+      if (c.new !== undefined) ul.append(el("li", null, el("span", "now", "+"), el("code", null, cut(c.new))));
+    }
+    return el("details", "pt-raw", el("summary", null, "Path of Building's data, line by line"), ul);
+  }
+
   const STATS = (r) => [[r.dpsKey, "Damage"], ["Life", "Life"], ["EnergyShield", "Energy shield"], ["TotalEHP", "Effective HP"], ["FireResist", "Fire res."], ["ColdResist", "Cold res."], ["LightningResist", "Lightning res."], ["ChaosResist", "Chaos res."], ["Armour", "Armour"], ["Evasion", "Evasion"], ["Spirit", "Spirit"]];
 
   function detail(line, r) {
@@ -157,18 +219,10 @@ export function mountPatch(root, api) {
       table.append(el("tr", null, el("th", null, label), el("td", null, compact(b ?? 0)), el("td", "arrow", "→"), el("td", null, compact(a ?? 0)), el("td", null, change(signed((a ?? 0) - (b ?? 0)), Math.sign((a ?? 0) - (b ?? 0))))));
     }
     if (table.childElementCount) box.append(el("h4", "rd-h", line.kind === "removed" ? "Your numbers without them (old version → now)" : "Your numbers before → after this change"), table);
-    // What changed, as Path of Building's data says it: under the numbers, folded for data definitions.
-    if (line.changes.length) {
-      const cut = (s) => (s.length > 160 ? `${s.slice(0, 157)}…` : s);
-      const ul = el("ul", "pt-change");
-      for (const c of line.changes.slice(0, 6)) {
-        if (c.old !== undefined) ul.append(el("li", null, el("span", "was", MINUS), el("code", null, cut(c.old))));
-        if (c.new !== undefined) ul.append(el("li", null, el("span", "now", "+"), el("code", null, cut(c.new))));
-      }
-      if (line.kind === "removed") box.append(el("h4", "rd-h", "Passives your build had"), ul);
-      else if (line.kind === "passive") box.append(el("h4", "rd-h", "What changed in its stats"), ul);
-      else box.append(el("details", "pt-raw", el("summary", null, "What changed in Path of Building's data"), ul));
-    }
+    // What changed, in plain words; the raw lines folded under it (not for passives: theirs are the words).
+    const pts = line.points ?? [];
+    if (pts.length) box.append(el("h4", "rd-h", line.kind === "removed" ? "Passives your build had" : "What changed"), points(pts));
+    if (line.changes.length && line.kind !== "removed" && line.kind !== "passive") box.append(rawLines(line.changes));
     return box;
   }
 
@@ -196,15 +250,21 @@ export function mountPatch(root, api) {
     if (Math.abs(o.dpsPct) >= 0.1) bits.push(change(`${pct(o.dpsPct)} damage`, Math.sign(o.dpsPct)));
     if (Math.abs(o.lifePct) >= 0.1) bits.push(change(`${pct(o.lifePct)} life`, Math.sign(o.lifePct)));
     if (Math.abs(o.ehpPct) >= 0.1) bits.push(change(`${pct(o.ehpPct)} EHP`, Math.sign(o.ehpPct)));
-    const notes = el("button", "btn sm", svg("book", "icon"), "Path of Building's release notes");
-    notes.type = "button";
-    notes.addEventListener("click", () => void api.openNotes());
+    const result = bits.length
+      ? el("p", "pt-result", "Together they change your numbers by ", ...bits.flatMap((b, i) => (i ? [" and ", b] : [b])), ".")
+      : el("p", "pt-result", r.lines.length ? "They change nothing else: the changes above explain the whole difference." : "Together they don't change your damage, life or EHP.");
     const card = el("section", "report-card plate pt-other",
-      el("header", "rc-head", el("h2", "rc-h", "How Path of Building calculates",
-        infoTip("What this is", [el("p", null, "Changes to Path of Building's own calculations (code can't be put back one piece at a time), and changes that work together: put back one by one, they add up differently.")])), notes),
-      el("p", null, ...(bits.length ? ["Together these move your numbers by ", ...bits.flatMap((b, i) => (i ? [" and ", b] : [b])), "."] : [el("span", "muted", r.lines.length ? "Nothing else: the changes above explain the whole difference." : "Nothing here either: its calculation changes don't move your numbers.")])),
+      el("header", "rc-head", el("h2", "rc-h", "Changes to Path of Building's own maths")),
+      el("p", "pt-explain", "Besides the game data above, the update changed how Path of Building works your numbers out. Those changes can't be measured one at a time, so they're counted here together, with changes that only add up in combination."),
+      result,
     );
-    if (r.codeFiles.length) card.append(el("p", "pt-files", `Calculation code that changed: ${r.codeFiles.slice(0, 12).join(", ")}${r.codeFiles.length > 12 ? "…" : ""}.`));
+    const areas = codeAreas(r.codeFiles);
+    if (areas.calc.length || areas.screens.length) {
+      const dl = el("dl", "pt-areas");
+      if (areas.calc.length) dl.append(el("dt", null, "What it reworked"), el("dd", null, areas.calc.join(", ")));
+      if (areas.screens.length) dl.append(el("dt", null, "Screens only"), el("dd", null, `${areas.screens.join(", ")} (these don't affect numbers)`));
+      card.append(dl, el("details", "pt-raw", el("summary", null, "Code files that changed"), el("p", "pt-files", `${r.codeFiles.join(", ")}.`)));
+    }
     if (r.errors.length) {
       const ul = el("ul", "report-notes");
       for (const e of r.errors) ul.append(el("li", "bad", svg("warn", "icon"), e));
@@ -216,11 +276,17 @@ export function mountPatch(root, api) {
   function noEffect(r) {
     if (!r.noEffect.length) return null;
     const ul = el("ul", "pt-noeffect");
-    for (const n of r.noEffect) ul.append(el("li", null, svg((KIND[n.kind] ?? ["diamond"])[0], "icon"), n.name));
-    const d = el("details", "report-card plate report-fold",
+    for (const n of r.noEffect) {
+      const pts = n.points ?? [];
+      const [icon, kind] = KIND[n.kind] ?? ["diamond", ""];
+      const head = (tag) => el(tag, tag === "div" ? "ne-head" : null, svg(icon, "icon"), Object.assign(el("span", "ne-name", n.name), { title: n.name }), el("span", "ne-kind", kind));
+      const raw = n.changes?.length && n.kind !== "passive";
+      const item = pts.length || raw ? el("details", "ne-item", head("summary"), el("div", "ne-body", pts.length ? points(pts) : null, raw ? rawLines(n.changes) : null)) : el("div", "ne-item flat", head("div"));
+      ul.append(el("li", null, item));
+    }
+    return el("details", "report-card plate report-fold",
       el("summary", null, el("span", null, "Changed, but no effect on your numbers"), el("span", "rf-n", String(r.noEffect.length))),
-      el("p", "muted small", "Your build uses these, and the update changed them, but not in a way that moves your damage, life or EHP."), ul);
-    return d;
+      el("p", "muted small", "Your build uses these, and the update changed them, but not in a way that moves your damage, life or EHP. Open one to see what changed."), ul);
   }
 
   function waiting(s) {

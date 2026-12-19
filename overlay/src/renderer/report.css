@@ -157,13 +157,13 @@
   .rs-list li.rs-more { display: block; background: none; border-style: dashed; font-size: 13px; color: var(--dim); }
 
   /* ---- Folds, notes, small lists ---- */
-  .report-fold summary { display: flex; align-items: center; gap: 9px; cursor: pointer; list-style: none; font-family: var(--display); font-weight: 700; font-size: 16px; color: var(--chrome); letter-spacing: 0.03em; text-shadow: 0 1px 0 #000; }
-  .report-fold summary::-webkit-details-marker { display: none; }
-  .report-fold summary::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); border: 1px solid var(--frame-hi); flex: none; transition: background 0.15s; }
-  .report-fold[open] summary::before { background: var(--frame-hi); }
-  .report-fold summary::after { content: "Show"; margin-left: auto; font-family: var(--body); font-weight: 400; font-size: 13px; letter-spacing: 0; color: var(--dim); text-shadow: none; }
-  .report-fold[open] summary::after { content: "Hide"; }
-  .report-fold summary:hover::after { color: var(--text); }
+  .report-fold > summary { display: flex; align-items: center; gap: 9px; cursor: pointer; list-style: none; font-family: var(--display); font-weight: 700; font-size: 16px; color: var(--chrome); letter-spacing: 0.03em; text-shadow: 0 1px 0 #000; }
+  .report-fold > summary::-webkit-details-marker { display: none; }
+  .report-fold > summary::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); border: 1px solid var(--frame-hi); flex: none; transition: background 0.15s; }
+  .report-fold[open] > summary::before { background: var(--frame-hi); }
+  .report-fold > summary::after { content: "Show"; margin-left: auto; font-family: var(--body); font-weight: 400; font-size: 13px; letter-spacing: 0; color: var(--dim); text-shadow: none; }
+  .report-fold[open] > summary::after { content: "Hide"; }
+  .report-fold > summary:hover::after { color: var(--text); }
   .rf-n { min-width: 22px; padding: 0 6px; border: 1px solid #4b3e2a; font-family: var(--body); font-weight: 500; font-size: 12px; text-align: center; color: var(--note); text-shadow: none; }
   .report-small, .report-notes { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .report-small li { display: flex; align-items: center; gap: 10px; }
@@ -188,11 +188,48 @@
   .pt-change code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--note); overflow-wrap: anywhere; }
   .pt-raw { margin-top: 14px; }
   .pt-raw summary { cursor: pointer; font-family: var(--display); font-weight: 500; font-size: 13px; letter-spacing: 0.05em; color: var(--dim); }
-  .pt-other p { margin: 0 0 8px; }
-  .pt-files { font-size: 13px; color: var(--dim); }
-  .pt-noeffect { list-style: none; columns: 3 200px; margin: 10px 0 0; padding: 0; font-size: 14px; color: var(--note); }
-  .pt-noeffect li { display: flex; align-items: center; gap: 8px; break-inside: avoid; padding: 3px 0; }
-  .pt-noeffect .icon { width: 14px; height: 14px; color: var(--chrome); opacity: 0.7; }
+  /* Release notes, by the versions: the update's own list of changes, one click away. */
+  .pt-notes { flex: none; height: 32px; padding: 0 12px; font-size: 14px; gap: 7px; }
+  .pt-notes .icon { width: 15px; height: 15px; }
+  .pt-notes .icon.ext { width: 12px; height: 12px; opacity: 0.7; }
+
+  /* What changed in a definition, in plain words. */
+  .pt-points { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.4; color: var(--text); }
+  .pt-points li { position: relative; padding-left: 15px; overflow-wrap: anywhere; }
+  .pt-points li::before { content: ""; position: absolute; left: 2px; top: 0.6em; width: 5px; height: 5px; transform: rotate(45deg); background: var(--frame-hi); opacity: 0.75; }
+  .pt-points .was { color: var(--note); text-decoration: line-through; text-decoration-color: rgb(236 123 98 / 0.55); }
+  .pt-points .to { margin: 0 7px; color: var(--dim); }
+  .pt-points .now { color: #f3e6c4; }
+  .pt-points .tag { display: inline-block; margin-right: 7px; padding: 0 5px; border: 1px solid #4b3e2a; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--note); vertical-align: 1px; }
+  .pt-points .gone .was { text-decoration: none; }
+
+  /* Path of Building's own maths. */
+  .pt-other .pt-explain { margin: 0 0 10px; max-width: 75ch; font-size: 14px; line-height: 1.45; color: var(--note); }
+  .pt-other .pt-result { margin: 0 0 12px; font-size: 16px; color: var(--text); }
+  .pt-other .pt-result .d { font-weight: 500; }
+  .pt-areas { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 16px; margin: 0; padding: 10px 12px; background: rgb(0 0 0 / 0.25); border: 1px solid #2b251c; font-size: 14px; }
+  .pt-areas dt { color: var(--dim); }
+  .pt-areas dd { margin: 0; color: var(--text); }
+  .pt-other .pt-raw { margin-top: 10px; }
+  .pt-files { margin: 6px 0 0; font-size: 13px; color: var(--dim); overflow-wrap: anywhere; }
+
+  /* Changed, but no effect: each opens to what changed. */
+  .pt-noeffect { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px 10px; align-items: start; }
+  .ne-item { background: rgb(0 0 0 / 0.22); border: 1px solid #2b251c; }
+  .ne-item[open] { border-color: #4b3e2a; background: rgb(0 0 0 / 0.35); }
+  .ne-item > summary, .ne-head { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; align-items: center; gap: 9px; min-height: 36px; padding: 4px 10px; list-style: none; cursor: pointer; font-size: 14px; color: var(--text); }
+  .ne-head { grid-template-columns: 16px minmax(0, 1fr) auto; cursor: default; }
+  .ne-item > summary::-webkit-details-marker { display: none; }
+  details.ne-item > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid var(--chrome); border-bottom: 1.5px solid var(--chrome); transform: rotate(45deg) translate(-2px, -2px); transition: transform 0.15s ease-out; }
+  details.ne-item[open] > summary::after { transform: rotate(225deg) translate(-2px, -2px); }
+  details.ne-item > summary:hover { background: rgb(201 171 108 / 0.06); }
+  .ne-item > summary:focus-visible { outline: 2px solid var(--select-line); outline-offset: -2px; }
+  .ne-item > summary .icon, .ne-head .icon { width: 14px; height: 14px; color: var(--chrome); opacity: 0.8; }
+  .ne-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ne-kind { font-size: 12px; color: var(--dim); white-space: nowrap; }
+  .ne-body { padding: 2px 12px 12px 35px; }
+  .ne-body .pt-points { font-size: 13px; }
+  .ne-body .pt-raw { margin-top: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) { .report-app .report-progress span, .report-app .rl { transition: none; } }
