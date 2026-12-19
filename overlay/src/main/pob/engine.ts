@@ -306,22 +306,6 @@ export class PobEngine {
   stop(): void {
     this.child?.kill();
   }
-
-  /** Lets go of the running PoB at once (the next request starts a new one) and stops it. */
-  private discard(): void {
-    const child = this.child;
-    if (!child) return;
-    this.child = undefined;
-    this.ready = undefined;
-    this.loadedHash = undefined;
-    this.dps = undefined;
-    for (const p of this.pending.values()) {
-      clearTimeout(p.timer);
-      p.reject(new Error("Path of Building stopped."));
-    }
-    this.pending.clear();
-    child.kill();
-  }
 }
 
 /** A passive as the tree view draws it (see bridge.treeData). */
