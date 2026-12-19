@@ -73,7 +73,8 @@ export function itemNote(text: string): { base: string; explicits: string[] } | 
     .map((l) => l.trim())
     .filter(Boolean)
     .filter((l, i) => i === 0 || !/^<b>\{.*\}$/.test(l))
-    .map((l) => l.replace(/<[^<>{}]*>\{|\}/g, "").trim())
+    // Markup off, then any "<" or ">" it leaves: item text never has them.
+    .map((l) => l.replace(/<[^<>{}]*>\{|\}/g, "").replace(/[<>]/g, "").trim())
     .filter((l) => l && !/^-{3,}$/.test(l));
   if (!base) return undefined;
   const explicits = mods.map((l) => l.replace(/^\d+[.)]\s*/, "").replace(/\s*\(local\)$/i, "")).filter(Boolean).slice(0, 12);
