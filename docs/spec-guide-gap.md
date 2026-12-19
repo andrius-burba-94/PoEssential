@@ -144,7 +144,7 @@ Each shows only where it applies, as a small icon button with a tooltip, reveale
 
 | Action | On | What it does |
 |---|---|---|
-| **Hunt this** | gear, flasks | Marks the slot as hunted (one hunt per slot). The in-game panel then adds "Closes a gap you're hunting (Belt, +22% EHP)" to items that have the stats the character's item lacks (or the guide's unique), or "Has 1 of 2 stats you're hunting". One click again stops hunting; a hunt ends when its gap closes. The loot filter is left alone: the slot's base already lights up there, and unidentified drops show no mods. |
+| **Track in game** (was "Hunt this") | gear, flasks | Marks the slot as tracked (one per slot; the code calls it a hunt). The detail panel says in words what that does. The in-game panel then adds "Closes a gap you're tracking (Belt, +22% EHP)" to items that have the stats the character's item lacks (or the guide's unique), or "Has 1 of 2 mods you're tracking". One click again stops hunting; a hunt ends when its gap closes. The loot filter is left alone: the slot's base already lights up there, and unidentified drops show no mods. |
 | **Trade search** | gear, jewels, uniques | Opens the official trade site in the browser: a unique by name, or the guide's base with the stats the character's item lacks or rolls lower (must-haves first, at most four) at the guide's minimums. PoE1 searches Instant Buyout; PoE2 sellers online, until its options are checked. The league is asked once and remembered per game. The app itself never calls the trade API. |
 | **Skip** | every line | Moves the line to "Skipped" (for example a mirror-tier item the player won't chase). Stored per character and guide. |
 | **Craft hint** | gear, PoE1 only | Only when the character's item has an open prefix or suffix and a missing key mod is on the crafting bench: "Craft '+1 to Maximum Frenzy Charges' on your gloves (open suffix)". PoE2 has no crafting bench, so no hint there. |
@@ -185,7 +185,7 @@ list, with the number it had before.
    2026-12-19). PoE2's (`/trade2/search/poe2/<league>`) and its Instant Buyout option aren't
    checked yet.
 4. **Loot filter "hunted" style.** Checked: not worth it. Rare mods can't be seen on
-   unidentified drops, and the slot's base already lights up as a build base, so Hunt this
+   unidentified drops, and the slot's base already lights up as a build base, so Track in game
    stays in the in-game panel.
 
 ## 11. Build order

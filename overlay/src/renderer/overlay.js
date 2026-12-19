@@ -60,7 +60,7 @@ function facts(p) {
 // ---- The verdict: the one thing to read in a second, with the headline numbers beside it
 function verdictBlock(p) {
   const v = p.verdict;
-  const b = el("section", `verdict ${v.tone}`);
+  const b = el("section", `verdict ${v.tone} is-${v.action}`);
   b.setAttribute("aria-live", "polite");
   const top = el("div", "verdict-top", el("span", "verdict-mark", svg(v.action, `icon xl ${v.tone}`)), el("div", "verdict-words", el("div", "verdict-title", v.title), el("div", "verdict-reason", v.reason)));
   b.append(top);
@@ -256,7 +256,7 @@ function guideSection(p) {
   // A slot the player is hunting (Guide gap): this item has what their own lacks.
   if (p.hunt) {
     const h = p.hunt;
-    const text = h.matched >= h.total ? `Closes a gap you're hunting (${h.title}, ${h.worth})` : `Has ${h.matched} of ${h.total} stats you're hunting (${h.title}, ${h.worth})`;
+    const text = h.matched >= h.total ? `Closes a gap you're tracking (${h.title}, ${h.worth})` : `Has ${h.matched} of ${h.total} mods you're tracking (${h.title}, ${h.worth})`;
     notes.push(el("p", "line hunt", svg("check", "icon sm ok"), text));
   }
   if (best.base === "different" && t.baseTypes?.length) notes.push(el("p", "line note", `Different base from ${custom ? "your" : "the guide's"} ${t.baseTypes.join(" / ")}.`));

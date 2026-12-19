@@ -27,6 +27,101 @@ export function infoTip(label, content, opts = {}) {
 }
 
 /**
+ * Every .has-tip > .tip opens in the page's top layer (a manual popover), placed next to its
+ * button and kept inside the window. Menus and scrolling panels clip their content, so a tip
+ * drawn inside them would be cut off. `.right` lines the tip up with the button's right edge,
+ * `.up` prefers above; either flips when there's no room. A wrap with `.pinned` keeps its tip open
+ * (tree key). Runs once per page, for tips made by infoTip and by hand.
+ */
+const OPEN_TIPS = new Set();
+function tipOf(wrap) {
+  return wrap?.querySelector(":scope > .tip") ?? undefined;
+}
+function showTip(wrap) {
+  const tip = tipOf(wrap);
+  if (!tip || !wrap.isConnected) return;
+  if (!tip.hasAttribute("popover")) tip.setAttribute("popover", "manual");
+  if (!tip.matches(":popover-open")) {
+    try {
+      tip.showPopover();
+    } catch {
+      return;
+    }
+  }
+  OPEN_TIPS.add(wrap);
+  placeTipNear(wrap, tip);
+}
+function hideTip(wrap) {
+  const tip = tipOf(wrap);
+  OPEN_TIPS.delete(wrap);
+  if (!tip || wrap.classList.contains("pinned")) return;
+  if (tip.matches?.(":popover-open")) tip.hidePopover();
+}
+/** Pins a .has-tip's tip open (it stays when the mouse leaves or focus moves) or unpins it. */
+export function pinTip(wrap, on) {
+  wrap.classList.toggle("pinned", on);
+  if (on) showTip(wrap);
+  else {
+    const tip = tipOf(wrap);
+    OPEN_TIPS.delete(wrap);
+    if (tip?.matches(":popover-open") && !wrap.matches(":hover")) tip.hidePopover();
+  }
+}
+export function placeTipNear(wrap, tip) {
+  const a = (wrap.querySelector(":scope > button, :scope > .info-btn") ?? wrap).getBoundingClientRect();
+  const w = tip.offsetWidth;
+  const h = tip.offsetHeight;
+  const vw = document.documentElement.clientWidth;
+  const vh = document.documentElement.clientHeight;
+  const gap = 8;
+  let left = tip.classList.contains("right") ? a.right + 8 - w : a.left - 8;
+  left = Math.max(gap, Math.min(left, vw - w - gap));
+  const below = a.bottom + gap;
+  const above = a.top - gap - h;
+  const fitsBelow = below + h <= vh - gap;
+  const fitsAbove = above >= gap;
+  let top = tip.classList.contains("up") ? (fitsAbove || !fitsBelow ? above : below) : fitsBelow || !fitsAbove ? below : above;
+  top = Math.max(gap, Math.min(top, vh - h - gap));
+  tip.style.left = `${Math.round(left)}px`;
+  tip.style.top = `${Math.round(top)}px`;
+}
+if (typeof document !== "undefined" && !window.__poessTips) {
+  window.__poessTips = true;
+  const wrapOf = (t) => (t instanceof Element ? t.closest(".has-tip") : null);
+  document.addEventListener("pointerover", (e) => {
+    const wrap = wrapOf(e.target);
+    if (wrap && tipOf(wrap)) showTip(wrap);
+  });
+  document.addEventListener("pointerout", (e) => {
+    const wrap = wrapOf(e.target);
+    if (!wrap || wrap.contains(e.relatedTarget) || wrap.contains(document.activeElement)) return;
+    hideTip(wrap);
+  });
+  document.addEventListener("focusin", (e) => {
+    const wrap = wrapOf(e.target);
+    if (wrap && tipOf(wrap) && e.target.matches(":focus-visible")) showTip(wrap);
+  });
+  document.addEventListener("focusout", (e) => {
+    const wrap = wrapOf(e.target);
+    if (!wrap || wrap.contains(e.relatedTarget) || wrap.matches(":hover")) return;
+    hideTip(wrap);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    for (const w of [...OPEN_TIPS]) if (!w.classList.contains("pinned")) hideTip(w);
+  });
+  const replace = () => {
+    for (const w of [...OPEN_TIPS]) {
+      const tip = tipOf(w);
+      if (!w.isConnected || !tip) OPEN_TIPS.delete(w);
+      else placeTipNear(w, tip);
+    }
+  };
+  window.addEventListener("resize", replace);
+  document.addEventListener("scroll", replace, { capture: true, passive: true });
+}
+
+/**
  * Keeps .more-above / .more-below on a scrolling panel (.scroll-panel), so its soft fade only shows
  * where there is more to scroll to. Add .sideways for a panel that scrolls left and right.
  */

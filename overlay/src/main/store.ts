@@ -49,6 +49,8 @@ export interface Settings {
   /** Characters (PoB builds) to compare against, for DPS / life / EHP changes. */
   characters?: StoredCharacter[];
   activeCharacterId?: string;
+  /** The player removed a character: never pick one by themselves again (see CharacterManager). */
+  characterRemoved?: boolean;
   /** Path of Building install folder, if not in the default place. */
   pobDir?: string;
   /** What PoB compares items against: "auto" (character if any, else the guide build), or a fixed choice. */
@@ -222,6 +224,7 @@ export function validateSettings(raw: unknown): Settings {
   }
   const activeId = str(r.activeCharacterId, 100);
   if (activeId) s.activeCharacterId = activeId;
+  if (r.characterRemoved === true) s.characterRemoved = true;
   const pobDir = localFolder(r.pobDir);
   if (pobDir) s.pobDir = pobDir;
   if (r.pobEngine === "managed" || r.pobEngine === "install") s.pobEngine = r.pobEngine;

@@ -74,7 +74,7 @@ $("sets-open").addEventListener("click", () => {
   $("sets-dialog").showModal();
 });
 $("sets-close").addEventListener("click", () => $("sets-dialog").close());
-/** The player opened "Import a different guide…" (kept open across re-renders until an import). */
+/** The player opened "Import a different guide" (kept open across re-renders until an import). */
 let importOpened = false;
 $("import-toggle").addEventListener("click", () => {
   const open = $("import-body").hidden;
@@ -149,7 +149,7 @@ $("gear-info").replaceWith(
 const numsTipText = el("span", "");
 $("nums-info").replaceWith(infoTip("About the in-game numbers", numsTipText, { side: "right" }));
 $("char-account-tip").replaceWith(
-  infoTip("About adding from your account", "Your Path of Building's last import from your account, read again by PoEssential's Path of Building so newer skills come through. Kept in sync.", { side: "right" }),
+  infoTip("About adding from your account", "The character Path of Building last imported from your Path of Exile account. PoEssential reads it again with its own, newer Path of Building, so recent skills show up, and keeps it in sync."),
 );
 watchScroll($("equip"));
 watchScroll($("skills-list"));
@@ -460,15 +460,15 @@ function renderContext(state) {
           : "setting up…"
     : e?.state === "error"
       ? "problem"
-      : e?.state === "ready"
-        ? (c.pobVersion ?? "ready")
-        : "starting…";
+      : // Starting or loading a character keeps the version: the dot and the tip say it's busy,
+        // and the bar doesn't change width (which would shift the Guide and character slots).
+        (c.pobVersion ?? (e?.state === "ready" ? "ready" : "starting…"));
   $("pob-chip-v").textContent = short;
   $("pob-dot").className = `dot ${pobOk ? "ok" : pobBad ? "bad" : "busy"}`;
   $("pob-chip").classList.toggle("bad", pobBad);
   const pobTip = $("pob-chip-tip");
   pobTip.replaceChildren(
-    el("strong", "", pobOk ? `Path of Building ${c.pobVersion ?? ""} is ready.` : pobBad ? "Path of Building has a problem." : "Path of Building is getting ready."),
+    el("strong", "", pobOk ? `Path of Building ${c.pobVersion ?? ""} is ready.` : pobBad ? "Path of Building has a problem." : e?.state === "loading" ? "Path of Building is loading your character." : "Path of Building is getting ready."),
     " ",
     pobBad ? ($("pob-status").textContent || c?.managed?.message || "") : "It calculates the DPS, life and defence numbers. PoEssential keeps its own copy up to date.",
     el("p", "", "Click for its settings."),
@@ -526,7 +526,12 @@ function renderCharacter(c, g) {
     ...(c.characters.length
       ? c.characters.map((ch) => {
           const row = el("div", "char-row");
-          const sub = [ch.source, ch.synced ? "kept in sync" : `imported ${new Date(ch.importedAt).toLocaleDateString()}`, ch.auto ? "picked automatically" : ""].filter(Boolean).join(" · ");
+          // Path of Building busy with the active character: said in its own row, so the menu
+          // doesn't grow a status line (and jump) for the few seconds it takes.
+          const busy = ch.id === c.activeId && c.pobDir && (c.engine?.state === "starting" || c.engine?.state === "loading");
+          const sub = busy
+            ? "Path of Building is loading it…"
+            : [ch.source, ch.synced ? "kept in sync" : `imported ${new Date(ch.importedAt).toLocaleDateString()}`, ch.auto ? "picked automatically" : ""].filter(Boolean).join(" · ");
           const pick = radio(ch.id === c.activeId, ch.label, sub, async (e) => {
             closeOnPointer(e);
             render(await api.selectCharacter(ch.id));
@@ -587,10 +592,10 @@ function renderCharacter(c, g) {
           : "Setting up Path of Building…"
     : e.state === "ready"
       ? ""
-      : e.state === "starting"
-        ? `${pob} is starting (a few seconds)…`
-        : e.state === "loading"
-          ? `${pob} is loading your character…`
+      : (e.state === "starting" || e.state === "loading") && a
+        ? "" // said in the character's row
+        : e.state === "starting"
+          ? `${pob} is starting (a few seconds)…`
           : e.state === "error"
             ? `${pob} couldn't start: ${e.reason}`
             : c.characters.length
@@ -698,7 +703,7 @@ function renderEngine(c) {
   $("engine-own").checked = own;
   $("engine-own-hint").textContent =
     own && !c.install
-      ? "Path of Building wasn't found in the usual places. Use “Locate Path of Building…” above."
+      ? "Path of Building wasn't found in the usual places. Use “Locate Path of Building” above."
       : "For PoB's beta branch or a modified copy. Its numbers are only as current as your PoB: it updates when you open it.";
 }
 
@@ -710,9 +715,14 @@ function renderShell(sh) {
   $("startup-hint").hidden = sh.startup.available;
   const u = sh.update;
   const line = $("update-line");
+  // "Install update" (or Install now in the prompt) restarts by itself once it's downloaded:
+  // no button then, only what's happening.
+  const restarting = (u.state === "ready" || u.state === "downloading") && u.when === "now";
   line.textContent =
-    u.state === "ready"
-      ? `PoEssential ${u.version} is ready. It installs when PoEssential closes, or restart now.`
+    u.state === "ready" && restarting
+      ? `Installing PoEssential ${u.version}. PoEssential closes and starts again by itself in a moment.`
+      : u.state === "ready"
+      ? `PoEssential ${u.version} is downloaded. It installs when PoEssential closes, or restart now to install it.`
       : u.state === "downloading"
         ? `Downloading PoEssential ${u.version ?? "update"}… ${Math.round((u.progress ?? 0) * 100)}%${u.when === "now" ? " · restarts when done" : ""}`
         : u.state === "available"
@@ -726,9 +736,11 @@ function renderShell(sh) {
               : `PoEssential ${sh.version}${sh.packaged ? "" : " (run from source)"}`;
   line.className = `status ${u.state === "ready" || u.state === "available" ? "ok" : ""}`;
   // Found but not wanted yet (asked later, skipped, or a failed download): install from here.
-  const canInstall = u.state === "ready" || u.state === "available" || (u.state === "error" && !!u.version);
+  const canInstall = !restarting && (u.state === "ready" || u.state === "available" || (u.state === "error" && !!u.version));
   $("update-install").hidden = !canInstall;
-  $("update-install").textContent = u.state === "ready" ? "Restart to update" : "Install update";
+  $("update-install").textContent = u.state === "ready" ? "Restart now" : "Install update";
+  $("auto-updates").checked = sh.autoUpdates !== false;
+  $("auto-updates").disabled = !sh.packaged;
   // Checking needs the installed app (it has the update feed); not while a check or download runs.
   const check = $("update-check");
   check.hidden = u.state === "ready" || u.state === "downloading";
@@ -736,7 +748,7 @@ function renderShell(sh) {
   check.textContent = u.state === "checking" || updateChecking ? "Checking…" : "Check for updates";
   check.title = u.state === "off" ? "Available in the installed app." : "";
   $("about-version").textContent = sh.version;
-  $("foot-version").textContent = u.state === "ready" ? `PoEssential ${u.version} is ready · restart in Settings` : `PoEssential ${sh.version}`;
+  $("foot-version").textContent = restarting ? `Installing PoEssential ${u.version}…` : u.state === "ready" ? `PoEssential ${u.version} is downloaded · restart in Settings` : `PoEssential ${sh.version}`;
 }
 
 // ---- Guide pane and the gear view
@@ -856,7 +868,7 @@ function renderGuide(g, state) {
   fillSelect($("set-skills"), g.sets.skills, g.current.skillSetId);
   fillSelect($("set-config"), g.sets.configs, g.current.configSetId);
   // Guides without named loadouts are picked by sets: make that the obvious action.
-  $("sets-open").textContent = g.loadouts.every((l) => l.kind === "fallback") ? "Pick tree, items and skills…" : "Choose sets…";
+  $("sets-open").textContent = g.loadouts.every((l) => l.kind === "fallback") ? "Pick tree, items and skills" : "Choose sets";
   if (state.level) $("level").value = String(state.level);
 }
 
@@ -1099,13 +1111,8 @@ function renderGear(g, state) {
   const notice = state.patchNotice;
   const patchBtn = $("patch-open");
   patchBtn.classList.toggle("notice", !!notice);
-  if (notice) {
-    patchBtn.replaceChildren(el("span", "notice-text", notice.text.replace(/^Path of Building /, "PoB ")));
-    patchBtn.title = `${notice.text}. See what changed.`;
-  } else {
-    patchBtn.textContent = "Patch impact…";
-    patchBtn.title = "What Path of Building's last update did to your build, each change with its own numbers";
-  }
+  $("patch-open-v").textContent = notice ? notice.text.replace(/^Path of Building /, "PoB ") : "What the last Path of Building update changed";
+  patchBtn.title = notice ? `${notice.text}. Open the report to see each change.` : "";
   $("gear-empty-text").textContent = custom
     ? g
       ? "This gear has no items. Your own list is what items are checked against."
@@ -1117,7 +1124,8 @@ function renderGear(g, state) {
   renderSkills(g, state);
   importNotes = g?.warnings ?? [];
   $("notes-btn").hidden = !importNotes.length;
-  $("notes-btn").replaceChildren(svg("warn", "icon sm"), `${importNotes.length} import note${importNotes.length === 1 ? "" : "s"}`);
+  $("notes-btn").replaceChildren(svg("warn", "icon sm"), `Couldn't read ${importNotes.length} part${importNotes.length === 1 ? "" : "s"}`);
+  $("notes-btn").setAttribute("aria-label", `${importNotes.length} parts of the guide PoEssential couldn't fully read`);
 
   if (focused) document.querySelector(`.gslot[data-slot="${CSS.escape(focused)}"], .extra[data-slot="${CSS.escape(focused)}"]`)?.focus();
   const reopen = tipSlot && bySlot.get(tipSlot)?.target ? document.querySelector(`[data-slot="${CSS.escape(tipSlot)}"].has-card`) : null;
@@ -1186,11 +1194,16 @@ function renderSkills(g, state) {
 // ---- Hover cards: what a slot is checked against, and a gem group's gems
 /** The slot whose card is open (kept across re-renders). */
 let tipSlot = null;
-/** Notes from the guide import, shown on the "N import notes" button. */
+/** Notes from the guide import (parts it couldn't fully read), shown on the "Couldn't read N parts" button. */
 let importNotes = [];
 {
   const b = $("notes-btn");
-  const open = () => placeTip(b, [el("p", "tip-head", el("span", "", "Notes from the import")), el("ul", "tip-list", ...importNotes.map((x) => el("li", "", x)))]);
+  const open = () =>
+    placeTip(b, [
+      el("p", "tip-head", el("span", "", "Parts of this guide PoEssential couldn't fully read")),
+      el("ul", "tip-list", ...importNotes.map((x) => el("li", "", x))),
+      el("p", "tip-foot", "Item checks still work. Only the parts named here may be less exact."),
+    ]);
   b.addEventListener("mouseenter", open);
   b.addEventListener("focus", open);
   b.addEventListener("click", open);
@@ -1416,7 +1429,7 @@ function problemWith({ key, mods, accel }) {
 
 function stopRecording() {
   recording = false;
-  $("record-hotkey").textContent = "Change…";
+  $("record-hotkey").textContent = "Change";
   window.removeEventListener("keydown", onRecordKey, true);
   api.get().then(render);
 }
@@ -1440,7 +1453,7 @@ async function onRecordKey(e) {
     return;
   }
   recording = false;
-  $("record-hotkey").textContent = "Change…";
+  $("record-hotkey").textContent = "Change";
   window.removeEventListener("keydown", onRecordKey, true);
   const state = await api.setHotkey(combo.accel);
   render(state);
@@ -1521,6 +1534,7 @@ $("startup").addEventListener("change", async (e) => {
   render(await api.setStartup(e.target.checked));
 });
 $("update-install").addEventListener("click", () => void api.installUpdate());
+$("auto-updates").addEventListener("change", async (e) => render(await api.setAutoUpdates(e.target.checked)));
 /** A check started here is running (the button says so until the answer comes back). */
 let updateChecking = false;
 $("update-check").addEventListener("click", async () => {

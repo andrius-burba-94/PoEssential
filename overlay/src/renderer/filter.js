@@ -91,7 +91,11 @@ const SPOTS = {
   sim: { left: 50, top: 78, beam: 11 },
   nrm: { left: 80, top: 74 },
   junk: { left: 13, top: 82 },
+  // The base filter's own drops (Chaos Orb, Exalted Orb), in the chosen Style.
+  base1: { left: 86, top: 8, beam: 14 },
+  base2: { left: 12, top: 30, beam: 10 },
 };
+const rgbaCss = (c) => (c ? `rgb(${c[0]} ${c[1]} ${c[2]} / ${((c[3] ?? 255) / 255).toFixed(2)})` : undefined);
 /** A junk base for the "hidden by the base filter" drop, per game (one the build doesn't use). */
 const JUNK = { poe1: ["Rusted Sword", "Crude Bow", "Driftwood Wand"], poe2: ["Crude Bow", "Rusted Cuirass", "Withered Wand"] };
 
@@ -300,11 +304,10 @@ export function mountFilter(root, api, game) {
       return b;
     };
     const steps = Array.from({ length: max }, (_, i) => i + 1);
-    const plural = (n) => `${n} tier${n === 1 ? "" : "s"}`;
     tierBtns = [
-      ...steps.toReversed().map((n) => btn(`−${n}`, `Up to ${plural(n)} below: lower-level bases`, "below", n)),
-      btn("Off", "No similar bases", "off", 0),
-      ...steps.map((n) => btn(`+${n}`, `Up to ${plural(n)} above: higher-level bases`, "above", n)),
+      ...steps.toReversed().map((n) => btn(`−${n}`, `Also the ${n === 1 ? "next weaker base" : `${n} next weaker bases`} (they drop earlier)`, "below", n)),
+      btn("Off", "Only your build's own bases", "off", 0),
+      ...steps.map((n) => btn(`+${n}`, `Also the ${n === 1 ? "next stronger base" : `${n} next stronger bases`} (they drop later)`, "above", n)),
     ];
     tiers.replaceChildren(...tierBtns);
   }
@@ -314,7 +317,7 @@ export function mountFilter(root, api, game) {
       infoTip(
         "About similar bases",
         [
-          el("p", "", el("strong", "", "Same item type and defence, a level step down (−) or up (+). "), "Pick one of each, or only one side."),
+          el("p", "", el("strong", "", "Other bases of the same kind of item as your build's, a step weaker or stronger. "), "−1 also lights up the next weaker base (it drops earlier in the game), +1 the next stronger one (it drops later). Pick one side or both."),
           el("p", "", tiersTipText),
         ],
         { side: "right" },
@@ -378,7 +381,7 @@ export function mountFilter(root, api, game) {
     base,
   );
   const styleField = field(
-    [eyebrow("Style", "filter-style"), infoTip("About colour styles", "How the rest of the loot looks: NeverSink's colour styles, the same ones FilterBlade offers. Your own filters keep their own colours.", { side: "right" })],
+    [eyebrow("Style", "filter-style"), infoTip("About colour styles", [el("p", "", el("strong", "", "How everything that isn't your build's looks"), ": currency, other gear and so on. NeverSink's colour styles, the same ones FilterBlade offers."), el("p", "", "The Chaos Orb and Exalted Orb in the preview show the style. Your build's own drops keep the colours under Customize.")], { side: "right" })],
     style,
   );
   const baseRow = el("div", "fb-base", baseField, styleField);
@@ -399,7 +402,7 @@ export function mountFilter(root, api, game) {
 
   const folderText = el("span", "fb-folder-text");
   const folderTipText = el("span");
-  const locate = el("button", "btn ghost fb-locate", "Change folder…");
+  const locate = el("button", "btn ghost fb-locate", "Change folder");
   locate.type = "button";
   const folderIcon = el("span", "fb-folder-icon");
   const openFolder = el("button", "btn ghost fb-open", "Open folder");
@@ -472,7 +475,7 @@ export function mountFilter(root, api, game) {
       "About the highlight colour",
       [
         el("p", "", el("strong", "", "The border of every build drop"), ", with a dark tint of it behind the name. Each kind of drop below can have its own colours instead."),
-        el("p", "", "Beams and minimap icons only come in the game's own eleven colours: left on Closest, they follow the border."),
+        el("p", "", "Beams and minimap icons only come in the game's own eleven colours. Left on Match the border, they take the one nearest the border colour."),
         el("p", "", "Normal and magic build bases get the same colours on a smaller label, without beam or sound."),
       ],
       { side: "right", cls: "fb-tip-wide" },
@@ -555,7 +558,7 @@ export function mountFilter(root, api, game) {
 
   const sideH = el("h2", "", "Settings");
   sideH.id = "fb-side-h";
-  const sideTabs = tabs("Settings", [["filter", "Filter"], ["look", "Look"]], (id) => showSide(id));
+  const sideTabs = tabs("Settings", [["filter", "Filter"], ["look", "Customize"]], (id) => showSide(id));
   sideTabs.seg.classList.add("fill", "fb-side-tabs");
   const sideBody = el("div", "plate-body fb-side-body", sideTabs.seg, paneFilter, paneLook, go);
   const side = el("section", "plate fb-side", el("header", "plate-head", sideH), sideBody);
@@ -613,7 +616,8 @@ export function mountFilter(root, api, game) {
     lSizeNow.textContent = String(l.size);
     for (const b of beamBtns) b.setAttribute("aria-pressed", String(b.dataset.beam === l.beam));
     const auto = state.palette.colours.find((c) => c[0] === l.hue);
-    lHue.replaceChildren(opt("", `Closest${own.hue ? "" : `: ${auto?.[0] ?? l.hue}`}`), ...state.palette.colours.map((c) => opt(c[0], c[0])));
+    // Default: the game colour nearest the border, named so it's clear what it is.
+    lHue.replaceChildren(opt("", `Match the border${own.hue ? "" : ` (${auto?.[0] ?? l.hue})`}`), ...state.palette.colours.map((c) => opt(c[0], c[0])));
     lHue.value = own.hue ?? "";
     lIcon.replaceChildren(opt("none", "None"), ...state.palette.shapes.map((s) => opt(s, shapeLabel(s))));
     lIcon.value = l.icon;
@@ -667,12 +671,12 @@ export function mountFilter(root, api, game) {
       // The steps between Off and the picked one are covered too.
       b.classList.toggle("in", b.dataset.side !== "off" && n < (b.dataset.side === "below" ? o.tiersBelow : o.tiersAbove));
     }
-    tiersNow.textContent = !o.tiersBelow && !o.tiersAbove ? "" : [o.tiersBelow && `${o.tiersBelow} below`, o.tiersAbove && `${o.tiersAbove} above`].filter(Boolean).join(", ");
+    tiersNow.textContent = !o.tiersBelow && !o.tiersAbove ? "" : [o.tiersBelow && `${o.tiersBelow} weaker`, o.tiersAbove && `${o.tiersAbove} stronger`].filter(Boolean).join(", ");
     // The example matches the game: PoE2's bases, PoE1's.
     tiersTipText.textContent =
       g.id === "poe2"
-        ? "E.g. Silk Robe next to Bone Raiment (below) and Keth Raiment (above). Runeforged bases only sit next to Runeforged ones. Rings, amulets and belts only use the exact base."
-        : "E.g. Vaal Regalia next to Widowsilk Robe (below). Rings, amulets and belts only use the exact base.";
+        ? "For example, with a Silk Robe in your build, −1 adds Bone Raiment and +1 adds Keth Raiment. Runeforged bases only go with Runeforged ones. Rings, amulets and belts only light up as the exact base."
+        : "For example, with a Vaal Regalia in your build, −1 adds Widowsilk Robe. Rings, amulets and belts only light up as the exact base.";
     for (const b of plainBtns) b.setAttribute("aria-pressed", String(b.dataset.plain === o.plain));
     plainTipText.replaceChildren(
       el("strong", "", "Levelling and crafting"),
@@ -897,6 +901,14 @@ export function mountFilter(root, api, game) {
     const used = new Set([...p.exact, ...p.similar, ...p.uniques.map((u) => u.base)]);
     const junk = (JUNK[g.id] ?? JUNK.poe1).find((n) => !used.has(n));
     if (drops.length && junk) add("junk", "", junk, "Junk: hidden by base filter", "Low-value drops are the base filter's call: at its strictness, this one is hidden.", { minor: true });
+    // Everything else follows the base filter and its Style: two common drops show that look.
+    const styled = s.styles.length > 1 && s.bundled.some((b) => b.id === s.options.base);
+    const styleName = styled ? s.styles.find((x) => x.id === s.options.style)?.label : undefined;
+    if (drops.length) {
+      for (const [i, b] of (s.baseSamples ?? []).entries()) {
+        add(`base${i + 1}`, "", b.name, styleName ? `Base filter · ${styleName}` : "Base filter", `${b.name}, as the base filter shows it${styleName ? ` in the ${styleName} style` : ""}. Your build's own drops keep the looks you set under Customize.`, { minor: i > 0, sample: b });
+      }
+    }
 
     if (!drops.length) {
       const neither = !s.options.fromGuide && !s.options.fromCharacter;
@@ -918,7 +930,14 @@ export function mountFilter(root, api, game) {
       ...drops.map((d) => {
         const spot = SPOTS[d.spot];
         const look = d.of ? (d.plain ? L[d.of].plain : L[d.of]) : undefined;
-        const label = el("span", `gl${d.of ? "" : " gone"}`, d.name);
+        const label = el("span", `gl${d.of || d.sample ? "" : " gone"}`, d.name);
+        if (d.sample) {
+          const b = d.sample;
+          label.style.fontSize = `${((b.size ?? 32) * 0.366).toFixed(2)}px`;
+          label.style.color = rgbaCss(b.text) ?? "#d8d4cc";
+          label.style.borderColor = rgbaCss(b.border) ?? "transparent";
+          label.style.background = b.bg ? `linear-gradient(${rgbaCss(b.bg)}, ${rgbaCss(b.bg)}), #000` : "rgb(0 0 0 / 0.72)";
+        }
         if (look) {
           // 45 is the game's biggest label: the scene draws it at about 16.5px.
           label.style.fontSize = `${(look.size * 0.366).toFixed(2)}px`;
@@ -927,7 +946,8 @@ export function mountFilter(root, api, game) {
           label.style.borderColor = rgba(look.border, look.borderAlpha);
           label.style.background = look.bg ? `linear-gradient(${rgba(look.bg, look.bgAlpha)}, ${rgba(look.bg, look.bgAlpha)}), #000` : "rgb(0 0 0 / 0.72)";
         }
-        const beam = look && !d.plain && look.beam !== "off" ? el("span", `beam${look.beam === "temp" ? " temp" : ""}`) : undefined;
+        const sampleBeam = d.sample?.beam ? state.palette.colours.find((c) => c[0] === d.sample.beam) : undefined;
+        const beam = look && !d.plain && look.beam !== "off" ? el("span", `beam${look.beam === "temp" ? " temp" : ""}`) : sampleBeam ? el("span", "beam") : undefined;
         // A drop is a button: it opens that kind's look. Junk isn't ours to style.
         const node = el(d.of ? "button" : "div", `drop${d.minor ? " minor" : ""}`, beam, label, el("span", "cap", d.cap));
         if (d.of) {
@@ -941,7 +961,7 @@ export function mountFilter(root, api, game) {
         node.style.left = `${spot.left}%`;
         node.style.top = `${spot.top}%`;
         if (beam) {
-          node.style.setProperty("--beam", look.hueRgb.join(" "));
+          node.style.setProperty("--beam", (look ? look.hueRgb : sampleBeam.slice(1)).join(" "));
           node.style.setProperty("--bh", `${spot.beam ?? 12}cqh`);
         }
         node.title = d.rule;

@@ -131,7 +131,7 @@ function lineRow(line, r) {
   const hunting = (r.hunted ?? []).includes(line.id);
   const row = el("button", `gap-line${pinned === line.id ? " pinned" : ""}`,
     svg(iconFor(line), "icon kind"),
-    el("span", "gl-text", el("span", "gl-title", titleOf(line), hunting ? el("span", "gl-badge", "Hunting") : null), sub ? el("span", "gl-sub", sub) : null),
+    el("span", "gl-text", el("span", "gl-title", titleOf(line), hunting ? el("span", "gl-badge", "Tracking") : null), sub ? el("span", "gl-sub", sub) : null),
     el("span", "gl-num", change(`${pct(m)} ${tab === "damage" ? r.dpsLabel : "EHP"}`, Math.sign(m)), secondary ? el("span", "gl-sec muted", secondary) : null),
   );
   row.type = "button";
@@ -195,19 +195,23 @@ function detail(line, r) {
     render();
   });
   const actions = el("div", "gd-actions");
+  let explain;
   if (line.huntable) {
     const on = (status.report?.hunted ?? []).includes(line.id);
-    const hunt = el("button", `btn sm${on ? " primary" : ""}`, svg(on ? "check" : "diamond", "icon"), on ? "Hunting" : "Hunt this");
+    const hunt = el("button", `btn sm${on ? " primary" : ""}`, svg(on ? "check" : "diamond", "icon"), on ? "Tracking in game" : "Track in game");
     hunt.type = "button";
     hunt.setAttribute("aria-pressed", on ? "true" : "false");
-    hunt.title = on
-      ? "In game, items for this slot that have what yours lacks say so. Click to stop."
-      : "In game, items for this slot that have what yours lacks will say so";
+    hunt.title = on ? "Click to stop tracking" : "";
     hunt.addEventListener("click", async () => {
       status = await api.hunt(line.id, !on);
       render();
     });
     actions.append(hunt);
+    // What tracking does, in words: the button alone doesn't say where it shows up.
+    const slot = titleOf(line);
+    explain = el("p", "gd-explain muted small", on
+      ? `Tracking. When you check a ${slot.toLowerCase()} item in game with the hotkey, the panel shows a line like “Has 2 of 3 mods you're tracking”. It stops by itself once this gap is closed.`
+      : `In game, the item check will point out ${slot.toLowerCase()} items that have what yours is missing, with a line like “Has 2 of 3 mods you're tracking”.`);
   }
   if (line.trade) {
     const trade = el("button", "btn sm", svg("search", "icon"), "Trade search");
@@ -225,7 +229,7 @@ function detail(line, r) {
   }
   actions.append(skip);
   if (line.trade) {
-    const league = el("button", "btn ghost gd-league-btn", "League…");
+    const league = el("button", "btn ghost gd-league-btn", "League");
     league.type = "button";
     league.title = "Change the league Trade search uses";
     league.addEventListener("click", () => {
@@ -236,6 +240,7 @@ function detail(line, r) {
     actions.append(league);
   }
   box.append(actions);
+  if (explain) box.append(explain);
   return box;
 }
 
@@ -352,7 +357,11 @@ function extras(r) {
     const ul = el("ul", "gap-notes");
     for (const n of notes) ul.append(el("li", null, svg("info", "icon"), n));
     for (const e of r.errors) ul.append(el("li", "bad", svg("warn", "icon"), e));
-    out.push(el("section", "gap-card plate", el("h2", "gap-h", "Good to know"), ul));
+    // Foldable like the lists above, open until the player folds it (remembered).
+    const fold = el("details", "gap-card plate gap-fold", el("summary", null, `Good to know (${notes.length + r.errors.length})`), ul);
+    fold.open = localStorage.getItem("gap-notes-folded") !== "1";
+    fold.addEventListener("toggle", () => localStorage.setItem("gap-notes-folded", fold.open ? "0" : "1"));
+    out.push(fold);
   }
   return out;
 }

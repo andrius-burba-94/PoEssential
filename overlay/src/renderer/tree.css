@@ -185,6 +185,7 @@
 .tree-key-btn .sw { width: 9px; height: 9px; margin-right: -3px; }
 .tree-key-btn > span:last-child { margin-left: 4px; }
 .tree-key-tip { width: 290px; }
+.tree-key-btn.on { border-color: var(--frame-hi); color: #f6e7c1; }
 .tree-app .key { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
 .tree-app .key li { display: flex; align-items: center; gap: 9px; font-size: 14px; color: var(--note); }
 .tree-app .key .key-sub { margin-top: 4px; font-family: var(--display); font-size: 12.5px; letter-spacing: 0.05em; color: var(--dim); }

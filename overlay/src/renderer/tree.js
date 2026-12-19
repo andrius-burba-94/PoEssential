@@ -3,7 +3,7 @@
 // change bar show what changed. Used by the main window's "Passive tree" tab and by the tree's own
 // window (tree.html); `api` is poeSettings.tree or poeTree.
 import { svg } from "./icons.js";
-import { infoTip, watchScroll } from "./ui.js";
+import { infoTip, pinTip, watchScroll } from "./ui.js";
 
 /**
  * The numbers the card shows, in order. `key` lists alternatives (the first the build has).
@@ -64,9 +64,15 @@ const COLORS = {
   emblemLit: "rgba(231, 201, 127, 0.12)",
   labelLit: "#f6e7c1",
   label: "#b3a68d",
-  step: "#ffe9a8", // the leveling path's current step: ring and number
-  badge: "rgba(16, 13, 9, 0.92)", // the leveling path's earlier numbers
-  badgeEdge: "#8a7244",
+  step: "#ffe9a8", // the leveling path's current step: ring
+  // The leveling path's numbers: small cut-corner plates, like the app's buttons.
+  tagFill: "rgba(14, 11, 8, 0.9)", // earlier steps
+  tagEdge: "rgba(168, 141, 74, 0.7)",
+  tagText: "#e2cf9f",
+  tagOnTop: "#f6e3ae", // the step the slider is on: a gold plate
+  tagOnBottom: "#c9a55e",
+  tagOnEdge: "#fff4d6",
+  tagOnText: "#1a1209",
 };
 /**
  * Allocated passives glow gold; ones you added, bright white. Small attribute passives take Path of
@@ -410,6 +416,16 @@ export function mountTree(root, api, { standalone = false } = {}) {
   keyTip.id = `tree-key-${Math.random().toString(36).slice(2, 8)}`;
   keyBtn.setAttribute("aria-describedby", keyTip.id);
   keyWrap.append(keyBtn, keyTip);
+  // Hover shows the key; a click keeps it open (like the numbers card) until it's clicked again.
+  keyBtn.setAttribute("aria-expanded", "false");
+  keyBtn.title = "Click to keep the key open";
+  keyBtn.addEventListener("click", () => {
+    const on = !keyWrap.classList.contains("pinned");
+    pinTip(keyWrap, on);
+    keyBtn.setAttribute("aria-expanded", String(on));
+    keyBtn.classList.toggle("on", on);
+    keyBtn.title = on ? "Click to close the key" : "Click to keep the key open";
+  });
   const hint = el("p", "tree-hint");
   const hintMain = el("span", "");
   hintMain.append(el("strong", "", "Click a passive"), " to try it");
@@ -946,7 +962,8 @@ export function mountTree(root, api, { standalone = false } = {}) {
     const k = stepsShown(path);
     const current = new Set(path.steps[k - 1]?.ids ?? []);
     const ends = new Set(path.steps.map((st) => st.end));
-    const every = s >= 0.11;
+    // Zoomed out, only the ends of steps (notables, keystones) and the current step are numbered.
+    const every = s >= 0.16;
     const some = s >= 0.035;
     const rad = (n) => Math.max(n.t === "n" ? 1.4 : 2.2, (RADIUS[n.t] ?? 26) * (n.attr ? 0.85 : 1) * s);
     // The step the slider is on: a bright ring round each of its passives.
@@ -964,7 +981,8 @@ export function mountTree(root, api, { standalone = false } = {}) {
       ctx.stroke();
     }
     if (!some) return;
-    ctx.font = `700 ${s >= 0.3 ? 13 : 11.5}px "Alegreya Sans", system-ui, sans-serif`;
+    const big = s >= 0.3;
+    ctx.font = `700 ${big ? 12.5 : 11}px "Alegreya Sans", system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (const id of path.ids) {
@@ -976,20 +994,46 @@ export function mountTree(root, api, { standalone = false } = {}) {
       if (!n || !visible(n)) continue;
       const r = rad(n);
       const text = String(path.rank.get(id));
-      const w = ctx.measureText(text).width + 8;
-      const h = s >= 0.3 ? 17 : 15;
-      const x = sx(n.x) + r * 0.72 + w / 2 - 2;
-      const y = sy(n.y) - r * 0.72 - h / 2 + 3;
-      ctx.beginPath();
-      ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
-      ctx.fillStyle = on ? COLORS.step : COLORS.badge;
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = on ? "#fff8e4" : COLORS.badgeEdge;
-      ctx.stroke();
-      ctx.fillStyle = on ? "#1a140c" : COLORS.labelLit;
+      const h = big ? 16 : 14;
+      const w = Math.max(h + 2, ctx.measureText(text).width + 10);
+      // Tucked against the passive's upper right, clear of its icon.
+      const x = sx(n.x) + r * 0.7 + w / 2 - 1;
+      const y = sy(n.y) - r * 0.7 - h / 2 + 2;
+      tag(ctx, x, y, w, h, on);
+      ctx.fillStyle = on ? COLORS.tagOnText : COLORS.tagText;
       ctx.fillText(text, x, y + 0.5);
     }
+  }
+
+  /** A number plate with cut corners (the shape of the app's buttons); gold for the current step. */
+  function tag(ctx, x, y, w, h, on) {
+    const c = 3.5;
+    const l = x - w / 2, t = y - h / 2, r = x + w / 2, b = y + h / 2;
+    ctx.beginPath();
+    ctx.moveTo(l + c, t);
+    ctx.lineTo(r - c, t);
+    ctx.lineTo(r, t + c);
+    ctx.lineTo(r, b - c);
+    ctx.lineTo(r - c, b);
+    ctx.lineTo(l + c, b);
+    ctx.lineTo(l, b - c);
+    ctx.lineTo(l, t + c);
+    ctx.closePath();
+    ctx.save();
+    ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 1;
+    if (on) {
+      const g = ctx.createLinearGradient(0, t, 0, b);
+      g.addColorStop(0, COLORS.tagOnTop);
+      g.addColorStop(1, COLORS.tagOnBottom);
+      ctx.fillStyle = g;
+    } else ctx.fillStyle = COLORS.tagFill;
+    ctx.fill();
+    ctx.restore();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = on ? COLORS.tagOnEdge : COLORS.tagEdge;
+    ctx.stroke();
   }
 
   // ---- Input: drag to move, wheel to zoom, click to allocate, hover for details
@@ -1272,9 +1316,11 @@ export function mountTree(root, api, { standalone = false } = {}) {
   let pathRows;
   function renderPath() {
     const path = pathOf();
-    pathWrap.hidden = !path || !guideShown();
-    pathBox.checked = pathOn;
-    const open = !pathWrap.hidden && pathOn;
+    // Offered whenever the guide has a leveling path: on your tree, turning it on brings the
+    // guide's passives in too (it's drawn over them), no separate "Show the guide's passives" first.
+    pathWrap.hidden = !(path || (sources.guide?.hasPath && !data.guide));
+    pathBox.checked = pathOn && guideShown();
+    const open = !!path && guideShown() && pathOn;
     pathCard.hidden = !open;
     pathCard.classList.toggle("below-tag", mode === "compare");
     if (!open) return;
@@ -1377,6 +1423,8 @@ export function mountTree(root, api, { standalone = false } = {}) {
 
   pathBox.addEventListener("change", () => {
     pathOn = pathBox.checked;
+    // On your own tree the path needs the guide's passives: show them with it.
+    if (pathOn && !guideShown() && mode !== "compare" && sources.guide) return void setShowOther(true).then(() => renderControls());
     redraw();
     renderInfo();
   });

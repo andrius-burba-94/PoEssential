@@ -6,8 +6,10 @@
 .gap-winbar h1 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 18px; color: #f3dfae; letter-spacing: 0.03em; text-shadow: 0 1px 0 #000; }
 .gap-foot { padding: 6px 0 8px; font-size: 12px; color: var(--dim); text-align: center; }
 
-.gap-app { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; scrollbar-width: thin; scrollbar-color: #5a4a30 transparent; }
+.gap-app { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
 .gap-app [hidden] { display: none !important; }
+/* The page scrolls as a whole: cards keep their height instead of shrinking under each other. */
+.gap-app > * { flex-shrink: 0; }
 .muted { color: var(--note); }
 .small { font-size: 13px; }
 .bad { color: var(--bad); }
@@ -90,6 +92,7 @@
 .gd-note strong { font-weight: 500; color: #f3dfae; }
 .gd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .gd-league-btn { height: 28px; font-size: 13px; }
+.gd-explain { margin: 10px 0 0; line-height: 1.45; }
 .gd-league { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line-2); background: var(--panel-2); }
 .gd-league label { display: block; margin-bottom: 6px; color: var(--text); }
 .gd-league p { margin: 6px 0 0; }
@@ -98,7 +101,13 @@
 .gd-league-row input:focus-visible { outline: none; border-color: var(--select-line); }
 
 /* Folded lists and notes. */
-.gap-fold summary { cursor: pointer; font-family: var(--display); font-weight: 700; font-size: 16px; color: var(--chrome); }
+.gap-fold summary { display: flex; align-items: center; gap: 9px; cursor: pointer; list-style: none; font-family: var(--display); font-weight: 700; font-size: 16px; color: var(--chrome); letter-spacing: 0.03em; text-shadow: 0 1px 0 #000; }
+.gap-fold summary::-webkit-details-marker { display: none; }
+.gap-fold summary::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); border: 1px solid var(--frame-hi); flex: none; transition: background 0.15s; }
+.gap-fold[open] summary::before { background: var(--frame-hi); }
+.gap-fold summary::after { content: "Show"; margin-left: auto; font-family: var(--body); font-weight: 400; font-size: 13px; letter-spacing: 0; color: var(--dim); text-shadow: none; }
+.gap-fold[open] summary::after { content: "Hide"; }
+.gap-fold summary:hover::after { color: var(--text); }
 .gap-small-list, .gap-notes { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .gap-small-list li { display: flex; align-items: center; gap: 10px; }
 .gap-small-list .btn.ghost { margin-left: auto; height: 26px; }

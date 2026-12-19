@@ -31,6 +31,9 @@ const PATHS = {
   window: ["M9.5 2.5h4v4", "M13.5 2.5L8 8", "M12 9.5v4H2.5V4h4"],
   columns: ["M2.5 3h4.5v10H2.5z", "M9 3h4.5v10H9z"],
   tree: ["M8 3.2a1.4 1.4 0 1 0 0 .01", "M3.5 12a1.4 1.4 0 1 0 0 .01", "M12.5 12a1.4 1.4 0 1 0 0 .01", "M8 4.6v3.4", "M8 8L4.3 10.9", "M8 8l3.7 2.9"],
+  // reports: Guide gap (you against the guide, bar by bar) and Patch impact (an update's turn)
+  gap: ["M2 13.5h12", "M4 13.5V8", "M8 13.5V3", "M12 13.5V6.5", "M3 5.5h2", "M11 3.5h2"],
+  patch: ["M13 8a5 5 0 1 1-1.6-3.7", "M13.2 2.6v2.9h-2.9", "M8 5.5V8l1.8 1.3"],
   edit: ["M10.5 3l2.5 2.5L6 12.5H3.5V10z"],
   // the tour's video controls
   play: ["M5 3.5l7.5 4.5L5 12.5z"],

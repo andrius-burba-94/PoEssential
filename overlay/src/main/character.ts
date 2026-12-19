@@ -60,6 +60,8 @@ export interface PobSection {
   /** A ring: what it does in the left ring (Ring 1) and in the right ring (Ring 2), in that order. `impact` is the better one. */
   pair?: [Impact, Impact];
   others?: { slot: string; summary: string }[];
+  /** The build has no slot an item of this kind can go in (e.g. a buckler for a bow and quiver build). */
+  noSlot?: boolean;
 }
 
 export interface CharacterState {
@@ -191,7 +193,10 @@ export class Character {
     });
     this.retarget(false);
     this.migrate();
-    if (!this.list().length && options.autoPick !== false) this.autoPick();
+    // Only on the very first start. Once a guide or the start screen is set up, or the player
+    // removed a character, no character means they chose none, and the app opens without one.
+    const s = this.store.get();
+    if (!this.list().length && !s.setupDone && !s.guide && !s.characterRemoved && options.autoPick !== false) this.autoPick();
     if (this.active()) void this.load();
   }
 
@@ -293,7 +298,7 @@ export class Character {
     this.log("character-migrated", { synced: !!match });
   }
 
-  /** No character yet: use the most recently saved build in PoB's default folder. */
+  /** First start, no character yet: use the most recently saved build in PoB's default folder. */
   private autoPick(): void {
     const latest = listBuilds(pobBuildsDir())[0];
     if (!latest) return;
@@ -455,7 +460,7 @@ export class Character {
     const next = this.list().filter((c) => c.id !== id);
     const s = this.store.get();
     this.lastRemoved = { entry, wasActive: this.active()?.id === id };
-    this.store.update({ characters: next, activeCharacterId: s.activeCharacterId === id ? next[0]?.id : s.activeCharacterId });
+    this.store.update({ characters: next, activeCharacterId: s.activeCharacterId === id ? next[0]?.id : s.activeCharacterId, characterRemoved: true });
     this.builds.delete(id);
     this.onChange();
     void this.load();
@@ -745,7 +750,7 @@ export class Character {
       };
       if (!cmp.ok) return { ...who, ...skill, state: "error", message: friendlyPobError(cmp.error ?? "") };
       const chosen = pickSlot(cmp, preferredSlot);
-      if (!chosen) return { ...who, ...skill, state: "error", message: noSlot };
+      if (!chosen) return { ...who, ...skill, state: "error", message: noSlot, noSlot: true };
       const impactOf = (r: typeof chosen) => impactFor(cmp.base, r, this.socketInfo(t, itemText, r.slot));
       // A ring can go in either hand, and each replaces a different ring: show both.
       const [left, right] = RING_PAIR.map((s) => cmp.results.find((r) => r.slot === s));

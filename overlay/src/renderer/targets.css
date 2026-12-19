@@ -7,6 +7,8 @@
 .targets-top { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
 .targets-top > .page-head { flex: 1 1 420px; min-width: 0; flex-direction: row; align-items: baseline; gap: 4px 16px; }
 .tg-mode-extras { display: flex; align-items: center; gap: 8px; }
+.tg-slack { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--note); white-space: nowrap; }
+.tg-slack select { height: 34px; font-size: 14px; }
 .tg-mode-extras .btn.ghost { font-size: 14px; }
 
 .targets-view .targets {

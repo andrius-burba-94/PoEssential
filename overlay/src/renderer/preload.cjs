@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld("poeSettings", {
   checkEngine: () => ipcRenderer.invoke("settings:engine-check"),
   setStartup: (enabled) => ipcRenderer.invoke("settings:startup", enabled === true),
   installUpdate: () => ipcRenderer.invoke("settings:update-install"),
+  setAutoUpdates: (on) => ipcRenderer.invoke("settings:auto-updates", on === true),
   checkUpdates: () => ipcRenderer.invoke("settings:update-check"),
   undoGuide: () => ipcRenderer.invoke("settings:guide-undo"),
   refetchGuide: () => ipcRenderer.invoke("settings:guide-refetch"),

@@ -25,7 +25,8 @@ body { overflow: hidden; }
   height: 58px;
   background: transparent;
   position: relative;
-  z-index: 2;
+  /* Above the context bar, so the game menu opens over it. */
+  z-index: 3;
   -webkit-app-region: drag;
   user-select: none;
 }
@@ -193,10 +194,6 @@ input[type="number"] { width: 84px; }
 .pane-head h2::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); background: var(--frame-hi); }
 .pane-meta { min-width: 0; font-size: 14px; color: var(--note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pane-head .btn.ghost { margin-left: auto; height: 28px; font-size: 14px; }
-/* Patch impact after a Path of Building update: the summary, in gold, until the report is opened. */
-.pane-head .btn.ghost.notice { color: #f3dfae; border: 1px solid var(--frame-hi); padding: 0 10px; min-width: 0; max-width: 40ch; }
-.pane-head .btn.ghost.notice .notice-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pane-head .btn.ghost.notice::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 8px; transform: rotate(45deg); background: var(--frame-hi); vertical-align: 2px; }
 /* Weapon set switch (Set 1 / Set 2 / Set 3) at the end of the gear head. */
 .pane-head .weapon-sets { flex: none; margin-left: auto; }
 .pane-head .weapon-sets[hidden] { display: none; }
@@ -480,7 +477,10 @@ input[type="number"] { width: 84px; }
   letter-spacing: 0.04em;
 }
 .hotkey-box.recording { border-color: var(--select-line); color: var(--chrome); font-family: var(--body); font-size: 14px; font-weight: 400; letter-spacing: 0; }
-.diag { margin: 10px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: 14px; }
+.steps { margin: 4px 0 0; padding-left: 20px; color: var(--note); font-size: 15px; line-height: 1.5; display: flex; flex-direction: column; gap: 4px; max-width: 70ch; }
+.steps strong { color: var(--text); font-weight: 500; }
+.steps li::marker { color: var(--chrome); font-family: var(--display); }
+.diag { margin: 4px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: 14px; }
 .diag dt { color: var(--dim); }
 .diag dd { margin: 0; color: var(--note); overflow-wrap: anywhere; }
 .plain { margin: 8px 0 0; padding-left: 18px; color: var(--note); font-size: 15px; line-height: 1.55; display: flex; flex-direction: column; gap: 8px; max-width: 70ch; }
@@ -685,12 +685,30 @@ img.gslot-art { width: 100%; height: 100%; }
 .game-pick:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
 
 /* Context bar: Guide ▾ · Your character ▾ · Path of Building · Hotkey */
-.ctx { position: relative; z-index: 3; display: flex; align-items: stretch; height: 50px; margin: 10px var(--gutter) 0; }
+.ctx { position: relative; z-index: 2; display: flex; align-items: stretch; height: 50px; margin: 10px var(--gutter) 0; }
 .ctx-slot { flex: 1 1 320px; border-right: 1px solid #2b251c; }
 .ctx-slot + .ctx-slot { flex-basis: 280px; }
 .ctx-pick { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 14px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .ctx-pick:hover, .ctx-pick[aria-expanded="true"] { background: rgb(201 171 108 / 0.07); }
-.ctx-pick[aria-expanded="true"] { box-shadow: inset 0 -2px 0 var(--chrome); }
+.ctx-pick[aria-expanded="true"] { background: linear-gradient(180deg, rgb(201 171 108 / 0.04), rgb(201 171 108 / 0.1)); }
+.ctx-pick[aria-expanded="true"] .ctx-icon { border-color: var(--frame-hi); }
+/* Dropdowns: the chevron points down, and up while open. */
+.ctx-pick .chev .icon, .game-pick .chev .icon { transform: rotate(90deg); }
+.ctx-pick[aria-expanded="true"] .chev .icon, .game-pick[aria-expanded="true"] .chev .icon { transform: rotate(-90deg); }
+/* The bar's menus drop out of their slot, joined to it: no gap, the slot's left edge, a gold
+   hairline where they meet, and corner brackets only at the bottom. */
+.ctx .menu { top: calc(100% + 1px); left: -1px; width: clamp(380px, calc(100% + 2px), 460px); padding: 14px 14px 12px; border-top: 0; border-color: #4b3e2a; background: linear-gradient(180deg, #1b1712, #0d0b09 45%, #0b0a08); box-shadow: 0 0 0 1px #000, 0 24px 48px -8px rgb(0 0 0 / 0.85); animation: drop-in 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+.ctx .menu::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, var(--frame-hi), #7a6640 60%, rgb(122 102 64 / 0.2)); pointer-events: none; }
+.ctx .menu.plate::before {
+  background:
+    linear-gradient(var(--c), var(--c)) bottom left / var(--l) 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 1px var(--l) no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / var(--l) 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / 1px var(--l) no-repeat;
+}
+.ctx .menu.scroll-panel { scrollbar-gutter: auto; }
+@keyframes drop-in { from { opacity: 0; clip-path: inset(0 0 100% 0); } to { opacity: 1; clip-path: inset(0 0 -40px 0); } }
+@media (prefers-reduced-motion: reduce) { .ctx .menu { animation: none; } }
 .ctx-pick:focus-visible { outline: 2px solid var(--select-line); outline-offset: -3px; }
 .ctx-icon { width: 26px; height: 26px; display: grid; place-items: center; flex: none; border: 1px solid #4b3e2a; background: #0b0907; transform: rotate(45deg); }
 .ctx-icon .icon { width: 14px; height: 14px; transform: rotate(-45deg); color: var(--chrome); }
@@ -708,8 +726,32 @@ img.gslot-art { width: 100%; height: 100%; }
 .ctx-chip:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
 .ctx-chip.bad { border-color: rgb(236 123 98 / 0.6); color: var(--bad); }
 .ctx-chip .kbd { font-size: 13px; }
+#pob-chip-v { min-width: 6ch; font-variant-numeric: tabular-nums; }
 
 /* ==== Home: gear | flasks, charms & jewels | in-game numbers + skill gems ===================== */
+/* Home's top line: the page head, and the reports on the right. */
+.home-top { display: flex; align-items: center; gap: 8px 16px; min-width: 0; }
+.home-top > .page-head { flex: 1 1 auto; }
+/* Reports (Guide gap, Patch impact): each opens its own window. Same build as the context bar's
+   pickers (diamond icon, name over a line that says what it's for), so they read as part of
+   the app rather than links. */
+.reports { display: flex; gap: 8px; flex: none; }
+.reports:not(:has(.report:not([hidden]))) { display: none; }
+.report { display: flex; align-items: center; gap: 10px; height: 44px; max-width: 300px; padding: 0 14px 0 10px; border: 1px solid #3d3427; background: linear-gradient(180deg, rgb(26 22 17 / 0.9), rgb(11 10 8 / 0.92)); box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgb(255 222 160 / 0.05); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.report[hidden] { display: none; }
+.report:hover { border-color: var(--frame); background: linear-gradient(180deg, rgb(48 39 27 / 0.95), rgb(17 14 10 / 0.95)); }
+.report:hover .ctx-icon { border-color: var(--frame-hi); }
+.report:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
+.report .ctx-icon { width: 24px; height: 24px; margin: 0 2px; }
+.report .ctx-icon .icon { width: 14px; height: 14px; }
+.report-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.report-k { font-family: var(--display); font-weight: 700; font-size: 15px; letter-spacing: 0.03em; color: var(--chrome); }
+.report-v { font-size: 13px; color: var(--note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* After a Path of Building update: gold edge and the summary, until the report is opened. */
+.report.notice { border-color: var(--frame-hi); background: linear-gradient(180deg, rgb(61 47 27 / 0.95), rgb(24 19 12 / 0.95)); }
+.report.notice .report-v { color: #f3dfae; }
+.report.notice .ctx-icon { border-color: var(--chrome); box-shadow: 0 0 8px rgb(201 171 108 / 0.35); }
+@media (max-width: 1280px) { .report-v { display: none; } .report { height: 38px; } }
 .home-tabs { display: none; align-self: flex-start; }
 .home-tabs .seg-btn[aria-selected="true"] { background: linear-gradient(180deg, #3d2f1b, #241b10); border-color: #a88d4a; color: #f6e7c1; }
 .home-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(200px, 17vw, 300px) clamp(280px, 23vw, 400px); grid-template-rows: minmax(0, 1fr); grid-template-areas: "gear equip side"; gap: var(--gap); transition: grid-template-columns 0.2s ease; }

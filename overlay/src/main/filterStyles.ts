@@ -119,3 +119,54 @@ export function makeStyleTable(files: readonly string[]): StyleTable {
     }),
   };
 }
+
+/** How one drop looks in a filter: label size and colours (r, g, b, a), and its beam colour if any. */
+export interface SampleLook {
+  name: string;
+  size?: number;
+  text?: number[];
+  border?: number[];
+  bg?: number[];
+  beam?: string;
+}
+
+const rgbaOf = (parts: string[]): number[] | undefined => {
+  const n = parts.map(Number);
+  if (n.length < 3 || n.some((x) => !Number.isFinite(x))) return undefined;
+  return [n[0]!, n[1]!, n[2]!, n[3] ?? 255];
+};
+
+/** A block's look lines read into a SampleLook. */
+export function readLook(name: string, looks: readonly string[]): SampleLook {
+  const out: SampleLook = { name };
+  for (const line of looks) {
+    const [cmd, ...rest] = line.trim().split(/\s+/);
+    if (cmd === "SetFontSize" && Number.isFinite(Number(rest[0]))) out.size = Number(rest[0]);
+    else if (cmd === "SetTextColor") out.text = rgbaOf(rest);
+    else if (cmd === "SetBorderColor") out.border = rgbaOf(rest);
+    else if (cmd === "SetBackgroundColor") out.bg = rgbaOf(rest);
+    else if (cmd === "PlayEffect" && rest[0] && rest[0] !== "None") out.beam = rest[0];
+  }
+  return out;
+}
+
+/**
+ * How a few common drops (e.g. "Divine Orb") look with a base filter, in a colour style: the
+ * first block that shows the base by name, with the style's look for it (the filter's own look
+ * when there's no table). Lets the settings show what a style changes. Names not found are left out.
+ */
+export function styleSamples(filterText: string, table: StyleTable | undefined, level: number, names: readonly string[]): SampleLook[] {
+  const lines = filterText.replace(/^﻿/, "").split(/\r?\n/);
+  const blocks = filterBlocks(lines);
+  const out: SampleLook[] = [];
+  for (const name of names) {
+    const quoted = `"${name}"`;
+    const k = blocks.findIndex(([h, end]) => blockKind(lines[h]!) === "Show" && !lines[h]!.startsWith("#") && lines.slice(h + 1, end).some((l) => /^\s*BaseType\b/.test(l) && l.includes(quoted)));
+    if (k < 0) continue;
+    const [h, end] = blocks[k]!;
+    const st = table?.blocks[k];
+    const looks = st && st.tag === blockTag(lines[h]!) ? (st.by?.[String(level)] ?? st).looks : lines.slice(h + 1, end).map(bareLine).filter(isLookLine);
+    out.push(readLook(name, looks));
+  }
+  return out;
+}
