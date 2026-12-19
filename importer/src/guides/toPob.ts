@@ -212,7 +212,7 @@ export function repairGuideXml(xml: string): string {
     return `<Skill ${attrs.replace(`label="${label}"`, `label="${findGem(label) ? esc(findGem(label)!.name) : nameOf(label)}"`)}>`;
   });
   if (!xml.includes("Imported by PoEssential from Build Planner file")) return skills;
-  // Before 0.9.4 Build Planner notes went into items as written (markup, headings, "(Dex/Int
+  // Before 0.9.5 Build Planner notes went into items as written (markup, headings, "(Dex/Int
   // Base)", stats without values), which stops PoB loading the build: make such items again.
   return skills.replace(/<Item id="(\d+)">\n([\s\S]*?)\n<\/Item>/g, (whole, id: string, body: string) => {
     const lines = unesc(body).split("\n");
