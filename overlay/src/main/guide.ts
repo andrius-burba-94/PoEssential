@@ -44,6 +44,8 @@ export type OverlayPayload = (
   item?: { name: string; baseType?: string; rarity: string; itemLevel?: number; quality?: number; sockets?: string; flags?: string[] };
   /** Show the key hints (only for the first few uses). */
   showHint?: boolean;
+  /** The item is for a slot the player is hunting (Guide gap): how many of the hunted stats it has. */
+  hunt?: { title: string; worth: string; matched: number; total: number };
 };
 
 /** The guide facts the combined verdict needs, from the best slot result. */
@@ -605,6 +607,11 @@ export class GuideState {
       if (this.loadout) this.guideTargets = effectiveTargets(targetSetFromLoadout(this.build, this.loadout));
     }
     this.targets = this.mode() === "custom" ? { ...(this.store.get().customTargets ?? {}) } : applyEdits(this.guideTargets, this.edits());
+  }
+
+  /** What items in a slot are checked against now (the guide's gear with your edits, or your own list). */
+  slotTarget(slot: string): SlotTarget | undefined {
+    return this.targets[slot];
   }
 
   check(itemText: string, hotkey: string): OverlayPayload {

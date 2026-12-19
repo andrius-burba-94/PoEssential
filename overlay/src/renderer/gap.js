@@ -128,9 +128,10 @@ function lineRow(line, r) {
   const secondary = tab === "damage"
     ? (Math.abs(line.delta.ehpPct) >= 1 ? `${pct(line.delta.ehpPct)} EHP` : "")
     : (Math.abs(line.delta.dpsPct) >= 1 ? `${pct(line.delta.dpsPct)} ${r.dpsLabel}` : line.delta.life ? `${signed(line.delta.life)} Life` : "");
+  const hunting = (r.hunted ?? []).includes(line.id);
   const row = el("button", `gap-line${pinned === line.id ? " pinned" : ""}`,
     svg(iconFor(line), "icon kind"),
-    el("span", "gl-text", el("span", "gl-title", titleOf(line)), sub ? el("span", "gl-sub", sub) : null),
+    el("span", "gl-text", el("span", "gl-title", titleOf(line), hunting ? el("span", "gl-badge", "Hunting") : null), sub ? el("span", "gl-sub", sub) : null),
     el("span", "gl-num", change(`${pct(m)} ${tab === "damage" ? r.dpsLabel : "EHP"}`, Math.sign(m)), secondary ? el("span", "gl-sec muted", secondary) : null),
   );
   row.type = "button";
@@ -178,6 +179,12 @@ function detail(line, r) {
     box.append(el("h4", "gd-h", what), parts);
   }
   for (const n of line.notes) box.append(el("p", "gd-note", svg("info", "icon"), n));
+  if (line.craft) {
+    const c = line.craft;
+    const where = `your ${titleOf(line).toLowerCase()} (open ${c.affix})`;
+    box.append(el("p", "gd-note craft", svg("craft", "icon"),
+      el("span", null, "Crafting bench: add ", el("strong", null, c.name), ` to ${where}.`, c.replacesCraft ? " It replaces your current bench craft." : "")));
+  }
   const skip = el("button", "btn sm", svg("skip", "icon"), "Skip this");
   skip.type = "button";
   skip.title = "Hide this line for this character and guide stage (for example an item you won't chase)";
@@ -187,8 +194,81 @@ function detail(line, r) {
     status = await api.skip(line.id, true);
     render();
   });
-  box.append(el("div", "gd-actions", skip));
+  const actions = el("div", "gd-actions");
+  if (line.huntable) {
+    const on = (status.report?.hunted ?? []).includes(line.id);
+    const hunt = el("button", `btn sm${on ? " primary" : ""}`, svg(on ? "check" : "diamond", "icon"), on ? "Hunting" : "Hunt this");
+    hunt.type = "button";
+    hunt.setAttribute("aria-pressed", on ? "true" : "false");
+    hunt.title = on
+      ? "In game, items for this slot that have what yours lacks say so. Click to stop."
+      : "In game, items for this slot that have what yours lacks will say so";
+    hunt.addEventListener("click", async () => {
+      status = await api.hunt(line.id, !on);
+      render();
+    });
+    actions.append(hunt);
+  }
+  if (line.trade) {
+    const trade = el("button", "btn sm", svg("search", "icon"), "Trade search");
+    trade.type = "button";
+    trade.title = "Search the official trade site for the guide's item in this slot (opens your browser)";
+    trade.addEventListener("click", () => void searchTrade(line, box));
+    actions.append(trade);
+  }
+  if (line.editSlot) {
+    const edit = el("button", "btn sm", svg("edit", "icon"), "Edit slot rule");
+    edit.type = "button";
+    edit.title = "Open Item targets on this slot, to change what counts as a good item there";
+    edit.addEventListener("click", () => void api.editSlot(line.editSlot));
+    actions.append(edit);
+  }
+  actions.append(skip);
+  if (line.trade) {
+    const league = el("button", "btn ghost gd-league-btn", "League…");
+    league.type = "button";
+    league.title = "Change the league Trade search uses";
+    league.addEventListener("click", () => {
+      box.querySelector(".gd-league")?.remove();
+      box.append(leagueForm(line, box));
+    });
+    void api.league().then((l) => { if (l) league.textContent = `League: ${l}`; });
+    actions.append(league);
+  }
+  box.append(actions);
   return box;
+}
+
+/** Trade search: opens the browser, or first asks for the league (once; remembered per game). */
+async function searchTrade(line, box, league) {
+  const res = await api.trade(line.id, league);
+  box.querySelector(".gd-league")?.remove();
+  if (res.ok) return;
+  if (!res.needLeague && !league) return box.append(el("p", "gd-note bad", svg("warn", "icon"), res.error ?? "Couldn't open the trade site."));
+  box.append(leagueForm(line, box, res.error));
+}
+
+function leagueForm(line, box, error) {
+  const input = el("input");
+  input.type = "text";
+  input.maxLength = 60;
+  input.placeholder = "e.g. Standard";
+  input.setAttribute("aria-label", "League");
+  const go = el("button", "btn sm primary", "Search");
+  go.type = "submit";
+  const form = el("form", "gd-league",
+    el("label", null, "Which league do you trade in?"),
+    el("div", "gd-league-row", input, go),
+    el("p", "muted small", "Its name as the trade site shows it. Asked once; change it with the League button any time."),
+    error ? el("p", "small bad", error) : null,
+  );
+  void api.league().then((l) => { if (l && !input.value) input.value = l; });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void searchTrade(line, box, input.value);
+  });
+  queueMicrotask(() => input.focus());
+  return form;
 }
 
 function showDetail(line) {
@@ -313,7 +393,7 @@ function render() {
   const r = s.report;
   const settingsCard = settings(r);
   root.replaceChildren(
-    el("div", "gap-top", head(r), totals(r), ...(settingsCard ? [settingsCard] : [])),
+    el("div", `gap-top${settingsCard ? "" : " solo"}`, head(r), totals(r), ...(settingsCard ? [settingsCard] : [])),
     lines(r),
     ...extras(r),
   );

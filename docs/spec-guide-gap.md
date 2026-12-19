@@ -1,7 +1,6 @@
 # Guide gap report: spec
 
-**Status:** built in 0.9.6, except the line actions Hunt this, Trade search, Craft hint and
-Edit slot rule (section 7), which come next. **Games:** PoE1 and PoE2.
+**Status:** built: the report in 0.9.6, the line actions (section 7) in 0.9.7. **Games:** PoE1 and PoE2.
 
 ## 1. The problem
 
@@ -145,8 +144,8 @@ Each shows only where it applies, as a small icon button with a tooltip, reveale
 
 | Action | On | What it does |
 |---|---|---|
-| **Hunt this** | gear, jewels, flasks | Marks the slot as hunted. The in-game panel then adds "Closes a gap you're hunting (gloves, +31% DPS)" to items that carry the key missing mods, and the loot filter gives that slot's guide bases the "hunted" style. One click again stops hunting. |
-| **Trade search** | gear, jewels, uniques | Opens the official trade site in the browser, searching for the slot's base type and the guide mods that carry most of the gain. The app itself never calls the trade API. |
+| **Hunt this** | gear, flasks | Marks the slot as hunted (one hunt per slot). The in-game panel then adds "Closes a gap you're hunting (Belt, +22% EHP)" to items that have the stats the character's item lacks (or the guide's unique), or "Has 1 of 2 stats you're hunting". One click again stops hunting; a hunt ends when its gap closes. The loot filter is left alone: the slot's base already lights up there, and unidentified drops show no mods. |
+| **Trade search** | gear, jewels, uniques | Opens the official trade site in the browser: a unique by name, or the guide's base with the stats the character's item lacks or rolls lower (must-haves first, at most four) at the guide's minimums. PoE1 searches Instant Buyout; PoE2 sellers online, until its options are checked. The league is asked once and remembered per game. The app itself never calls the trade API. |
 | **Skip** | every line | Moves the line to "Skipped" (for example a mirror-tier item the player won't chase). Stored per character and guide. |
 | **Craft hint** | gear, PoE1 only | Only when the character's item has an open prefix or suffix and a missing key mod is on the crafting bench: "Craft '+1 to Maximum Frenzy Charges' on your gloves (open suffix)". PoE2 has no crafting bench, so no hint there. |
 | **Edit slot rule** | gear, jewels, flasks | Opens the Item targets tab on that slot. |
@@ -182,10 +181,12 @@ list, with the number it had before.
    without reloading the build? Check `SkillsTab` and `ProcessSocketGroup` in both PoB repos.
 2. **Config what-ifs.** The cheapest way to recalculate with one config option changed
    (`configTab.input`, then `BuildModList`, then restore) without disturbing the loaded build.
-3. **Trade links.** Confirm the trade site accepts a search in the URL (`?q=` with JSON) for
-   both games (PoE2's trade site has its own address), so the button opens a ready search.
-4. **Loot filter "hunted" style.** Rare mods can't be seen on unidentified drops, so hunting
-   only raises the slot's bases. Check that this is still worth it.
+3. **Trade links.** Checked for PoE1 (`/trade/search/<league>?q=<json>` opens a ready search,
+   2026-12-19). PoE2's (`/trade2/search/poe2/<league>`) and its Instant Buyout option aren't
+   checked yet.
+4. **Loot filter "hunted" style.** Checked: not worth it. Rare mods can't be seen on
+   unidentified drops, and the slot's base already lights up as a build base, so Hunt this
+   stays in the in-game panel.
 
 ## 11. Build order
 

@@ -54,6 +54,9 @@ defences. It all happens in game, right next to your cursor.
   and ranks what to fix first, by damage or by defence. Each line shows its numbers, and which
   missing mods or gems matter most. The guide's own Path of Building settings (charges, enemy
   shocked…) are listed with what they're worth, and the comparison uses your settings on both.
+  From a line: **Hunt this** (in game, items for that slot that have what yours lacks say so),
+  **Trade search** (the official trade site, Instant Buyout in Path of Exile 1, in your league),
+  a crafting bench hint when your item has room for a missing stat, and **Edit slot rule**.
 - **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
   use, the weapons of every weapon set included. A preview shows how your drops will look on the
   ground before you create it. Pick extra bases from a list sorted by item level, choose how

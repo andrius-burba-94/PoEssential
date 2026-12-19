@@ -253,6 +253,12 @@ function guideSection(p) {
   } else if (t.unique && custom) {
     notes.push(el("p", "line", el("span", "dim", "Wanted: "), el("span", "unique", t.unique)));
   }
+  // A slot the player is hunting (Guide gap): this item has what their own lacks.
+  if (p.hunt) {
+    const h = p.hunt;
+    const text = h.matched >= h.total ? `Closes a gap you're hunting (${h.title}, ${h.worth})` : `Has ${h.matched} of ${h.total} stats you're hunting (${h.title}, ${h.worth})`;
+    notes.push(el("p", "line hunt", svg("check", "icon sm ok"), text));
+  }
   if (best.base === "different" && t.baseTypes?.length) notes.push(el("p", "line note", `Different base from ${custom ? "your" : "the guide's"} ${t.baseTypes.join(" / ")}.`));
   if (!best.itemLevelOk && t.minItemLevel) notes.push(el("p", "line warn", `Item level ${best.item.itemLevel ?? "?"}: ${t.minItemLevel}+ wanted.`));
   s.append(...notes);
