@@ -374,7 +374,7 @@ export class Character {
     return this.accountCache.download;
   }
 
-  /** Which engine turns account downloads into builds: a different one (e.g. the preview) imports again. */
+  /** Which engine turns account downloads into builds: a different one (e.g. a newer PoB) imports again. */
   private engineKey(): string {
     return this.pob ? `${this.pob.dir}|${this.pob.version ?? ""}` : "";
   }

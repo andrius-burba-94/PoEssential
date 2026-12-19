@@ -42,7 +42,7 @@ function modLines(section: unknown): string[] {
   const out: string[] = [];
   if (!isObj(section)) return out;
   for (const [modId, stats] of Object.entries(section).slice(0, 30)) {
-    const tpl = texts[modId];
+    const tpl = Object.hasOwn(texts, modId) ? texts[modId] : undefined;
     if (!tpl) continue; // unknown mod: PoB couldn't read it either
     const values = isObj(stats) ? Object.values(stats).filter((v): v is number => typeof v === "number") : [];
     // A mod can have several lines ("+# to Armour\n#% increased Armour").

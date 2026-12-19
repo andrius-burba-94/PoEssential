@@ -62,11 +62,16 @@ jobs:
             publish=true
           elif [ "$EVENT" = "push" ]; then
             # A merge to main that touched overlay/package.json: release only a new version.
-            if gh release view "$tag" --repo "${RELEASES_REPO:-$REPO}" > /dev/null 2>&1; then
+            # Only GitHub's "release not found" means it's new: any other error stops the run, so
+            # an API hiccup can never rebuild and replace a release (security audit 2026-12-19).
+            if err=$(gh release view "$tag" --repo "${RELEASES_REPO:-$REPO}" 2>&1 > /dev/null); then
               echo "$tag is already released: nothing to do."
               build=false
-            else
+            elif printf '%s' "$err" | grep -qi "release not found"; then
               publish=true
+            else
+              echo "Couldn't check whether $tag is released: $err" >&2
+              exit 1
             fi
           fi
           [ -n "$RELEASES_REPO" ] || publish=false
@@ -159,8 +164,10 @@ jobs:
           # releases/latest/download/PoEssential-Setup.exe. Updates still use the versioned file.
           cp "release/PoEssential-Setup-$v.exe" release/PoEssential-Setup.exe
           files=(release/*.exe release/*.blockmap release/latest.yml)
-          if gh release view "$TAG" --repo "$RELEASES_REPO" > /dev/null 2>&1; then
-            # Already there (a re-run): replace the files, then make sure it's published.
+          if draft=$(gh release view "$TAG" --repo "$RELEASES_REPO" --json isDraft --jq .isDraft 2>/dev/null); then
+            # Already there. A published release is never changed (players may have it): release a
+            # new version instead. Only a draft left by an interrupted run gets its files and goes out.
+            if [ "$draft" != "true" ]; then echo "$TAG is already published: bump the version to release again." >&2; exit 1; fi
             gh release upload "$TAG" "${files[@]}" --repo "$RELEASES_REPO" --clobber
             gh release edit "$TAG" --repo "$RELEASES_REPO" --draft=false --latest
           else

@@ -1,6 +1,7 @@
 import { deflate } from "pako";
 import { describe, expect, it, vi } from "vitest";
-import { decodeBuildCode, encodeBuildCode, importBuild, parseItemText } from "../src/index.js";
+import { decodeBuildCode, encodeBuildCode, importBuild, parseItemText, repairGuideXml } from "../src/index.js";
+import { itemNote } from "../src/guides/buildFile.js";
 import { parseXml } from "../src/xmltree.js";
 
 /** Runs fn and returns how long it took (ms). */
@@ -9,6 +10,28 @@ const timed = (fn: () => void) => {
   fn();
   return performance.now() - t;
 };
+
+describe("hostile guide XML stays fast (security audit 2026-12-19, ReDoS)", () => {
+  it("many unclosed <Item> tags in a PoEssential guide (repaired at every start)", () => {
+    // Was quadratic: 274 KB took 1.4 s, the 8 MB XML cap about 20 minutes.
+    const filler = '<Item id="1">\n'.repeat(200_000);
+    const xml = `<?xml version="1.0"?>\n<PathOfBuilding2>\n<Items>${filler}</Items>\n<Notes>Imported by PoEssential from Build Planner file.</Notes>\n</PathOfBuilding2>`;
+    expect(timed(() => repairGuideXml(xml))).toBeLessThan(500);
+  });
+
+  it("Build Planner notes nested thousands deep", () => {
+    // Each pass peels one layer: "<b><b><b>{{{" took a pass per layer over the whole line.
+    const note = `Iron Hat\n${"<".repeat(4000)}${"b>{".repeat(4000)}+10 to maximum Life`;
+    let out: ReturnType<typeof itemNote>;
+    expect(timed(() => (out = itemNote(note)))).toBeLessThan(500);
+    expect(out!.explicits.join("")).not.toMatch(/[<>{}]/);
+  });
+
+  it("the marker outside the Notes doesn't start a repair", () => {
+    const xml = `<?xml version="1.0"?>\n<PathOfBuilding2>\n<!-- Imported by PoEssential from Build Planner file -->\n<Notes></Notes>\n</PathOfBuilding2>`;
+    expect(repairGuideXml(xml)).toBe(xml);
+  });
+});
 
 describe("hostile item text stays fast (security audit 2026-12-05, ReDoS)", () => {
   const spaces = " ".repeat(20_000);

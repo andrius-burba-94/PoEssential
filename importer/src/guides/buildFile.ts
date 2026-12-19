@@ -55,15 +55,19 @@ function slotFor(id: string, counters: { flask: number; charm: number }): string
   return undefined;
 }
 
-/** In-game markup off ("<b>{…}", "<rgb(162, 207, 251)>{…}"), nested ones too: until nothing changes. */
+/**
+ * In-game markup off ("<b>{…}", "<rgb(162, 207, 251)>{…}"), nested ones too. Real notes nest two or
+ * three deep: after a few passes, whatever markup characters are left go too (a crafted note nested
+ * thousands deep made this quadratic, security audit 2026-12-19).
+ */
 function stripMarkup(line: string): string {
   let out = line;
-  let before: string;
-  do {
-    before = out;
-    out = out.replace(/<[^<>{}]*>\{|\}/g, "");
-  } while (out !== before);
-  return out;
+  for (let pass = 0; pass < 8; pass++) {
+    const next = out.replace(/<[^<>{}]*>\{|\}/g, "");
+    if (next === out) return out;
+    out = next;
+  }
+  return out.replace(/[<>{}]/g, "");
 }
 
 /**
@@ -95,7 +99,7 @@ export function parseBuildFile(text: string, fileName = "build"): BuildFile {
   if (text.length > MAX_BUILD_FILE_CHARS) throw new BuildImportError("NOT_A_BUILD", `${fileName} is far too large to be a Build Planner file.`);
   let raw: unknown;
   try {
-    raw = JSON.parse(text.replace(/^﻿/, ""));
+    raw = JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch (cause) {
     throw new BuildImportError("NOT_A_BUILD", `${fileName} isn't a Build Planner file (it isn't JSON).`, { cause });
   }
@@ -127,7 +131,8 @@ export function parseBuildFile(text: string, fileName = "build"): BuildFile {
   let unknownPassives = 0;
   for (const p of (Array.isArray(raw.passives) ? raw.passives : []).slice(0, 1000)) {
     const id = isObj(p) ? str(p.id, 100) : str(p, 100);
-    const node = id !== undefined ? d.passiveIds[id] : undefined;
+    // Own keys only: "constructor" or "__proto__" from a file must not reach built-in properties.
+    const node = id !== undefined && Object.hasOwn(d.passiveIds, id) ? d.passiveIds[id] : undefined;
     if (node === undefined) {
       unknownPassives++;
       continue;

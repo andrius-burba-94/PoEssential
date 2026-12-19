@@ -1,5 +1,5 @@
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -138,6 +138,15 @@ function createOverlay(): BrowserWindow {
   panelTakesMouse = false;
   win.loadFile(join(RENDERER, "overlay.html"));
   return win;
+}
+
+/** A folder that exists: shell.openPath on a file would run it (security audit 2026-12-19). */
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /** Opens Settings, optionally on a view ("start" screen or "targets" editor). */
@@ -688,7 +697,7 @@ function registerIpc(): void {
   });
   handleSettings("filter:open-folder", async () => {
     const folder = lootFilters.folder();
-    if (existsSync(folder)) await shell.openPath(folder);
+    if (isFolder(folder)) await shell.openPath(folder);
     return lootFilters.state();
   });
   handleSettings("filter:locate", async () => {
@@ -869,7 +878,7 @@ function registerIpc(): void {
   });
   handleSettings("guide:planner-open", async () => {
     const folder = plannerFolder();
-    if (existsSync(folder)) await shell.openPath(folder);
+    if (isFolder(folder)) await shell.openPath(folder);
     return plannerState();
   });
   handleSettings("settings:item-art", (v: unknown) => {
