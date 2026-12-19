@@ -36,7 +36,9 @@ test("report: each change's own number, no-effect changes set apart, the rest is
     ["Heart of Flame", -2.4],
   ]);
   assert.deepEqual(r.lines[2]!.changes, [{ old: "20% increased Fire Damage", new: "15% increased Fire Damage" }]);
-  assert.deepEqual(r.noEffect, [{ kind: "skill", name: "Spark" }]);
+  assert.deepEqual(r.lines[2]!.points, [{ was: "20% increased Fire Damage", now: "15% increased Fire Damage" }]);
+  assert.deepEqual(r.noEffect.map((n) => [n.kind, n.name, n.changes]), [["skill", "Spark", [{ old: "damage 10", new: "damage 8" }]]]);
+  assert.equal(r.noEffect[0]!.points.length, 1);
   assert.deepEqual(r.errors, ["Headhunter: boom"]);
   assert.equal(Math.round(r.other.dpsPct * 10) / 10, Math.round((-20 + 14.9 + 2.4) * 10) / 10);
 });

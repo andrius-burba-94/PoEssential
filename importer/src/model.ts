@@ -124,6 +124,9 @@ export interface PobTreeSpec {
   treeVersion?: string;
   classId?: number;
   ascendClassId?: number;
+  /** PoE2 PoB's newer way to name the class (instead of classId/ascendClassId). */
+  classInternalId?: number;
+  ascendancyInternalId?: string;
   secondaryAscendClassId?: number;
   nodes: number[];
   /** [masteryNodeId, effectId] pairs. */

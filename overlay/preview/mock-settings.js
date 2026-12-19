@@ -164,13 +164,13 @@
         loadouts,
         canUndo: true,
         // ?guideupdate=found: "Check for updates" finds a newer version; =fail: it can't reach the site.
-        update: { available: true, auto: true, manualOnly: poe2, site: poe2 ? "Mobalytics" : "pobb.in", page: poe2 ? "https://mobalytics.gg/poe-2/builds/ice-shot-deadeye" : "https://pobb.in/abc123", checking: false, checkedAt: new Date(Date.now() - 3 * 3600_000).toISOString(), updatedAt: "2026-12-10T18:00:00Z", nextManualAt: new Date(Date.now() - 1000).toISOString() },
+        update: { available: true, auto: true, manualOnly: poe2, site: poe2 ? "Mobalytics" : "pobb.in", page: poe2 ? "https://mobalytics.gg/poe-2/builds/ice-shot-deadeye" : "https://pobb.in/abc123", checking: false, checkedAt: new Date(Date.now() - 3 * 3600_000).toISOString(), updatedAt: "2026-12-10T18:00:00Z", nextManualAt: new Date(Date.now() - 1000).toISOString(), ...(new URLSearchParams(location.search).has("outdated") ? { outdated: "uniques such as Blackheart were missed before" } : {}) },
         sets: { trees: [{ id: 1, title: "Endgame" }], items: [{ id: 1, title: "Endgame" }], skills: [{ id: 1, title: "Main" }], configs: [{ id: 1, title: "Default" }] },
         selection: { kind: "loadout", key: "3" },
         current: { key: "3", label: loadouts[2].label, treeSpecIndex: 1, itemSetId: 1, skillSetId: 1, configSetId: 1 },
         slots,
         skills,
-        warnings: ["2 items use bases PoEssential doesn't know yet; their stats are still checked.", "The guide's tree has 2 cluster jewels that aren't shown here."],
+        warnings: ["The \"Campaign\" passive tree doesn't say which class it's for, so Path of Building may not load it.", "The guide has no loadouts, so each of its gear sets is offered on its own, with the guide's main tree and skills."],
       };
   const custom = q.has("custom");
   const nochar = q.has("nochar") || empty;

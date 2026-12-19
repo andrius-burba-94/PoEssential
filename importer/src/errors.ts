@@ -25,5 +25,8 @@ export interface ImportWarning {
     | "SPEC_MISSING_CLASS"
     | "LOADOUT_FALLBACK"
     | "DUPLICATE_LINK_ID";
+  /** For the player, in plain words: what's affected and what it means for them. */
   message: string;
+  /** The technical reason, for logs and the CLI (not shown to players). */
+  detail?: string;
 }

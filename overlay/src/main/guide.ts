@@ -209,6 +209,35 @@ export function guidePage(g: StoredGuide | undefined): string | undefined {
   }
 }
 
+/**
+ * How well PoEssential reads each site's guides: raised when a fix only reaches a guide through a
+ * new download (the site's data is read at import, and some fixes need parts the saved XML no
+ * longer has). Guides read before it say so, so the player can check for updates.
+ * maxroll.gg 1: uniques stored only by the game's id (Blackheart, Mageblood…), 0.9.12.
+ */
+const GUIDE_READER: Record<string, { version: number; missed: string }> = {
+  "maxroll.gg": { version: 1, missed: "uniques such as Blackheart were missed before" },
+};
+
+function readerOf(input: string): { version: number; missed: string } | undefined {
+  try {
+    const host = new URL(input.trim()).hostname.toLowerCase();
+    return Object.entries(GUIDE_READER).find(([h]) => host === h || host.endsWith(`.${h}`))?.[1];
+  } catch {
+    return undefined;
+  }
+}
+
+/** The reader version for a guide's site (0 when no fix needs a new download). */
+export const readerFor = (input: string): number => readerOf(input)?.version ?? 0;
+
+/** What a guide read before its site's last reader fix is missing, or undefined when it's current. */
+export function readByOlderVersion(g: StoredGuide | undefined): string | undefined {
+  if (!refetchable(g)) return undefined;
+  const r = readerOf(g.input);
+  return r && (g.reader ?? 0) < r.version ? r.missed : undefined;
+}
+
 /** The guide comes from a site that's only checked by hand (see MANUAL_ONLY_HOSTS). */
 export function manualChecksOnly(g: StoredGuide | undefined): boolean {
   const page = guidePage(g);
@@ -243,6 +272,8 @@ export interface GuideUpdateView {
   /** A check by hand isn't allowed before this. */
   nextManualAt?: string;
   last?: { status: RefetchStatus; message: string; at: string };
+  /** Read before a fix for its site that only a new download brings in: what it missed (readByOlderVersion). */
+  outdated?: string;
 }
 
 /** What the settings window shows. */
@@ -466,7 +497,10 @@ export class GuideState {
       const cur = this.store.get().guide;
       // Another guide was imported (or this one undone) while downloading: leave it be.
       if (!cur || cur.hash !== g.hash || cur.input !== g.input) return { status: "unchanged", message: "The guide changed while it was being checked." };
-      if (res.hash === cur.hash || res.xml === cur.xml) return done("unchanged", "The guide is up to date.");
+      if (res.hash === cur.hash || res.xml === cur.xml) {
+        if (readByOlderVersion(cur)) this.store.update({ guide: { ...cur, reader: readerFor(cur.input) } });
+        return done("unchanged", "The guide is up to date.");
+      }
       if (!manual && res.hash === cur.skippedHash) return done("unchanged", "No newer version than the one you went back from.");
       this.takeUpdate(cur, res, at);
       return done("updated", `${siteOf(cur)} has a newer version of the guide. It's in use now.`);
@@ -480,7 +514,7 @@ export class GuideState {
   private takeUpdate(cur: StoredGuide, res: Awaited<ReturnType<typeof importBuild>>, at: string): void {
     const s = this.store.get();
     const { skippedHash: _s, ...rest } = cur;
-    const next: StoredGuide = { ...rest, xml: res.xml, hash: res.hash, checkedAt: at, updatedAt: at };
+    const next: StoredGuide = { ...rest, xml: res.xml, hash: res.hash, checkedAt: at, updatedAt: at, reader: readerFor(cur.input) };
     // Gear edits are kept per guide version and loadout: the new version starts with the same
     // ones. The old version's stay for undo; those of the version before it (an earlier update of
     // the same link, no longer reachable by undo) are dropped.
@@ -517,6 +551,7 @@ export class GuideState {
       ...(g?.updatedAt ? { updatedAt: g.updatedAt } : {}),
       ...(available ? { nextManualAt: new Date(lastDownload(g) + GUIDE_MANUAL_CHECK_MS).toISOString() } : {}),
       ...(this.lastCheck ? { last: this.lastCheck } : {}),
+      ...(readByOlderVersion(g) ? { outdated: readByOlderVersion(g) } : {}),
     };
   }
 
@@ -530,7 +565,7 @@ export class GuideState {
     const sourceLabel =
       label ?? (s.kind === "url" ? s.site : s.kind === "guide" ? `${s.site} guide` : s.kind === "buildFile" ? "Build Planner files" : s.kind === "code" ? "PoB code" : "PoB XML");
     const keepInput = s.kind === "url" || s.kind === "guide";
-    const guide: StoredGuide = { input: keepInput ? input.trim() : "", sourceLabel, xml: res.xml, hash: res.hash, importedAt: new Date().toISOString() };
+    const guide: StoredGuide = { input: keepInput ? input.trim() : "", sourceLabel, xml: res.xml, hash: res.hash, importedAt: new Date().toISOString(), ...(keepInput && readerFor(input) ? { reader: readerFor(input) } : {}) };
     this.build = res.build;
     const sel: Selection = res.build.activeLoadoutKey
       ? { kind: "loadout", key: res.build.activeLoadoutKey }

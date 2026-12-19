@@ -321,18 +321,23 @@ test("guide updates: Maxroll and Mobalytics guides are only checked by hand, and
       assert.equal((await guide.refetch(false, later)).status, "unavailable", input);
       const view = guide.settingsState("Ctrl+D", false).guide!.update;
       assert.deepEqual([view.available, view.manualOnly, view.site, view.page], [true, true, site, input]);
+      // Saved before PoEssential read Maxroll's uniques by id: the card says a check brings them in.
+      assert.equal(view.outdated, site === "Maxroll" ? "uniques such as Blackheart were missed before" : undefined, input);
     }
     assert.deepEqual(urls, [], "no automatic download");
 
     // By hand it still works (Maxroll's PoE1 PoB link, served as XML here).
     assert.equal((await use("https://maxroll.gg/poe/pob/abc123", "Maxroll").refetch(true, later)).status, "updated");
     assert.deepEqual(urls, ["https://maxroll.gg/poe/api/pob/abc123"]);
+    // Downloaded again by this version: read in full, and that's kept across restarts.
+    assert.equal(new SettingsStore(dir).get().guide?.reader, 1);
+    assert.equal(new GuideState(new SettingsStore(dir), { fetch }).settingsState("Ctrl+D", false).guide!.update.outdated, undefined);
 
     // Other sites keep their automatic checks; their page opens too.
     const pobb = use("https://pobb.in/abc123", "pobb.in");
     assert.equal(pobb.dueForAutoCheck(later), true);
     const view = pobb.settingsState("Ctrl+D", false).guide!.update;
-    assert.deepEqual([view.manualOnly, view.site, view.page], [false, "pobb.in", "https://pobb.in/abc123"]);
+    assert.deepEqual([view.manualOnly, view.site, view.page, view.outdated], [false, "pobb.in", "https://pobb.in/abc123", undefined]);
     // Look-alike hosts aren't Maxroll.
     use("https://notmaxroll.gg/poe/pob/abc123", "Rentry");
     assert.equal(manualChecksOnly(store.get().guide), false);
