@@ -47,7 +47,8 @@ defences. It all happens in game, right next to your cursor.
   DPS, life and defences. Attribute passives show Path of Building's Strength, Dexterity and
   Intelligence colours. In Path of Exile 2, weapon set passives show in their set's colour (set I
   turquoise, set II pink, set III violet), and you can allocate into any set. Nothing is saved to
-  your build.
+  your build. Maxroll guides bring their leveling path: step through the order the guide takes
+  its passives in, on its tree or over yours.
 - **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
   use, the weapons of every weapon set included. A preview shows how your drops will look on the
   ground before you create it. Pick extra bases from a list sorted by item level, choose how

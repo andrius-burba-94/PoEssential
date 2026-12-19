@@ -539,7 +539,7 @@ export class Character {
     const g = this.guideSource?.();
     const c = this.active();
     return {
-      ...(g ? { guide: { kind: "guide", label: g.label, xml: g.xml, hash: g.hash, sets: g.sets } } : {}),
+      ...(g ? { guide: { kind: "guide", label: g.label, xml: g.xml, hash: g.hash, sets: g.sets, build: g.build, loadout: g.loadout } } : {}),
       ...(c ? { character: { kind: "character", label: c.sourceLabel, xml: c.xml, hash: c.hash } } : {}),
     };
   }

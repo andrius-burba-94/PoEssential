@@ -173,6 +173,8 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
     const s = sv[i] ?? sv.at(-1) ?? {};
     const tree = splitWeaponSets(nodeList(p.history));
     const { passives } = tree;
+    // The history is the order the author took the passives in: Maxroll's Leveling Path.
+    const levelingOrder = passives.length > 1 ? [...passives] : undefined;
     const attributes = attributePicks(p.attributes, passives);
 
     const gear: GuideItem[] = [];
@@ -211,6 +213,7 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
     variants.push({
       title,
       ...tree,
+      ...(levelingOrder ? { levelingOrder } : {}),
       ...(attributes ? { attributes } : {}),
       items: gear,
       skills,

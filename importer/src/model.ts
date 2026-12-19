@@ -132,6 +132,11 @@ export interface PobTreeSpec {
   jewels: Record<number, number>;
   /** Legacy tree URL (still written by PoB). */
   url?: string;
+  /**
+   * The passives in the order a guide takes them while levelling (PoEssential's poessentialOrder,
+   * from Maxroll's Leveling Path): allocated ones only, each once. Missing for other builds.
+   */
+  levelingOrder?: number[];
 }
 
 export type ConfigValue = number | string | boolean;

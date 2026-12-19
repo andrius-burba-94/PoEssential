@@ -228,6 +228,14 @@ function parseSkills(skillsEl: XmlElement | undefined) {
   return { skillSets, activeSkillSetId };
 }
 
+/** A guide's levelling order (poessentialOrder): the spec's own passives only, each once. */
+function levelingOrder(raw: string | undefined, nodes: number[]): number[] | undefined {
+  if (!raw) return undefined;
+  const taken = new Set(nodes);
+  const order = [...new Set((raw.match(/\d+/g) ?? []).slice(0, 2000).map(Number))].filter((n) => taken.has(n));
+  return order.length > 1 ? order : undefined;
+}
+
 function parseTree(treeEl: XmlElement | undefined, warnings: ImportWarning[]) {
   const treeSpecs: PobTreeSpec[] = [];
   for (const [i, el] of (treeEl ? childrenNamed(treeEl, "Spec") : []).entries()) {
@@ -253,6 +261,8 @@ function parseTree(treeEl: XmlElement | undefined, warnings: ImportWarning[]) {
       jewels,
       url: child(el, "URL")?.text.trim() || undefined,
     };
+    const order = levelingOrder(el.attrs.poessentialOrder, spec.nodes);
+    if (order) spec.levelingOrder = order;
     if (spec.nodes.length > 0 && (spec.classId === undefined || spec.ascendClassId === undefined)) {
       warnings.push({
         code: "SPEC_MISSING_CLASS",

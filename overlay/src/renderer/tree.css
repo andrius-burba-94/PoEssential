@@ -129,6 +129,39 @@
 .hud-note { margin: 0; font-size: 13.5px; color: var(--dim); }
 .hud-note.bad { color: var(--bad); }
 
+/* ---- Leveling path card, floating left: the guide's passives in order, step by step ---------- */
+.tree-app .sw.step { background: transparent; box-shadow: 0 0 0 2.5px #ffe9a8; }
+.tree-path { --path-w: 272px; position: absolute; z-index: 10; top: 60px; left: 12px; width: var(--path-w); max-height: calc(100% - 120px); display: flex; flex-direction: column; background: rgb(14 12 9 / 0.94); border: 1px solid #4b3e2a; box-shadow: 0 0 0 1px #000, 0 14px 30px rgb(0 0 0 / 0.6); }
+.tree-path.below-tag { top: 100px; max-height: calc(100% - 160px); }
+.path-head { display: flex; align-items: center; gap: 8px; flex: none; height: 40px; padding: 0 4px 0 14px; border-bottom: 1px solid #3a2f20; background: linear-gradient(180deg, rgb(201 171 108 / 0.09), rgb(201 171 108 / 0.01)); }
+.path-head h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-family: var(--display); font-weight: 700; font-size: 16px; color: var(--chrome); letter-spacing: 0.03em; white-space: nowrap; }
+.path-head h2::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); background: var(--frame-hi); }
+.path-count { font-size: 13px; color: var(--dim); white-space: nowrap; }
+.path-close { margin-left: auto; width: 30px; padding: 0; justify-content: center; color: var(--note); }
+.path-nav { display: flex; align-items: center; gap: 8px; flex: none; padding: 10px 12px 4px; }
+.path-nav .btn.square { width: 30px; padding: 0; justify-content: center; }
+.path-prev .icon { transform: rotate(180deg); }
+.path-now { flex: 1; min-width: 0; text-align: center; font-size: 14px; color: var(--note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.path-now b { font-weight: 500; color: var(--text); }
+.path-range { flex: none; width: calc(100% - 24px); margin: 6px 12px 10px; accent-color: var(--chrome); cursor: pointer; }
+.path-range:focus-visible { outline: 2px solid var(--select-line); outline-offset: 2px; }
+.path-list { min-height: 0; margin: 0; padding: 0 6px 8px; list-style: none; border-top: 1px solid #2b251c; }
+.path-row { display: grid; grid-template-columns: 22px 30px minmax(0, 1fr); align-items: center; gap: 8px; width: 100%; min-height: 42px; padding: 4px 8px 4px 2px; background: transparent; border: 1px solid transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.path-row:hover { background: rgb(201 171 108 / 0.07); }
+.path-row:focus-visible { outline: 2px solid var(--select-line); outline-offset: -2px; }
+.path-row.on { background: linear-gradient(90deg, rgb(255 233 168 / 0.14), rgb(255 233 168 / 0.03)); border-color: #8a7244; }
+.path-row.later { color: var(--dim); }
+.path-row.later .path-ic { filter: grayscale(0.85) brightness(0.55); }
+.path-idx { font-size: 13px; color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; }
+.path-row.on .path-idx { color: #ffe9a8; font-weight: 600; }
+.path-ic { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; background: #14110d; box-shadow: 0 0 0 1.5px #7d6740; }
+.path-ic.none { box-shadow: 0 0 0 1.5px #3d3427; }
+.path-row.on .path-ic { box-shadow: 0 0 0 2px #ffe9a8; }
+.path-txt { display: flex; flex-direction: column; min-width: 0; }
+.path-name { font-size: 15px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.path-sub { font-size: 12.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-tip-path { margin: 0; padding: 0 12px 8px; color: #ffe9a8; font-size: 13.5px; }
+
 /* ---- Bottom centre: a refused click, and the change bar while you test ---------------------- */
 .tree-bottom { position: absolute; z-index: 12; left: 50%; bottom: 58px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: calc(100% - 24px); pointer-events: none; }
 .tree-bottom > * { pointer-events: auto; }
@@ -204,7 +237,11 @@
   .cb-k { display: none; }
   .tree-corner { max-width: calc(100% - 210px); }
   .tree-pane-tag > span { display: none; }
+  /* The path card keeps its slider; the list waits until there's room. */
+  .tree-path { --path-w: 236px; }
+  .path-list { display: none; }
 }
+@container tree (max-height: 560px) { .path-list { display: none; } }
 @container tree (max-width: 700px) { .tree-tools .check span { font-size: 13px; } .tree-pane-tag .btn.ghost { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .tree-message.loading::after, .tree-changes { animation: none; }

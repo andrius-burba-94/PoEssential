@@ -44,6 +44,11 @@ export interface GuideVariant {
   weaponSet1?: number[];
   weaponSet2?: number[];
   weaponSet3?: number[];
+  /**
+   * The passives in the order the guide takes them while levelling (Maxroll's Leveling Path),
+   * when the source keeps one. Allocated passives only, each once.
+   */
+  levelingOrder?: number[];
   /** Attribute passives set to a fixed attribute (Mobalytics, Maxroll). */
   attributes?: { str: number[]; dex: number[]; int: number[] };
   items: GuideItem[];
