@@ -196,8 +196,6 @@
       }),
       load: async (src) => {
         await wait(300);
-        // ?tree=fail: a guide Path of Building can't load.
-        if (new URLSearchParams(location.search).get("tree") === "fail") return { ok: false, error: "Path of Building couldn't load this build: Modules/ItemTools.lua:262: attempt to perform arithmetic on local 'value' (a nil value)" };
         editing = src;
         base[src] = new Set(builds[src].alloc);
         current = new Set(base[src]);

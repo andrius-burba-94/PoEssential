@@ -179,7 +179,6 @@ end
 --- Loads a build from PoB XML and returns its stats.
 -- A build that fails to load leaves PoB with a half-made build that breaks every later load
 -- (its Shutdown and Init throw), so the engine restarts PoB after one (see PobEngine.loadCharacter).
--- failed = true in the answer says so.
 function bridge.load(xml)
 	xml = fillUniques(xml)
 	__mainObject__.promptMsg = nil
@@ -188,7 +187,7 @@ function bridge.load(xml)
 	local err = promptError(__mainObject__.promptMsg)
 	build = __mainObject__.main.modes["BUILD"]
 	if err or not build or not build.calcsTab or not build.calcsTab.mainOutput then
-		return encode({ ok = false, failed = true, error = "Path of Building couldn't load this build" .. (err and (": " .. err) or ".") })
+		return encode({ ok = false, error = "Path of Building couldn't load this build" .. (err and (": " .. err) or ".") })
 	end
 	ownMainGroup = build.mainSocketGroup
 	local s = build.spec

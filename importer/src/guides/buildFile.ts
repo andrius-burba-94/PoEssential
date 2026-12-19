@@ -55,20 +55,6 @@ function slotFor(id: string, counters: { flask: number; charm: number }): string
   return undefined;
 }
 
-/** In-game text markup: `<b>{…}`, `<rgb(162, 207, 251)>{…}`, nested, possibly over several lines. */
-export function stripMarkup(text: string): string {
-  let out = text;
-  for (let i = 0; i < 10; i++) {
-    const next = out.replace(/<[^<>{}\n]{1,40}>\{([^{}]*)\}/g, "$1");
-    if (next === out) break;
-    out = next;
-  }
-  return out;
-}
-
-/** "Ascetic Garb (Dex/Int Base)": guide sites add which attributes the base is for. */
-const ATTRIBUTE_HINT = /\s*\((?:str|dex|int)(?:\s*\/\s*(?:str|dex|int))*\s+base\)\s*$/i;
-
 /**
  * A slot's note: the base on the first line, then the guide's mods, most important first. Guide
  * sites write either plain lines or a "Stat Priority" list in the game's markup:
@@ -79,27 +65,19 @@ const ATTRIBUTE_HINT = /\s*\((?:str|dex|int)(?:\s*\/\s*(?:str|dex|int))*\s+base\
  *   <s>{1. # to maximum Life
  *   2. #% to Fire Resistance (local)}
  *
- * When some lines are numbered, only those are mods (the others are headings). A line that is
- * all bold ("<b>{…}") is a heading too.
+ * Bold lines after the base are headings and dashes are rules: both are left out.
  */
-export function itemNote(text: string, opts: { numberedOnly?: boolean } = {}): { base: string; explicits: string[] } | undefined {
-  // Bold lines after the base are headings ("<b>{<m>{Stat Priority}}").
-  const raw = text.split(/\r?\n/);
-  const first = raw.findIndex((l) => l.trim());
-  const lines = stripMarkup(raw.filter((l, i) => i <= first || !/^\s*<b>\{.*\}\s*$/.test(l)).join("\n"))
-    .split("\n")
+export function itemNote(text: string): { base: string; explicits: string[] } | undefined {
+  const [base, ...mods] = text
+    .split(/\r?\n/)
     .map((l) => l.trim())
-    .filter((l) => l && !/^[-=_*~]{3,}$/.test(l));
-  const base = lines[0]?.replace(ATTRIBUTE_HINT, "").trim();
-  if (!base) return undefined;
-  const rest = lines.slice(1);
-  const numbered = /^\d+[.)]\s*/;
-  const mods = (opts.numberedOnly ?? true) && rest.some((l) => numbered.test(l)) ? rest.filter((l) => numbered.test(l)) : rest;
-  const explicits = mods
-    .map((l) => l.replace(numbered, "").replace(/\s*\(local\)$/i, "").trim())
     .filter(Boolean)
-    .slice(0, 12);
-  return { base, explicits };
+    .filter((l, i) => i === 0 || !/^<b>\{.*\}$/.test(l))
+    .map((l) => l.replace(/<[^<>{}]*>\{|\}/g, "").trim())
+    .filter((l) => l && !/^-{3,}$/.test(l));
+  if (!base) return undefined;
+  const explicits = mods.map((l) => l.replace(/^\d+[.)]\s*/, "").replace(/\s*\(local\)$/i, "")).filter(Boolean).slice(0, 12);
+  return { base: base.replace(/\s*\([^()]*\bbase\)$/i, ""), explicits };
 }
 
 export function parseBuildFile(text: string, fileName = "build"): BuildFile {

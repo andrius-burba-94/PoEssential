@@ -24,8 +24,7 @@ const line = (s: string, max = 300) => s.replace(/[\u0000-\u001f\u007f]+/g, " ")
  * stat priority) mean "any amount": PoB reads "#" as a number it must have and stops loading the
  * whole build, so it becomes 1 (the item check then asks for the stat at any value).
  */
-const modLine = (s: string) => fillPlaceholders(line(s));
-const fillPlaceholders = (s: string) => s.replace(/^#(%?) to /, "+#$1 to ").replace(/#/g, "1");
+const modLine = (s: string) => line(s).replace(/^#(%?) to /, "+#$1 to ").replace(/#/g, "1");
 
 /** PoB item text for a guide item. */
 export function itemText(item: GuideItem): string {
@@ -212,32 +211,17 @@ export function repairGuideXml(xml: string): string {
     if (!label || !isGemSlug(label)) return whole;
     return `<Skill ${attrs.replace(`label="${label}"`, `label="${findGem(label) ? esc(findGem(label)!.name) : nameOf(label)}"`)}>`;
   });
+  if (!xml.includes("Imported by PoEssential from Build Planner file")) return skills;
+  // Before 0.9.4 Build Planner notes went into items as written (markup, headings, "(Dex/Int
+  // Base)", stats without values), which stops PoB loading the build: make such items again.
   return skills.replace(/<Item id="(\d+)">\n([\s\S]*?)\n<\/Item>/g, (whole, id: string, body: string) => {
-    const fixed = repairItemText(unesc(body));
-    return fixed === undefined ? whole : `<Item id="${id}">\n${esc(fixed)}\n</Item>`;
+    const lines = unesc(body).split("\n");
+    // Rarity, name, [base], Item Level, Implicits: n, the implicits, then the note's mods.
+    const at = lines.findIndex((l) => l.startsWith("Implicits: "));
+    const mods = lines.slice(at + 1 + Number(lines[at]?.slice("Implicits: ".length)));
+    if (at < 2 || !lines.slice(1).some((l) => /[<>{}#]/.test(l))) return whole;
+    const note = itemNote([lines[at - 2]!, ...mods].join("\n"));
+    if (!note) return whole;
+    return `<Item id="${id}">\n${esc(itemText({ slot: "", rarity: note.explicits.length ? "RARE" : "NORMAL", base: note.base, explicits: note.explicits }))}\n</Item>`;
   });
-}
-
-/**
- * Before 0.9.4 Build Planner notes went into items as written: the game's markup
- * ("<b>{<m>{Stat Priority}}"), headings, "(Dex/Int Base)" in the base name and stats without
- * values ("# to maximum Life"), which stop Path of Building loading the build at all. Such an
- * item is made again from its note, the way an import does now; one with only "#" in its mods
- * gets 1 there (see modLine). Anything else: undefined (unchanged).
- */
-function repairItemText(text: string): string | undefined {
-  const lines = text.split("\n");
-  const at = lines.findIndex((l) => /^Implicits: \d+$/.test(l));
-  if (at < 0 || !/^Rarity: (RARE|NORMAL|MAGIC)$/.test(lines[0] ?? "")) return undefined;
-  const head = lines.slice(1, at).filter((l) => !/^(Item Level|Sockets|Quality|LevelReq):/.test(l));
-  const mods = lines.slice(at + 1);
-  if (head.some((l) => /[<>{}]/.test(l)) || mods.some((l) => /[<>{}]/.test(l))) {
-    const implicitCount = Number(lines[at]!.slice("Implicits: ".length));
-    // Numbers were taken off every line but the first then: keep every line that isn't a heading.
-    const note = itemNote([head.at(-1) ?? "", ...mods.slice(implicitCount)].join("\n"), { numberedOnly: false });
-    if (!note) return undefined;
-    return itemText({ slot: "", rarity: note.explicits.length ? "RARE" : "NORMAL", base: note.base, explicits: note.explicits });
-  }
-  if (!mods.some((l) => l.includes("#"))) return undefined;
-  return [...lines.slice(0, at + 1), ...mods.map(fillPlaceholders)].join("\n");
 }

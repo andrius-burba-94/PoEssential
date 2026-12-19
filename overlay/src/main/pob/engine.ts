@@ -143,8 +143,6 @@ export class PobEngine {
       child.on("exit", (code) => {
         clearTimeout(bootTimer);
         this.log("pob-exit", { code, stderr: stderr.slice(-500) });
-        // Already let go of (see discard): a new one may be running.
-        if (this.child !== child) return;
         for (const p of this.pending.values()) p.reject(new Error("Path of Building stopped."));
         this.pending.clear();
         this.child = undefined;
@@ -207,9 +205,9 @@ export class PobEngine {
       await this.prepareBuild?.(xml);
       let res = await this.request<PobLoad>("bridge.load", [xml], 120_000);
       if (!res.ok) {
-        // PoB can't load another build after one failed (see bridge.load): start a fresh one next time.
+        // PoB can't load another build after one failed (see bridge.load): the next request starts a fresh one.
         this.log("pob-load-failed", { label, error: res.error });
-        this.discard();
+        this.stop();
         throw new Error(res.error ?? "Path of Building couldn't load this build.");
       }
       // A guide loadout: switch to its tree, items, skills and config (like picking it in PoB).
