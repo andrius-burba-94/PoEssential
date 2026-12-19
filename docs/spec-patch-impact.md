@@ -2,9 +2,11 @@
 
 **Status:** the real report (section 7) is built: old vs new PoB, a line per changed skill, item
 base, list unique, passive and the game's numbers (Data/Misc.lua), passives the new tree dropped,
-and Other with PoB's changed code files. Not built yet: patch-note quotes, the early estimate, the
-accuracy check, the notification, and installing an older version for players who installed after
-an update. **Games:** PoE1 and PoE2.
+and Other with PoB's changed code files; and the notification (one per update, after leaving the
+game, only for changes of 0.5% or 1 life and more, and only for updates installed in the last 14
+days; Home's button shows the summary until the report is opened). Not built yet: patch-note
+quotes, the early estimate, the accuracy check, and installing an older version for players who
+installed after an update. **Games:** PoE1 and PoE2.
 
 ## 1. The problem
 

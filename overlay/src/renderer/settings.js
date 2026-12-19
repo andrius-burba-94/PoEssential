@@ -1095,6 +1095,17 @@ function renderGear(g, state) {
   // The Guide gap report needs both builds.
   $("gap-open").hidden = !(g && state.character?.active);
   $("patch-open").hidden = !(g || state.character?.active);
+  // After a Path of Building update: the button says what it did, until the report is opened.
+  const notice = state.patchNotice;
+  const patchBtn = $("patch-open");
+  patchBtn.classList.toggle("notice", !!notice);
+  if (notice) {
+    patchBtn.replaceChildren(el("span", "notice-text", notice.text.replace(/^Path of Building /, "PoB ")));
+    patchBtn.title = `${notice.text}. See what changed.`;
+  } else {
+    patchBtn.textContent = "Patch impact…";
+    patchBtn.title = "What Path of Building's last update did to your build, each change with its own numbers";
+  }
   $("gear-empty-text").textContent = custom
     ? g
       ? "This gear has no items. Your own list is what items are checked against."
