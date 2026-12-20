@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Character } from "../character.js";
-import { noticeSummary, PatchNotice, type NoticeHooks } from "./notice.js";
+import { noticeSummary, PatchNotice, readNoticeState, type NoticeHooks } from "./notice.js";
 import type { PatchService, PatchStatus } from "./service.js";
 
 const delta = (dpsPct: number, life: number, ehpPct = 0) => ({ dpsPct, lifePct: 0, life, ehpPct });
@@ -76,4 +76,15 @@ test("notice: no notification for a change too small, or an update installed lon
   await old.notice.check();
   assert.equal(old.shown.length, 0, "no notification for an old update");
   assert.ok(old.notice.home(), "Home still shows the summary");
+});
+
+test("notice file: only fields of the right type and length are kept", () => {
+  const good = { pair: "0.25.0>0.26.0", summary: "−3.6% Full DPS", label: "Witch", source: "guide", newVersion: "0.26.0", notified: true, opened: false };
+  assert.deepEqual(readNoticeState(good), good);
+  assert.deepEqual(readNoticeState(null), {});
+  assert.deepEqual(readNoticeState([good]), {});
+  assert.deepEqual(
+    readNoticeState({ pair: 1, summary: { toString: "x" }, label: "x".repeat(201), source: "shell", newVersion: [], notified: "yes", opened: 1, extra: "dropped" }),
+    {},
+  );
 });

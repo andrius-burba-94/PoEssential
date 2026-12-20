@@ -45,7 +45,7 @@ DPS, life and EHP.
 | [`importer/`](importer/) | TypeScript library: PoB build import (codes, links, XML, loadouts), item parsing, stat matching with bundled RePoE data (`data/generated` for PoE1, `data/generated-poe2` for PoE2), guide targets, and the `pob-import` / `pob-check` CLIs. |
 | [`overlay/`](overlay/) | Electron tray app: hotkey, PoE-styled overlay, settings window, the Windows installer, and headless Path of Building (its own auto-updated copy, or the player's install). |
 | [`docs/`](docs/) | Screenshots, and [`research-notes.md`](docs/research-notes.md): research, requirements and the plan, with what's done. |
-| [`security-audit/`](security-audit/) | Two security reviews (December 2026) and the fixes they led to. |
+| [`security-audit/`](security-audit/) | Security reviews (December 2026) and the fixes they led to. How to report a problem: [`SECURITY.md`](SECURITY.md). |
 | [`PRODUCT.md`](PRODUCT.md) | Who it's for, what it must do, and the look it keeps. |
 
 ## Install (Windows)
