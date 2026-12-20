@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { appConfig } from "./config.js";
 import type { SettingsStore } from "./store.js";
 import { applyChoice, decideUpdate, readUpdatePrefs, writeUpdatePrefs, type UpdateChoice } from "./updatePrefs.js";
+import { checkUpdateFile } from "./updateSignature.js";
 
 /**
  * The installed app's shell: start with Windows, and app updates (electron-updater, from the
@@ -110,7 +111,11 @@ type Updater = {
   checkForUpdates(): Promise<unknown>;
   downloadUpdate(): Promise<unknown>;
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
+  /** electron-updater's check of a downloaded installer, before it counts as downloaded: an error message, or null. */
+  verifySignature?: (file: string) => Promise<string | null>;
 };
+/** The update info (latest.yml) of the version found last: what a download is checked against. */
+let foundInfo: unknown;
 let updater: Updater | undefined;
 /** A check the player started (Settings' "Check for updates"): it asks even about a skipped version. */
 let manualCheck = false;
@@ -118,6 +123,7 @@ let lastChecked: number | undefined;
 /** A found update stays on screen while a later check runs. */
 const found = () => update.state === "available" || update.state === "downloading" || update.state === "ready";
 let log: (event: string, detail?: unknown) => void = () => undefined;
+const UNSIGNED_MESSAGE = "The update failed its safety check (it isn't signed by PoEssential), so it wasn't installed.";
 const prefsFile = () => join(app.getPath("userData"), "update.json");
 
 function setUpdate(s: UpdateState): void {
@@ -150,6 +156,18 @@ export function startUpdates(logTo: (event: string, detail?: unknown) => void, o
     return;
   }
   const u = updater;
+  // Every downloaded installer must carry the owner's signature (updateSignature.ts). Without
+  // the hook to check it, updates stay off rather than install unchecked.
+  if (typeof u.verifySignature !== "function") {
+    log("updater-unavailable", "no signature hook");
+    updater = undefined;
+    return;
+  }
+  u.verifySignature = async (file) => {
+    const problem = await checkUpdateFile(file, foundInfo);
+    if (problem) log("update-refused", problem);
+    return problem ?? null;
+  };
   u.autoDownload = false;
   u.autoInstallOnAppQuit = false;
   u.logger = null;
@@ -161,6 +179,7 @@ export function startUpdates(logTo: (event: string, detail?: unknown) => void, o
     if (!found()) setUpdate({ state: "idle", checkedAt: lastChecked });
   });
   u.on("update-available", (info) => {
+    foundInfo = info;
     const version = (info as { version?: string }).version;
     if (!version) return;
     // Already downloading or downloaded (the 6-hourly check finds it again).
@@ -178,7 +197,16 @@ export function startUpdates(logTo: (event: string, detail?: unknown) => void, o
   u.on("download-progress", (p) => {
     setUpdate({ ...update, state: "downloading", progress: ((p as { percent?: number }).percent ?? 0) / 100 });
   });
-  u.on("update-downloaded", (info) => {
+  u.on("update-downloaded", async (info) => {
+    // Checked again here: an installer kept from an earlier download skips the check above.
+    const file = (info as { downloadedFile?: string }).downloadedFile;
+    const problem = file ? await checkUpdateFile(file, info) : "no downloaded installer";
+    if (problem) {
+      u.autoInstallOnAppQuit = false;
+      log("update-refused", problem);
+      setUpdate({ ...update, state: "error", progress: undefined, message: UNSIGNED_MESSAGE });
+      return;
+    }
     setUpdate({ ...update, state: "ready", version: (info as { version?: string }).version ?? update.version, progress: undefined });
     log("update-downloaded", { version: update.version, when: update.when });
     if (update.when === "now") u.quitAndInstall(true, true);
@@ -186,7 +214,12 @@ export function startUpdates(logTo: (event: string, detail?: unknown) => void, o
   u.on("error", (err) => {
     log("update-error", String(err));
     if (update.state !== "downloading") lastChecked = Date.now();
-    const message = update.state === "downloading" ? "Couldn't download the update. It tries again later." : "Couldn't check for updates. It tries again later.";
+    const unsigned = (err as { code?: string } | undefined)?.code === "ERR_UPDATER_INVALID_SIGNATURE";
+    const message = unsigned
+      ? UNSIGNED_MESSAGE
+      : update.state === "downloading"
+        ? "Couldn't download the update. It tries again later."
+        : "Couldn't check for updates. It tries again later.";
     setUpdate({ ...update, state: "error", message });
   });
   update = { state: "idle" };

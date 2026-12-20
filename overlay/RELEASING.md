@@ -55,23 +55,45 @@ Drop the overrides once electron-builder updates these itself.
 ## Releasing
 
 Bump `version` in `overlay/package.json` in a pull request (the feature's own PR is fine) and
-merge it. That's all: the merge to `main` starts `.github/workflows/release.yml`, which
+merge it. The merge to `main` starts `.github/workflows/release.yml`, which
 
 1. checks that release `vX.Y.Z` doesn't exist yet (a merge without a new version releases nothing),
 2. tests and builds the installer (kept as a workflow artifact too),
-3. creates release `vX.Y.Z` (and with it the tag, on the merged commit) and uploads the installer,
-   `PoEssential-Setup.exe` (the README's always-newest link), the blockmap and `latest.yml` in
-   one go. Installed apps then offer the update (see "App updates" below).
+3. uploads the installer, `PoEssential-Setup.exe` (the README's always-newest link), the blockmap
+   and `latest.yml` to a **draft** release `vX.Y.Z`. Players see nothing yet.
 
-Pushing a tag by hand (`git tag v1.2.3`, `git push origin v1.2.3`) still releases that version,
-and re-running a run replaces its release's files. Run from the Actions page, the workflow only
-builds.
+Then, on the PC that holds the update signing key, once the workflow is done:
+
+```powershell
+cd overlay
+npm run sign-release          # the version in package.json; or: npm run sign-release -- v1.2.3
+```
+
+`scripts/sign-release.mjs` downloads the draft's installer and `latest.yml`, checks they belong
+together, signs the version and the installer's SHA-512, adds the signature to `latest.yml`
+(`poessentialSignature`), checks it with the app's own public key, uploads it and publishes the
+release (which creates the tag on the merged commit). Installed apps then offer the update (see
+"App updates" below). `--no-publish` signs and uploads but leaves the draft for you to publish.
+
+Pushing a tag by hand (`git tag v1.2.3`, `git push origin v1.2.3`) builds a draft for that
+version the same way. A re-run replaces a draft's files (sign it again afterwards); a published
+release is never changed. Run from the Actions page, the workflow only builds.
 
 Installers aren't code-signed yet, so Windows SmartScreen shows "Windows protected your PC"
 (More info → Run anyway). Signing (for example Azure Trusted Signing) removes that; set it up in
 electron-builder's `win.azureSignOptions` before a wide release.
 
 ## App updates
+
+Every update must be signed with the owner's update key (Ed25519). The private half is
+`keys/update-signing-key.pem`, on the owner's PC only: it is never a GitHub secret, so someone
+who takes over the GitHub account or a workflow can upload a release but can't sign one. The
+public half is in `src/main/updateSignature.ts`. Before an installer counts as downloaded, the app
+checks the signature in `latest.yml` against that version and the installer's own SHA-512, and
+again just before installing; anything else (unsigned, changed installer, an older signed
+installer passed off as newer, another key) is deleted and the player sees "The update failed its
+safety check". If electron-updater ever stops offering the check, updates turn off instead of
+installing unchecked. Versions up to 0.9.15 don't check; from 0.9.16 on, they do.
 
 Installed apps check the releases repo's latest release (`latest.yml`, via electron-updater) at
 start and every 6 hours, and download nothing until the player says so. A new version opens a
@@ -170,3 +192,9 @@ Nothing here is needed to build installers for yourself. For other players:
 If the signing key is ever lost, make a new pair (see `scripts/sign-engine-list.mjs`), put the
 new public key in `src/main/pob/engineList.ts` and release an app update; until then, apps use
 their built-in list.
+
+**Back up `keys/update-signing-key.pem`** (a password manager is fine). Without it no installed
+copy can be updated: players would have to download a new installer by hand. To move to a new
+key, add its public half to `UPDATE_PUBLIC_KEYS` (keeping the old one), release that version
+signed with the old key, and sign later releases with the new one. If the key may have leaked,
+do the same straight away and drop the old public key one release later.
