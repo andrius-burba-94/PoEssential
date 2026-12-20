@@ -346,6 +346,17 @@ Checked on this PC (KDE Plasma 6.8, three monitors, one at 125%):
   follows it: its display bounds match KDE's layout, and its cursor point converted to pixels is
   (2295, 1171) against X11's (2295, 1172), so the panel opens at the cursor on every monitor.
   Side effect: on the 100% monitors the panel is drawn at 125% (like every X11 app there).
+- **GPU drawing off on Linux** (`app.disableHardwareAcceleration()`, `POESSENTIAL_GPU=1` turns
+  it back on): through Xwayland on NVIDIA's driver (RTX 3060 Ti, driver 620.70) Chromium's GPU
+  drawing showed only a window's first frame and never updated it, so windows looked black or
+  stuck (screenshots: GPU on = empty first frame after 9 s; GPU off = everything drawn).
+  Software drawing is plenty here, and transparent windows (the chooser's corners, the item
+  panel) still work. Claude's own desktop app runs with `--disable-gpu` for the same reason.
+- **Window buttons:** Electron draws them over the page's own title bar (window controls
+  overlay) and, on Linux, follows the desktop's layout; KDE here has them on the left
+  (`close,minimize,maximize:`), where the logo covered them. `settings.css`, `tree.css` and
+  `report.css` now pad from `titlebar-area-x`/`-width` on both sides (Windows: unchanged, x = 0).
+  Checked on screen.
 - **Notifications:** not tried yet (Electron uses the desktop's notification service).
 - **Start at login:** unit-tested only; trying it needs the packaged app (Phase 5).
 - **GNOME:** not tried; its tray needs the AppIndicator extension (README).
@@ -371,7 +382,7 @@ Checked on this PC (KDE Plasma 6.8, three monitors, one at 125%):
 |---|---|
 | `scripts/package.mjs` | Builds for the system it runs on: NSIS on Windows, an **AppImage** (x64) on Linux, with `resources/lua-runtime` (builds `lua-utf8.so` first if missing). The AppImage's desktop entry passes `--ozone-platform=x11`. |
 | `appShell.ts` (`CHECK_AFTER_DOWNLOAD`), `scripts/sign-release.mjs` | Linux updates work like Windows' (prompt, Install now / Not now / Ask me later / Skip). electron-updater's AppImage updater has no `verifySignature` hook, so the owner's signature is checked when the download is done, and only then is installing allowed (`autoInstallOnAppQuit` on, quit handler added). `sign-release` signs `latest-linux.yml` too, uploading both signed files at once. (A first version only announced updates with a link to the release page; replaced.) |
-| `main.ts` (`relaunchApp`) | Inside an AppImage, restarts (the X11 restart and "Switch game") go through a shell that waits for this process to end, then starts `$APPIMAGE`: Chromium's relaunch helper runs from the AppImage's temporary mount and dies with it (seen here: the app just quit). |
+| `main.ts` (`relaunchApp`) | Inside an AppImage, restarts (the X11 restart and "Switch game") go through a shell that waits for this process to end, then starts `$APPIMAGE`: Chromium's relaunch helper runs from the AppImage's temporary mount and dies with it (seen here: the app just quit). The shell (bash, which AppRun needs anyway) first closes every inherited file and drops the old mount from `PATH`/`LD_LIBRARY_PATH`: Chromium opens `app.asar`, `icudtl.dat` and the V8 snapshot without close-on-exec, and passed on they kept the first mount busy, so its runtime never exited (one stuck process per launch from the file). Launch from the file to the game chooser: 1.9 s. |
 | `.github/workflows/release.yml` | A `build-linux` job (Ubuntu: tests, version check, `npm run package`) uploads the AppImage and `latest-linux.yml`; the draft release gets them too, plus an unversioned `PoEssential-x86_64.AppImage` for a README link. |
 | `.github/workflows/checks.yml` | A "Tests and build (Linux)" job: both test suites, the script parse check, `package:dir`. Not a required check until the owner adds it to the branch rules. |
 

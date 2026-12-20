@@ -37,7 +37,7 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   update, and each change your build uses (a skill, an item base, a unique, a passive) is put back
   on its own to show what it does to your DPS, life and EHP. Anything else that changed is shown
   apart, with the release notes. When an update changes your numbers, PoEssential says so once,
-  after you leave the game: a Windows notification, and the summary on the Patch impact button
+  after you leave the game: a desktop notification, and the summary on the Patch impact button
   until you open it.
 - **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
   use, the weapons of every weapon set included. A preview shows how your drops will look on the
@@ -45,3 +45,7 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   each kind of drop looks (colours, label size, beam, minimap icon, sound) and name the file.
 - **Ready for Path of Exile 2 1.0.** The 1.0 passive tree and the new Duelist and Shadow
   classes, with their ascendancies.
+- **Windows and Linux.** The same app on both: an installer for Windows 10 and 11, an AppImage
+  for Linux (Path of Exile through Steam with Proton, Path of Building from Flathub). On Linux it
+  finds the game's own folders inside Proton, starts with your desktop if you like, and updates
+  itself the same way, checked against the same signature.

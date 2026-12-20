@@ -83,13 +83,32 @@ if (SELF_TEST || ENGINE_CHECK) app.setPath("userData", join(tmpdir(), `poe-overl
 function relaunchApp(args: string[]): void {
   const appImage = process.env.APPIMAGE;
   if (appImage) {
-    const waitThenStart = 'while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; shift; exec "$@"';
-    spawn("/bin/sh", ["-c", waitThenStart, "sh", String(process.pid), appImage, ...args], { detached: true, stdio: "ignore" }).unref();
+    // bash: the AppImage's own AppRun needs it, so it's there. The shell first closes every file
+    // it inherited (Chromium opens app.asar, icudtl.dat and others without close-on-exec): passed
+    // on, they'd keep this AppImage's mount busy, so its runtime could never unmount it and would
+    // stay behind. It also drops this mount's folders that AppRun added to PATH and friends.
+    const waitThenStart = [
+      'for f in /proc/$$/fd/*; do n=${f##*/}; [ "$n" -gt 2 ] 2>/dev/null && eval "exec $n>&-"; done 2>/dev/null',
+      'clean() { local IFS=: p out=(); for p in $1; do [[ -n $APPDIR && $p == "$APPDIR"* ]] || out+=("$p"); done; printf %s "${out[*]}"; }',
+      'for v in PATH LD_LIBRARY_PATH XDG_DATA_DIRS GSETTINGS_SCHEMA_DIR; do [ -n "${!v}" ] && export "$v=$(clean "${!v}")"; done',
+      "unset APPDIR",
+      'while kill -0 "$1" 2>/dev/null; do sleep 0.1; done',
+      'shift; exec "$@"',
+    ].join("\n");
+    spawn("/bin/bash", ["-c", waitThenStart, "bash", String(process.pid), appImage, ...args], { detached: true, stdio: "ignore" }).unref();
   } else {
     app.relaunch({ args });
   }
   app.exit(0);
 }
+
+/**
+ * Linux: draw without the GPU. Through Xwayland on NVIDIA's driver, Chromium's GPU drawing showed
+ * only a window's first frame and never updated it (seen on an RTX 3060 Ti, driver 620: black or
+ * stuck windows). Software drawing is plenty for these windows; Claude's desktop app runs with
+ * --disable-gpu for the same reason. POESSENTIAL_GPU=1 turns GPU drawing back on.
+ */
+if (process.platform === "linux" && process.env.POESSENTIAL_GPU !== "1") app.disableHardwareAcceleration();
 
 const X11_RESTART =
   process.platform === "linux" && !ENGINE_CHECK && !!process.env.DISPLAY && !process.argv.some((a) => a.startsWith("--ozone-platform"));

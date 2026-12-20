@@ -43,7 +43,7 @@ DPS, life and EHP.
 | Folder | What's in it |
 |---|---|
 | [`importer/`](importer/) | TypeScript library: PoB build import (codes, links, XML, loadouts), item parsing, stat matching with bundled RePoE data (`data/generated` for PoE1, `data/generated-poe2` for PoE2), guide targets, and the `pob-import` / `pob-check` CLIs. |
-| [`overlay/`](overlay/) | Electron tray app: hotkey, PoE-styled overlay, settings window, the Windows installer, and headless Path of Building (its own auto-updated copy, or the player's install). |
+| [`overlay/`](overlay/) | Electron tray app: hotkey, PoE-styled overlay, settings window, the Windows installer and Linux AppImage, and headless Path of Building (its own auto-updated copy, or the player's install; on Linux, the Path of Building Flatpak). |
 | [`docs/`](docs/) | Screenshots, and [`research-notes.md`](docs/research-notes.md): research, requirements and the plan, with what's done. |
 | [`security-audit/`](security-audit/) | Security reviews (December 2026) and the fixes they led to. How to report a problem: [`SECURITY.md`](SECURITY.md). |
 | [`PRODUCT.md`](PRODUCT.md) | Who it's for, what it must do, and the look it keeps. |
@@ -57,6 +57,19 @@ uninstaller asks whether to remove your settings too. Path of Building doesn't n
 PoEssential downloads its own copy on first start (about 76 MB, from PoB's official GitHub
 releases) and keeps it up to date. See [overlay/RELEASING.md](overlay/RELEASING.md) for how
 installers and PoB updates are built and published.
+
+## Install (Linux)
+
+1. Install Path of Building from Flathub (`flatpak install flathub community.pathofbuilding.PathOfBuilding`):
+   PoEssential runs its Lua in that Flatpak, sandboxed, for every number.
+2. Download `PoEssential-x86_64.AppImage`, allow it to run (file **Properties**, or `chmod +x`) and
+   open it. Ubuntu and Debian also need `libfuse2` (Ubuntu 24.04+: `libfuse2t64`) for AppImages.
+3. Settings › General › **Start when you sign in** adds it to `~/.config/autostart`. Gear Lever or
+   AppImageLauncher can add it to the app menu.
+
+Settings go to `~/.config/PoEssential`. Updates replace the AppImage file in place, after the same
+signature check as on Windows. How the Linux version works and what's been tested:
+[docs/linux-port.md](docs/linux-port.md).
 
 ## Run from source
 
@@ -92,7 +105,7 @@ request whose **Tests and build** check passed, and nobody can force-push to it 
 
 - **Tests and build** (`.github/workflows/checks.yml`, Windows): the importer and overlay tests,
   TypeScript checks, a syntax check of the window scripts, and a packaged build without the
-  installer.
+  installer. **Tests and build (Linux)** does the same on Ubuntu, with an unpacked AppImage build.
 - **CodeQL** (GitHub code scanning): looks for security problems in the code and comments on the
   lines it flags. It also runs weekly.
 - **Dependabot**: security fixes for vulnerable libraries as soon as they're known, plus grouped
@@ -106,7 +119,8 @@ apps refuse unsigned updates; see [overlay/RELEASING.md](overlay/RELEASING.md)).
 ## Status
 
 Steps 1–4 of the plan are done and work in game, with the start screen, the item targets
-editor, a Windows installer and the managed Path of Building engine. Next: switching loadouts by
+editor, a Windows installer and the managed Path of Building engine, and on Linux an AppImage (see
+[docs/linux-port.md](docs/linux-port.md)). Next: switching loadouts by
 character level and in-game highlighting (stash regex / filter rules).
 
 ## Licences and credits
