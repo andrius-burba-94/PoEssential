@@ -2,13 +2,42 @@
 
 Everything PoEssential does, in more detail than the [README](../README.md).
 
-- **A straight answer.** Keep or skip, with the reason in one line.
+- **A straight answer.** One word, with the reason in one line: **Keep** (it's good for your
+  build), **Craft** (nearly there: the crafting bench can add what's missing), **Maybe** (it
+  could do, but it isn't a clear upgrade) or **Skip** (not worth picking up).
 - **Checked against your guide.** Which of the guide's stats the item has, which it's missing,
   and what you can add at the crafting bench.
 - **Your numbers.** Your DPS, life and EHP before and after you equip the item.
+- **Warnings before you equip.** The panel tells you when an item would cause a problem the
+  numbers alone don't show: a resistance falling below the most you can have, not enough
+  Strength, Dexterity or Intelligence to use your gear or gems (and which one needs it), your
+  always-on skills like auras needing more than you have, or, in Path of Exile 1, too few
+  sockets or links for the gems you have in that slot. If an item would stop your main skill
+  working at all, it says that too.
+- **Pick which damage counts.** By default the numbers use your build's total damage. If you
+  care about one skill only, say your boss skill, choose **One skill** under **DPS to compare**
+  in Settings and the panel shows the change for that skill.
+- **Choose how strict the check is.** Every stat on an item rolls somewhere in a range, and the
+  game sorts those ranges into tiers, from best to worst. Under **Rolls that count** you decide
+  how close to the guide a roll has to be: as good as the guide's or better, or up to one or two
+  tiers lower. Looser is handy while you level; stricter suits endgame gear.
 - **Your guide at a glance.** The guide's gear, weapon sets, flasks, charms, jewels and gems on
   one screen, laid out like your inventory. The guide, its stage and your character are picked
   in one place at the top of the window.
+- **The right stage for your level.** Many guides have stages, such as early leveling, late
+  leveling and endgame, each with different gear. Click **Match my character's level** and
+  PoEssential picks the stage that fits your character, so items are checked against what you
+  need now, not what you need at level 90. You can also switch stages from the tray icon's
+  **Loadout** menu. If a guide doesn't split itself into stages, **Choose sets** lets you pick
+  its tree, items and skills yourself.
+- **More than one character.** Keep your main, an alt and a friend's build side by side, and
+  switch between them in Settings or from the tray icon's **Character** menu. Add one from a
+  build saved in Path of Building, from any Path of Building file (one someone sent you, say),
+  or from a build code or link.
+- **Your character stays current.** A character added from a Path of Building file follows that
+  file. After you level up or change gear, import your character again in Path of Building and
+  save: PoEssential uses the new version from the next item you check. A character added from a
+  code or link is a snapshot and doesn't change.
 - **Guides stay up to date.** A guide added from a link picks up the author's changes when you
   click **Check for updates**, and on its own every few hours. Maxroll and Mobalytics guides
   are checked only when you click, and **Open on Maxroll** (or Mobalytics, pobb.in…) takes you
@@ -16,6 +45,13 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   version back.
 - **Your rules, per slot.** Click a slot to change what counts as a good item there: must-have
   and nice-to-have stats, the base, or a specific unique. No guide? Make your own wishlist.
+- **Shop for it on the trade site.** On a slot's rules, tick the stats and item bases you want
+  and click **Open the search**: the official trade site opens in your browser, already
+  searching for items that have every stat you ticked. It looks in the current league and shows
+  items you can buy straight away (Instant Buyout); change **Status** or **League** if you want
+  something else. The site looks for one base at a time, so if you tick several bases each gets
+  its own tab (up to five). For a unique, it searches by the unique's name. PoEssential only
+  opens the page; buying is up to you.
 - **Passive tree.** Your character's and the guide's trees, side by side if you like, in the
   main window or a window of its own. Click passives to try changes and see what they do to your
   DPS, life and defences. Attribute passives show Path of Building's Strength, Dexterity and
@@ -50,3 +86,30 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   Building (or uses the Path of Building Flatpak if you pick it), finds the game's own folders
   inside Proton, starts with your desktop if you like, and updates itself the same way, checked
   against the same signature.
+
+## Everyday use and help
+
+- **Lives in the tray.** PoEssential sits in the system tray: on Windows, the small icons by
+  the clock (Windows may tuck it under the **^** arrow). Right-click it for Settings, Item
+  targets, the guide stage, your character and more. Turn on **Start with Windows** (on Linux,
+  **Start when you sign in**) in Settings and it starts quietly there whenever you turn on your
+  PC.
+- **Path of Exile 1 and 2.** Each game keeps its own guides, characters and settings. Switch
+  from the tray icon's menu; tick **Ask which game at start** there if you'd rather choose each
+  time PoEssential starts. Switching restarts PoEssential.
+- **Your own key.** Ctrl+D not right for you? In Settings, click **Change** next to the hotkey
+  and press the keys you want. PoEssential won't take keys the game already uses or another
+  program (such as a trade tool) has claimed.
+- **Check an item without the game.** Copy an item's text (Ctrl+C over an item in game, or the
+  copy button on a trade site), then click **Check the item in my clipboard** in Settings ›
+  Hotkey help, or **Check item in clipboard** in the tray menu. The usual panel opens, as if
+  you'd pressed the hotkey. Handy for weighing up an item you saw on the trade site.
+- **When the hotkey does nothing.** Settings › **Hotkey help** shows what PoEssential sees right
+  now: whether it spots the game, whether the key is ready, and what happened on your last key
+  press, so you can tell what went wrong. The usual fix: play in Windowed Fullscreen and click
+  into the game first.
+- **Which Path of Building does the maths.** PoEssential comes with its own copy of Path of
+  Building, taken from Path of Building's official releases and kept up to date for you: each
+  new version is checked before PoEssential switches to it. If you use a test (beta) version or
+  a modified copy, tick **Use my own Path of Building install instead** in Settings and the
+  numbers come from yours. On Linux, that means the Path of Building Flatpak.
