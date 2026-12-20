@@ -19,9 +19,10 @@ body { overflow: hidden; }
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 18px;
-  /* It is also the window's title bar: the Windows buttons sit over its right end
-     (titlebar-area-* are set by Electron's window controls overlay; 0 in a browser). */
-  padding: 0 calc(var(--gutter) + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)) 0 var(--gutter);
+  /* It is also the window's title bar: the window buttons sit over its right end on Windows, and
+     at either end on Linux (the desktop's button layout). titlebar-area-* are set by Electron's
+     window controls overlay (the free part between the buttons); 0 in a browser. */
+  padding: 0 calc(var(--gutter) + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)) 0 calc(var(--gutter) + env(titlebar-area-x, 0px));
   height: 58px;
   background: transparent;
   position: relative;

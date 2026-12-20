@@ -258,7 +258,11 @@
 
 /* ---- The tree's own window: a slim title bar (the window's drag area, room for its buttons) --- */
 .tree-window-page { height: 100vh; display: grid; grid-template-rows: 48px minmax(0, 1fr); padding: 0 12px 12px; box-sizing: border-box; overflow: hidden; }
-.tree-winbar { display: flex; align-items: center; gap: 9px; min-width: 0; padding-right: 150px; -webkit-app-region: drag; }
+.tree-winbar { display: flex; align-items: center; gap: 9px; min-width: 0;
+  /* Clear of the window buttons, at either end (Electron's window controls overlay; 150px without it). */
+  padding-left: env(titlebar-area-x, 0px);
+  padding-right: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 150px))));
+  -webkit-app-region: drag; }
 .tree-winbar::before { content: ""; width: 7px; height: 7px; transform: rotate(45deg); background: var(--frame-hi); }
 .tree-winbar h1 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 18px; color: #f3dfae; letter-spacing: 0.03em; text-shadow: 0 1px 0 #000; white-space: nowrap; }
 .tree-window-page #tree-root { min-height: 0; }
