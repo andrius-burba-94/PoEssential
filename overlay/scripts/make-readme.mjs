@@ -51,6 +51,8 @@ const C = {
 
 const REPO = "https://github.com/andrius-burba-94/PoEssential";
 const DOWNLOAD = `${REPO}/releases/latest/download/PoEssential-Setup.exe`;
+const DOWNLOAD_LINUX = `${REPO}/releases/latest/download/PoEssential-x86_64.AppImage`;
+const PATH_OF_BUILDING_FLATHUB = "https://flathub.org/apps/community.pathofbuilding.PathOfBuilding";
 const W = 796; // the README's picture width; GitHub's README column is a little wider
 
 // ---- the README's words ---------------------------------------------------------------------
@@ -58,7 +60,7 @@ const W = 796; // the README's picture width; GitHub's README column is a little
 
 const HERO = {
   tagline: "Your build guide, in game.",
-  about: "Path of Exile 1 and 2 · runs with Path of Building",
+  about: "Path of Exile 1 and 2 · Windows and Linux · runs with Path of Building",
   // What it does, one chip each. The icons are drawn in hero().
   chips: ["Item check", "Passive tree", "Guide gap", "Loot filter"],
 };
@@ -117,7 +119,7 @@ const VIDEOS = [
 const INSTALL = [
   {
     title: "Download the installer and run it",
-    body: "Windows 10 or 11. Older versions are on the releases page.",
+    body: "Older versions are on the releases page.",
     url: DOWNLOAD,
   },
   {
@@ -130,8 +132,29 @@ const INSTALL = [
   },
 ];
 
+// Linux: an AppImage (one file, no installer), with Path of Building from Flathub for the numbers.
+const INSTALL_LINUX = [
+  {
+    title: "Install Path of Building from Flathub",
+    body: "PoEssential uses it for every number. Find **Path of Building** in Discover or GNOME Software, or run **flatpak install flathub community.pathofbuilding.PathOfBuilding**.",
+    url: PATH_OF_BUILDING_FLATHUB,
+  },
+  {
+    title: "Download the AppImage, allow it to run, open it",
+    body: "Right-click it \u203a **Properties** and tick **Is executable** (KDE) or **Executable as Program** (GNOME), then double-click it. Gear Lever or AppImageLauncher can add it to your app menu.",
+    url: DOWNLOAD_LINUX,
+  },
+  {
+    title: "Pick your game",
+    body: "The same short tour shows the basics, then add your guide. **Settings \u203a General** can start PoEssential when you sign in.",
+  },
+];
+
+const LINUX_NEEDS =
+  "A 64-bit PC, and Path of Exile through **Steam** (Proton). Ubuntu and Debian also need **libfuse2** to open AppImages (Ubuntu 24.04 and later: **libfuse2t64**). On GNOME, the tray icon needs the **AppIndicator** extension. Tested on Fedora 44 with KDE Plasma.";
+
 const UPDATES =
-  "When a new version is out, PoEssential asks before installing it: **Install now**, **Not now** (installs when you close PoEssential), **Ask me later** or **Skip this version**. You can also check any time in **Settings \u203a General \u203a Updates**. Running a newer installer over an older version works too; your settings are kept.";
+  "When a new version is out, PoEssential asks before installing it: **Install now**, **Not now** (installs when you close PoEssential), **Ask me later** or **Skip this version**. You can also check any time in **Settings \u203a General \u203a Updates**. Running a newer installer over an older version works too; your settings are kept. On Linux the update replaces the AppImage file itself.";
 
 const FULLSCREEN = "Otherwise the panel can't show on top of the game.";
 
@@ -155,6 +178,7 @@ const CREDITS = [
     items: [
       { name: "Path of Building Community", about: "The build planner for Path of Exile", use: "every DPS, life and EHP number in PoE 1", mono: "PB", tag: "MIT", url: "https://github.com/PathOfBuildingCommunity/PathOfBuilding" },
       { name: "Path of Building (PoE2)", about: "Path of Building for Path of Exile 2", use: "PoE 2 numbers, classes, gems and uniques", mono: "P2", tag: "MIT", url: "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2" },
+      { name: "Rusty Path of Building", about: "Path of Building for Linux, on Flathub", use: "the numbers on Linux, PoE 1 and 2", mono: "RP", tag: "MIT", url: "https://github.com/meehl/rusty-path-of-building" },
     ],
   },
   {
@@ -686,7 +710,8 @@ const CREDIT_SHOWN = 372;
 write("hero.svg", hero());
 center(img("hero.svg", W, `PoEssential. ${HERO.tagline} ${HERO.about}. ${HERO.chips.join(", ")}.`));
 buttons([
-  ["button-download.svg", "Download for Windows 10/11", "download", true, DOWNLOAD],
+  ["button-download.svg", "Download for Windows", "download", true, DOWNLOAD],
+  ["button-download-linux.svg", "Download for Linux", "download", true, DOWNLOAD_LINUX],
   ["button-versions.svg", "All versions", "list", false, `${REPO}/releases`],
 ]);
 center(`<img src="docs/in-game.png" width="${W}" alt="The in-game panel: a ring worth keeping, and a sword to skip">`);
@@ -722,13 +747,20 @@ for (const v of VIDEOS) {
 }
 md.push("");
 
-// Installing.
+// Installing: Windows, then Linux.
 heading("installing", "Installing");
-INSTALL.forEach((s, i) => {
-  write(`install-${i + 1}.svg`, step(i + 1, s));
-  const pic = img(`install-${i + 1}.svg`, W, `${i + 1}. ${s.title}. ${s.body}`);
-  center(s.url ? link(s.url, pic) : pic);
-});
+const installSteps = (prefix, list) =>
+  list.forEach((s, i) => {
+    write(`${prefix}-${i + 1}.svg`, step(i + 1, s));
+    const pic = img(`${prefix}-${i + 1}.svg`, W, `${i + 1}. ${s.title}. ${s.body}`);
+    center(s.url ? link(s.url, pic) : pic);
+  });
+heading("installing-windows", "Windows 10 or 11", C.chrome, false);
+installSteps("install", INSTALL);
+heading("installing-linux", "Linux", C.chrome, false);
+installSteps("install-linux", INSTALL_LINUX);
+write("linux-needs.svg", callout("What Linux needs", LINUX_NEEDS, C.info));
+center(img("linux-needs.svg", W, `What Linux needs. ${LINUX_NEEDS}`));
 write("updates.svg", callout("Updates", UPDATES, C.info));
 center(img("updates.svg", W, `Updates. ${UPDATES}`));
 write("fullscreen.svg", callout("Play in windowed fullscreen", FULLSCREEN, C.warn));

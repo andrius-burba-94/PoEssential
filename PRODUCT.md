@@ -6,7 +6,7 @@
 
 web
 
-(Electron desktop app for Windows; its UI is HTML/CSS/JS in `overlay/src/renderer/`.)
+(Electron desktop app for Windows and Linux; its UI is HTML/CSS/JS in `overlay/src/renderer/`.)
 
 ## Users
 
@@ -46,7 +46,8 @@ the player wants them.
 ## Operating Context
 
 Windows desktop, Path of Exile 1 in Windowed Fullscreen, Path of Building Community installed for
-character numbers. The workflow:
+character numbers. Also Linux (X11 or Wayland through Xwayland): the game under Steam's Proton, Path
+of Building from its Flathub Flatpak. The workflow:
 1. The player imports a guide (link or PoB code) and picks a loadout or sets.
 2. They pick a character (a saved PoB build, a PoB file, or a code).
 3. In game, they hover an item and press the hotkey (default Ctrl+D, user-set).

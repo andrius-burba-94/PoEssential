@@ -7,10 +7,12 @@ matcher.
 ## Start it
 
 Double-click **`start-overlay.cmd`**, or run `.\start-overlay.cmd` in this folder. It builds
-everything and starts the app.
+everything and starts the app. On Linux: `npm run build:lua-utf8` once, then `npm start` (see
+[DEVELOPING.md](../DEVELOPING.md#run-from-source-linux)).
 
 - **Tray icon:** the app lives in the system tray as a gold diamond icon, bottom right near the
-  clock. Windows may hide it under the **^** arrow.
+  clock. Windows may hide it under the **^** arrow. On Linux it's in the desktop's tray (GNOME needs
+  the AppIndicator extension for one).
 - **Tray menu:** Settings, Loadout, "Check item in clipboard" and Quit.
 - **First start:** the **Build & Guide** window opens. Paste a pobb.in / poe.ninja / Maxroll
   link or a PoB code and click **Import**, then pick a loadout. Guides that don't link their sets
@@ -23,8 +25,8 @@ everything and starts the app.
   clash with the game or that another program (e.g. Awakened PoE Trade) already uses.
 - **Troubleshooting:** the **Status** section of the settings window shows whether PoE is
   detected, whether the hotkey is on, and what happened on the last press. Everything is also
-  logged to `%APPDATA%\@poe-build-checker\overlay\overlay.log`. For programs other than PoE only
-  their file name is logged.
+  logged to `%APPDATA%\@poe-build-checker\overlay\overlay.log` (Linux: `~/.config/@poe-build-checker/overlay/`).
+  For programs other than PoE only their file name is logged.
 
 ## Your character's DPS / life / EHP (Path of Building)
 
@@ -125,7 +127,8 @@ Files:
   ```powershell
   node_modules\electron\dist\electron.exe . --self-test --guide C:\path\guide.txt --item C:\path\item1.txt --item C:\path\item2.txt --shots C:\path\shots
   ```
-- **Stack:** Electron 45.3.4. Windows calls go through `koffi` 3.3.8, which needs no compiler.
+- **Stack:** Electron 45. System calls (Windows: user32/kernel32; Linux: X11, XTest, XFixes) go
+  through `koffi` 3, which needs no compiler (`src/main/platform/`).
   npm 11 blocks install scripts by default: koffi's is approved in `package.json` (`allowScripts`),
   and Electron's binary is fetched with `node node_modules\electron\install.js` (start-overlay.cmd
   does this).

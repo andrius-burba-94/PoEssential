@@ -1,11 +1,11 @@
 <!-- Written by overlay/scripts/make-readme.mjs: change the words there and run it again. -->
 
 <p align="center">
-<img src="docs/readme/hero.svg" width="796" alt="PoEssential. Your build guide, in game. Path of Exile 1 and 2 · runs with Path of Building. Item check, Passive tree, Guide gap, Loot filter.">
+<img src="docs/readme/hero.svg" width="796" alt="PoEssential. Your build guide, in game. Path of Exile 1 and 2 · Windows and Linux · runs with Path of Building. Item check, Passive tree, Guide gap, Loot filter.">
 </p>
 
 <p align="center">
-<a href="https://github.com/andrius-burba-94/PoEssential/releases/latest/download/PoEssential-Setup.exe"><img src="docs/readme/button-download.svg" width="301" alt="Download for Windows 10/11"></a>&nbsp;&nbsp;<a href="https://github.com/andrius-burba-94/PoEssential/releases"><img src="docs/readme/button-versions.svg" width="172" alt="All versions"></a>
+<a href="https://github.com/andrius-burba-94/PoEssential/releases/latest/download/PoEssential-Setup.exe"><img src="docs/readme/button-download.svg" width="262" alt="Download for Windows"></a>&nbsp;&nbsp;<a href="https://github.com/andrius-burba-94/PoEssential/releases/latest/download/PoEssential-x86_64.AppImage"><img src="docs/readme/button-download-linux.svg" width="232" alt="Download for Linux"></a>&nbsp;&nbsp;<a href="https://github.com/andrius-burba-94/PoEssential/releases"><img src="docs/readme/button-versions.svg" width="172" alt="All versions"></a>
 </p>
 
 <p align="center">
@@ -121,7 +121,11 @@ https://github.com/user-attachments/assets/09f25ccb-0f03-4115-b01e-deedbc8ff4c2
 </p>
 
 <p align="center">
-<a href="https://github.com/andrius-burba-94/PoEssential/releases/latest/download/PoEssential-Setup.exe"><img src="docs/readme/install-1.svg" width="796" alt="1. Download the installer and run it. Windows 10 or 11. Older versions are on the releases page."></a>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/installing-windows-dark.svg"><img src="docs/readme/installing-windows-light.svg" width="796" alt="Windows 10 or 11"></picture>
+</p>
+
+<p align="center">
+<a href="https://github.com/andrius-burba-94/PoEssential/releases/latest/download/PoEssential-Setup.exe"><img src="docs/readme/install-1.svg" width="796" alt="1. Download the installer and run it. Older versions are on the releases page."></a>
 </p>
 
 <p align="center">
@@ -133,7 +137,27 @@ https://github.com/user-attachments/assets/09f25ccb-0f03-4115-b01e-deedbc8ff4c2
 </p>
 
 <p align="center">
-<img src="docs/readme/updates.svg" width="796" alt="Updates. When a new version is out, PoEssential asks before installing it: Install now, Not now (installs when you close PoEssential), Ask me later or Skip this version. You can also check any time in Settings › General › Updates. Running a newer installer over an older version works too; your settings are kept.">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/installing-linux-dark.svg"><img src="docs/readme/installing-linux-light.svg" width="796" alt="Linux"></picture>
+</p>
+
+<p align="center">
+<a href="https://flathub.org/apps/community.pathofbuilding.PathOfBuilding"><img src="docs/readme/install-linux-1.svg" width="796" alt="1. Install Path of Building from Flathub. PoEssential uses it for every number. Find Path of Building in Discover or GNOME Software, or run flatpak install flathub community.pathofbuilding.PathOfBuilding."></a>
+</p>
+
+<p align="center">
+<a href="https://github.com/andrius-burba-94/PoEssential/releases/latest/download/PoEssential-x86_64.AppImage"><img src="docs/readme/install-linux-2.svg" width="796" alt="2. Download the AppImage, allow it to run, open it. Right-click it › Properties and tick Is executable (KDE) or Executable as Program (GNOME), then double-click it. Gear Lever or AppImageLauncher can add it to your app menu."></a>
+</p>
+
+<p align="center">
+<img src="docs/readme/install-linux-3.svg" width="796" alt="3. Pick your game. The same short tour shows the basics, then add your guide. Settings › General can start PoEssential when you sign in.">
+</p>
+
+<p align="center">
+<img src="docs/readme/linux-needs.svg" width="796" alt="What Linux needs. A 64-bit PC, and Path of Exile through Steam (Proton). Ubuntu and Debian also need libfuse2 to open AppImages (Ubuntu 24.04 and later: libfuse2t64). On GNOME, the tray icon needs the AppIndicator extension. Tested on Fedora 44 with KDE Plasma.">
+</p>
+
+<p align="center">
+<img src="docs/readme/updates.svg" width="796" alt="Updates. When a new version is out, PoEssential asks before installing it: Install now, Not now (installs when you close PoEssential), Ask me later or Skip this version. You can also check any time in Settings › General › Updates. Running a newer installer over an older version works too; your settings are kept. On Linux the update replaces the AppImage file itself.">
 </p>
 
 <p align="center">
@@ -171,6 +195,7 @@ https://github.com/user-attachments/assets/09f25ccb-0f03-4115-b01e-deedbc8ff4c2
 <p align="center">
 <a href="https://github.com/PathOfBuildingCommunity/PathOfBuilding"><img src="docs/readme/credit-path-of-building-community.svg" width="372" alt="Path of Building Community: The build planner for Path of Exile"></a>
 <a href="https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2"><img src="docs/readme/credit-path-of-building-poe2.svg" width="372" alt="Path of Building (PoE2): Path of Building for Path of Exile 2"></a>
+<a href="https://github.com/meehl/rusty-path-of-building"><img src="docs/readme/credit-rusty-path-of-building.svg" width="372" alt="Rusty Path of Building: Path of Building for Linux, on Flathub"></a>
 </p>
 
 <p align="center">
