@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { GameId } from "@poe-build-checker/importer";
+import { rustyPobDir } from "./pob/flatpak.js";
 
 export type { GameId };
 
@@ -19,12 +20,16 @@ export interface GameProfile {
   windowTitle: RegExp;
   /** Folder under Documents\My Games with the game's settings and loot filters. */
   filterFolderName: string;
+  /** Steam's app id: on Linux, Proton keeps the game's Documents under compatdata/<id> (gameFolders.ts). */
+  steamAppId: string;
   /** Path of Building's GitHub repository for this game. */
   pobRepo: string;
   /** Path of Building's name for this game, as players know it. */
   pobName: string;
-  /** Where a player's own Path of Building install usually is (first one found wins). */
+  /** Where a player's own Path of Building install usually is on Windows (first one found wins). */
   pobInstallDirs: () => string[];
+  /** The same on Linux. */
+  pobInstallDirsLinux: () => string[];
   /** Path of Building's folder under Documents (its "Builds" folder is inside). */
   pobUserFolder: string;
   /** Folder under PoEssential's settings for this game's files (settings, log, PoB engine); "" = the top folder. */
@@ -42,6 +47,7 @@ export const GAMES: Record<GameId, GameProfile> = {
     short: "PoE1",
     windowTitle: /^Path of Exile$/i,
     filterFolderName: "Path of Exile",
+    steamAppId: "238960",
     pobRepo: "PathOfBuildingCommunity/PathOfBuilding",
     pobName: "Path of Building Community",
     pobUserFolder: "Path of Building",
@@ -52,6 +58,8 @@ export const GAMES: Record<GameId, GameProfile> = {
         "C:\\Program Files\\Path of Building Community",
         "C:\\Program Files (x86)\\Path of Building Community",
       ].filter((d): d is string => !!d),
+    // Linux: the Rusty Path of Building Flatpak (both games), run through flatpak (pob/flatpak.ts).
+    pobInstallDirsLinux: () => [rustyPobDir("poe1")],
     dataSubdir: "",
     poe1Mechanics: true,
   },
@@ -61,6 +69,7 @@ export const GAMES: Record<GameId, GameProfile> = {
     short: "PoE2",
     windowTitle: /^Path of Exile 2$/i,
     filterFolderName: "Path of Exile 2",
+    steamAppId: "2694490",
     pobRepo: "PathOfBuildingCommunity/PathOfBuilding-PoE2",
     pobName: "Path of Building (PoE2)",
     pobUserFolder: "Path of Building (PoE2)",
@@ -72,6 +81,7 @@ export const GAMES: Record<GameId, GameProfile> = {
         "C:\\Program Files\\Path of Building Community (PoE2)",
         "C:\\Program Files (x86)\\Path of Building Community (PoE2)",
       ].filter((d): d is string => !!d),
+    pobInstallDirsLinux: () => [rustyPobDir("poe2")],
     dataSubdir: "poe2",
     poe1Mechanics: false,
   },

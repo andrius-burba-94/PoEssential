@@ -1,4 +1,5 @@
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, protocol, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,7 +27,9 @@ import { SettingsStore, validLeague, validSelection } from "./store.js";
 import { ART_HOSTS, ART_SCHEME, ART_SOURCES, ItemArt, PASSIVE_ART_HOSTS, PASSIVE_ART_SOURCES } from "./itemArt.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
 import type { PobSection } from "./character.js";
-import { clipboardSequence, exeName, foregroundWindow, helperStatus, isPoe, sendItemCopy, writePrivateText } from "./win32.js";
+import { clipboardSequence, exeName, foregroundWindow, helperStatus, isPoe, sendItemCopy, writePrivateText } from "./platform/index.js";
+import { isPlainTextOnly } from "./clipboardKinds.js";
+import { myGamesHint } from "./gameFolders.js";
 
 const RENDERER = paths.renderer();
 const PRELOAD = paths.preload();
@@ -65,7 +68,33 @@ const SELF_TEST = argv.includes("--self-test");
 const ENGINE_CHECK = !app.isPackaged && argv.includes("--engine-check");
 if (SELF_TEST || ENGINE_CHECK) app.setPath("userData", join(tmpdir(), `poe-overlay-selftest-${process.pid}`));
 
-if (!SELF_TEST && !ENGINE_CHECK && !app.requestSingleInstanceLock()) app.quit();
+/**
+ * Linux: run as an X11 (Xwayland) app, like the game under Proton. Only then can the overlay sit
+ * at a chosen spot on top of the game, and can the hotkey and Ctrl+C reach it (platform/linux.ts).
+ * Chromium picks X11 or Wayland before this script runs (app.commandLine is too late), so the
+ * switch has to be on the command line: start again once with it.
+ */
+/**
+ * Starts the app again with these arguments, then quits this one. Inside an AppImage (Linux),
+ * Chromium's own relaunch helper runs from the AppImage's temporary mount, which goes away with
+ * this process (and the helper with it). So a shell waits for this process to end (its
+ * single-instance lock and mount go with it) and then starts the AppImage file itself.
+ */
+function relaunchApp(args: string[]): void {
+  const appImage = process.env.APPIMAGE;
+  if (appImage) {
+    const waitThenStart = 'while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; shift; exec "$@"';
+    spawn("/bin/sh", ["-c", waitThenStart, "sh", String(process.pid), appImage, ...args], { detached: true, stdio: "ignore" }).unref();
+  } else {
+    app.relaunch({ args });
+  }
+  app.exit(0);
+}
+
+const X11_RESTART =
+  process.platform === "linux" && !ENGINE_CHECK && !!process.env.DISPLAY && !process.argv.some((a) => a.startsWith("--ozone-platform"));
+if (X11_RESTART) relaunchApp([...process.argv.slice(1), "--ozone-platform=x11"]);
+else if (!SELF_TEST && !ENGINE_CHECK && !app.requestSingleInstanceLock()) app.quit();
 
 let store: SettingsStore;
 let guide: GuideState;
@@ -329,7 +358,7 @@ function fullState() {
     // The tour opens with the main window once per start, until the player hides it.
     tour: { atStart: !SELF_TEST && !hideTour && !tourOpened, hidden: hideTour },
     itemArt: { available: !!ART_SOURCES[g.id], enabled: store.get().itemArt !== false, host: ART_HOSTS[g.id], passiveHost: PASSIVE_ART_HOSTS[g.id] },
-    game: { id: g.id, name: g.name, short: g.short, pob: g.pobName, filterFolder: g.filterFolderName, other: otherGame().name },
+    game: { id: g.id, name: g.name, short: g.short, pob: g.pobName, filterFolder: g.filterFolderName, folderHint: myGamesHint(g), other: otherGame().name },
   };
 }
 
@@ -491,6 +520,9 @@ function startCursorWatch(): void {
 
 // ---- The hotkey: one Ctrl+C, one clipboard read, per press.
 
+/** Linux: KDE's "don't keep this" hint, honoured by Klipper and most clipboard managers. */
+const LINUX_PRIVATE_HINT = 'electron application/osclipboard;format="x-kde-passwordManagerHint"';
+
 /** What the user had copied (each entry: MIME type -> data), read in full before the game's copy. */
 type ClipboardSnapshot = Record<string, string | Blob | Electron.ClipboardBookmark>[];
 
@@ -506,8 +538,9 @@ async function snapshotClipboard(): Promise<ClipboardSnapshot> {
 
 /**
  * Puts back what the user had copied. Plain text (what password managers copy) goes back marked
- * private, so it doesn't reappear in Windows clipboard history or cloud sync. Other content
- * (images, formatted text) is restored as it was.
+ * private, so it doesn't reappear in Windows clipboard history or cloud sync, or in Linux
+ * clipboard managers (Klipper and others skip text with KDE's password-manager hint). Other
+ * content (images, formatted text) is restored as it was.
  */
 async function restoreClipboard(prev: ClipboardSnapshot): Promise<void> {
   const types = prev.flatMap((item) => Object.keys(item));
@@ -516,10 +549,13 @@ async function restoreClipboard(prev: ClipboardSnapshot): Promise<void> {
     return;
   }
   // Plain text, possibly already marked private by a password manager.
-  const privacyFlag = /^electron application\/osclipboard;format="(CanUploadToCloudClipboard|CanIncludeInClipboardHistory|ExcludeClipboardContentFromMonitorProcessing)"$/;
-  if (types.includes("text/plain") && types.every((t) => t === "text/plain" || privacyFlag.test(t))) {
+  if (isPlainTextOnly(types)) {
     const value = prev[0]?.["text/plain"];
     const text = typeof value === "string" ? value : value instanceof Blob ? await value.text() : "";
+    if (process.platform === "linux") {
+      await clipboard.write([new ClipboardItem({ "text/plain": text, [LINUX_PRIVATE_HINT]: "secret" })]);
+      return;
+    }
     const hwnd = overlay && !overlay.isDestroyed() ? overlay.getNativeWindowHandle() : undefined;
     // If that fails the item text simply stays on the clipboard (never re-published in the open).
     if (!hwnd || !writePrivateText(text, hwnd.readBigInt64LE(0))) diag.log("clipboard-restore-skipped");
@@ -531,9 +567,12 @@ async function restoreClipboard(prev: ClipboardSnapshot): Promise<void> {
 async function readItemFromGame(): Promise<string> {
   const before = clipboardSequence();
   const previous = await snapshotClipboard();
-  // Without the Windows helper there's no change counter: fall back to clearing first.
+  // Without the system helper there's no change counter: fall back to clearing first.
   if (before === undefined) await clipboard.writeText("");
-  await sendItemCopy();
+  const sendStarted = Date.now();
+  const sent = await sendItemCopy();
+  // Linux waits for the hotkey's key to come up first (platform/linux.ts): how long it took.
+  if (process.platform === "linux") diag.log("copy-sent", { sent, ms: Date.now() - sendStarted });
   let text = "";
   for (let waited = 0; waited < 600; waited += 25) {
     await new Promise((r) => setTimeout(r, 25));
@@ -696,7 +735,7 @@ function syncHotkey(): void {
         diag.state.hotkeyRegistered = true;
         diag.log("hotkey-registered", wanted);
       } else {
-        diag.state.hotkeyError = `Windows refused ${wanted}: another program (e.g. Awakened PoE Trade) already uses it.`;
+        diag.state.hotkeyError = `${wanted} is taken: another program (e.g. Awakened PoE Trade) already uses it.`;
         diag.log("hotkey-register-failed", wanted);
       }
     } catch (err) {
@@ -816,7 +855,7 @@ function tryHotkey(accel: string): string | undefined {
     globalShortcut.unregister(accel);
     return undefined;
   } catch {
-    return `"${accel}" isn't a key combination Windows can use as a hotkey.`;
+    return `"${accel}" isn't a key combination ${process.platform === "win32" ? "Windows" : "the system"} can use as a hotkey.`;
   }
 }
 
@@ -859,7 +898,7 @@ function registerIpc(): void {
     return lootFilters.state();
   });
   handleSettings("filter:locate", async () => {
-    const opts: Electron.OpenDialogOptions = { title: `Find ${game().name}'s folder (Documents\\My Games\\${game().filterFolderName})`, properties: ["openDirectory"], defaultPath: lootFilters.folder() };
+    const opts: Electron.OpenDialogOptions = { title: `Find ${game().name}'s folder (${myGamesHint(game())})`, properties: ["openDirectory"], defaultPath: lootFilters.folder() };
     const res = settings && !settings.isDestroyed() ? await dialog.showOpenDialog(settings, opts) : await dialog.showOpenDialog(opts);
     if (!res.canceled && res.filePaths[0]) lootFilters.setFolder(res.filePaths[0]);
     return lootFilters.state();
@@ -935,7 +974,9 @@ function registerIpc(): void {
     if (res.canceled || !res.filePaths[0]) return fullState();
     lastError = character.setPobDir(res.filePaths[0])
       ? undefined
-      : "That folder isn't a Path of Building install on this PC. Pick the folder that has Path of Building.exe in it (network folders aren't used).";
+      : process.platform === "linux"
+        ? `That folder isn't a Path of Building install on this PC. Pick the folder that has Launch.lua in it (the Path of Building Flatpak's is ~/.var/app/community.pathofbuilding.PathOfBuilding/data/${game().id === "poe2" ? "RustyPathOfBuilding2" : "RustyPathOfBuilding1"}; network folders aren't used).`
+        : "That folder isn't a Path of Building install on this PC. Pick the folder that has Path of Building.exe in it (network folders aren't used).";
     return fullState();
   });
   handleSettings("settings:engine-source", async (source: unknown) => {
@@ -1575,8 +1616,7 @@ function switchGame(id: GameId): void {
   writeGameChoice(app.getPath("userData"), { last: id, remember: rememberGame });
   diag?.log("game-switch", { from: game().id, to: id });
   const keep = process.argv.slice(1).filter((a, i, all) => a !== "--game" && all[i - 1] !== "--game" && a !== HIDDEN_ARG);
-  app.relaunch({ args: [...keep, "--game", id] });
-  app.exit(0);
+  relaunchApp([...keep, "--game", id]);
 }
 
 /** Shows the game chooser and waits for a pick; undefined when it's closed without one. */

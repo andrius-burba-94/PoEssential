@@ -718,7 +718,7 @@ export function mountFilter(root, api, game) {
     folderText.replaceChildren(...(s.folderLooksRight ? ["Own filters from ", el("span", "note", where)] : [el("strong", "", "Game folder not found")]));
     folderTipText.textContent = s.folderLooksRight
       ? `Filters in ${s.folder} appear in the base filter list, and ${s.outputFile} is saved there.`
-      : `${g.name}'s folder wasn't found at ${s.folder}. Pick it (Documents › My Games › ${g.filterFolder}).`;
+      : `${g.name}'s folder wasn't found at ${s.folder}. Pick it (${g.folderHint ?? `Documents › My Games › ${g.filterFolder}`}).`;
     locate.classList.toggle("ghost", s.folderLooksRight);
     locate.classList.toggle("sm", !s.folderLooksRight);
 

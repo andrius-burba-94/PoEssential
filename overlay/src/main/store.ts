@@ -1,5 +1,5 @@
 import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, win32 } from "node:path";
 import type { SetChoice, SlotTarget } from "@poe-build-checker/importer";
 import { cleanLooks, filterFileName, plainMode, type Looks, type PlainMode } from "./lootFilter.js";
 import { sanitizeTarget } from "./targets.js";
@@ -144,11 +144,15 @@ export function validSelection(v: unknown): Selection | undefined {
   return undefined;
 }
 
-/** A local, absolute folder path. Network shares (\\server\share) are refused: the PoB folder decides which DLL is loaded. */
-export function localFolder(v: unknown): string | undefined {
+/**
+ * A local, absolute folder path. Network shares (\\server\share) are refused: the PoB folder
+ * decides which DLL is loaded. Windows paths need a drive letter; elsewhere, an absolute path.
+ */
+export function localFolder(v: unknown, platform: NodeJS.Platform = process.platform): string | undefined {
   const s = str(v, 500)?.trim();
-  if (!s || !isAbsolute(s) || /^[\\/]{2}/.test(s) || !/^[A-Za-z]:[\\/]/.test(s)) return undefined;
-  return s;
+  if (!s || /^[\\/]{2}/.test(s)) return undefined;
+  if (platform === "win32") return win32.isAbsolute(s) && /^[A-Za-z]:[\\/]/.test(s) ? s : undefined;
+  return posix.isAbsolute(s) && !s.includes("\0") ? s : undefined;
 }
 
 function validGuide(v: unknown): StoredGuide | undefined {

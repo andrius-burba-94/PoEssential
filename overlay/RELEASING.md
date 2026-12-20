@@ -58,9 +58,11 @@ Bump `version` in `overlay/package.json` in a pull request (the feature's own PR
 merge it. The merge to `main` starts `.github/workflows/release.yml`, which
 
 1. checks that release `vX.Y.Z` doesn't exist yet (a merge without a new version releases nothing),
-2. tests and builds the installer (kept as a workflow artifact too),
-3. uploads the installer, `PoEssential-Setup.exe` (the README's always-newest link), the blockmap
-   and `latest.yml` to a **draft** release `vX.Y.Z`. Players see nothing yet.
+2. tests and builds the installer, and on Ubuntu the Linux AppImage (both kept as workflow
+   artifacts too),
+3. uploads the installer, `PoEssential-Setup.exe` (the README's always-newest link), the blockmap,
+   `latest.yml`, the AppImage, `PoEssential-x86_64.AppImage` and `latest-linux.yml` to a **draft**
+   release `vX.Y.Z`. Players see nothing yet.
 
 Then, on the PC that holds the update signing key, once the workflow is done:
 
@@ -69,10 +71,10 @@ cd overlay
 npm run sign-release          # the version in package.json; or: npm run sign-release -- v1.2.3
 ```
 
-`scripts/sign-release.mjs` downloads the draft's installer and `latest.yml`, checks they belong
-together, signs the version and the installer's SHA-512, adds the signature to `latest.yml`
-(`poessentialSignature`), checks it with the app's own public key, uploads it and publishes the
-release (which creates the tag on the merged commit). Installed apps then offer the update (see
+`scripts/sign-release.mjs` downloads the draft's installer and `latest.yml`, and its AppImage and
+`latest-linux.yml`, checks each pair belongs together, signs each version and file SHA-512, adds
+the signatures (`poessentialSignature`), checks them with the app's own public key, uploads both
+in one go and publishes the release (which creates the tag on the merged commit). Installed apps then offer the update (see
 "App updates" below). `--no-publish` signs and uploads but leaves the draft for you to publish.
 
 Pushing a tag by hand (`git tag v1.2.3`, `git push origin v1.2.3`) builds a draft for that
@@ -94,6 +96,13 @@ again just before installing; anything else (unsigned, changed installer, an old
 installer passed off as newer, another key) is deleted and the player sees "The update failed its
 safety check". If electron-updater ever stops offering the check, updates turn off instead of
 installing unchecked. Versions up to 0.9.15 don't check; from 0.9.16 on, they do.
+
+Linux (AppImage): electron-updater's AppImage updater has no hook for that check, so the app runs
+the same check (`latest-linux.yml`'s signature against the downloaded AppImage) as soon as the
+download is done, and only then lets it install: until it passes, installing on quit stays off and
+nothing replaces the AppImage. The update replaces the AppImage file in place (a name without a
+version, like `PoEssential.AppImage`, is kept). Builds made without `POESSENTIAL_RELEASES_REPO`
+(e.g. a local `npm run package`) have no update feed and never check.
 
 Installed apps check the releases repo's latest release (`latest.yml`, via electron-updater) at
 start and every 6 hours, and download nothing until the player says so. A new version opens a

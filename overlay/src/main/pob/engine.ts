@@ -1,10 +1,12 @@
 import { utilityProcess, type UtilityProcess } from "electron";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { game, pobGameOf } from "../game.js";
 import { paths } from "../paths.js";
 import { localFolder } from "../store.js";
-import { isNetworkDrive } from "../win32.js";
+import { isNetworkDrive } from "../platform/index.js";
+import { FlatpakHost, flatpakLaunch, isFlatpakPobDir } from "./flatpak.js";
+import { isPobFolder } from "./pobFolder.js";
 
 /** Stats PoB returns (keys of build.calcsTab output, see pob/bridge.lua). */
 export type PobStats = Record<string, number>;
@@ -41,15 +43,41 @@ export type EngineStatus =
   | { state: "ready"; character?: string }
   | { state: "error"; reason: string };
 
-/** A folder that can run PoB headless: lua51.dll, Launch.lua and the calculation modules. */
-export function isPobFolder(dir: string): boolean {
-  return existsSync(join(dir, "lua51.dll")) && existsSync(join(dir, "Launch.lua")) && existsSync(join(dir, "Modules", "Main.lua"));
+export { isPobFolder } from "./pobFolder.js";
+
+/** What PobEngine starts: an Electron utility process (Windows) or a Flatpak sandbox (Linux). */
+export interface EngineChild {
+  postMessage(msg: { id: number; fn: string; args: unknown[] }): void;
+  kill(): boolean;
+  readonly stdout: NodeJS.ReadableStream | null;
+  readonly stderr: NodeJS.ReadableStream | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- "message" carries the host's replies, "exit" the exit code
+  on(event: "message" | "exit", cb: (arg: any) => void): unknown;
+}
+
+/** Starts the process that runs PoB's Lua for this folder. */
+function launchEngine(pobDir: string): EngineChild {
+  if (process.platform === "win32") {
+    // An Electron utility process (not child_process with ELECTRON_RUN_AS_NODE), so the
+    // installed app can switch the RunAsNode fuse off.
+    const child: UtilityProcess = utilityProcess.fork(paths.hostScript(), [], {
+      cwd: pobDir,
+      env: { ...process.env, POB_DIR: pobDir, BRIDGE_DIR: paths.bridgeDir() },
+      stdio: "pipe",
+      serviceName: "Path of Building engine",
+    });
+    // Electron types each event separately; PobEngine only listens to "message" and "exit".
+    return child as unknown as EngineChild;
+  }
+  if (isFlatpakPobDir(pobDir)) return new FlatpakHost(flatpakLaunch(pobDir, paths.bridgeDir(), paths.luaRuntimeDir()));
+  throw new Error("On Linux, PoEssential runs the installed Path of Building (the Path of Building Flatpak from Flathub). PoEssential's own copy isn't available on Linux yet.");
 }
 
 /** Finds a Path of Building install for the current game (the folder with lua51.dll and Launch.lua). */
 export function findPobInstall(preferred?: string): { dir: string; version?: string } | undefined {
   // PoE1 and PoE2 each have their own Path of Building.
-  const candidates = [preferred, ...game().pobInstallDirs()].filter((d): d is string => !!d);
+  const defaults = process.platform === "win32" ? game().pobInstallDirs() : game().pobInstallDirsLinux();
+  const candidates = [preferred, ...defaults].filter((d): d is string => !!d);
   for (const raw of candidates) {
     // The folder decides which lua51.dll is loaded: local drives only (no UNC paths, no
     // network shares mapped to a letter, including redirected AppData folders).
@@ -78,7 +106,7 @@ export function findPobInstall(preferred?: string): { dir: string; version?: str
  * seconds and loading a build a few more; after that each item comparison is fast (~100 ms).
  */
 export class PobEngine {
-  private child?: UtilityProcess;
+  private child?: EngineChild;
   /** The PoB version that's running (from its own Launch.lua). */
   version?: string;
   private ready?: Promise<void>;
@@ -107,14 +135,15 @@ export class PobEngine {
     if (this.ready) return this.ready;
     this.setStatus({ state: "starting" });
     this.ready = new Promise<void>((resolve, reject) => {
-      // An Electron utility process (not child_process with ELECTRON_RUN_AS_NODE), so the
-      // installed app can switch the RunAsNode fuse off.
-      const child = utilityProcess.fork(paths.hostScript(), [], {
-        cwd: this.pobDir,
-        env: { ...process.env, POB_DIR: this.pobDir, BRIDGE_DIR: paths.bridgeDir() },
-        stdio: "pipe",
-        serviceName: "Path of Building engine",
-      });
+      let child: EngineChild;
+      try {
+        child = launchEngine(this.pobDir);
+      } catch (err) {
+        reject(err instanceof Error ? err : new Error(String(err)));
+        // Nothing started: let the next request try again (e.g. once lua-utf8.so is built).
+        queueMicrotask(() => (this.ready = undefined));
+        return;
+      }
       this.child = child;
       let stderr = "";
       child.stderr?.on("data", (d: Buffer) => (stderr = (stderr + d.toString()).slice(-2000)));

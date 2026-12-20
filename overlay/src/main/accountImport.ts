@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { findClass } from "@poe-build-checker/importer";
 
 /**
  * Characters from the player's Path of Exile account, through Path of Building.
@@ -27,6 +28,20 @@ export interface AccountDownload {
   league?: string;
 }
 
+/**
+ * The class as players know it. PoE2's account API names an ascended character by its
+ * ascendancy's internal id ("Monk3"): that becomes its name ("Acolyte of Chayula"), from the
+ * bundled PoE2 game data. Anything it doesn't know is shown as the API wrote it.
+ */
+export function displayClass(apiClass: string, lookup: typeof findClass = findClass): string {
+  try {
+    const found = lookup(apiClass);
+    return found?.ascendancy?.name ?? found?.className ?? apiClass;
+  } catch {
+    return apiClass; // no PoE2 game data (e.g. PoE1)
+  }
+}
+
 const obj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, max = 100) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
 
@@ -42,7 +57,8 @@ export function parseAccountJson(json: string): Omit<AccountDownload, "file" | "
   if (!obj(c) || !obj(c.passives) || !Array.isArray(c.equipment)) return undefined;
   const name = text(c.name, 60);
   if (!name) return undefined;
-  const className = text(c.class, 40);
+  const apiClass = text(c.class, 40);
+  const className = apiClass ? displayClass(apiClass) : undefined;
   const league = text(c.league, 80);
   const level = typeof c.level === "number" && Number.isInteger(c.level) ? c.level : undefined;
   return { name, ...(className ? { className } : {}), ...(level ? { level } : {}), ...(league ? { league } : {}) };

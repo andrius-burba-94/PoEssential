@@ -7,7 +7,7 @@ import { filterBaseList, gameData, setGame as setImporterGame } from "@poe-build
 import { gameAtLaunch, gameDataDir, GAMES, game, pobGameOf, readGameChoice, setGame, setTourHidden, tourHidden, writeGameChoice } from "./game.js";
 import { planFilter, renderFilter } from "./lootFilter.js";
 import { impactFor } from "./pob/impact.js";
-import { isPoe } from "./win32.js";
+import { isPoe } from "./platform/poe.js";
 
 const folder = () => mkdtempSync(join(tmpdir(), "poessential-game-"));
 

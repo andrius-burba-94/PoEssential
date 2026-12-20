@@ -27,6 +27,8 @@ overlay/bundle/
 overlay/release/
 overlay/build/app-config.json
 overlay/build/THIRD-PARTY-NOTICES.md
+# Linux: native Lua modules built by overlay/scripts/build-lua-utf8.sh
+overlay/resources/lua-runtime/
 
 # Tour videos: filmed pictures, HyperFrames projects and raw renders (overlay/tour-videos/README.md).
 # The finished videos are committed in overlay/src/renderer/tour/.
