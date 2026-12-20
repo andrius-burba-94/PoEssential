@@ -686,10 +686,9 @@ const CREDIT_SHOWN = 372;
 write("hero.svg", hero());
 center(img("hero.svg", W, `PoEssential. ${HERO.tagline} ${HERO.about}. ${HERO.chips.join(", ")}.`));
 buttons([
-  ["button-download.svg", "Download for Windows", "download", true, DOWNLOAD],
+  ["button-download.svg", "Download for Windows 10/11", "download", true, DOWNLOAD],
   ["button-versions.svg", "All versions", "list", false, `${REPO}/releases`],
 ]);
-center(`<sub>Windows 10 or 11</sub>`);
 center(`<img src="docs/in-game.png" width="${W}" alt="The in-game panel: a ring worth keeping, and a sword to skip">`);
 
 // How it works.
