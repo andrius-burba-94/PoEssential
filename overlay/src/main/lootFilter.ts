@@ -567,11 +567,65 @@ export function filterFileName(raw: unknown): string | undefined {
 
 /**
  * When normal and magic items on the build's own bases are highlighted: "levelling" is while
- * levelling and, in maps, only from item level 82 (crafting bases); "always" is at any level.
+ * levelling and, in maps, only from item level 82 (crafting bases); "crafting" is only that
+ * second part (while levelling the base filter decides, as for any other drop); "always" is at
+ * any level.
  */
-export const PLAIN_MODES = ["levelling", "always"] as const;
+export const PLAIN_MODES = ["levelling", "crafting", "always"] as const;
 export type PlainMode = (typeof PLAIN_MODES)[number];
 export const plainMode = (raw: unknown): PlainMode => PLAIN_MODES.find((m) => m === raw) ?? "levelling";
+
+/** Armour bases' defence types (their tags), in the game's words. Both games have all seven. */
+export const DEFENCES = [
+  { id: "str_armour", label: "Armour" },
+  { id: "dex_armour", label: "Evasion" },
+  { id: "int_armour", label: "Energy Shield" },
+  { id: "str_dex_armour", label: "Armour + Evasion" },
+  { id: "str_int_armour", label: "Armour + Energy Shield" },
+  { id: "dex_int_armour", label: "Evasion + Energy Shield" },
+  { id: "str_dex_int_armour", label: "Armour + Evasion + Energy Shield" },
+] as const;
+export type DefenceId = (typeof DEFENCES)[number]["id"];
+
+/** An armour base's defence type; undefined for weapons, jewellery and quivers. */
+export function defenceOf(b: BaseInfo | undefined): DefenceId | undefined {
+  if (!b || !ARMOUR.has(b.c)) return undefined;
+  return DEFENCES.find((d) => b.t.includes(d.id))?.id;
+}
+
+/**
+ * With "crafting", which normal and magic bases lose their levelling highlight: all of them, the
+ * ones named, or the armour bases of the defence types picked (weapons and jewellery keep it).
+ */
+export const HIDE_BY = ["all", "names", "defence"] as const;
+export type HideBy = (typeof HIDE_BY)[number];
+export interface LevellingHide {
+  by: HideBy;
+  names: string[];
+  defences: DefenceId[];
+}
+
+/** A saved or sent hide rule, cleaned: unknown parts dropped, "all" when left out. */
+export function levellingHide(raw: unknown): LevellingHide {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const names = Array.isArray(r.names) ? r.names.filter((n): n is string => typeof n === "string" && n.length > 0 && n.length <= 100 && !/["\r\n]/.test(n)) : [];
+  const defences = Array.isArray(r.defences) ? DEFENCES.map((d) => d.id).filter((id) => (r.defences as unknown[]).includes(id)) : [];
+  return { by: HIDE_BY.find((b) => b === r.by) ?? "all", names: [...new Set(names)].slice(0, 400), defences };
+}
+
+/** The bases in `names` that a hide rule takes the levelling highlight from. */
+export function hiddenWhileLevelling(names: readonly string[], bases: Record<string, BaseInfo>, hide: LevellingHide): string[] {
+  if (hide.by === "all") return [...names];
+  if (hide.by === "names") {
+    const picked = new Set(hide.names);
+    return names.filter((n) => picked.has(n));
+  }
+  const picked = new Set<string>(hide.defences);
+  return names.filter((n) => {
+    const d = defenceOf(bases[n]);
+    return !!d && picked.has(d);
+  });
+}
 
 export interface RenderOptions {
   source: string;
@@ -586,8 +640,10 @@ export interface RenderOptions {
   looks?: Looks;
   /** Area level where maps start (PoE1 68, PoE2 65): below it, normal and magic build bases show at any item level. */
   endgameAreaLevel?: number;
-  /** When normal and magic items on the build's own bases show (default "levelling"). Similar bases always follow "levelling". */
+  /** When normal and magic items on the build's own bases show (default "levelling"). Similar bases follow it, except that "always" is "levelling" for them. */
   plain?: PlainMode;
+  /** With "crafting": the bases that lose their levelling highlight (see hiddenWhileLevelling). Left out: all of them. */
+  levellingHidden?: readonly string[];
 }
 
 /** The filter's lines for a label: size, colours and minimap icon. */
@@ -619,7 +675,9 @@ export function tiersText(t: number | Tiers): string {
  *   - Build uniques, and rares on the build's bases: border, beam and minimap icon in the chosen colour.
  *   - Normal and magic items on the build's bases: shown while levelling (any item level, for
  *     upgrades and crafting), and in maps from item level 82 (crafting bases). With `plain:
- *     "always"` the build's own bases show at any level instead; similar bases keep the rule.
+ *     "crafting"` only the second (while levelling, the base filter decides), for similar bases
+ *     too; `levellingHidden` narrows that to some bases, the others keep their levelling block. With `plain: "always"` the build's own bases show at any level instead; similar bases
+ *     keep the levelling rule.
  *   - Similar bases (the same, a tier or more away): a thinner, dimmer version of the same look.
  * Each kind's look can be changed (`looks`): text, border and background colours, font size,
  * beam, minimap icon and drop sound.
@@ -649,14 +707,17 @@ export function renderFilter(plan: FilterPlan, o: RenderOptions): string {
     lines.push("# (filters can't tell uniques apart by name: other uniques on these bases light up too)");
     block("Build uniques", ["Rarity Unique", `BaseType == ${quote(uniqueBases)}`, ...full(looks.unique)]);
   }
+  const mode = plainMode(o.plain);
+  const hidden = mode === "crafting" ? new Set(o.levellingHidden ?? [...plan.exact, ...plan.similar]) : new Set<string>();
   const normalMagic = (comment: string, names: string[], l: ResolvedLook) => {
     const look = [...labelLines(l.plain!), ...iconLine(l.plain!, l.hue)];
-    block(`${comment}: normal and magic, while levelling (area level below ${maps})`, ["Rarity Normal Magic", `AreaLevel < ${maps}`, "Mirrored False", `BaseType == ${quote(names)}`, ...look]);
+    const levelling = names.filter((n) => !hidden.has(n));
+    if (levelling.length) block(`${comment}: normal and magic, while levelling (area level below ${maps})`, ["Rarity Normal Magic", `AreaLevel < ${maps}`, "Mirrored False", `BaseType == ${quote(levelling)}`, ...look]);
     block(`${comment}: normal and magic, in maps from item level 82 (crafting)`, ["Rarity Normal Magic", "ItemLevel >= 82", "Corrupted False", "Mirrored False", `BaseType == ${quote(names)}`, ...look]);
   };
   if (plan.exact.length) {
     block("Build bases: rares", ["Rarity Rare", "Corrupted False", "Mirrored False", `BaseType == ${quote(plan.exact)}`, ...full(looks.base)]);
-    if (plainMode(o.plain) === "always") {
+    if (mode === "always") {
       const l = looks.base;
       block("Build bases: normal and magic, at any level", ["Rarity Normal Magic", "Mirrored False", `BaseType == ${quote(plan.exact)}`, ...labelLines(l.plain!), ...iconLine(l.plain!, l.hue)]);
     } else normalMagic("Build bases", plan.exact, looks.base);

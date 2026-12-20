@@ -327,7 +327,7 @@ export function mountFilter(root, api, game) {
     tiers,
   );
 
-  // Normal and magic items on the build's own bases: while levelling and as crafting bases, or always.
+  // Normal and magic items on the build's own bases: while levelling and as crafting bases, as crafting bases only, or always.
   const plainLabel = el("span", "fb-eyebrow", "Normal and magic build bases");
   plainLabel.id = "fb-plain-l";
   const plainTipText = el("span");
@@ -336,6 +336,7 @@ export function mountFilter(root, api, game) {
   plainSeg.setAttribute("aria-labelledby", "fb-plain-l");
   const plainBtns = [
     ["levelling", "Levelling and crafting"],
+    ["crafting", "Crafting only"],
     ["always", "Always"],
   ].map(([id, text]) => {
     const b = el("button", "seg-btn", text);
@@ -345,22 +346,141 @@ export function mountFilter(root, api, game) {
     return b;
   });
   plainSeg.append(...plainBtns);
+  // What the picked choice does, in plain words (read out when it changes).
+  const plainNow = el("p", "fb-field-note");
+  plainNow.setAttribute("aria-live", "polite");
   const plainField = field(
     [
       plainLabel,
       infoTip(
         "About normal and magic build bases",
         [
-          el("p", "", el("strong", "", "Rare drops on your build's bases always light up. "), "This is for the white and blue ones."),
+          el("p", "", el("strong", "", "Normal and magic items are the white and blue drops. "), "Rare (yellow) drops on your build's bases always light up; this setting is only for the white and blue ones."),
           el("p", "", plainTipText),
-          el("p", "", "Similar bases always follow Levelling and crafting."),
+          el("p", "", "Similar bases follow the same choice, except Always: they keep to Levelling and crafting."),
         ],
         { side: "right" },
       ),
     ],
     plainSeg,
+    plainNow,
   );
   plainField.classList.add("fb-plain-field");
+
+  // With Crafting only: which normal and magic bases lose their levelling highlight.
+  const hideLabel = el("span", "fb-eyebrow", "Hide while levelling");
+  hideLabel.id = "fb-hide-l";
+  const hideSeg = el("div", "seg fill small fb-hide-by");
+  hideSeg.setAttribute("role", "group");
+  hideSeg.setAttribute("aria-labelledby", "fb-hide-l");
+  const hideBtns = [
+    ["all", "All bases"],
+    ["names", "By base"],
+    ["defence", "By armour type"],
+  ].map(([id, text]) => {
+    const b = el("button", "seg-btn", text);
+    b.type = "button";
+    b.dataset.by = id;
+    b.addEventListener("click", () => void setFilter({ levellingHide: { by: id } }));
+    return b;
+  });
+  hideSeg.append(...hideBtns);
+  const hidePicks = el("div", "fb-hide-picks");
+  const hideNow = el("p", "fb-field-note");
+  hideNow.setAttribute("aria-live", "polite");
+  const hideField = field(
+    [
+      hideLabel,
+      infoTip(
+        "About hiding bases while levelling",
+        [
+          el("p", "", el("strong", "", "Pick which white and blue bases stop lighting up while you level. "), "Your base filter then decides whether they show, as it does for any other drop. In maps they still light up from item level 82."),
+          el("p", "", el("strong", "", "By armour type"), " only covers armour: helmets, body armours, gloves, boots, shields and foci. Weapons, rings, amulets, belts and quivers keep lighting up; pick them By base instead."),
+        ],
+        { side: "right" },
+      ),
+    ],
+    hideSeg,
+    hidePicks,
+    hideNow,
+  );
+  hideField.classList.add("fb-subfield");
+  // It only matters with Crafting only, so it sits inside that setting.
+  plainField.append(hideField);
+
+  /** A checkbox chip that hides one base or armour type while levelling. `key` keeps focus on it across re-renders. */
+  const hideChip = (key, content, on, onFlip, a11y) => {
+    const i = el("input");
+    i.type = "checkbox";
+    i.checked = on;
+    i.dataset.key = key;
+    if (a11y) i.setAttribute("aria-label", a11y);
+    i.addEventListener("change", () => onFlip(i.checked));
+    return el("label", "fb-pick", i, ...content);
+  };
+  /** A labelled set of chips. */
+  const chipGroup = (id, title, chips) => {
+    const h = el("span", "fb-hide-group-h", title);
+    h.id = id;
+    const g = el("div", "fb-picks");
+    g.setAttribute("role", "group");
+    g.setAttribute("aria-labelledby", id);
+    g.append(...chips);
+    return el("div", "fb-hide-group", h, g);
+  };
+
+  function renderHide(s) {
+    const o = s.options;
+    const h = o.levellingHide;
+    hideField.hidden = o.plain !== "crafting";
+    if (hideField.hidden) return;
+    for (const b of hideBtns) b.setAttribute("aria-pressed", String(b.dataset.by === h.by));
+    const p = s.plan;
+    const names = [...p.exact, ...p.similar];
+    // The chip that had focus gets it back after the chips are drawn again.
+    const focused = hidePicks.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
+    const groups = [];
+    if (h.by === "names") {
+      const picked = new Set(h.names);
+      const flip = (n) => (on) => void setFilter({ levellingHide: { names: on ? [...picked, n] : [...picked].filter((x) => x !== n) } });
+      const chips = (list) => list.map((n) => hideChip(`base:${n}`, [n], picked.has(n), flip(n)));
+      if (p.exact.length) groups.push(chipGroup("fb-hide-own", "Your build's bases", chips(p.exact)));
+      if (p.similar.length) groups.push(chipGroup("fb-hide-similar", "Similar bases", chips(p.similar)));
+    } else if (h.by === "defence") {
+      const picked = new Set(h.defences);
+      const chips = s.defences.map((d) => {
+        const n = names.filter((x) => s.planDefences[x] === d.id).length;
+        const chip = hideChip(
+          `defence:${d.id}`,
+          [d.label, el("span", "fb-pick-n", String(n))],
+          picked.has(d.id),
+          (on) => void setFilter({ levellingHide: { defences: on ? [...picked, d.id] : [...picked].filter((x) => x !== d.id) } }),
+          `${d.label}: ${n ? `${n} of your bases` : "none of your bases"}`,
+        );
+        // Types none of the bases have stay pickable (the build may change), just quieter.
+        if (!n) chip.classList.add("is-empty");
+        return chip;
+      });
+      groups.push(chipGroup("fb-hide-types", "Armour types (number of your bases)", chips));
+    }
+    hidePicks.replaceChildren(...groups);
+    hidePicks.hidden = !groups.length;
+    if (focused) hidePicks.querySelector(`input[data-key="${CSS.escape(focused)}"]`)?.focus();
+
+    const total = names.length;
+    const hidden = s.levellingHidden.length;
+    const tickedNothing = (h.by === "names" && !h.names.some((n) => names.includes(n))) || (h.by === "defence" && !h.defences.length);
+    hideNow.textContent = !total
+      ? "Your filter has no bases to hide yet."
+      : h.by === "all"
+        ? `None of your ${total} bases light up while levelling.`
+        : tickedNothing
+          ? `Nothing hidden yet: tick the ${h.by === "names" ? "bases" : "armour types"} to hide while levelling.`
+          : !hidden
+            ? "None of your bases have the armour types you ticked, so nothing is hidden."
+            : `${hidden} of ${total} bases hidden while levelling. The other ${total - hidden} still light up.`;
+  }
+
 
   const base = el("select");
   base.id = "filter-base";
@@ -678,16 +798,26 @@ export function mountFilter(root, api, game) {
         ? "For example, with a Silk Robe in your build, −1 adds Bone Raiment and +1 adds Keth Raiment. Runeforged bases only go with Runeforged ones. Rings, amulets and belts only light up as the exact base."
         : "For example, with a Vaal Regalia in your build, −1 adds Widowsilk Robe. Rings, amulets and belts only light up as the exact base.";
     for (const b of plainBtns) b.setAttribute("aria-pressed", String(b.dataset.plain === o.plain));
+    plainNow.textContent = {
+      levelling: `They light up while levelling (areas below level ${s.mapsAreaLevel}), and in maps from item level 82.`,
+      crafting: "They light up in maps from item level 82, for crafting. While levelling, the ones you hide below are left to your base filter.",
+      always: "They light up everywhere, at any item level.",
+    }[o.plain] ?? "";
+    renderHide(s);
     plainTipText.replaceChildren(
       el("strong", "", "Levelling and crafting"),
       `: in areas below level ${s.mapsAreaLevel}, and in maps only from item level 82, where a base is worth crafting. `,
+      el("strong", "", "Crafting only"),
+      ": only the item level 82 ones in maps. While levelling they're left to the base filter, like any other drop. ",
       el("strong", "", "Always"),
       ": every one that drops, in maps too.",
     );
     plainNote.textContent =
       o.plain === "always"
         ? "Normal and magic build bases show at any level: a smaller label, no beam or sound."
-        : "Normal and magic build bases show while levelling, and in maps from item level 82 (for crafting): a smaller label, no beam or sound. Change it under Filter.";
+        : o.plain === "crafting"
+          ? "Normal and magic build bases show in maps from item level 82 (for crafting): a smaller label, no beam or sound. While levelling, the base filter decides. Change it under Filter."
+          : "Normal and magic build bases show while levelling, and in maps from item level 82 (for crafting): a smaller label, no beam or sound. Change it under Filter.";
     showMaster(o.colour);
 
     // Base filter: NeverSink's (included) and the player's own filters in the game's folder.
@@ -897,7 +1027,7 @@ export function mountFilter(root, api, game) {
     if (uBases[1]) add("unq2", "unique", uBases[1].base, "Build unique", `${uBases[1].name} (${uBases[1].base}): ${traits(L.unique)}.`, { minor: true });
     if (exact[1]) add("rare2", "base", exact[1], "Build base", `A rare ${exact[1]}: ${traits(L.base)}.`, { minor: true });
     const plain = exact[2] ?? exact[0];
-    if (plain) add("nrm", "base", plain, "Build base, normal", `A normal or magic ${plain}: ${state.options.plain === "always" ? "shows at any level" : "shows while levelling, and in maps from item level 82"}.`, { minor: true, plain: true });
+    if (plain) add("nrm", "base", plain, "Build base, normal", `A normal or magic ${plain}: ${({ always: "shows at any level", crafting: "shows in maps from item level 82; while levelling, the base filter decides" })[state.options.plain] ?? "shows while levelling, and in maps from item level 82"}.`, { minor: true, plain: true });
     const used = new Set([...p.exact, ...p.similar, ...p.uniques.map((u) => u.base)]);
     const junk = (JUNK[g.id] ?? JUNK.poe1).find((n) => !used.has(n));
     if (drops.length && junk) add("junk", "", junk, "Junk: hidden by base filter", "Low-value drops are the base filter's call: at its strictness, this one is hidden.", { minor: true });

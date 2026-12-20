@@ -20,6 +20,11 @@ import {
   mergeLook,
   MINIMAP_SHAPES,
   PLAIN_MODES,
+  HIDE_BY,
+  levellingHide,
+  hiddenWhileLevelling,
+  defenceOf,
+  DEFENCES,
   plainMode,
   planFilter,
   renderFilter,
@@ -32,6 +37,8 @@ import {
   type LookKind,
   type Looks,
   type PlainMode,
+  type LevellingHide,
+  type DefenceId,
   type ResolvedLook,
   strictnessLevel,
 } from "./lootFilter.js";
@@ -72,8 +79,10 @@ export interface LootFilterOptions {
   skipped: string[];
   /** The filter file's name, without ".filter". */
   fileName: string;
-  /** When normal and magic items on the build's own bases show: while levelling and as crafting bases, or always. */
+  /** When normal and magic items on the build's own bases show: while levelling and as crafting bases, as crafting bases only, or always. */
   plain: PlainMode;
+  /** With "crafting": which bases lose their levelling highlight (all, by name, or by armour type). */
+  levellingHide: LevellingHide;
 }
 
 export interface LootFilterState {
@@ -95,6 +104,12 @@ export interface LootFilterState {
   maxTiers: number;
   /** Area level where maps start in this game: the "while levelling" rule ends there. */
   mapsAreaLevel: number;
+  /** Armour types to pick from (Crafting only › By armour type). */
+  defences: readonly { id: DefenceId; label: string }[];
+  /** The defence type of each armour base in the plan (weapons and jewellery have none). */
+  planDefences: Record<string, DefenceId>;
+  /** With "crafting": the plan's bases that lose their levelling highlight under the current rule. */
+  levellingHidden: string[];
   plan: FilterPlan;
   sourceLabel: string;
   lastFile?: string;
@@ -170,7 +185,13 @@ export class LootFilters {
       skipped: [...(s.skipped ?? [])],
       fileName: filterFileName(s.fileName) ?? DEFAULT_FILTER_NAME,
       plain: plainMode(s.plain),
+      levellingHide: levellingHide(s.levellingHide),
     };
+  }
+
+  /** With Crafting only: the plan's bases that lose their levelling highlight under the saved rule. */
+  private levellingHidden(plan: FilterPlan, o: LootFilterOptions): string[] {
+    return o.plain === "crafting" ? hiddenWhileLevelling([...plan.exact, ...plan.similar], gameData().bases, o.levellingHide) : [];
   }
 
   /** The file the filter is saved as. */
@@ -201,6 +222,16 @@ export class LootFilters {
     if (typeof r.fromGuide === "boolean") next.fromGuide = r.fromGuide;
     if (typeof r.fromCharacter === "boolean") next.fromCharacter = r.fromCharacter;
     if (PLAIN_MODES.some((m) => m === r.plain)) next.plain = plainMode(r.plain);
+    // levellingHide: { by?, names?, defences? }, each part replacing the saved one.
+    if (r.levellingHide && typeof r.levellingHide === "object") {
+      const part = r.levellingHide as Record<string, unknown>;
+      const cur = levellingHide(next.levellingHide);
+      next.levellingHide = levellingHide({
+        by: HIDE_BY.some((b) => b === part.by) ? part.by : cur.by,
+        names: Array.isArray(part.names) ? part.names : cur.names,
+        defences: Array.isArray(part.defences) ? part.defences : cur.defences,
+      });
+    }
     this.store.update({ lootFilter: this.patched(next, r) });
     this.message = undefined;
     // A name the game can't use is said, not silently dropped.
@@ -326,6 +357,12 @@ export class LootFilters {
       outputFile: this.outputFile(),
       maxTiers: MAX_TIERS,
       mapsAreaLevel: MAPS_AREA_LEVEL[game().id],
+      defences: DEFENCES,
+      planDefences: Object.fromEntries([...plan.exact, ...plan.similar].flatMap((n) => {
+        const d = defenceOf(gameData().bases[n]);
+        return d ? [[n, d]] : [];
+      })),
+      levellingHidden: this.levellingHidden(plan, o),
       plan,
       sourceLabel: label,
       ...(s.lastFile ? { lastFile: s.lastFile } : {}),
@@ -409,7 +446,7 @@ export class LootFilters {
       const at = new Date();
       writeAtomic(
         out,
-        renderFilter(plan, { source: label, ...(inline ? { inline } : { importFile }), generatedAt: at.toLocaleString(), tiers: { below: o.tiersBelow, above: o.tiersAbove }, colour: o.colour, looks: o.looks, endgameAreaLevel: MAPS_AREA_LEVEL[game().id], plain: o.plain }),
+        renderFilter(plan, { source: label, ...(inline ? { inline } : { importFile }), generatedAt: at.toLocaleString(), tiers: { below: o.tiersBelow, above: o.tiersAbove }, colour: o.colour, looks: o.looks, endgameAreaLevel: MAPS_AREA_LEVEL[game().id], plain: o.plain, levellingHidden: this.levellingHidden(plan, o) }),
       );
       this.store.update({ lootFilter: { ...(this.store.get().lootFilter ?? {}), lastFile: out, lastAt: at.toISOString() } });
       const again = inline ? " Make it again after your base filter changes too: it holds a copy of it." : "";

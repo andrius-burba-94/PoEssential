@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, posix, win32 } from "node:path";
 import type { SetChoice, SlotTarget } from "@poe-build-checker/importer";
-import { cleanLooks, filterFileName, plainMode, type Looks, type PlainMode } from "./lootFilter.js";
+import { cleanLooks, filterFileName, levellingHide, plainMode, type LevellingHide, type Looks, type PlainMode } from "./lootFilter.js";
 import { sanitizeTarget } from "./targets.js";
 
 export interface StoredGuide {
@@ -82,6 +82,8 @@ export interface Settings {
     fileName?: string;
     /** When normal and magic build bases show (lootFilter.ts's PlainMode); "levelling" when left out. */
     plain?: PlainMode;
+    /** With plain "crafting": which bases lose their levelling highlight (all when left out). */
+    levellingHide?: LevellingHide;
     lastFile?: string;
     lastAt?: string;
   };
@@ -280,6 +282,7 @@ export function validateSettings(raw: unknown): Settings {
     const fileName = filterFileName(l.fileName);
     if (fileName) lf.fileName = fileName;
     if (plainMode(l.plain) !== "levelling") lf.plain = plainMode(l.plain);
+    if (isObj(l.levellingHide)) lf.levellingHide = levellingHide(l.levellingHide);
     if (typeof l.colour === "string" && /^#[0-9a-f]{6}$/i.test(l.colour)) lf.colour = l.colour.toLowerCase();
     const lastFile = str(l.lastFile, 1000);
     if (lastFile) lf.lastFile = lastFile;
