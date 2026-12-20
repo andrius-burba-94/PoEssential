@@ -150,6 +150,7 @@
   .rd-league p { margin: 6px 0 0; }
   .rd-league-row { display: flex; gap: 8px; }
   .rd-league-row input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; background: #0b0907; border: 1px solid var(--line-2); color: var(--text); font: inherit; }
+  .rd-league-row select { flex: 1; min-width: 0; height: 30px; }
   .rd-league-row input:focus-visible { outline: none; border-color: var(--select-line); }
 
   /* ---- The guide's settings ---- */

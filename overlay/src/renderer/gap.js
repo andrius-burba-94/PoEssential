@@ -328,7 +328,8 @@ export function mountGap(root, api, opts = {}) {
         box.querySelector(".rd-league")?.remove();
         box.append(leagueForm(line, box));
       });
-      void api.league().then((l) => { if (l) league.textContent = `League: ${l}`; });
+      // The league searches use: the current one, unless the player picked another.
+      void api.league().then((l) => { if (l?.league) league.textContent = `League: ${l.league}`; });
       row.append(league);
     }
     out.push(row);
@@ -336,7 +337,7 @@ export function mountGap(root, api, opts = {}) {
     return out;
   }
 
-  /** Trade search: opens the browser, or first asks for the league (once; remembered per game). */
+  /** Trade search: opens the browser in the player's league (asked only when the trade site's league list can't be loaded). */
   async function searchTrade(line, box, league) {
     const res = await api.trade(line.id, league);
     box.querySelector(".rd-league")?.remove();
@@ -345,27 +346,51 @@ export function mountGap(root, api, opts = {}) {
     box.append(leagueForm(line, box, res.error));
   }
 
+  /** Pick the league: the trade site's leagues (the current one picked), or a name to type when they can't be loaded. */
   function leagueForm(line, box, error) {
-    const input = el("input");
-    input.type = "text";
-    input.maxLength = 60;
-    input.placeholder = "e.g. Standard";
-    input.setAttribute("aria-label", "League");
     const go = el("button", "btn sm primary", "Search");
     go.type = "submit";
-    const form = el("form", "rd-league",
-      el("label", null, "Which league do you trade in?"),
-      el("div", "rd-league-row", input, go),
-      el("p", "muted small", "Its name as the trade site shows it. Asked once; change it with the League button any time."),
-      error ? el("p", "small bad", error) : null,
-    );
-    void api.league().then((l) => { if (l && !input.value) input.value = l; });
+    const row = el("div", "rd-league-row");
+    const note = el("p", "muted small");
+    const form = el("form", "rd-league", el("label", null, "Which league do you trade in?"), row, note, error ? el("p", "small bad", error) : null);
+    let field;
+    void api.league().then((l) => {
+      field = leagueField(l);
+      note.textContent = l?.leagues?.length
+        ? "The current league is picked for you. Your choice is remembered; when its league ends, searches use the new one."
+        : "The trade site's league list couldn't be loaded: type the league's name as the trade site shows it.";
+      row.append(field, go);
+      field.focus();
+    });
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      void searchTrade(line, box, input.value);
+      if (field) void searchTrade(line, box, field.value);
     });
-    queueMicrotask(() => input.focus());
     return form;
+  }
+
+  /** The league picker: a list of the trade site's leagues, or a text field without them (offline). */
+  function leagueField(l) {
+    if (!l?.leagues?.length) {
+      const input = el("input");
+      input.type = "text";
+      input.maxLength = 60;
+      input.placeholder = "e.g. Standard";
+      input.setAttribute("aria-label", "League");
+      if (l?.league) input.value = l.league;
+      return input;
+    }
+    const select = el("select");
+    select.setAttribute("aria-label", "League");
+    // A private league isn't in the public list: keep it as the first choice.
+    const names = l.league && !l.leagues.includes(l.league) ? [l.league, ...l.leagues] : l.leagues;
+    for (const name of names) {
+      const o = el("option", null, name === l.current ? `${name} (current league)` : name);
+      o.value = name;
+      select.append(o);
+    }
+    select.value = l.league ?? l.current ?? names[0];
+    return select;
   }
 
   function showDetail(line) {
