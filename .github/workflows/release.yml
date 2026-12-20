@@ -214,6 +214,14 @@ jobs:
           name: PoEssential-linux
           path: release
 
+      # Only the release notes template (which file to download, for Windows and for Linux).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: source
+          sparse-checkout: .github/release-notes.md
+          sparse-checkout-cone-mode: false
+
       - name: Upload the draft release
         env:
           # Releases in this repo use the job's own token; another repo needs RELEASES_TOKEN.
@@ -231,14 +239,17 @@ jobs:
           cp "release/PoEssential-Setup-$v.exe" release/PoEssential-Setup.exe
           cp "release/PoEssential-$v-x86_64.AppImage" release/PoEssential-x86_64.AppImage
           files=(release/*.exe release/*.blockmap release/latest.yml release/*.AppImage release/latest-linux.yml)
+          # The release notes: which file to download on each system, with direct links.
+          sed -e "s|@REPO@|$RELEASES_REPO|g" -e "s|@TAG@|$TAG|g" -e "s|@VERSION@|$v|g" source/.github/release-notes.md > notes.md
           if draft=$(gh release view "$TAG" --repo "$RELEASES_REPO" --json isDraft --jq .isDraft 2>/dev/null); then
             # Already there. A published release is never changed (players may have it): release a
             # new version instead. A draft (not signed and published yet) gets the new files; it
             # needs signing again, since a signature covers one exact installer.
             if [ "$draft" != "true" ]; then echo "$TAG is already published: bump the version to release again." >&2; exit 1; fi
             gh release upload "$TAG" "${files[@]}" --repo "$RELEASES_REPO" --clobber
+            gh release edit "$TAG" --repo "$RELEASES_REPO" --notes-file notes.md
           else
             # A draft has no tag yet: publishing it creates the tag on the merged commit.
             gh release create "$TAG" "${files[@]}" --repo "$RELEASES_REPO" --target "$SHA" --title "PoEssential $v" --draft \
-              --notes "Download **PoEssential-Setup.exe** below and run it. Windows may show \"Windows protected your PC\" because the installer isn't code-signed yet: click More info, then Run anyway. Installed copies offer the update themselves, and installing over an older version keeps your settings. On Linux, download **PoEssential-x86_64.AppImage**, make it executable and run it (see the README for what it needs); it updates itself the same way."
+              --notes-file notes.md
           fi
