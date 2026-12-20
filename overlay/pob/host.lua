@@ -33,42 +33,29 @@ print = function(...)
 	stderr:write(table.concat(parts, "\t"), "\n")
 end
 
--- PoB needs require("lua-utf8"); on Windows that's PoB's lua-utf8.dll. bridge.lua takes
--- package.loadlib away afterwards, so this is the only native module that can load.
-local openUtf8, err = package.loadlib(utf8so, "luaopen_utf8")
-if not openUtf8 then
-	reply(false, "Couldn't load lua-utf8: " .. tostring(err))
-	return
-end
-package.preload["lua-utf8"] = openUtf8
-
--- PoB's files can start with a launcher line ("#@SimpleGraphic" in Launch.lua). Newer LuaJIT only
--- skips a first line that starts with "#!", so read the file here and comment that line out.
-local function loadPobFile(path)
-	local fh, openErr = open(path, "rb")
+-- lua-utf8 and PoB's "#@" first lines: prelude.lua (shared with PoEssential's own LuaJIT).
+do
+	local fh, openErr = open(bridgeDir .. "/prelude.lua", "rb")
 	if not fh then
-		return nil, openErr
+		reply(false, openErr)
+		return
 	end
-	local src = fh:read("*a")
+	local prelude, parseErr = loadstring(fh:read("*a"), "@" .. bridgeDir .. "/prelude.lua")
 	fh:close()
-	if src:sub(1, 1) == "#" then
-		src = "--" .. src
+	if not prelude then
+		reply(false, parseErr)
+		return
 	end
-	return loadstring(src, "@" .. path)
-end
-local stdLoadfile = loadfile
-loadfile = function(path, ...)
-	if path == nil then
-		return stdLoadfile(path, ...)
+	LUA_UTF8 = utf8so
+	local ok, preludeErr = pcall(prelude)
+	if not ok then
+		reply(false, preludeErr)
+		return
 	end
-	return loadPobFile(path)
-end
-dofile = function(path)
-	return assert(loadPobFile(path))()
 end
 
 BRIDGE_DIR = bridgeDir
-local bridge, loadErr = loadPobFile(bridgeDir .. "/bridge.lua")
+local bridge, loadErr = loadfile(bridgeDir .. "/bridge.lua")
 if not bridge then
 	reply(false, loadErr)
 	return

@@ -7,7 +7,7 @@ matcher.
 ## Start it
 
 Double-click **`start-overlay.cmd`**, or run `.\start-overlay.cmd` in this folder. It builds
-everything and starts the app. On Linux: `npm run build:lua-utf8` once, then `npm start` (see
+everything and starts the app. On Linux: `npm run build:lua-runtime` once, then `npm start` (see
 [DEVELOPING.md](../DEVELOPING.md#run-from-source-linux)).
 
 - **Tray icon:** the app lives in the system tray as a gold diamond icon, bottom right near the

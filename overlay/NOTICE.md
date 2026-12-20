@@ -11,13 +11,13 @@ licence text of every bundled code library, as `resources/THIRD-PARTY-NOTICES.md
 (https://github.com/PathOfBuildingCommunity/PathOfBuilding), released under the MIT License:
 Copyright (c) 2016 David Gowor. The full licence text is in `../importer/NOTICE.md`.
 
-## luautf8 (Linux)
+## LuaJIT and luautf8 (Linux)
 
-On Linux, `resources/lua-runtime/linux-*/lua-utf8.so` is built by `scripts/build-lua-utf8.sh`
-from luautf8 (https://github.com/starwing/luautf8), Copyright (c) 2018 Xavier Wang, released
-under the MIT License. The licence text is copied next to it as `lua-utf8-LICENSE.txt`.
-The headers it's built against come from LuaJIT (https://luajit.org), Copyright (C) 2005-2026
-Mike Pall, MIT License.
+On Linux, `resources/lua-runtime/linux-*/` holds what `scripts/build-lua-runtime.sh` builds:
+`libluajit-5.1.so.2` from LuaJIT (https://luajit.org), Copyright (C) 2005-2026 Mike Pall, released
+under the MIT License (copied next to it as `luajit-COPYRIGHT.txt`), and `lua-utf8.so` from luautf8
+(https://github.com/starwing/luautf8), Copyright (c) 2018 Xavier Wang, released under the MIT
+License (copied next to it as `lua-utf8-LICENSE.txt`).
 
 ## Alegreya Sans and Alegreya Sans SC (fonts)
 

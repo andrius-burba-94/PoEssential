@@ -1,5 +1,5 @@
 import { utilityProcess, type UtilityProcess } from "electron";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { game, pobGameOf } from "../game.js";
 import { paths } from "../paths.js";
@@ -57,20 +57,25 @@ export interface EngineChild {
 
 /** Starts the process that runs PoB's Lua for this folder. */
 function launchEngine(pobDir: string): EngineChild {
-  if (process.platform === "win32") {
-    // An Electron utility process (not child_process with ELECTRON_RUN_AS_NODE), so the
-    // installed app can switch the RunAsNode fuse off.
-    const child: UtilityProcess = utilityProcess.fork(paths.hostScript(), [], {
-      cwd: pobDir,
-      env: { ...process.env, POB_DIR: pobDir, BRIDGE_DIR: paths.bridgeDir() },
-      stdio: "pipe",
-      serviceName: "Path of Building engine",
-    });
-    // Electron types each event separately; PobEngine only listens to "message" and "exit".
-    return child as unknown as EngineChild;
+  // Linux, the Path of Building Flatpak: its own LuaJIT, in its sandbox (flatpak.ts).
+  if (process.platform === "linux" && isFlatpakPobDir(pobDir)) {
+    return new FlatpakHost(flatpakLaunch(pobDir, paths.bridgeDir(), paths.luaRuntimeDir()));
   }
-  if (isFlatpakPobDir(pobDir)) return new FlatpakHost(flatpakLaunch(pobDir, paths.bridgeDir(), paths.luaRuntimeDir()));
-  throw new Error("On Linux, PoEssential runs the installed Path of Building (the Path of Building Flatpak from Flathub). PoEssential's own copy isn't available on Linux yet.");
+  // Everything else (PoEssential's own copy, or a PoB folder on Windows): an Electron utility
+  // process (not child_process with ELECTRON_RUN_AS_NODE), so the installed app can switch the
+  // RunAsNode fuse off. On Linux it runs PoEssential's own LuaJIT (LUA_RUNTIME).
+  const runtime = paths.luaRuntimeDir();
+  if (process.platform !== "win32" && !existsSync(join(runtime, "libluajit-5.1.so.2"))) {
+    throw new Error(`PoEssential's Lua runtime is missing (${runtime}). Build it with: npm run build:lua-runtime`);
+  }
+  const child: UtilityProcess = utilityProcess.fork(paths.hostScript(), [], {
+    cwd: pobDir,
+    env: { ...process.env, POB_DIR: pobDir, BRIDGE_DIR: paths.bridgeDir(), ...(process.platform === "win32" ? {} : { LUA_RUNTIME: runtime }) },
+    stdio: "pipe",
+    serviceName: "Path of Building engine",
+  });
+  // Electron types each event separately; PobEngine only listens to "message" and "exit".
+  return child as unknown as EngineChild;
 }
 
 /** Finds a Path of Building install for the current game (the folder with lua51.dll and Launch.lua). */

@@ -5,7 +5,7 @@
 //   2. bundles the main process and the PoB host process with esbuild (koffi and
 //      electron-updater stay real node_modules; koffi has a native part),
 //   3. writes build/app-config.json from environment variables,
-//   4. Linux: builds lua-utf8.so if it isn't there yet (scripts/build-lua-utf8.sh),
+//   4. Linux: builds the Lua runtime if it isn't there yet (scripts/build-lua-runtime.sh),
 //   5. runs electron-builder: the installer or AppImage in release/ (emptied first).
 //
 // Environment (all optional):
@@ -63,7 +63,8 @@ writeFileSync(join(overlay, "build/app-config.json"), JSON.stringify({ ...(relea
 if (!existsSync(join(overlay, "build/icon.png"))) run("node scripts/make-icon.mjs", overlay);
 if (!existsSync(join(overlay, "build/installerSidebar.bmp"))) run("node scripts/make-installer-art.mjs", overlay);
 // Linux: the installed Path of Building's LuaJIT needs lua-utf8.so (see src/main/pob/flatpak.ts).
-if (linux && !existsSync(join(overlay, "resources/lua-runtime/linux-x64/lua-utf8.so"))) run("bash scripts/build-lua-utf8.sh", overlay);
+const luaRuntime = join(overlay, "resources/lua-runtime/linux-x64");
+if (linux && !(existsSync(join(luaRuntime, "libluajit-5.1.so.2")) && existsSync(join(luaRuntime, "lua-utf8.so")))) run("bash scripts/build-lua-runtime.sh", overlay);
 
 console.log(`» electron-builder${releasesRepo ? ` (updates from ${releasesRepo})` : " (no update feed)"}`);
 const [owner, repo] = releasesRepo ? releasesRepo.split("/") : [];
@@ -83,8 +84,8 @@ await electronBuild({
     // name is what electron-builder uses for internal file names (not the workspace package name).
     extraMetadata: { main: "bundle/main.js", name: "poessential", productName: "PoEssential" },
     extraResources: [
-      { from: "pob", to: "pob", filter: ["bridge.lua", "host.lua", "_SimpleGraphic.def.lua"] },
-      // Linux: lua-utf8.so for the installed Path of Building's LuaJIT (npm run build:lua-utf8).
+      { from: "pob", to: "pob", filter: ["bridge.lua", "host.lua", "prelude.lua", "_SimpleGraphic.def.lua"] },
+      // Linux: PoEssential's LuaJIT and lua-utf8.so (npm run build:lua-runtime).
       ...(linux ? [{ from: "resources/lua-runtime", to: "lua-runtime" }] : []),
       { from: "pob/engines.json", to: "engines.json" },
       { from: "pob/engines-poe2.json", to: "engines-poe2.json" },

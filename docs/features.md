@@ -46,6 +46,7 @@ Everything PoEssential does, in more detail than the [README](../README.md).
 - **Ready for Path of Exile 2 1.0.** The 1.0 passive tree and the new Duelist and Shadow
   classes, with their ascendancies.
 - **Windows and Linux.** The same app on both: an installer for Windows 10 and 11, an AppImage
-  for Linux (Path of Exile through Steam with Proton, Path of Building from Flathub). On Linux it
-  finds the game's own folders inside Proton, starts with your desktop if you like, and updates
-  itself the same way, checked against the same signature.
+  for Linux (Path of Exile through Steam with Proton). On Linux too it brings its own Path of
+  Building (or uses the Path of Building Flatpak if you pick it), finds the game's own folders
+  inside Proton, starts with your desktop if you like, and updates itself the same way, checked
+  against the same signature.

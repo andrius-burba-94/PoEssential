@@ -5,7 +5,7 @@ You need **one** file, for your computer:
 | Your computer | Download | Then |
 |---|---|---|
 | 🪟 **Windows 10 or 11** | [**PoEssential-Setup.exe**](https://github.com/@REPO@/releases/download/@TAG@/PoEssential-Setup.exe) | Run it. Windows may say "Windows protected your PC" because the installer isn't code-signed yet: click **More info**, then **Run anyway**. |
-| 🐧 **Linux** (64-bit) | [**PoEssential-x86_64.AppImage**](https://github.com/@REPO@/releases/download/@TAG@/PoEssential-x86_64.AppImage) | First install [Path of Building from Flathub](https://flathub.org/apps/community.pathofbuilding.PathOfBuilding). Then allow the AppImage to run (right-click › **Properties** › *Is executable* or *Executable as Program*) and open it. Ubuntu and Debian also need `libfuse2` (Ubuntu 24.04+: `libfuse2t64`). |
+| 🐧 **Linux** (64-bit) | [**PoEssential-x86_64.AppImage**](https://github.com/@REPO@/releases/download/@TAG@/PoEssential-x86_64.AppImage) | Allow it to run (right-click › **Properties** › *Is executable* or *Executable as Program*) and open it. Ubuntu and Debian also need `libfuse2` (Ubuntu 24.04+: `libfuse2t64`). Path of Building isn't needed: PoEssential downloads its own copy. |
 
 **Already have PoEssential?** It offers this update itself, and installing over an older version keeps your settings.
 

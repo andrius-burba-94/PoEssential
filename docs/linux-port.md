@@ -16,7 +16,7 @@ Steam with Proton-CachyOS 11, and Path of Building from the "Rusty Path of Build
 | `overlay/` type check and unit tests | **190/190 pass** | |
 | Electron, koffi | **Install and start** | koffi 3.5 ships `linux_x64/koffi.node`; Electron 45 downloads its Linux build. |
 | Managed PoB engine download | **Works** | Gets PoB-PoE2 v0.27.0 from GitHub; the Lua files are the same on every platform. |
-| Running PoB headless | **Works with the installed PoB2 (Phase 1a done)** | Through the Rusty PoB Flatpak, sandboxed. `--engine-check --engine-dir` passes. PoEssential's own copy (managed engine) still needs Phase 1b. |
+| Running PoB headless | **Works, both ways (Phases 1a and 1b done)** | PoEssential's own copy (the default, as on Windows) with the LuaJIT the AppImage ships; or the player's Path of Building Flatpak, sandboxed. Engine checks pass for PoE2 0.27.0 and PoE1 2.69.1. |
 | Hotkey, foreground check, Ctrl+C, clipboard | **Works in game (Phase 2)** | `platform/linux.ts` (X11). Tested with PoE2 under Proton on KDE Plasma (Wayland): item copied, PoB compare in 142 ms. |
 | Paths (PoB builds, `My Games`, Build Planner) | **Fixed (Phases 1a and 3)** | PoB builds from the Rusty PoB Flatpak; `My Games` (loot filters, Build Planner) from each game's Proton prefix, found through Steam's library list. |
 | Start at login | **Built (Phase 4)** | `~/.config/autostart/poessential.desktop`; takes effect in the packaged app (Phase 5). |
@@ -186,7 +186,7 @@ approved-version list.**
 | `overlay/src/main/pob/pobFolder.ts` | `isPobFolder`, per platform (no `lua51.dll` needed on Linux), with no Electron import so tests can load it. |
 | `pob/engine.ts` | `launchEngine`: utility process on Windows, `FlatpakHost` for a Flatpak folder on Linux, a clear error otherwise (managed engine: Phase 1b). Looks for PoB in `pobInstallDirsLinux`. |
 | `game.ts`, `character.ts`, `store.ts`, `paths.ts` | Rusty PoB folders per game; its `Builds` folder for characters; "installed PoB" is the default engine on Linux; `localFolder` accepts Linux paths; `paths.luaRuntimeDir()`. |
-| `scripts/build-lua-utf8.sh` (`npm run build:lua-utf8`) | Builds `resources/lua-runtime/linux-x64/lua-utf8.so` from the pinned luautf8 and LuaJIT commits, checked by SHA-256. It only needs glibc 2.14. Packaged through `extraResources`; not committed (`.gitignore`). |
+| `scripts/build-lua-utf8.sh` (`npm run build:lua-utf8`; since Phase 1b `build-lua-runtime.sh` / `build:lua-runtime`) | Builds `resources/lua-runtime/linux-x64/lua-utf8.so` from the pinned luautf8 and LuaJIT commits, checked by SHA-256. It only needs glibc 2.14. Packaged through `extraResources`; not committed (`.gitignore`). |
 | `engineCheck.ts` | `--engine-dir <folder>` checks an installed PoB, with nothing downloaded. |
 | Tests | `pob/flatpak.test.ts` (10 tests: sandbox flags, read-only folders only, never `userdata`, framing, transport with a fake process); Linux cases in `security.test.ts`. |
 
@@ -202,6 +202,30 @@ Checked on this PC:
 
 Not done yet: a run of the whole app with a saved character (PoB2's `Builds` folder is empty),
 and the Settings text that still talks about Windows folders.
+
+### Phase 1b: what was built
+
+PoEssential's own copy of Path of Building now runs on Linux too, so Linux needs no Path of
+Building install (the Flatpak becomes an option in Settings, as "my own install" is on Windows).
+
+| File | What |
+|---|---|
+| `scripts/build-lua-runtime.sh` (`npm run build:lua-runtime`, was `build-lua-utf8.sh`) | Builds `libluajit-5.1.so.2` (LuaJIT at the commit PoB's Windows `lua51.dll` uses, 2.1.1784580905) and `lua-utf8.so`, from pinned sources checked by SHA-256. `lua-utf8.so` isn't linked to LuaJIT, so one build serves both routes. |
+| `pob/prelude.lua` | Shared by both routes: preloads `lua-utf8` and loads PoB files with a `#…` first line. `host.lua` (Flatpak) now uses it too. |
+| `pob/luaHost.ts`, `pob/hostProcess.ts` | Linux loads PoEssential's LuaJIT with global symbols (`koffi.load(…, { global: true })`), runs the prelude, then `bridge.lua`, in the same utility process as Windows. |
+| `pob/engine.ts` | A Flatpak folder runs in the Flatpak; everything else (PoEssential's own copy) in the utility process with `LUA_RUNTIME`. |
+| `pob/managed.ts` | On Linux, no `.dll` is downloaded (none is used). |
+| `character.ts`, `settings.js` | Linux defaults to PoEssential's own copy, like Windows; the "my own install" hint names the Flatpak on Linux. |
+| `.github/workflows/release.yml` | The runtime is built in AlmaLinux 8 (glibc 2.28, image pinned by digest): both libraries then need only glibc 2.14. Built on Fedora 44 instead, LuaJIT needed 2.38. |
+| `.github/workflows/pob-engine.yml` | `check-linux`: every new PoB release is also engine-checked on Linux with the shipped LuaJIT (under `xvfb-run`); proposing it needs both checks to pass. A PoB that moves to a newer LuaJIT fails here until `build-lua-runtime.sh` is updated. |
+
+Checked on this PC:
+- `--engine-check` (managed install, as players get it): **PoE2 0.27.0** passes (start 3.0 s, both
+  test builds, 3/3 items each); **PoE1 2.69.1** passes (five builds, 3/3 items each).
+- The Flatpak route still passes `--engine-check --engine-dir` after moving to `prelude.lua`.
+- The AppImage with fresh settings: downloads the approved PoB-PoE2 0.26.0 (1,454 files, no
+  `.dll`/`.exe`), passes its start-up check and calculates with it, with no Flatpak involved.
+- Tests 190/190 (download rules now per platform).
 
 ### Phase 2: platform layer (M)
 
@@ -472,6 +496,6 @@ cd ../overlay && npm ci --ignore-scripts && node node_modules/electron/install.j
 ```
 
 `--ignore-scripts` (as in CI) skips Electron's download, so `install.js` gets it. For the
-installed PoB2 engine, also run `npm run build:lua-utf8` in `overlay/` (needs `cc` and `curl`).
+Linux Lua runtime, also run `npm run build:lua-runtime` in `overlay/` (needs `cc` and `curl`).
 Start from source with `npx electron . --ozone-platform=x11` in `overlay/`. Until Phase 2, the
 hotkey is off on Linux.

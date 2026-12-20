@@ -60,10 +60,12 @@ installers and PoB updates are built and published.
 
 ## Install (Linux)
 
-1. Install Path of Building from Flathub (`flatpak install flathub community.pathofbuilding.PathOfBuilding`):
-   PoEssential runs its Lua in that Flatpak, sandboxed, for every number.
-2. Download `PoEssential-x86_64.AppImage`, allow it to run (file **Properties**, or `chmod +x`) and
+1. Download `PoEssential-x86_64.AppImage`, allow it to run (file **Properties**, or `chmod +x`) and
    open it. Ubuntu and Debian also need `libfuse2` (Ubuntu 24.04+: `libfuse2t64`) for AppImages.
+2. Path of Building isn't needed: as on Windows, PoEssential downloads its own copy and runs it with
+   the LuaJIT the AppImage ships. Players who use the Path of Building Flatpak from Flathub
+   (`community.pathofbuilding.PathOfBuilding`) can pick it in Settings › Path of Building; it then
+   runs in that Flatpak, sandboxed.
 3. Settings › General › **Start when you sign in** adds it to `~/.config/autostart`. Gear Lever or
    AppImageLauncher can add it to the app menu.
 
@@ -91,7 +93,7 @@ for Path of Building's numbers. Works on X11 and on Wayland desktops through Xwa
 ```bash
 cd importer && npm ci --ignore-scripts && npm run build
 cd ../overlay && npm ci --ignore-scripts && node node_modules/electron/install.js
-npm run build:lua-utf8
+npm run build:lua-runtime
 npm start
 ```
 

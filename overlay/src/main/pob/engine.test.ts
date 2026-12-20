@@ -29,9 +29,16 @@ test("PoB manifest: names, Windows files only, nothing outside the folder", () =
 test("only what headless calculations need is downloaded", () => {
   const all = new Set(["3_19", "3_29", "3_30", "3_30_ruthless"]);
   const want = new Set(["3_30", "3_30_ruthless"]);
-  const f = (name: string, part = "program") => needed({ name, part, sha1: "" }, want, all);
+  const f = (name: string, part = "program") => needed({ name, part, sha1: "" }, want, all, "win32");
+  const linux = (name: string, part = "program") => needed({ name, part, sha1: "" }, want, all, "linux");
   assert.equal(f("Modules/CalcPerform.lua"), true);
   assert.equal(f("lua51.dll", "runtime"), true);
+  // Linux brings its own LuaJIT and lua-utf8: no Windows library is downloaded there.
+  assert.equal(linux("lua51.dll", "runtime"), false);
+  assert.equal(linux("lua-utf8.dll", "runtime"), false);
+  assert.equal(linux("msvcp140.dll", "runtime"), false);
+  assert.equal(linux("Modules/CalcPerform.lua"), true);
+  assert.equal(linux("lua/dkjson.lua", "runtime"), true);
   assert.equal(f("SimpleGraphic.dll", "runtime"), false);
   assert.equal(f("Assets/icon_ring.png"), false);
   assert.equal(f("TreeData/3_30/tree.lua", "tree"), true);
@@ -112,7 +119,8 @@ test("installs a pinned PoB version, verifying every file", async () => {
   const repo = fakeRepo(REPO);
   const dir = await installEngine({ entry: repo.entry, enginesDir: mkdtempSync(join(tmpdir(), "eng-")), fetch: repo.fetchFn });
   assert.equal(readFileSync(join(dir, "Launch.lua"), "utf8"), "-- launch\n");
-  assert.ok(existsSync(join(dir, "lua51.dll")));
+  // Windows runs PoB's own lua51.dll; Linux brings its own LuaJIT and skips it.
+  assert.equal(existsSync(join(dir, "lua51.dll")), process.platform === "win32");
   assert.ok(existsSync(join(dir, "TreeData", "3_2", "tree.lua")));
   assert.ok(!existsSync(join(dir, "TreeData", "3_1", "tree.lua")), "older tree waits until a build needs it");
   assert.ok(!existsSync(join(dir, "Assets", "x.png")));

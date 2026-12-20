@@ -11,7 +11,7 @@ import { myGamesDir } from "./gameFolders.js";
  * Installed layout (see scripts/package.mjs):
  *   resources/app.asar             bundle/main.js, bundle/hostProcess.js, src/renderer/**
  *   resources/pob/                 bridge.lua, host.lua, _SimpleGraphic.def.lua (read by Lua, so not in the asar)
- *   resources/lua-runtime/linux-x64/   Linux: lua-utf8.so for the installed PoB's LuaJIT (scripts/build-lua-utf8.sh)
+ *   resources/lua-runtime/linux-x64/   Linux: PoEssential's LuaJIT and lua-utf8.so (scripts/build-lua-runtime.sh)
  *   resources/data/, data-poe2/    the importer's generated game data (PoE1, PoE2)
  *   resources/engines.json, engines-poe2.json   PoB versions this build was tested with
  *   resources/filters/, filters-poe2/           bundled base loot filters
@@ -35,7 +35,7 @@ export const paths = {
   /** The child process that runs PoB's Lua. */
   hostScript: () => (packaged() ? join(appDir(), "bundle", "hostProcess.js") : join(appDir(), "dist", "main", "pob", "hostProcess.js")),
   bridgeDir: () => (packaged() ? join(process.resourcesPath, "pob") : join(appDir(), "pob")),
-  /** Linux: native Lua modules PoEssential brings for the installed PoB's LuaJIT (lua-utf8.so). */
+  /** Linux: PoEssential's LuaJIT (libluajit-5.1.so.2) and lua-utf8.so, for its own PoB and the Flatpak's. */
   luaRuntimeDir: () => join(packaged() ? process.resourcesPath : join(appDir(), "resources"), "lua-runtime", `${process.platform}-${process.arch}`),
   /** Game data for the importer; undefined = the importer's own folder (from source). */
   gameData: () => (packaged() ? join(process.resourcesPath, poe2() ? "data-poe2" : "data") : undefined),

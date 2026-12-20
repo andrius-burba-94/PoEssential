@@ -709,10 +709,15 @@ function renderEngine(c) {
   note.hidden = !notes.length;
   note.textContent = notes.join(" ");
   $("engine-own").checked = own;
+  const linux = navigator.platform.startsWith("Linux");
   $("engine-own-hint").textContent =
     own && !c.install
-      ? "Path of Building wasn't found in the usual places. Use “Locate Path of Building” above."
-      : "For PoB's beta branch or a modified copy. Its numbers are only as current as your PoB: it updates when you open it.";
+      ? linux
+        ? "Path of Building wasn't found. Install it from Flathub (Path of Building, community.pathofbuilding.PathOfBuilding), or untick this to use PoEssential's own copy."
+        : "Path of Building wasn't found in the usual places. Use “Locate Path of Building” above."
+      : linux
+        ? "On Linux: the Path of Building Flatpak from Flathub. Its numbers are only as current as your PoB: it updates when you open it."
+        : "For PoB's beta branch or a modified copy. Its numbers are only as current as your PoB: it updates when you open it.";
 }
 
 /** Start with Windows and app updates. */

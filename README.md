@@ -141,19 +141,15 @@ https://github.com/user-attachments/assets/09f25ccb-0f03-4115-b01e-deedbc8ff4c2
 </p>
 
 <p align="center">
-<a href="https://flathub.org/apps/community.pathofbuilding.PathOfBuilding"><img src="docs/readme/install-linux-1.svg" width="796" alt="1. Install Path of Building from Flathub. PoEssential uses it for every number. Find Path of Building in Discover or GNOME Software, or run flatpak install flathub community.pathofbuilding.PathOfBuilding."></a>
+<a href="https://github.com/andrius-burba-94/PoEssential/releases/latest/download/PoEssential-x86_64.AppImage"><img src="docs/readme/install-linux-1.svg" width="796" alt="1. Download the AppImage, allow it to run, open it. Right-click it › Properties and tick Is executable (KDE) or Executable as Program (GNOME), then double-click it. Gear Lever or AppImageLauncher can add it to your app menu."></a>
 </p>
 
 <p align="center">
-<a href="https://github.com/andrius-burba-94/PoEssential/releases/latest/download/PoEssential-x86_64.AppImage"><img src="docs/readme/install-linux-2.svg" width="796" alt="2. Download the AppImage, allow it to run, open it. Right-click it › Properties and tick Is executable (KDE) or Executable as Program (GNOME), then double-click it. Gear Lever or AppImageLauncher can add it to your app menu."></a>
+<img src="docs/readme/install-linux-2.svg" width="796" alt="2. Pick your game. The same short tour shows the basics, then add your guide. Settings › General can start PoEssential when you sign in.">
 </p>
 
 <p align="center">
-<img src="docs/readme/install-linux-3.svg" width="796" alt="3. Pick your game. The same short tour shows the basics, then add your guide. Settings › General can start PoEssential when you sign in.">
-</p>
-
-<p align="center">
-<img src="docs/readme/linux-needs.svg" width="796" alt="What Linux needs. A 64-bit PC, and Path of Exile through Steam (Proton). Ubuntu and Debian also need libfuse2 to open AppImages (Ubuntu 24.04 and later: libfuse2t64). On GNOME, the tray icon needs the AppIndicator extension. Tested on Fedora 44 with KDE Plasma.">
+<img src="docs/readme/linux-needs.svg" width="796" alt="What Linux needs. A 64-bit PC, and Path of Exile through Steam (Proton). Path of Building isn't needed: PoEssential downloads its own copy, as on Windows (or uses the Path of Building Flatpak from Flathub if you pick it in Settings). Ubuntu and Debian also need libfuse2 to open AppImages (Ubuntu 24.04 and later: libfuse2t64). On GNOME, the tray icon needs the AppIndicator extension. Tested on Fedora 44 with KDE Plasma.">
 </p>
 
 <p align="center">
