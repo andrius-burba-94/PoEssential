@@ -4,8 +4,10 @@
 #
 # Every 6 hours, for each game whose latest PoB release isn't in its list yet:
 #   1. check   - downloads it exactly as players would and runs the bridge tests on it (real builds,
-#                real items). This job runs code from outside the repo, so it has read-only
-#                permissions, no secrets and no stored git credentials.
+#                real items), on Windows (PoB's own lua51.dll) and on Linux (check-linux: the
+#                LuaJIT PoEssential ships, scripts/build-lua-runtime.sh). These jobs run code from
+#                outside the repo, so they have read-only permissions, no secrets and no stored git
+#                credentials.
 #   2. propose - recomputes the release's manifest hash itself (it doesn't trust the check job's
 #                output beyond "passed") and opens a pull request adding it to that game's list.
 #                It runs no PoB code. A pull request opened with the workflow's own token doesn't
@@ -131,8 +133,60 @@ jobs:
           path: ${{ runner.temp }}/engine-check.json
           if-no-files-found: ignore
 
+  # The same check on Linux, where PoEssential's own copy of PoB runs with the LuaJIT it ships: a
+  # PoB release that needs a newer LuaJIT fails here until build-lua-runtime.sh is updated.
+  check-linux:
+    needs: find
+    if: needs.find.outputs.any == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.find.outputs.todo) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Install and build (no install scripts)
+        run: |
+          set -euo pipefail
+          (cd importer && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+          cd overlay && npm ci --ignore-scripts --no-audit --no-fund
+          # Electron's own installer: downloads the binary and checks its SHA-256.
+          node node_modules/electron/install.js
+          npx tsc -p tsconfig.json
+          npm run build:lua-runtime
+
+      - name: Engine check
+        working-directory: overlay
+        env:
+          POB_TAG: ${{ matrix.tag }}
+          POB_GAME: ${{ matrix.game }}
+        # Electron needs a display even for this check: a virtual one.
+        run: |
+          set +e
+          xvfb-run -a npx electron . --game "$POB_GAME" --engine-check "$POB_TAG" --out "$RUNNER_TEMP/engine-check.json"
+          code=$?
+          cat "$RUNNER_TEMP/engine-check.json" 2>/dev/null
+          exit $code
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: engine-check-linux-${{ matrix.game }}
+          path: ${{ runner.temp }}/engine-check.json
+          if-no-files-found: ignore
+
   propose:
-    needs: [find, check]
+    needs: [find, check, check-linux]
     strategy:
       fail-fast: false
       matrix:
@@ -187,7 +241,7 @@ jobs:
           gh workflow run checks.yml --ref "$branch"
 
   report:
-    needs: [find, check]
+    needs: [find, check, check-linux]
     if: failure() && needs.find.outputs.any == 'true'
     runs-on: ubuntu-latest
     permissions:

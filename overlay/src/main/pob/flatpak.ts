@@ -224,6 +224,6 @@ export class FlatpakHost extends EventEmitter implements EngineChild {
 /** The lua-utf8 module and bridge folder resolved for `flatpak run`, or why they can't be used. */
 export function flatpakLaunch(pobDir: string, bridgeDir: string, runtimeDir: string): FlatpakLaunch {
   const utf8 = join(runtimeDir, "lua-utf8.so");
-  if (!existsSync(utf8)) throw new Error(`The lua-utf8 module is missing (${utf8}). Build it with: npm run build:lua-utf8`);
+  if (!existsSync(utf8)) throw new Error(`The lua-utf8 module is missing (${utf8}). Build it with: npm run build:lua-runtime`);
   return { pobDir: realpathSync(pobDir), bridgeDir: realpathSync(bridgeDir), utf8Module: realpathSync(utf8) };
 }

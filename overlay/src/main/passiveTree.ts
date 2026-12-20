@@ -71,11 +71,11 @@ export class PassiveTreeService {
     };
   }
 
-  /** The tree the view will open on: the one it showed last, else the character's, else the guide's. */
+  /** The tree the view will open on: the one it showed last, else the guide's, else the character's. */
   private firstSource(): TreeSource | undefined {
     const t = this.character.treeTargets();
     if (this.lastSource && t[this.lastSource]) return this.lastSource;
-    return t.character ? "character" : t.guide ? "guide" : undefined;
+    return t.guide ? "guide" : t.character ? "character" : undefined;
   }
 
   /** Nothing to warm up: that build is loaded already, or another build is being edited (its edits stay). */

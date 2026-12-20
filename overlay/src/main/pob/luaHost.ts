@@ -1,6 +1,7 @@
 /**
- * Runs Path of Building's Lua code in-process, using the LuaJIT runtime (lua51.dll) that ships
- * with the user's own PoB install. Nothing is downloaded or compiled.
+ * Runs Path of Building's Lua code in-process. Windows: the LuaJIT runtime (lua51.dll) that ships
+ * with PoB. Linux: the LuaJIT PoEssential brings (libluajit-5.1.so.2, scripts/build-lua-runtime.sh),
+ * loaded with global symbols so the lua-utf8 module finds its lua_* functions.
  *
  * Must run with the PoB install folder as the working directory (PoB loads its modules by
  * relative path), so it lives in its own child process (see hostProcess.ts).
@@ -20,9 +21,10 @@ export class LuaHost {
   private readonly tolstring: Fn;
   private readonly settop: Fn;
 
-  constructor(pobDir: string) {
+  /** luaLibrary: lua51.dll in the PoB folder (Windows), or PoEssential's libluajit-5.1.so.2 (Linux). */
+  constructor(luaLibrary: string) {
     const koffi = require("koffi");
-    const lua = koffi.load(join(pobDir, "lua51.dll"));
+    const lua = process.platform === "win32" ? koffi.load(luaLibrary) : koffi.load(luaLibrary, { global: true });
     const newstate = lua.func("void* luaL_newstate()");
     const openlibs = lua.func("void luaL_openlibs(void* L)");
     this.loadbuffer = lua.func("int luaL_loadbuffer(void* L, const char* buff, size_t sz, const char* name)");

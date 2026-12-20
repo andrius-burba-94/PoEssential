@@ -52,7 +52,6 @@ const C = {
 const REPO = "https://github.com/andrius-burba-94/PoEssential";
 const DOWNLOAD = `${REPO}/releases/latest/download/PoEssential-Setup.exe`;
 const DOWNLOAD_LINUX = `${REPO}/releases/latest/download/PoEssential-x86_64.AppImage`;
-const PATH_OF_BUILDING_FLATHUB = "https://flathub.org/apps/community.pathofbuilding.PathOfBuilding";
 const W = 796; // the README's picture width; GitHub's README column is a little wider
 
 // ---- the README's words ---------------------------------------------------------------------
@@ -135,11 +134,6 @@ const INSTALL = [
 // Linux: an AppImage (one file, no installer), with Path of Building from Flathub for the numbers.
 const INSTALL_LINUX = [
   {
-    title: "Install Path of Building from Flathub",
-    body: "PoEssential uses it for every number. Find **Path of Building** in Discover or GNOME Software, or run **flatpak install flathub community.pathofbuilding.PathOfBuilding**.",
-    url: PATH_OF_BUILDING_FLATHUB,
-  },
-  {
     title: "Download the AppImage, allow it to run, open it",
     body: "Right-click it \u203a **Properties** and tick **Is executable** (KDE) or **Executable as Program** (GNOME), then double-click it. Gear Lever or AppImageLauncher can add it to your app menu.",
     url: DOWNLOAD_LINUX,
@@ -151,7 +145,7 @@ const INSTALL_LINUX = [
 ];
 
 const LINUX_NEEDS =
-  "A 64-bit PC, and Path of Exile through **Steam** (Proton). Ubuntu and Debian also need **libfuse2** to open AppImages (Ubuntu 24.04 and later: **libfuse2t64**). On GNOME, the tray icon needs the **AppIndicator** extension. Tested on Fedora 44 with KDE Plasma.";
+  "A 64-bit PC, and Path of Exile through **Steam** (Proton). Path of Building isn't needed: PoEssential downloads its own copy, as on Windows (or uses the **Path of Building** Flatpak from Flathub if you pick it in Settings). Ubuntu and Debian also need **libfuse2** to open AppImages (Ubuntu 24.04 and later: **libfuse2t64**). On GNOME, the tray icon needs the **AppIndicator** extension. Tested on Fedora 44 with KDE Plasma.";
 
 const UPDATES =
   "When a new version is out, PoEssential asks before installing it: **Install now**, **Not now** (installs when you close PoEssential), **Ask me later** or **Skip this version**. You can also check any time in **Settings \u203a General \u203a Updates**. Running a newer installer over an older version works too; your settings are kept. On Linux the update replaces the AppImage file itself.";
@@ -178,7 +172,7 @@ const CREDITS = [
     items: [
       { name: "Path of Building Community", about: "The build planner for Path of Exile", use: "every DPS, life and EHP number in PoE 1", mono: "PB", tag: "MIT", url: "https://github.com/PathOfBuildingCommunity/PathOfBuilding" },
       { name: "Path of Building (PoE2)", about: "Path of Building for Path of Exile 2", use: "PoE 2 numbers, classes, gems and uniques", mono: "P2", tag: "MIT", url: "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2" },
-      { name: "Rusty Path of Building", about: "Path of Building for Linux, on Flathub", use: "the numbers on Linux, PoE 1 and 2", mono: "RP", tag: "MIT", url: "https://github.com/meehl/rusty-path-of-building" },
+      { name: "Rusty Path of Building", about: "Path of Building for Linux, on Flathub", use: "your own PoB on Linux, if you pick it", mono: "RP", tag: "MIT", url: "https://github.com/meehl/rusty-path-of-building" },
     ],
   },
   {

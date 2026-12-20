@@ -210,8 +210,8 @@ export class Character {
   // ---- Which Path of Building runs the numbers ----
 
   source(): EngineSource {
-    // Linux runs the installed Path of Building (the Flatpak) until PoEssential's own copy can run there.
-    return this.store.get().pobEngine ?? (process.platform === "win32" ? "managed" : "install");
+    // PoEssential's own copy unless the player picked their install (Linux: the Path of Building Flatpak).
+    return this.store.get().pobEngine ?? "managed";
   }
 
   /** Starts keeping the managed engine up to date (downloads it on first run). */

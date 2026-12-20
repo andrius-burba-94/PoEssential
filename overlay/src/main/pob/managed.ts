@@ -112,9 +112,13 @@ const GUI_DLLS = new Set([
 ]);
 const SKIP_FILES = new Set(["changelog.txt", "help.txt"]);
 
-/** Whether the headless engine needs this file (trees: the tree versions wanted now). */
-export function needed(f: ManifestFile, trees: ReadonlySet<string>, allTrees: ReadonlySet<string>): boolean {
+/**
+ * Whether the headless engine needs this file (trees: the tree versions wanted now). On Linux no
+ * Windows library is needed: PoEssential brings its own LuaJIT and lua-utf8 (build-lua-runtime.sh).
+ */
+export function needed(f: ManifestFile, trees: ReadonlySet<string>, allTrees: ReadonlySet<string>, platform: NodeJS.Platform = process.platform): boolean {
   if (SKIP_EXT.test(f.name) || GUI_DLLS.has(f.name) || SKIP_FILES.has(f.name)) return false;
+  if (platform !== "win32" && /\.dll$/i.test(f.name)) return false;
   if (f.name.startsWith("Assets/") || f.name.startsWith("SimpleGraphic/")) return false;
   if (/^Data\/TimelessJewelData\/.*\.(zip|bin|part\d+)$/i.test(f.name)) return false;
   // Each tree version's tree.lua is ~5 MB: only the ones wanted now. PoB also reads small files
