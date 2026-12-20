@@ -1,7 +1,7 @@
 // Item targets: pick a slot on a small paper doll (the same shape as Home's gear view), then edit
 // what counts as a good item there. Edits the guide's gear per slot, or the player's own list.
 // Stat names come from the bundled game data (see importer/src/check/catalog.ts).
-import { defenceShort, fmt, rarityClass, rollSpan, slotName, weaponSetOf } from "./format.js";
+import { fmt, rarityClass, rollSpan, slotName, weaponSetOf } from "./format.js";
 import { svg } from "./icons.js";
 import { DEFAULT_TRADE_STATUS, leagueField, statusSelect } from "./trade.js";
 import { el, infoTip, watchScroll } from "./ui.js";
@@ -574,6 +574,7 @@ function closeResults() {
 
 function renderEditor() {
   closeResults();
+  closeBasePicker();
   const box = $("slot-editor");
   box.className = "tg-editor plate";
   box.setAttribute("aria-labelledby", "tg-ed-h");
@@ -732,20 +733,73 @@ function renderEditor() {
   body.append(tradeSection(info));
 }
 
-// ---- Base types: any number of bases (up to 10), as removable chips; none means any base
+// ---- Base types: any number of bases (up to 10), as removable chips; none means any base.
+// Clicking the field (or typing, or arrow down) opens a large list under it: every base the slot
+// can take, with its level and defences, grouped by defence (or by item type where the slot takes
+// several), narrowed by typing or by the chips on top. Bases already picked are left out.
 const MAX_BASES = 10;
+/** A base's defences in the game's order: key, short and full name, and the attribute's colour. */
+const DEF_KEYS = [
+  ["ar", "AR", "Armour", "str"],
+  ["ev", "EV", "Evasion", "dex"],
+  ["es", "ES", "Energy Shield", "int"],
+  ["wd", "Ward", "Ward", ""],
+];
+let basePick = null; // the open base list (lives on <body> so no panel clips it)
+let baseKind = ""; // the group chip picked in the base list ("" = all of them)
+let baseScroll = 0; // where the list was scrolled, so adding a base doesn't jump back to the top
+let reopenBases = false; // a pick re-renders the editor: open the list again on the new field
+function closeBasePicker() {
+  basePick?.panel.remove();
+  basePick = null;
+  $("base-search")?.setAttribute("aria-expanded", "false");
+  $("base-search")?.removeAttribute("aria-activedescendant");
+  document.querySelector("#slot-editor .tg-bases-open")?.setAttribute("aria-expanded", "false");
+}
+window.addEventListener("resize", () => basePick?.place());
+// The list follows the field when the editor scrolls (but not when the list itself does).
+document.addEventListener("scroll", (e) => basePick && !basePick.panel.contains(e.target) && basePick.place(), { capture: true, passive: true });
+
+const span = ([lo, hi]) => (lo === hi ? String(lo) : `${lo}–${hi}`);
+/** "Lv 80 · 206 AR · 57 ES", each defence in its attribute's colour. */
+function baseMeta(b) {
+  const parts = [`Lv ${b.level}`];
+  for (const [k, short, , attr] of DEF_KEYS) if (Array.isArray(b.def?.[k])) parts.push(" · ", el("span", attr ? `attr-${attr}` : "", `${span(b.def[k])} ${short}`));
+  return parts;
+}
+/** "AbyssJewel" -> "Abyss Jewel". */
+const className = (c) => c.replace(/([a-z])([A-Z])/g, "$1 $2");
+/**
+ * How the base list groups a slot's bases: by item type where the slot takes several (weapons),
+ * else by defence (AR, EV, ES, then the hybrids). Undefined when there's only one group.
+ */
+function baseGroups(all) {
+  const classes = [...new Set(all.map((b) => b.itemClass))].sort((a, b) => className(a).localeCompare(className(b)));
+  if (classes.length > 1) return { of: (b) => b.itemClass, groups: classes.map((c) => ({ id: c, chip: [className(c)], name: className(c) })) };
+  // Ward only counts for bases with nothing else: PoE2's Runeforged bases add it to AR, EV or ES.
+  const keys = (b) => {
+    const all = DEF_KEYS.filter(([k]) => Array.isArray(b.def?.[k]));
+    const main = all.filter(([k]) => k !== "wd");
+    return main.length ? main : all;
+  };
+  const of = (b) => keys(b).map(([k]) => k).join("+") || "none";
+  const seen = new Map();
+  for (const b of all) if (!seen.has(of(b))) seen.set(of(b), keys(b));
+  if (seen.size < 2) return undefined;
+  const rank = (ks) => (ks.length ? ks.length * 10 + ks.reduce((n, [k]) => n + DEF_KEYS.findIndex(([x]) => x === k), 0) : 99);
+  const groups = [...seen].sort(([, a], [, b]) => rank(a) - rank(b)).map(([id, ks]) => ({
+    id,
+    chip: ks.length ? ks.flatMap(([, short, , attr], i) => [i ? "/" : "", el("span", attr ? `attr-${attr}` : "", short)]) : ["No defences"],
+    name: ks.length ? ks.map(([, , name]) => name).join(" + ") : "No defences",
+  }));
+  return { of, groups };
+}
+
 function basesField() {
-  const dl = el("datalist");
-  dl.id = "bases-list";
-  const names = new Map();
-  for (const b of catalog?.bases ?? []) {
-    const o = el("option");
-    o.value = b.name;
-    // The base's own defences tell bases apart for players who don't know the names.
-    o.label = b.def ? `Lv ${b.level} · ${defenceShort(b.def)}` : `Lv ${b.level}`;
-    dl.append(o);
-    names.set(b.name.toLowerCase(), b.name);
-  }
+  const all = catalog?.bases ?? [];
+  const names = new Map(all.map((b) => [b.name.toLowerCase(), b.name]));
+  const groups = baseGroups(all);
+  if (!groups?.groups.some((g) => g.id === baseKind)) baseKind = "";
   const bases = draft.baseTypes ?? [];
   const box = el("div", "tg-bases");
   const k = el("span", "tg-k", "Base types");
@@ -765,8 +819,14 @@ function basesField() {
   });
   const input = el("input");
   input.type = "text";
-  input.setAttribute("list", "bases-list");
+  input.id = "base-search";
+  input.autocomplete = "off";
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-expanded", "false");
+  input.setAttribute("aria-controls", "base-results");
   input.setAttribute("aria-label", bases.length ? "Add another base" : "Base type");
+  if (groups) input.setAttribute("aria-keyshortcuts", "Alt+ArrowLeft Alt+ArrowRight");
   input.dataset.focusKey = "base-input";
   input.placeholder = bases.length ? (bases.length < MAX_BASES ? "Add a base" : "") : "Any base";
   input.disabled = bases.length >= MAX_BASES;
@@ -778,18 +838,158 @@ function basesField() {
       draft.baseTypes = [...list, name];
       scheduleSave();
     }
+    // Keep the list open for the next base, where it was.
+    reopenBases = (draft.baseTypes?.length ?? 0) < MAX_BASES;
     rerender();
     return true;
   };
-  // Picking from the list (or typing a full base name) adds it; Enter adds whatever is typed.
+
+  let hits = [];
+  let active = -1;
+  const setActive = (i) => {
+    active = i;
+    const opts = basePick ? [...basePick.list.querySelectorAll("[role=option]")] : [];
+    opts.forEach((o, j) => o.setAttribute("aria-selected", String(j === i)));
+    if (opts[i]) {
+      input.setAttribute("aria-activedescendant", opts[i].id);
+      opts[i].scrollIntoView({ block: "nearest" });
+    } else input.removeAttribute("aria-activedescendant");
+  };
+  const place = () => {
+    if (!basePick) return;
+    const r = box.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    const down = below >= 320 || below >= above;
+    const width = Math.min(window.innerWidth - 20, Math.max(r.width, 560));
+    const s = basePick.panel.style;
+    s.left = `${Math.round(Math.max(10, Math.min(r.left, window.innerWidth - 10 - width)))}px`;
+    s.width = `${Math.round(width)}px`;
+    s.maxHeight = `${Math.round(Math.max(160, Math.min(560, down ? below : above)))}px`;
+    s.top = down ? `${Math.round(r.bottom + 4)}px` : "";
+    s.bottom = down ? "" : `${Math.round(window.innerHeight - r.top + 4)}px`;
+  };
+  const pickKind = (id) => {
+    baseKind = id;
+    baseScroll = 0;
+    open();
+  };
+  /** Opens (or refreshes) the list: the bases not picked yet, in the chip's group, matching every word typed. */
+  const open = () => {
+    if (input.disabled) return;
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const taken = new Set(bases.map((b) => b.toLowerCase()));
+    const left = all.filter((b) => !taken.has(b.name.toLowerCase()));
+    const typed = words.length ? left.filter((b) => words.every((w) => b.name.toLowerCase().includes(w))) : left;
+    // A search that finds nothing in the chip's group looks through all of them.
+    const kind = groups && baseKind && (!words.length || typed.some((b) => groups.of(b) === baseKind)) ? baseKind : "";
+    const shown = kind ? typed.filter((b) => groups.of(b) === kind) : typed;
+    // With every group shown, each gets a heading; the catalog's order (highest level first) stays.
+    const sections = groups && !kind ?groups.groups.map((g) => ({ g, list: shown.filter((b) => groups.of(b) === g.id) })).filter((s) => s.list.length) : [{ list: shown }];
+    hits = sections.flatMap((s) => s.list);
+
+    if (!basePick) {
+      const panel = el("div", "tg-bp");
+      // Clicks in the list keep focus in the field.
+      panel.addEventListener("mousedown", (e) => e.preventDefault());
+      const kinds = el("div", "tg-bp-kinds");
+      kinds.setAttribute("role", "group");
+      kinds.setAttribute("aria-label", "Show only");
+      const list = el("div", "tg-bp-list scroll-panel");
+      list.id = "base-results";
+      list.setAttribute("role", "listbox");
+      list.setAttribute("aria-label", "Bases you can add");
+      list.addEventListener("scroll", () => (baseScroll = list.scrollTop), { passive: true });
+      const note = el("p", "tg-bp-note");
+      panel.append(...(groups ? [kinds] : []), list, note);
+      document.body.append(panel);
+      basePick = { panel, kinds, list, note, place };
+      input.setAttribute("aria-expanded", "true");
+      toggle.setAttribute("aria-expanded", "true");
+    }
+    const { kinds, list, note } = basePick;
+    if (groups) {
+      const count = (id) => typed.filter((b) => !id || groups.of(b) === id).length;
+      const chip = (id, label, title) => {
+        const c = button("", "tg-bp-kind", () => pickKind(id), { "aria-pressed": String(kind === id), tabindex: "-1", title });
+        c.append(el("span", "", ...label), el("span", "n", String(count(id))));
+        return c;
+      };
+      kinds.replaceChildren(chip("", ["All"], "Every base"), ...groups.groups.map((g) => chip(g.id, g.chip, g.name)));
+    }
+    let i = 0;
+    const option = (b) => {
+      const n = i++;
+      const o = el("div", "tg-bp-opt", el("span", "tg-bp-name", b.name), el("span", "tg-bp-meta", ...baseMeta(b)));
+      o.id = `base-opt-${n}`;
+      o.setAttribute("role", "option");
+      o.addEventListener("click", () => add(b.name));
+      o.addEventListener("mousemove", () => active !== n && setActive(n));
+      return o;
+    };
+    list.replaceChildren(
+      ...sections.map((s, j) => {
+        const grid = el("div", "tg-bp-grid", ...s.list.map(option));
+        if (!s.g) return grid;
+        const h = el("div", "tg-bp-h", s.g.name, el("span", "n", String(s.list.length)));
+        h.id = `base-group-${j}`;
+        const sec = el("div", "tg-bp-sec", h, grid);
+        sec.setAttribute("role", "group");
+        sec.setAttribute("aria-labelledby", h.id);
+        return sec;
+      }),
+    );
+    if (!hits.length) list.append(el("p", "tg-bp-empty", !left.length ? "Every base is picked already." : words.length ? "No base has that in its name. Enter adds it as typed." : "No bases in this group."));
+    const picked = bases.length ? ` · ${bases.length} picked` : "";
+    note.textContent = `${hits.length === left.length ? `All ${left.length}` : `${hits.length} of ${left.length}`} bases, highest level first${picked}. Click one to add it (up to ${MAX_BASES}).`;
+    watchScroll(list);
+    place();
+    list.scrollTop = baseScroll;
+    setActive(words.length && hits.length ? 0 : -1);
+  };
+
+  // A button at the end of the field opens and closes the list, like a select's arrow.
+  const toggle = button("", "tg-bases-open", () => {
+    if (basePick) return closeBasePicker();
+    input.focus();
+    open();
+  }, { "aria-label": "Show all bases", "aria-expanded": "false", "aria-controls": "base-results", tabindex: "-1", title: "Show all bases" });
+  toggle.append(downIcon("icon"));
+  toggle.addEventListener("mousedown", (e) => e.preventDefault());
+  toggle.disabled = input.disabled;
+
   input.addEventListener("input", () => {
-    const hit = names.get(input.value.trim().toLowerCase());
-    if (hit) add(hit);
+    baseScroll = 0;
+    open();
   });
+  input.addEventListener("click", () => !basePick && open());
+  input.addEventListener("focus", () => {
+    if (!reopenBases) return;
+    reopenBases = false;
+    open();
+  });
+  input.addEventListener("blur", () => closeBasePicker());
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
+    if (e.key === "ArrowDown") {
       e.preventDefault();
-      add(names.get(input.value.trim().toLowerCase()) ?? input.value);
+      if (!basePick) open();
+      else setActive(Math.min(hits.length - 1, active + 1));
+    } else if (e.key === "ArrowUp" && basePick) {
+      e.preventDefault();
+      setActive(Math.max(0, active - 1));
+    } else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") && basePick && groups) {
+      // Alt+arrows step through the group chips.
+      e.preventDefault();
+      const ids = ["", ...groups.groups.map((g) => g.id)];
+      pickKind(ids[(ids.indexOf(baseKind) + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length]);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      // A full base name, else the highlighted one, else whatever is typed.
+      add(names.get(input.value.trim().toLowerCase()) ?? (basePick && hits[active] ? hits[active].name : input.value));
+    } else if (e.key === "Escape" && basePick) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeBasePicker();
     } else if (e.key === "Backspace" && !input.value && draft.baseTypes?.length) {
       draft.baseTypes.pop();
       if (!draft.baseTypes.length) delete draft.baseTypes;
@@ -797,9 +997,13 @@ function basesField() {
       rerender();
     }
   });
-  box.append(input);
-  box.addEventListener("click", (e) => e.target === box && input.focus());
-  return el("div", "tg-field grow", k, box, dl);
+  box.append(input, toggle);
+  box.addEventListener("click", (e) => {
+    if (e.target !== box) return;
+    input.focus();
+    if (!basePick) open();
+  });
+  return el("div", "tg-field grow", k, box);
 }
 
 // ---- Search the trade site: tick the stats and bases to look for, then open the search
