@@ -63,7 +63,7 @@ Surfaces:
 
 - **Overlay window:** click-through until hovered, never takes keyboard focus, sits above the game,
   about 470 px wide, height follows its content (up to ~1000 px), dark game backdrop behind it.
-- **Hotkey:** one Ctrl+Alt+C and one clipboard read per press. It's registered only while PoE is
+- **Hotkey:** one Ctrl+C (no Alt: it pins the item tooltip) and one clipboard read per press. It's registered only while PoE is
   the active window.
 - **PoB numbers:** arrive ~30–150 ms after the guide check. The panel updates in place, so the
   layout must not jump.

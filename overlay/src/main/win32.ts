@@ -1,7 +1,7 @@
 /**
  * The few Windows calls the overlay needs, through koffi (no compiled addon):
  *  - which window is in front (so the hotkey is only active while PoE is),
- *  - sending one Ctrl+Alt+C to the game when the user presses the hotkey,
+ *  - sending one Ctrl+C to the game when the user presses the hotkey,
  *  - the clipboard change counter, and putting the user's text back marked as private.
  *
  * GGG's overlay/macro rules: one action per manual key press, no timers or screen reading as
@@ -202,32 +202,33 @@ export function writePrivateText(text: string, owner: bigint): boolean {
   }
 }
 
-const VK = { CONTROL: 0x11, MENU: 0x12, LCONTROL: 0xa2, LMENU: 0xa4, C: 0x43 } as const;
+const VK = { CONTROL: 0x11, LCONTROL: 0xa2, C: 0x43 } as const;
 const KEYUP = 0x0002;
 /** MapVirtualKeyW: virtual key to the keyboard's scan code (for the current layout). */
 const MAPVK_VK_TO_VSC = 0;
+/** How long Ctrl stays down after C: the game can drop a release that comes at once. */
+const RELEASE_DELAY_MS = 10;
 
 /**
- * Sends Ctrl+Alt+C (advanced item copy) once. Modifiers the user is still holding from the
- * hotkey are reused; the rest are pressed and released here. Each key goes with its real scan
- * code, as a key on the keyboard would: with scan code 0 the game can miss which key went up,
- * and its item tooltip then stays in the advanced (Alt) view after the copy.
+ * Sends Ctrl+C (item copy) once. PoE2's plain Ctrl+C now copies the full advanced text (affix
+ * headers and tiers), so no Alt is sent: Alt over an item pins its tooltip to the screen.
+ * Ctrl, if the user still holds it from the hotkey, is reused; otherwise it's pressed here and
+ * let go shortly after C. Each key goes with its real scan code, as a key on the keyboard would:
+ * with scan code 0 the game can miss which key went up.
  */
-export function sendAdvancedCopy(): boolean {
+export async function sendItemCopy(): Promise<boolean> {
   const a = load();
   if (!a) return false;
   const held = (vk: number) => ((a.GetAsyncKeyState(vk) as number) & 0x8000) !== 0;
   const scan = (vk: number) => ((a.MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) as number) ?? 0) & 0xff;
   const key = (vk: number, flags: number) => a.keybd_event(vk, scan(vk), flags, 0);
-  const pressed: number[] = [];
-  for (const [any, left] of [[VK.CONTROL, VK.LCONTROL], [VK.MENU, VK.LMENU]] as const) {
-    if (!held(any)) {
-      key(left, 0);
-      pressed.push(left);
-    }
-  }
+  const pressCtrl = !held(VK.CONTROL);
+  if (pressCtrl) key(VK.LCONTROL, 0);
   key(VK.C, 0);
   key(VK.C, KEYUP);
-  for (const vk of pressed.reverse()) key(vk, KEYUP);
+  if (pressCtrl) {
+    await new Promise((r) => setTimeout(r, RELEASE_DELAY_MS));
+    key(VK.LCONTROL, KEYUP);
+  }
   return true;
 }

@@ -25,7 +25,7 @@ import { SettingsStore, validLeague, validSelection } from "./store.js";
 import { ART_HOSTS, ART_SCHEME, ART_SOURCES, ItemArt, PASSIVE_ART_HOSTS, PASSIVE_ART_SOURCES } from "./itemArt.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
 import type { PobSection } from "./character.js";
-import { clipboardSequence, exeName, foregroundWindow, helperStatus, isPoe, sendAdvancedCopy, writePrivateText } from "./win32.js";
+import { clipboardSequence, exeName, foregroundWindow, helperStatus, isPoe, sendItemCopy, writePrivateText } from "./win32.js";
 
 const RENDERER = paths.renderer();
 const PRELOAD = paths.preload();
@@ -465,7 +465,7 @@ function startCursorWatch(): void {
   }, 50);
 }
 
-// ---- The hotkey: one Ctrl+Alt+C, one clipboard read, per press.
+// ---- The hotkey: one Ctrl+C, one clipboard read, per press.
 
 /** What the user had copied (each entry: MIME type -> data), read in full before the game's copy. */
 type ClipboardSnapshot = Record<string, string | Blob | Electron.ClipboardBookmark>[];
@@ -509,7 +509,7 @@ async function readItemFromGame(): Promise<string> {
   const previous = await snapshotClipboard();
   // Without the Windows helper there's no change counter: fall back to clearing first.
   if (before === undefined) await clipboard.writeText("");
-  sendAdvancedCopy();
+  await sendItemCopy();
   let text = "";
   for (let waited = 0; waited < 600; waited += 25) {
     await new Promise((r) => setTimeout(r, 25));
@@ -538,7 +538,7 @@ async function onHotkey(): Promise<void> {
     diag.log("hotkey-fired", hotkey);
     const text = await readItemFromGame();
     if (!/^(Item Class:|Rarity:)/m.test(text)) {
-      diag.press(text ? "clipboard had text, but not an item" : "nothing was copied (no item under the cursor, or PoE didn't get Ctrl+Alt+C)");
+      diag.press(text ? "clipboard had text, but not an item" : "nothing was copied (no item under the cursor, or PoE didn't get Ctrl+C)");
       showOverlay({ kind: "message", title: "No item copied", message: "Hover an item in game, then press the hotkey.", hotkey });
       return;
     }

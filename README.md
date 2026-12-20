@@ -149,7 +149,7 @@ https://github.com/user-attachments/assets/09f25ccb-0f03-4115-b01e-deedbc8ff4c2
 </p>
 
 <p align="center">
-<img src="docs/readme/safe-1.svg" width="796" alt="It only does what you'd do yourself. One key press sends one item copy (Ctrl+Alt+C) to the game and reads the text. That's it. Nothing reads the game's memory or files. The only thing it gets from the game is the item text it copies when you press the key.">
+<img src="docs/readme/safe-1.svg" width="796" alt="It only does what you'd do yourself. One key press sends one item copy (Ctrl+C) to the game and reads the text. That's it. Nothing reads the game's memory or files. The only thing it gets from the game is the item text it copies when you press the key.">
 </p>
 
 <p align="center">
