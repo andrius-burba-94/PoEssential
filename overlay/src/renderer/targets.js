@@ -630,27 +630,7 @@ function renderEditor() {
     });
     what.append(el("label", "tg-field grow", el("span", "tg-k", "Unique name"), u));
   } else {
-    const dl = el("datalist");
-    dl.id = "bases-list";
-    for (const b of catalog?.bases ?? []) {
-      const o = el("option");
-      o.value = b.name;
-      // The base's own defences tell bases apart for players who don't know the names.
-      o.label = b.def ? `Lv ${b.level} · ${defenceShort(b.def)}` : `Lv ${b.level}`;
-      dl.append(o);
-    }
-    const base = el("input");
-    base.type = "text";
-    base.setAttribute("list", "bases-list");
-    base.placeholder = "Any base";
-    base.value = draft.baseTypes?.[0] ?? "";
-    base.addEventListener("input", () => {
-      const v = base.value.trim();
-      if (v) draft.baseTypes = [v];
-      else delete draft.baseTypes;
-      scheduleSave();
-    });
-    what.append(el("label", "tg-field grow", el("span", "tg-k", "Base type"), base), dl);
+    what.append(basesField());
   }
   const ilvl = numberInput(draft.minItemLevel, "Minimum item level", (v) => {
     if (v === undefined) delete draft.minItemLevel;
@@ -744,6 +724,200 @@ function renderEditor() {
   }
 
   body.append(addStatField(body));
+  body.append(tradeSection(info));
+}
+
+// ---- Base types: any number of bases (up to 10), as removable chips; none means any base
+const MAX_BASES = 10;
+function basesField() {
+  const dl = el("datalist");
+  dl.id = "bases-list";
+  const names = new Map();
+  for (const b of catalog?.bases ?? []) {
+    const o = el("option");
+    o.value = b.name;
+    // The base's own defences tell bases apart for players who don't know the names.
+    o.label = b.def ? `Lv ${b.level} · ${defenceShort(b.def)}` : `Lv ${b.level}`;
+    dl.append(o);
+    names.set(b.name.toLowerCase(), b.name);
+  }
+  const bases = draft.baseTypes ?? [];
+  const box = el("div", "tg-bases");
+  const k = el("span", "tg-k", "Base types");
+  k.id = "tg-bases-k";
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-labelledby", "tg-bases-k");
+  bases.forEach((name, i) => {
+    const rm = button("", "tg-base-rm", () => {
+      draft.baseTypes.splice(i, 1);
+      if (!draft.baseTypes.length) delete draft.baseTypes;
+      scheduleSave();
+      rerender();
+      document.querySelector("#slot-editor .tg-bases input")?.focus();
+    }, { "aria-label": `Remove ${name}`, title: "Remove" });
+    rm.append(svg("cross", "icon sm"));
+    box.append(el("span", "tg-base", el("span", "tg-base-name", name), rm));
+  });
+  const input = el("input");
+  input.type = "text";
+  input.setAttribute("list", "bases-list");
+  input.setAttribute("aria-label", bases.length ? "Add another base" : "Base type");
+  input.dataset.focusKey = "base-input";
+  input.placeholder = bases.length ? (bases.length < MAX_BASES ? "Add a base" : "") : "Any base";
+  input.disabled = bases.length >= MAX_BASES;
+  const add = (v) => {
+    const name = v.trim();
+    if (!name) return false;
+    const list = draft.baseTypes ?? [];
+    if (!list.some((b) => b.toLowerCase() === name.toLowerCase()) && list.length < MAX_BASES) {
+      draft.baseTypes = [...list, name];
+      scheduleSave();
+    }
+    rerender();
+    return true;
+  };
+  // Picking from the list (or typing a full base name) adds it; Enter adds whatever is typed.
+  input.addEventListener("input", () => {
+    const hit = names.get(input.value.trim().toLowerCase());
+    if (hit) add(hit);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      add(names.get(input.value.trim().toLowerCase()) ?? input.value);
+    } else if (e.key === "Backspace" && !input.value && draft.baseTypes?.length) {
+      draft.baseTypes.pop();
+      if (!draft.baseTypes.length) delete draft.baseTypes;
+      scheduleSave();
+      rerender();
+    }
+  });
+  box.append(input);
+  box.addEventListener("click", (e) => e.target === box && input.focus());
+  return el("div", "tg-field grow", k, box, dl);
+}
+
+// ---- Search the trade site: tick the stats and bases to look for, then open the search
+/** Ticks per slot and list ("custom:Ring 1"), for this session. Unset stats follow Must / Nice. */
+const tradePicks = new Map();
+function picksFor(slot) {
+  const key = `${state.mode}:${slot}`;
+  if (!tradePicks.has(key)) tradePicks.set(key, { stats: new Map(), bases: new Map() });
+  return tradePicks.get(key);
+}
+
+function tradeSection(info) {
+  const box = el("section", "tg-trade");
+  box.setAttribute("aria-labelledby", "tg-trade-h");
+  const h = el("h3", "tg-trade-h", svg("search", "icon"), "Search the trade site");
+  h.id = "tg-trade-h";
+  box.append(h);
+  const picks = picksFor(info.slot);
+  const isUnique = draft.unique !== undefined;
+  const statOn = (s) => picks.stats.get(s.key) ?? s.priority !== "nice";
+  const baseOn = (b) => picks.bases.get(b) ?? true;
+
+  const toggle = (text, on, label, onFlip, focusKey) => {
+    const b = button("", `tg-pick${on ? " on" : ""}`, () => {
+      onFlip(!on);
+      rerender();
+    }, { "aria-pressed": String(on), title: label });
+    b.dataset.focusKey = focusKey;
+    b.append(el("span", "tg-pick-box", on ? svg("check", "icon sm") : null), ...text);
+    return b;
+  };
+
+  const usable = draft.stats.filter((s) => !s.key.startsWith("text:"));
+  if (usable.length) {
+    const row = el("div", "tg-picks");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", "Stats to search for");
+    for (const s of usable) {
+      const c = catalogStat(s.key);
+      const name = s.name ?? c?.name ?? s.label;
+      const unit = s.unit ?? c?.unit ?? "";
+      const range = s.min !== undefined && s.max !== undefined ? `${fmt(s.min)}–${fmt(s.max)}${unit}` : s.min !== undefined ? `${fmt(s.min)}${unit}+` : s.max !== undefined ? `up to ${fmt(s.max)}${unit}` : "";
+      const on = statOn(s);
+      row.append(toggle([el("span", "", name), range ? el("span", "tg-pick-val", range) : null], on, `${on ? "Searching for" : "Not searching for"} ${name}${range ? ` (${range})` : ""}`, (v) => picks.stats.set(s.key, v), `pick-stat-${s.key}`));
+    }
+    box.append(el("div", "tg-trade-row", el("span", "tg-k", "Stats"), row));
+  }
+  const bases = isUnique ? [] : (draft.baseTypes ?? []);
+  if (bases.length) {
+    const row = el("div", "tg-picks");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", "Bases to search for");
+    for (const b of bases) {
+      const on = baseOn(b);
+      row.append(toggle([el("span", "", b)], on, `${on ? "Searching" : "Not searching"} ${b}`, (v) => picks.bases.set(b, v), `pick-base-${b}`));
+    }
+    box.append(el("div", "tg-trade-row", el("span", "tg-k", "Bases"), row));
+  }
+
+  const keys = usable.filter(statOn).map((s) => s.key);
+  const tickedBases = bases.filter(baseOn);
+  const searches = isUnique ? 1 : Math.min(5, tickedBases.length || 1);
+  const ready = isUnique ? !!draft.unique?.trim() : keys.length > 0 || tickedBases.length > 0;
+  const go = el("button", "btn primary tg-trade-go", svg("search", "icon"), searches > 1 ? `Open ${searches} searches` : "Open the search");
+  go.type = "button";
+  go.dataset.focusKey = "trade-go";
+  go.disabled = !ready;
+  go.title = ready ? "Opens the official trade site in your browser" : "Tick a stat or a base first";
+  const leagueBtn = button("League", "btn ghost tg-trade-league", () => {
+    box.querySelector(".tg-league")?.remove();
+    box.append(leagueForm());
+  }, { title: "Change the league the search uses" });
+  void api.gap.league().then((l) => {
+    if (l) leagueBtn.textContent = `League: ${l}`;
+  });
+  const note = el("p", "tg-trade-note", isUnique
+    ? usable.length ? "Searches for this unique by name, with the rolls you ticked." : "Searches for this unique by name."
+    : tickedBases.length > 5
+      ? "The trade site searches one base at a time, so each base opens in its own tab: the first 5 ticked. Untick some to choose."
+      : searches > 1
+      ? "The trade site searches one base at a time, so each base opens in its own tab."
+      : tickedBases.length ? "Every ticked stat must be on the item." : "No base ticked: any base for this slot. Every ticked stat must be on the item.");
+  box.append(el("div", "tg-trade-actions", go, leagueBtn), note);
+
+  const run = async (league) => {
+    if (saveTimer) await flushSave();
+    const res = await api.tradeTargets(info.slot, keys, tickedBases, league);
+    box.querySelector(".tg-league")?.remove();
+    box.querySelector(".tg-trade-msg")?.remove();
+    if (res.ok) {
+      if (res.league) leagueBtn.textContent = `League: ${res.league}`;
+      return;
+    }
+    if (res.needLeague || league !== undefined) box.append(leagueForm(res.error));
+    else box.append(el("p", "tg-trade-msg bad", svg("warn", "icon"), res.error ?? "Couldn't open the trade site."));
+  };
+  go.addEventListener("click", () => void run());
+
+  function leagueForm(error) {
+    const input = el("input");
+    input.type = "text";
+    input.maxLength = 60;
+    input.placeholder = "e.g. Standard";
+    input.setAttribute("aria-label", "League");
+    const ok = el("button", "btn primary", "Search");
+    ok.type = "submit";
+    const form = el("form", "tg-league",
+      el("label", "", "Which league do you trade in?"),
+      el("div", "tg-league-row", input, ok),
+      el("p", "tg-trade-note", "Its name as the trade site shows it. Asked once; change it with the League button any time."),
+      error ? el("p", "tg-trade-msg bad", error) : null,
+    );
+    void api.gap.league().then((l) => {
+      if (l && !input.value) input.value = l;
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      void run(input.value);
+    });
+    queueMicrotask(() => input.focus());
+    return form;
+  }
+  return box;
 }
 
 // ---- Add a stat: one search field; its results open as a popover while typing

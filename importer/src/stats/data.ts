@@ -73,6 +73,8 @@ export interface GameData {
 
 let cached: GameData | undefined;
 let dataDir: string | undefined;
+/** trade-types.json (scripts/build-trade-types.ts): stat key -> letters; null when the file is missing. */
+let tradeTypes: Record<string, string> | null | undefined;
 
 /**
  * Where the current game's data is, when it isn't next to this package (e.g. in an installed
@@ -81,6 +83,7 @@ let dataDir: string | undefined;
 export function setGameDataDir(dir: string | undefined): void {
   dataDir = dir;
   cached = undefined;
+  tradeTypes = undefined;
 }
 
 /** The data folder set with setGameDataDir (installed app), or undefined for this package's own. */
@@ -90,12 +93,32 @@ export function gameDataDirOverride(): string | undefined {
 
 onGameChange(() => {
   cached = undefined;
+  tradeTypes = undefined;
 });
 
 const read = <T>(file: string): T =>
   JSON.parse(
     readFileSync(dataDir ? join(dataDir, file) : new URL(`../../data/${dataFolderName(currentGame())}/${file}`, import.meta.url), "utf8"),
   ) as T;
+
+const TRADE_TYPE_NAMES: Record<string, string> = { e: "explicit", i: "implicit", f: "fractured", c: "crafted", n: "enchant" };
+
+/**
+ * The kinds of item line the trade site lists a stat under ("explicit", "implicit", "fractured",
+ * "crafted", "enchant"), for searches that should find it on any line. Explicit when not known.
+ */
+export function tradeStatTypes(key: string): string[] {
+  if (tradeTypes === undefined) {
+    try {
+      tradeTypes = read<{ t: Record<string, string> }>("trade-types.json").t;
+    } catch {
+      tradeTypes = null;
+    }
+  }
+  const letters = tradeTypes && Object.hasOwn(tradeTypes, key) && typeof tradeTypes[key] === "string" ? tradeTypes[key] : "e";
+  const types = [...letters].map((c) => TRADE_TYPE_NAMES[c]).filter((t): t is string => !!t);
+  return types.length ? types : ["explicit"];
+}
 
 /** Loads the bundled game data once (about 4 MB of JSON). */
 export function gameData(): GameData {

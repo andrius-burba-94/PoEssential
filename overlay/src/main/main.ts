@@ -14,7 +14,8 @@ import { isUpdateChoice } from "./updatePrefs.js";
 import { centredOn, readWindowPrefs, restoreBounds, writeWindowPrefs, type Rect } from "./windowPlace.js";
 import { isTreeSource, PassiveTreeService, treeArtPaths } from "./passiveTree.js";
 import { GapStore, GuideGapService } from "./gap/service.js";
-import { tradeUrl } from "./gap/actions.js";
+import { tradeUrl, type TradeQuery } from "./gap/actions.js";
+import { targetTradeQueries } from "./targetTrade.js";
 import { isPatchSource, PatchService } from "./patch/service.js";
 import { noticeFile, PatchNotice } from "./patch/notice.js";
 import { runEngineCheck } from "./engineCheck.js";
@@ -101,6 +102,29 @@ function schedulePatchNotice(delayMs = 5000): void {
 }
 /** Self-test: the last trade link Trade search made (it isn't opened). */
 let lastTradeUrl: string | undefined;
+
+/**
+ * Opens trade site searches in the player's browser, in the league they trade in (asked once,
+ * then remembered per game; `league` is a new answer). The app only opens the site; it never
+ * calls the trade API. `queries` runs only once a league is known.
+ */
+function openTradeSearches(league: unknown, queries: () => TradeQuery[] | undefined, nothing: string, tag: string): { ok: boolean; needLeague?: boolean; error?: string; league?: string; opened?: number } {
+  if (league !== undefined && league !== null) {
+    const valid = validLeague(league);
+    if (!valid) return { ok: false, error: "That doesn't look like a league name." };
+    store.update({ tradeLeague: valid });
+  }
+  const saved = store.get().tradeLeague;
+  if (!saved) return { ok: false, needLeague: true };
+  const qs = queries();
+  if (!qs?.length) return { ok: false, error: nothing };
+  const urls = qs.map((q) => tradeUrl(game().id, saved, q));
+  diag.log(tag, { league: saved, searches: urls.length, length: Math.max(...urls.map((u) => u.length)) });
+  // Self-tests record the link instead of opening the player's browser.
+  if (SELF_TEST) lastTradeUrl = urls[urls.length - 1];
+  else for (const url of urls) void shell.openExternal(url);
+  return { ok: true, league: saved, opened: urls.length };
+}
 /** A found update is waiting to be asked about (held back while the game is in front). */
 let updateAskPending = false;
 /** The open update window got an answer (closing it otherwise means "ask me later"). */
@@ -995,6 +1019,16 @@ function registerIpc(): void {
     guide.setMode(mode === "custom" ? "custom" : "guide");
     return targetsChanged();
   });
+  // Search the trade site: the slot's saved target, with the stats and bases the player ticked.
+  handleSettings("targets:trade", (slot: unknown, keys: unknown, bases: unknown, league: unknown) => {
+    const list = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length <= 200).slice(0, max) : []);
+    return openTradeSearches(
+      league,
+      () => targetTradeQueries(guide.slotTarget(slotName(slot)), { keys: list(keys, 40), bases: list(bases, 10) }, game().id === "poe1"),
+      "Tick a stat or a base to search for.",
+      "targets-trade",
+    );
+  });
   handleSettings("targets:copy-guide", () => {
     guide.copyGuideToCustom();
     return targetsChanged();
@@ -1368,6 +1402,16 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
     out.tradeUrl = lastTradeUrl ?? null;
     out.leagueSaved = store.get().tradeLeague ?? null;
     shotsOut.push(leagueShot);
+    // Item targets' own trade search, on the slot Edit slot rule opened (the league is known now).
+    if (settings) {
+      lastTradeUrl = undefined;
+      await settings.webContents.executeJavaScript('(() => { const b = document.querySelector(".tg-trade-go"); b?.scrollIntoView({ block: "end" }); b?.click(); return !!b; })()', true);
+      await new Promise((res) => setTimeout(res, 800));
+      out.targetsTradeUrl = lastTradeUrl ?? null;
+      const tradeShot = join(shots, "targets-trade.png");
+      writeFileSync(tradeShot, (await settings.webContents.capturePage()).toPNG());
+      shotsOut.push(tradeShot);
+    }
     // Hunt this: hunt the line, then check the guide's own item for that slot in the in-game panel.
     const hunted = gapService!.hunt(editable.id, true);
     out.hunted = hunted.report?.hunted ?? [];
@@ -1727,21 +1771,11 @@ function registerGapIpc(): void {
   // (asked once, then remembered per game). The app only opens the site; it never calls the trade API.
   handle("gap:league", gapPage, () => store.get().tradeLeague ?? null);
   handle("gap:trade", gapPage, (lineId, league) => {
-    if (league !== undefined && league !== null) {
-      const valid = validLeague(league);
-      if (!valid) return { ok: false, error: "That doesn't look like a league name." };
-      store.update({ tradeLeague: valid });
-    }
-    const saved = store.get().tradeLeague;
-    if (!saved) return { ok: false, needLeague: true };
-    const q = typeof lineId === "string" ? gapService!.tradeQueryFor(lineId) : undefined;
-    if (!q) return { ok: false, error: "Nothing to search for on this line." };
-    const url = tradeUrl(game().id, saved, q);
-    diag.log("gap-trade", { league: saved, length: url.length });
-    // Self-tests record the link instead of opening the player's browser.
-    if (SELF_TEST) lastTradeUrl = url;
-    else void shell.openExternal(url);
-    return { ok: true, league: saved };
+    const r = openTradeSearches(league, () => {
+      const q = typeof lineId === "string" ? gapService!.tradeQueryFor(lineId) : undefined;
+      return q ? [q] : undefined;
+    }, "Nothing to search for on this line.", "gap-trade");
+    return { ok: r.ok, ...(r.needLeague ? { needLeague: true } : {}), ...(r.error ? { error: r.error } : {}), ...(r.league ? { league: r.league } : {}) };
   });
   handle("gap:hunt", gapPage, (id, on) => (typeof id === "string" && id.length < 300 ? gapService!.hunt(id, on !== false) : gapService!.current()));
   handle("gap:skip", gapPage, (id, skipped) => (typeof id === "string" && id.length < 300 ? gapService!.skip(id, skipped !== false) : gapService!.current()));

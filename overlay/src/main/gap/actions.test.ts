@@ -33,7 +33,11 @@ test("trade: unique by name, rares by base and must-have stats, the league in th
   assert.deepEqual(rare, {
     query: {
       status: { option: "securable" }, type: "Two-Stone Ring",
-      stats: [{ type: "and", filters: [{ id: "explicit.stat_3299347043", value: { min: 60 } }, { id: "pseudo.pseudo_total_elemental_resistance", value: { min: 80 } }] }],
+      stats: [
+        { type: "and", filters: [{ id: "pseudo.pseudo_total_elemental_resistance", value: { min: 80 } }] },
+        // Life on any kind of line: a random affix, an implicit, a fractured mod or a bench craft.
+        { type: "count", value: { min: 1 }, filters: ["explicit", "implicit", "fractured", "crafted"].map((k) => ({ id: `${k}.stat_3299347043`, value: { min: 60 } })) },
+      ],
     },
   });
   assert.equal(tradeQuery(undefined), undefined);
@@ -47,7 +51,7 @@ test("trade: unique by name, rares by base and must-have stats, the league in th
 test("trade: with the character's item, only the stats it lacks or rolls lower", () => {
   const t = { ...target([life, int]), baseTypes: ["Two-Stone Ring"] };
   const q = tradeQuery(t, undefined, ring());
-  assert.deepEqual((q!.query.stats as { filters: { id: string }[] }[])[0]!.filters.map((f) => f.id), ["explicit.stat_328541901"]);
+  assert.deepEqual((q!.query.stats as { filters: { id: string }[] }[])[0]!.filters.map((f) => f.id), ["explicit", "implicit", "fractured", "crafted"].map((k) => `${k}.stat_328541901`));
 });
 
 test("hunt: the stats the character's item lacks, and how an item found in game stands against them", () => {

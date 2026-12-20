@@ -52,7 +52,7 @@ export {
   type TargetSet,
 } from "./check/targets.js";
 export { craftableAs, identifyAffix, summarizeAffixes, type AffixInfo, type AffixSummary } from "./stats/affixes.js";
-export { gameData, setGameDataDir } from "./stats/data.js";
+export { gameData, setGameDataDir, tradeStatTypes } from "./stats/data.js";
 export { gemArtPath, itemArtPath, knownArtPaths } from "./art.js";
 export { filterBaseList, type FilterBaseList } from "./filterBases.js";
 export { tierAllowance, tierLadder } from "./stats/tiers.js";

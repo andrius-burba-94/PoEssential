@@ -229,6 +229,41 @@ img.tg-img { width: 100%; height: 100%; }
   .tg-ed-actions .btn.ghost { width: 30px; padding: 0; justify-content: center; }
   .tg-name { font-size: 11.5px; }
 }
+/* Base types: chips in a field that looks like the other inputs; typing adds another base. */
+.tg-bases { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 36px; padding: 3px 6px; background: #0b0907; border: 1px solid #3d3427; box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7); cursor: text; }
+.tg-bases:hover { border-color: var(--frame); }
+.tg-bases:focus-within { border-color: var(--select-line); }
+.tg-bases input[type="text"] { flex: 1 1 120px; width: auto; min-width: 100px; height: 28px; padding: 0 4px; border: 0; background: transparent; box-shadow: none; }
+.tg-bases input[type="text"]:focus-visible { box-shadow: none; }
+.tg-base { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 2px 0 8px; border: 1px solid var(--frame); background: rgb(201 171 108 / 0.08); font-size: 14px; color: var(--text); white-space: nowrap; }
+.tg-base-rm { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: transparent; color: var(--note); cursor: pointer; }
+.tg-base-rm:hover { color: var(--text); }
+.tg-base-rm .icon { width: 11px; height: 11px; }
+
+/* Search the trade site: ticks for the stats and bases, then the button. */
+.tg-trade { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid #3a2f20; background: rgb(0 0 0 / 0.22); }
+.tg-trade-h { margin: 0; display: flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 700; font-size: 15.5px; color: var(--chrome); letter-spacing: 0.03em; }
+.tg-trade-h .icon { width: 14px; height: 14px; }
+.tg-trade-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: start; gap: 8px; }
+.tg-trade-row > .tg-k { padding-top: 5px; }
+.tg-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.tg-pick { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 3px 10px 3px 7px; border: 1px solid #3d3427; background: #0b0907; color: var(--note); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.tg-pick:hover { border-color: var(--frame); color: var(--text); }
+.tg-pick.on { border-color: var(--frame-hi); background: rgb(201 171 108 / 0.08); color: var(--text); }
+.tg-pick-box { flex: none; display: inline-grid; place-items: center; width: 15px; height: 15px; border: 1px solid var(--frame); background: #050403; }
+.tg-pick.on .tg-pick-box { border-color: var(--select-line); color: var(--select-line); }
+.tg-pick-box .icon { width: 11px; height: 11px; }
+.tg-pick-val { color: var(--note); font-variant-numeric: tabular-nums; }
+.tg-trade-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tg-trade-go .icon { width: 14px; height: 14px; }
+.tg-trade-league { font-size: 14px; }
+.tg-trade-note { margin: 0; font-size: 13.5px; color: var(--note); }
+.tg-trade-msg { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.tg-league { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line-2); background: var(--panel-2); }
+.tg-league label { color: var(--text); }
+.tg-league-row { display: flex; gap: 8px; }
+.tg-league-row input[type="text"] { flex: 1; min-width: 0; }
+
 /* Small windows: the doll folds into the slot button in the editor head and opens as a popover. */
 @media (max-width: 860px) {
   .targets-view .targets { grid-template-columns: minmax(0, 1fr); }

@@ -382,6 +382,12 @@
       customTargets = Object.fromEntries(Object.entries(guideTargets).map(([k, t]) => [k, { ...structuredClone(t), source: "custom" }]));
       return editorState();
     },
+    // Search the trade site: logs what the app would search for (?noleague asks for the league first).
+    tradeTargets: async (slot, keys, bases, league) => {
+      if (q.has("noleague") && !league) return { ok: false, needLeague: true };
+      console.log("[preview] trade search", { slot, keys, bases, league });
+      return { ok: true, league: league || "Dawn of the Hunt", opened: Math.max(1, Math.min(5, bases.length)) };
+    },
   };
   window.poeSettings = new Proxy(
     {
