@@ -29,12 +29,24 @@ test("cleanLabel is fast on hostile titles and still strips link tags", () => {
 });
 
 test("PoB folder must be a local drive path", () => {
-  assert.equal(localFolder("C:\\Users\\me\\AppData\\Roaming\\Path of Building Community"), "C:\\Users\\me\\AppData\\Roaming\\Path of Building Community");
-  assert.equal(localFolder("\\\\evil-server\\share\\pob"), undefined);
-  assert.equal(localFolder("//evil-server/share/pob"), undefined);
-  assert.equal(localFolder("\\\\?\\UNC\\server\\share"), undefined);
-  assert.equal(localFolder("relative\\pob"), undefined);
-  assert.equal(localFolder(42), undefined);
+  assert.equal(localFolder("C:\\Users\\me\\AppData\\Roaming\\Path of Building Community", "win32"), "C:\\Users\\me\\AppData\\Roaming\\Path of Building Community");
+  assert.equal(localFolder("\\\\evil-server\\share\\pob", "win32"), undefined);
+  assert.equal(localFolder("//evil-server/share/pob", "win32"), undefined);
+  assert.equal(localFolder("\\\\?\\UNC\\server\\share", "win32"), undefined);
+  assert.equal(localFolder("relative\\pob", "win32"), undefined);
+  assert.equal(localFolder("/home/me/pob", "win32"), undefined);
+  assert.equal(localFolder(42, "win32"), undefined);
+});
+
+test("PoB folder on Linux must be an absolute path", () => {
+  const rusty = "/home/me/.var/app/community.pathofbuilding.PathOfBuilding/data/RustyPathOfBuilding2";
+  assert.equal(localFolder(rusty, "linux"), rusty);
+  assert.equal(localFolder("relative/pob", "linux"), undefined);
+  assert.equal(localFolder("//evil-server/share/pob", "linux"), undefined);
+  assert.equal(localFolder("\\\\evil-server\\share", "linux"), undefined);
+  assert.equal(localFolder("C:\\Path of Building", "linux"), undefined);
+  assert.equal(localFolder("/home/me/pob\u0000/etc", "linux"), undefined);
+  assert.equal(localFolder(42, "linux"), undefined);
 });
 
 test("selections from the settings window are checked", () => {

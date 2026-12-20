@@ -69,6 +69,22 @@ Needs [Node.js](https://nodejs.org) 20+.
 Then look for the gold diamond in the system tray. See [overlay/README.md](overlay/README.md) for
 details and [importer/README.md](importer/README.md) for the library and CLIs.
 
+## Run from source (Linux)
+
+Needs Node.js 20+, a C compiler and curl, Path of Exile under Steam/Proton, and the Path of
+Building Flatpak from Flathub (`community.pathofbuilding.PathOfBuilding`), which PoEssential uses
+for Path of Building's numbers. Works on X11 and on Wayland desktops through Xwayland.
+
+```bash
+cd importer && npm ci --ignore-scripts && npm run build
+cd ../overlay && npm ci --ignore-scripts && node node_modules/electron/install.js
+npm run build:lua-utf8
+npm start
+```
+
+`npm run package` builds an AppImage in `overlay/release/`. How the Linux version works, and
+what's been tested: [docs/linux-port.md](docs/linux-port.md).
+
 ## Pull requests and checks
 
 Every pull request to `main` runs these automatically. `main` only takes changes through a pull

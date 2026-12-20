@@ -15,7 +15,8 @@
     "package": "node scripts/package.mjs",
     "package:dir": "node scripts/package.mjs --dir",
     "sign-release": "tsc -p tsconfig.json && node scripts/sign-release.mjs",
-    "preview": "node scripts/serve-renderer.mjs"
+    "preview": "node scripts/serve-renderer.mjs",
+    "build:lua-utf8": "bash scripts/build-lua-utf8.sh"
   },
   "dependencies": {
     "electron-updater": "6.8.11",

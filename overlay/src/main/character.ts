@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { equippedItems, getLoadout, importBuild, itemContext, parseBuildXml, parseItemText, skillsInSlot, type Loadout, type PobBuild } from "@poe-build-checker/importer";
@@ -9,6 +9,7 @@ import { engineListUrl } from "./config.js";
 import { game } from "./game.js";
 import { paths } from "./paths.js";
 import { findPobInstall, PobEngine, type DpsFocus, type EngineStatus } from "./pob/engine.js";
+import { rustyPobBuildsDir } from "./pob/flatpak.js";
 import { EngineManager, type ManagedState } from "./pob/engineManager.js";
 import { compareVersions } from "./pob/engineList.js";
 import { betterImpact, impactFor, pickSlot, type Impact } from "./pob/impact.js";
@@ -100,6 +101,12 @@ export interface CharacterState {
 
 /** PoB's default folder for saved builds (PoE2's Path of Building has its own). */
 export function pobBuildsDir(): string {
+  // Linux: the Rusty Path of Building Flatpak's own folder (only Builds/: its userdata folder also
+  // holds the player's account sign-in).
+  if (process.platform !== "win32") {
+    const rusty = rustyPobBuildsDir(game().id);
+    if (existsSync(rusty)) return rusty;
+  }
   return join(homedir(), "Documents", game().pobUserFolder, "Builds");
 }
 
@@ -203,7 +210,8 @@ export class Character {
   // ---- Which Path of Building runs the numbers ----
 
   source(): EngineSource {
-    return this.store.get().pobEngine ?? "managed";
+    // Linux runs the installed Path of Building (the Flatpak) until PoEssential's own copy can run there.
+    return this.store.get().pobEngine ?? (process.platform === "win32" ? "managed" : "install");
   }
 
   /** Starts keeping the managed engine up to date (downloads it on first run). */

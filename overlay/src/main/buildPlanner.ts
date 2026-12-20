@@ -1,8 +1,8 @@
-import { app } from "electron";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { guideKey, MAX_BUILD_FILE_CHARS, parseBuildFile, type BuildFile } from "@poe-build-checker/importer";
 import { game } from "./game.js";
+import { paths } from "./paths.js";
 
 /**
  * PoE2's in-game Build Planner folder (Documents\My Games\Path of Exile 2\BuildPlanner): guide
@@ -30,7 +30,7 @@ export interface PlannerState {
 }
 
 export function plannerFolder(): string {
-  return join(app.getPath("documents"), "My Games", game().filterFolderName, "BuildPlanner");
+  return join(paths.myGames(), "BuildPlanner");
 }
 
 interface Read {

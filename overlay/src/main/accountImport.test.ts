@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { ACCOUNT_FILE, accountSkillNames, missingSkills, parseAccountJson, readAccountDownload } from "./accountImport.js";
+import { ACCOUNT_FILE, accountSkillNames, displayClass, missingSkills, parseAccountJson, readAccountDownload } from "./accountImport.js";
 import { validateSettings } from "./store.js";
 
 /** The shape of the account API's character answer, as Path of Building saves it. */
@@ -33,6 +33,21 @@ test("reads a character download, not other answers PoB saves there", () => {
   assert.equal(parseAccountJson(download({ passives: undefined })), undefined);
   assert.equal(parseAccountJson(download({ name: "" })), undefined);
   assert.equal(parseAccountJson("not json"), undefined);
+});
+
+test("an ascended PoE2 character shows its ascendancy's name, not the API's id", () => {
+  // The account API names ascendancies by internal id: Monk3 is Acolyte of Chayula.
+  assert.equal(parseAccountJson(download({ class: "Monk3" }))?.className, "Acolyte of Chayula");
+  assert.equal(displayClass("Ranger1"), "Deadeye");
+  assert.equal(displayClass("Witch3b"), "Abyssal Lich");
+  assert.equal(displayClass("Monk"), "Monk"); // not ascended yet
+  assert.equal(displayClass("Brand New Class"), "Brand New Class"); // unknown: as the API wrote it
+  assert.equal(
+    displayClass("Monk3", () => {
+      throw new Error("no PoE2 game data");
+    }),
+    "Monk3",
+  );
 });
 
 test("finds Path of Building's saved download in its folder", () => {

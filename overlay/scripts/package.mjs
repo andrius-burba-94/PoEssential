@@ -1,10 +1,12 @@
-// Builds the Windows installer: npm run package  (in overlay/)
+// Builds the app for the system it runs on: npm run package  (in overlay/)
+//   Windows: the NSIS installer.  Linux: an AppImage (x64).
 //
 //   1. compiles the importer and the overlay (TypeScript),
 //   2. bundles the main process and the PoB host process with esbuild (koffi and
 //      electron-updater stay real node_modules; koffi has a native part),
 //   3. writes build/app-config.json from environment variables,
-//   4. runs electron-builder: NSIS installer in release/ (emptied first).
+//   4. Linux: builds lua-utf8.so if it isn't there yet (scripts/build-lua-utf8.sh),
+//   5. runs electron-builder: the installer or AppImage in release/ (emptied first).
 //
 // Environment (all optional):
 //   POESSENTIAL_RELEASES_REPO    public "owner/repo" for installers: enables app updates and the
@@ -12,18 +14,19 @@
 //   POESSENTIAL_ENGINE_LIST_URL  overrides where that list is downloaded from
 //   (Uploading to the releases repo is the release workflow's job: electron-builder's own
 //   upload creates the GitHub release from two files at once and races itself.)
-//   --dir                        unpacked app only (release/win-unpacked), no installer
+//   --dir                        unpacked app only (release/win-unpacked, release/linux-unpacked), no installer
 import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
-import { build as electronBuild, Platform } from "electron-builder";
+import { Arch, build as electronBuild, Platform } from "electron-builder";
 
 const overlay = join(dirname(fileURLToPath(import.meta.url)), "..");
 const importer = join(overlay, "..", "importer");
 const run = (cmd, cwd) => execSync(cmd, { cwd, stdio: "inherit", shell: true });
 const dirOnly = process.argv.includes("--dir");
+const linux = process.platform === "linux";
 
 // Each build starts from an empty release/ (older installers would otherwise pile up there).
 rmSync(join(overlay, "release"), { recursive: true, force: true });
@@ -59,11 +62,13 @@ if (releasesRepo && !/^[\w.-]+\/[\w.-]+$/.test(releasesRepo)) throw new Error("P
 writeFileSync(join(overlay, "build/app-config.json"), JSON.stringify({ ...(releasesRepo ? { releasesRepo } : {}), ...(engineListUrl ? { engineListUrl } : {}) }, null, 2));
 if (!existsSync(join(overlay, "build/icon.png"))) run("node scripts/make-icon.mjs", overlay);
 if (!existsSync(join(overlay, "build/installerSidebar.bmp"))) run("node scripts/make-installer-art.mjs", overlay);
+// Linux: the installed Path of Building's LuaJIT needs lua-utf8.so (see src/main/pob/flatpak.ts).
+if (linux && !existsSync(join(overlay, "resources/lua-runtime/linux-x64/lua-utf8.so"))) run("bash scripts/build-lua-utf8.sh", overlay);
 
 console.log(`» electron-builder${releasesRepo ? ` (updates from ${releasesRepo})` : " (no update feed)"}`);
 const [owner, repo] = releasesRepo ? releasesRepo.split("/") : [];
 await electronBuild({
-  targets: Platform.WINDOWS.createTarget(dirOnly ? "dir" : "nsis", 1 /* x64 */),
+  targets: linux ? Platform.LINUX.createTarget(dirOnly ? "dir" : "AppImage", Arch.x64) : Platform.WINDOWS.createTarget(dirOnly ? "dir" : "nsis", Arch.x64),
   // Build only. With a releases repo set, latest.yml (read by installed apps) is still written
   // to release/; .github/workflows/release.yml uploads it with the installer in one step.
   publish: "never",
@@ -78,7 +83,9 @@ await electronBuild({
     // name is what electron-builder uses for internal file names (not the workspace package name).
     extraMetadata: { main: "bundle/main.js", name: "poessential", productName: "PoEssential" },
     extraResources: [
-      { from: "pob", to: "pob", filter: ["bridge.lua", "_SimpleGraphic.def.lua"] },
+      { from: "pob", to: "pob", filter: ["bridge.lua", "host.lua", "_SimpleGraphic.def.lua"] },
+      // Linux: lua-utf8.so for the installed Path of Building's LuaJIT (npm run build:lua-utf8).
+      ...(linux ? [{ from: "resources/lua-runtime", to: "lua-runtime" }] : []),
       { from: "pob/engines.json", to: "engines.json" },
       { from: "pob/engines-poe2.json", to: "engines-poe2.json" },
       { from: "resources/filters", to: "filters" },
@@ -93,6 +100,16 @@ await electronBuild({
     win: {
       icon: "build/icon.png",
       requestedExecutionLevel: "asInvoker",
+    },
+    // Linux: one AppImage (no install; Settings can add it to the sign-in apps). Updates are
+    // announced but not installed by the app (see NOTICE_ONLY in src/main/appShell.ts).
+    linux: {
+      icon: "build/icon.png",
+      category: "Game",
+      synopsis: "Your Path of Exile build guide, in game",
+      // X11 (Xwayland), like the game under Proton (see main.ts); saves a restart at launch.
+      executableArgs: ["--ozone-platform=x11"],
+      artifactName: "PoEssential-${version}-${arch}.${ext}",
     },
     // A wizard: welcome, install for me or for everyone, folder, options (start with Windows,
     // desktop shortcut; see build/installer.nsh), finish with "Run PoEssential". The uninstaller

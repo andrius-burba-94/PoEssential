@@ -1,4 +1,3 @@
-import { app } from "electron";
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { filterBaseList, gameData } from "@poe-build-checker/importer";
@@ -38,6 +37,7 @@ import {
 } from "./lootFilter.js";
 import { styleSamples, type SampleLook, type StyleTable } from "./filterStyles.js";
 import { game } from "./game.js";
+import { myGamesHint } from "./gameFolders.js";
 import { paths } from "./paths.js";
 import { localFolder, type SettingsStore } from "./store.js";
 
@@ -107,9 +107,9 @@ export interface LootFilterState {
 /** The drops shown to give an idea of a base filter's look (filterStyles.ts styleSamples). */
 const SAMPLE_DROPS = ["Chaos Orb", "Exalted Orb"];
 
-/** The game's own folder: Documents\My Games\Path of Exile (or "Path of Exile 2"). Electron follows OneDrive-redirected Documents. */
+/** The game's own folder: Documents\My Games\Path of Exile (or "Path of Exile 2"); on Linux, inside its Proton prefix. */
 function defaultFolder(): string {
-  return join(app.getPath("documents"), "My Games", game().filterFolderName);
+  return paths.myGames();
 }
 
 /** PoE1 writes production_Config.ini there, PoE2 poe2_production_Config.ini. */
@@ -370,7 +370,7 @@ export class LootFilters {
     const fail = (text: string) => {
       this.message = { text, tone: "bad" };
     };
-    if (!existsSync(folder)) return fail(`That folder doesn't exist. Pick ${game().name}'s folder (Documents\\My Games\\${game().filterFolderName}).`);
+    if (!existsSync(folder)) return fail(`That folder doesn't exist. Pick ${game().name}'s folder (${myGamesHint(game())}).`);
     const { plan, label } = this.plan();
     if (!plan.exact.length && !plan.uniques.length) return fail("Nothing to highlight yet: import a guide or add a character, and pick what to use.");
 

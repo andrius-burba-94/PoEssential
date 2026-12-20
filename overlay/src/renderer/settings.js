@@ -169,7 +169,7 @@ $("char-code-toggle").addEventListener("click", () => {
 });
 
 // ---- The game (PoE1 or PoE2): picked at start, switched from here or the tray (restarts the app).
-let gameInfo = { id: "poe1", name: "Path of Exile", short: "PoE1", pob: "Path of Building Community", filterFolder: "Path of Exile", other: "Path of Exile 2" };
+let gameInfo = { id: "poe1", name: "Path of Exile", short: "PoE1", pob: "Path of Building Community", filterFolder: "Path of Exile", folderHint: "Documents › My Games › Path of Exile", other: "Path of Exile 2" };
 const SITES = {
   poe1: "pobb.in, pob.codes, poe.ninja, Maxroll, pastebin, rentry or poedb",
   poe2: "pobb.in, poe.ninja, poe2db, Mobalytics, Maxroll, pastebin or rentry",
@@ -502,7 +502,7 @@ $("hotkey-chip").addEventListener("click", () => openSettings("general"));
 function renderDiag(d, state) {
   if (!d) return;
   const rows = [
-    ["Windows helper", d.helperLoaded ? "loaded" : `not loaded: ${d.helperError || "unknown error"}`],
+    [navigator.platform.startsWith("Linux") ? "System helper (X11)" : "Windows helper", d.helperLoaded ? "loaded" : `not loaded: ${d.helperError || "unknown error"}`],
     ["Game", `${gameInfo.name} (${gameInfo.short})`],
     ["Active program", `${d.foregroundExe || "none"}${d.poeActive ? ` (${gameInfo.name})` : ""}`],
     [`Hotkey ${state.hotkey}`, d.hotkeyError ? d.hotkeyError : d.hotkeyRegistered ? "on (the game is active)" : `off until ${gameInfo.name} is the active window`],
@@ -718,6 +718,7 @@ function renderEngine(c) {
 /** Start with Windows and app updates. */
 function renderShell(sh) {
   if (!sh) return;
+  if (navigator.platform.startsWith("Linux")) $("startup-title").textContent = "Start when you sign in";
   $("startup").checked = sh.startup.enabled;
   $("startup").disabled = !sh.startup.available;
   $("startup-hint").hidden = sh.startup.available;

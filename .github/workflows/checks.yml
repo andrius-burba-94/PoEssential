@@ -60,3 +60,46 @@ jobs:
       - name: Packaged build (no installer)
         working-directory: overlay
         run: npm run package:dir
+
+  # The same on Linux (see docs/linux-port.md): tests, type checks and an unpacked build with
+  # lua-utf8.so. The PoB engine check needs the Path of Building Flatpak, so it isn't run here.
+  test-linux:
+    name: Tests and build (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Install (no install scripts)
+        run: |
+          set -euo pipefail
+          (cd importer && npm ci --ignore-scripts --no-audit --no-fund)
+          cd overlay && npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Importer tests
+        working-directory: importer
+        run: npm run build && npx vitest run
+
+      - name: Overlay type check and tests
+        working-directory: overlay
+        run: npm test
+
+      - name: Window scripts parse
+        working-directory: overlay
+        run: |
+          set -euo pipefail
+          n=0
+          for f in src/renderer/*.js preview/*.js scripts/*.mjs; do node --check "$f"; n=$((n + 1)); done
+          echo "$n scripts parse"
+
+      - name: Packaged build (no AppImage)
+        working-directory: overlay
+        run: npm run package:dir

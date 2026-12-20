@@ -4,11 +4,12 @@
 //   npm run sign-release -- v1.2.3 --no-publish   (sign and upload only)
 // The Ed25519 private key (PEM) is read from $UPDATE_SIGNING_KEY_FILE (default:
 // ../keys/update-signing-key.pem); it never goes to GitHub. Installed apps refuse any update whose
-// latest.yml doesn't carry a valid signature for that version and installer (see
+// latest.yml (Windows) or latest-linux.yml (Linux AppImage) doesn't carry a valid signature for
+// that version and file (see
 // src/main/updateSignature.ts, which also holds the public key this script checks against).
 import { execFileSync } from "node:child_process";
 import { createPrivateKey } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -48,34 +49,45 @@ if (!release.isDraft) fail(`${tag} is already published. A published release is 
 
 const dir = mkdtempSync(join(tmpdir(), "poessential-sign-"));
 try {
-  const setup = `PoEssential-Setup-${version}.exe`;
-  gh("release", "download", tag, "--repo", repo, "--dir", dir, "--pattern", "latest.yml", "--pattern", setup, "--pattern", "PoEssential-Setup.exe");
-
-  // electron-builder's latest.yml: top-level version, path and sha512 name the installer.
-  const ymlPath = join(dir, "latest.yml");
-  const lines = readFileSync(ymlPath, "utf8")
-    .split(/\r?\n/)
-    .filter((l) => !l.startsWith(`${sig.SIGNATURE_FIELD}:`));
-  const field = (name) => lines.find((l) => l.startsWith(`${name}: `))?.slice(name.length + 2).trim();
-  if (field("version") !== version) fail(`latest.yml says version ${field("version")}, not ${version}.`);
-  if (field("path") !== setup) fail(`latest.yml names ${field("path")}, not ${setup}.`);
-  const sha512 = await sig.fileSha512(join(dir, setup));
-  if (field("sha512") !== sha512) fail(`${setup} doesn't match the SHA-512 in latest.yml.`);
-  if ((await sig.fileSha512(join(dir, "PoEssential-Setup.exe"))) !== sha512) fail("PoEssential-Setup.exe isn't the same file as the versioned installer.");
-
-  const signature = sig.signUpdate(version, sha512, key);
-  while (lines.length && lines[lines.length - 1] === "") lines.pop();
-  lines.push(`${sig.SIGNATURE_FIELD}: '${signature}'`, "");
-  writeFileSync(ymlPath, lines.join("\n"));
-
-  // Read back as the app reads it, and checked with the app's own public keys.
   const yaml = createRequire(import.meta.url)("js-yaml");
-  const info = yaml.load(readFileSync(ymlPath, "utf8"));
-  const problem = await sig.checkUpdateFile(join(dir, setup), info);
-  if (problem) fail(`self-check failed: ${problem}. Is this the key whose public half is in src/main/updateSignature.ts?`);
 
-  gh("release", "upload", tag, ymlPath, "--repo", repo, "--clobber");
-  console.log(`Signed ${setup} (commit ${release.targetCommitish}).`);
+  /**
+   * Signs one update feed: electron-builder's yml names the file in `path` and its SHA-512 at the
+   * top level; the signature covers the version and that SHA-512. `copy` is the same file under a
+   * name without the version (for download links), checked to be identical.
+   */
+  const signFeed = async ({ yml, file, copy }) => {
+    gh("release", "download", tag, "--repo", repo, "--dir", dir, "--pattern", yml, "--pattern", file, "--pattern", copy, "--clobber");
+    const ymlPath = join(dir, yml);
+    if (!existsSync(ymlPath) || !existsSync(join(dir, file))) fail(`the draft has no ${yml} or ${file}.`);
+    const lines = readFileSync(ymlPath, "utf8")
+      .split(/\r?\n/)
+      .filter((l) => !l.startsWith(`${sig.SIGNATURE_FIELD}:`));
+    const field = (name) => lines.find((l) => l.startsWith(`${name}: `))?.slice(name.length + 2).trim();
+    if (field("version") !== version) fail(`${yml} says version ${field("version")}, not ${version}.`);
+    if (field("path") !== file) fail(`${yml} names ${field("path")}, not ${file}.`);
+    const sha512 = await sig.fileSha512(join(dir, file));
+    if (field("sha512") !== sha512) fail(`${file} doesn't match the SHA-512 in ${yml}.`);
+    if ((await sig.fileSha512(join(dir, copy))) !== sha512) fail(`${copy} isn't the same file as ${file}.`);
+
+    const signature = sig.signUpdate(version, sha512, key);
+    while (lines.length && lines[lines.length - 1] === "") lines.pop();
+    lines.push(`${sig.SIGNATURE_FIELD}: '${signature}'`, "");
+    writeFileSync(ymlPath, lines.join("\n"));
+
+    // Read back as the app reads it, and checked with the app's own public keys.
+    const problem = await sig.checkUpdateFile(join(dir, file), yaml.load(readFileSync(ymlPath, "utf8")));
+    if (problem) fail(`self-check of ${yml} failed: ${problem}. Is this the key whose public half is in src/main/updateSignature.ts?`);
+    return ymlPath;
+  };
+
+  // Windows: the installer. Linux: the AppImage (installed copies check it the same way before installing).
+  const windows = await signFeed({ yml: "latest.yml", file: `PoEssential-Setup-${version}.exe`, copy: "PoEssential-Setup.exe" });
+  const linux = await signFeed({ yml: "latest-linux.yml", file: `PoEssential-${version}-x86_64.AppImage`, copy: "PoEssential-x86_64.AppImage" });
+
+  // Both signed files in one upload: the release never has one signed and the other not.
+  gh("release", "upload", tag, windows, linux, "--repo", repo, "--clobber");
+  console.log(`Signed PoEssential-Setup-${version}.exe and PoEssential-${version}-x86_64.AppImage (commit ${release.targetCommitish}).`);
   if (publish) {
     gh("release", "edit", tag, "--repo", repo, "--draft=false", "--latest");
     console.log(`Published ${tag}: https://github.com/${repo}/releases/tag/${tag}`);

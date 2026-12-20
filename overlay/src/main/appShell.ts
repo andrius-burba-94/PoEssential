@@ -2,6 +2,8 @@ import { app } from "electron";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
+import { autostartDir, autostartEnabled, setAutostart } from "./autostart.js";
 import { appConfig } from "./config.js";
 import type { SettingsStore } from "./store.js";
 import { applyChoice, decideUpdate, readUpdatePrefs, writeUpdatePrefs, type UpdateChoice } from "./updatePrefs.js";
@@ -63,13 +65,31 @@ export function migrateSourceSettings(): boolean {
   }
 }
 
+/**
+ * Linux: what the autostart entry runs. Inside an AppImage, process.execPath is a temporary
+ * mount that changes every run, so the AppImage's own path ($APPIMAGE) is used. X11 is asked
+ * for straight away (main.ts would otherwise restart once to get it).
+ */
+const linuxStart = () => ({ exec: process.env.APPIMAGE || process.execPath, args: [HIDDEN_ARG, "--ozone-platform=x11"] });
+const linuxAutostartDir = () => autostartDir(process.env, homedir());
+
 export function startupEnabled(): boolean {
   if (!app.isPackaged) return false;
+  if (process.platform === "linux") return autostartEnabled(linuxAutostartDir());
   return app.getLoginItemSettings({ args: [HIDDEN_ARG] }).openAtLogin;
 }
 
 export function setStartup(enabled: boolean): void {
   if (!app.isPackaged) return;
+  if (process.platform === "linux") {
+    const { exec, args } = linuxStart();
+    try {
+      setAutostart(linuxAutostartDir(), enabled, exec, args);
+    } catch (err) {
+      console.error("[startup] couldn't change the autostart entry:", err);
+    }
+    return;
+  }
   app.setLoginItemSettings({ openAtLogin: enabled, name: LOGIN_ITEM_NAME, args: [HIDDEN_ARG] });
 }
 
@@ -81,6 +101,12 @@ export function setStartup(enabled: boolean): void {
  */
 export function applyInstallerChoices(store: SettingsStore): void {
   if (!app.isPackaged) return;
+  // Linux has no installer: keep an existing autostart entry pointing at where the app is now
+  // (an AppImage can be moved or replaced by a newer one).
+  if (process.platform === "linux") {
+    if (startupEnabled()) setStartup(true);
+    return;
+  }
   const file = join(dirname(process.execPath), "installer-choices.json");
   try {
     const written = statSync(file).mtimeMs;
@@ -113,6 +139,8 @@ type Updater = {
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
   /** electron-updater's check of a downloaded installer, before it counts as downloaded: an error message, or null. */
   verifySignature?: (file: string) => Promise<string | null>;
+  /** electron-updater: installs a downloaded update when the app quits, if autoInstallOnAppQuit is on by then. */
+  addQuitHandler?: () => void;
 };
 /** The update info (latest.yml) of the version found last: what a download is checked against. */
 let foundInfo: unknown;
@@ -124,6 +152,14 @@ let lastChecked: number | undefined;
 const found = () => update.state === "available" || update.state === "downloading" || update.state === "ready";
 let log: (event: string, detail?: unknown) => void = () => undefined;
 const UNSIGNED_MESSAGE = "The update failed its safety check (it isn't signed by PoEssential), so it wasn't installed.";
+/**
+ * Linux (AppImage): electron-updater's AppImage updater has no verifySignature hook, so the
+ * owner's signature (updateSignature.ts) is checked once the download is done ("update-downloaded"),
+ * and only then may it install. Until the check passes, autoInstallOnAppQuit stays off and no
+ * quit handler is added; the AppImage is replaced only by quitAndInstall or that handler. A
+ * download that fails the check is never installed.
+ */
+const CHECK_AFTER_DOWNLOAD = process.platform === "linux";
 const prefsFile = () => join(app.getPath("userData"), "update.json");
 
 function setUpdate(s: UpdateState): void {
@@ -157,17 +193,19 @@ export function startUpdates(logTo: (event: string, detail?: unknown) => void, o
   }
   const u = updater;
   // Every downloaded installer must carry the owner's signature (updateSignature.ts). Without
-  // the hook to check it, updates stay off rather than install unchecked.
-  if (typeof u.verifySignature !== "function") {
+  // the hook to check it, updates stay off rather than install unchecked, except on Linux,
+  // where it's checked after the download instead (see CHECK_AFTER_DOWNLOAD).
+  if (typeof u.verifySignature === "function") {
+    u.verifySignature = async (file) => {
+      const problem = await checkUpdateFile(file, foundInfo);
+      if (problem) log("update-refused", problem);
+      return problem ?? null;
+    };
+  } else if (!CHECK_AFTER_DOWNLOAD) {
     log("updater-unavailable", "no signature hook");
     updater = undefined;
     return;
   }
-  u.verifySignature = async (file) => {
-    const problem = await checkUpdateFile(file, foundInfo);
-    if (problem) log("update-refused", problem);
-    return problem ?? null;
-  };
   u.autoDownload = false;
   u.autoInstallOnAppQuit = false;
   u.logger = null;
@@ -206,6 +244,11 @@ export function startUpdates(logTo: (event: string, detail?: unknown) => void, o
       log("update-refused", problem);
       setUpdate({ ...update, state: "error", progress: undefined, message: UNSIGNED_MESSAGE });
       return;
+    }
+    // Linux: the check above passed, so now it may install (when PoEssential closes, or now).
+    if (CHECK_AFTER_DOWNLOAD) {
+      u.autoInstallOnAppQuit = true;
+      u.addQuitHandler?.();
     }
     setUpdate({ ...update, state: "ready", version: (info as { version?: string }).version ?? update.version, progress: undefined });
     log("update-downloaded", { version: update.version, when: update.when });
@@ -267,7 +310,8 @@ function download(when: "now" | "on-quit"): void {
   const u = updater;
   if (!u || !update.version) return;
   // Either way it installs on quit, so a player who quits before it's done still gets it.
-  u.autoInstallOnAppQuit = true;
+  // Linux: only once the downloaded AppImage passed the signature check (see update-downloaded).
+  u.autoInstallOnAppQuit = !CHECK_AFTER_DOWNLOAD || update.state === "ready";
   if (update.state === "ready") {
     setUpdate({ ...update, when });
     if (when === "now") u.quitAndInstall(true, true);
