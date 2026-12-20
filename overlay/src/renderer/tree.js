@@ -473,7 +473,8 @@ export function mountTree(root, api, { standalone = false } = {}) {
   let sources = {};
   /** "single" or "compare". */
   let mode = "single";
-  let source = "character";
+  /** Which tree shows: the guide's first (what you're building towards), yours when there's no guide. */
+  let source = "guide";
   /** Loaded trees by source: { label, hash, nodes, base, current } (see passiveTree.ts). */
   const data = {};
   /** Which source PoB has loaded for editing. */
@@ -1828,7 +1829,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     allocSet = 0; // PoB loads each build with its own weapon set
     if (!sources.pob) return (renderControls(), showMessage("Path of Building is still being set up. The tree shows once it's ready."));
     if (!sources.guide && !sources.character) return (renderControls(), showMessage(standalone ? "Pick a guide or your character in the main window first." : "Pick a guide or your character at the top of the window first."));
-    if (!sources[source]) source = sources.character ? "character" : "guide";
+    if (!sources[source]) source = sources.guide ? "guide" : "character";
     if (mode === "compare" && !(sources.guide && sources.character)) mode = "single";
     loading = true;
     renderControls();
