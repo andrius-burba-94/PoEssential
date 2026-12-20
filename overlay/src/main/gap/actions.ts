@@ -1,4 +1,4 @@
-import { checkItem, type SlotTarget } from "@poe-build-checker/importer";
+import { checkItem, tradeStatTypes, type SlotTarget } from "@poe-build-checker/importer";
 
 /**
  * Line actions for the guide gap report (docs/spec-guide-gap.md, section 7) that need the
@@ -55,6 +55,33 @@ export function tradeStatId(key: string): string | undefined {
   return m ? `pseudo.pseudo_${m[1]}` : undefined;
 }
 
+export type TradeStatFilter = { id: string; value?: { min?: number; max?: number } };
+export type TradeStatGroup = { type: "and"; filters: TradeStatFilter[] } | { type: "count"; value: { min: number }; filters: TradeStatFilter[] };
+
+/**
+ * Stats as the trade site's stat groups, each found on any kind of line: a stat the site lists
+ * under one kind only (explicit, or a pseudo total) goes in the "and" group; one it lists under
+ * several (explicit, implicit, fractured, crafted, enchant) gets a "count" group that needs one
+ * of them, so a stat on an implicit or a bench craft counts too. Stats it can't search are left out.
+ */
+export function tradeStatGroups(
+  stats: { key: string; min?: number; max?: number }[],
+  types: (key: string) => string[] = tradeStatTypes,
+): TradeStatGroup[] {
+  const and: TradeStatFilter[] = [];
+  const any: TradeStatGroup[] = [];
+  for (const s of stats) {
+    const value = { ...(s.min !== undefined ? { min: s.min } : {}), ...(s.max !== undefined ? { max: s.max } : {}) };
+    const filter = (id: string): TradeStatFilter => ({ id, ...(Object.keys(value).length ? { value } : {}) });
+    const plain = tradeStatId(s.key);
+    if (!plain) continue;
+    const kinds = /^stat_\d+$/.test(s.key) ? types(s.key) : [];
+    if (kinds.length > 1) any.push({ type: "count", value: { min: 1 }, filters: kinds.map((k) => filter(`${k}.${s.key}`)) });
+    else and.push(filter(kinds.length === 1 ? `${kinds[0]}.${s.key}` : plain));
+  }
+  return [...(and.length ? [{ type: "and" as const, filters: and }] : []), ...any];
+}
+
 /**
  * A trade site search for the guide's item in a slot: a unique by name, else the base the guide
  * names (when it names one) with the guide's stats the character's item lacks or rolls lower
@@ -71,14 +98,15 @@ export function tradeQuery(target: SlotTarget | undefined, guideItem?: { name?: 
     return { query: { status, name: uniqueName, ...(type ? { type } : {}) } };
   }
   if (!target) return undefined;
-  const filters = lackingStats(target, charItemText)
-    .map((s) => ({ id: tradeStatId(s.key), min: s.min }))
-    .filter((f): f is { id: string; min: number | undefined } => !!f.id)
-    .slice(0, 8)
-    .map((f) => ({ id: f.id, ...(f.min !== undefined ? { value: { min: f.min } } : {}) }));
+  const stats = tradeStatGroups(
+    lackingStats(target, charItemText)
+      .filter((s) => tradeStatId(s.key))
+      .slice(0, 8)
+      .map((s) => ({ key: s.key, ...(s.min !== undefined ? { min: s.min } : {}) })),
+  );
   const type = target.baseTypes?.length === 1 ? target.baseTypes[0] : undefined;
-  if (!filters.length && !type) return undefined;
-  return { query: { status, ...(type ? { type } : {}), ...(filters.length ? { stats: [{ type: "and", filters }] } : {}) } };
+  if (!stats.length && !type) return undefined;
+  return { query: { status, ...(type ? { type } : {}), ...(stats.length ? { stats } : {}) } };
 }
 
 /** The trade site's address for a search (PoE2's site has its own path). */

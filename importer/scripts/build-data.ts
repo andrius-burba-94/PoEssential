@@ -5,10 +5,18 @@
  *   npx tsx scripts/build-data.ts                    PoE1 (downloads missing RePoE files into data/repoe/)
  *   npx tsx scripts/build-data.ts --game poe2        PoE2 (data/repoe-poe2/)
  *   ... --refresh                                    downloads them again
+ *   ... --out <dir>                                  writes there instead (compare before replacing)
+ *   ... --keep-stats                                 keeps the current stats.json and writes the rest
+ *                                                    (when RePoE's stat texts are broken, see below)
+ *   ... --allow-fewer                                writes even when a file loses entries
  *   ... --bases-only                                 only rewrites bases.json, from the files already
  *                                                    in data/repoe(-poe2)/ (no download; implicit lines
  *                                                    need mods.min.json there)
  * Output: data/generated/ (PoE1) or data/generated-poe2/ (PoE2): {stats,mods,bases,item-classes}.json
+ *
+ * Nothing is written when an export looks broken: no English stat texts or no trade ids (RePoE's
+ * PoE2 1.0.0.2.4 export had neither, repoe-fork/repoe-fork#83), or a file with over 10% fewer
+ * stats, mods, bases or base implicit lines than the committed one.
  *
  * The app never downloads game data at runtime, and never calls the trade site's API.
  */
@@ -22,7 +30,14 @@ const POE2 = GAME === "poe2";
 
 const ROOT = join(import.meta.dirname, "..");
 const RAW = join(ROOT, "data", POE2 ? "repoe-poe2" : "repoe");
-const OUT = join(ROOT, "data", POE2 ? "generated-poe2" : "generated");
+/** The committed output, which a new build is checked against. */
+const COMMITTED = join(ROOT, "data", POE2 ? "generated-poe2" : "generated");
+/** --out <dir> writes elsewhere (a dry run to compare with the committed data). */
+const outArg = process.argv.includes("--out") ? process.argv[process.argv.indexOf("--out") + 1] : undefined;
+if (process.argv.includes("--out") && !outArg) throw new Error("--out needs a folder");
+const OUT = outArg ?? COMMITTED;
+/** A file may lose up to this share of its entries before the build refuses to write (see checkShrink). */
+const MAX_SHRINK = 0.1;
 /** PoE2 has no crafting bench. */
 const FILES = POE2
   ? (["stat_translations", "mods", "base_items", "item_classes"] as const)
@@ -257,6 +272,31 @@ function main(): void {
     };
   }
 
+  // ---- Refuse to write a broken export over good data ----
+  const keepStats = process.argv.includes("--keep-stats");
+  const problems: string[] = [];
+  if (!keepStats) {
+    const withText = translations.filter((t) => t.English?.length).length;
+    const withTrade = translations.filter((t) => t.trade_stats?.some((x) => x.type !== "pseudo")).length;
+    if (withText === 0) problems.push(`none of RePoE's ${translations.length} stat translations has English text (an upstream export bug, e.g. repoe-fork/repoe-fork#83), so stats.json would be empty`);
+    else if (withTrade === 0) problems.push("none of RePoE's stat translations has trade ids, so stats.json would be empty");
+    else if (stats.length === 0) problems.push("stats.json would be empty");
+  }
+  const previous = committedCounts();
+  const fresh = { stats: stats.length, mods: outMods.length, bases: Object.keys(outBases).length, implicitLines: Object.values(outBases).filter((b) => b.i?.length).length };
+  for (const [what, n] of Object.entries(fresh) as [keyof typeof fresh, number][]) {
+    if (what === "stats" && keepStats) continue;
+    const was = previous?.[what];
+    if (was && n < was * (1 - MAX_SHRINK)) problems.push(`${what}: ${n}, down from ${was} in the committed data`);
+  }
+  if (problems.length && !process.argv.includes("--allow-fewer")) {
+    throw new Error(
+      `Not writing ${OUT}: the export looks broken.\n  - ${problems.join("\n  - ")}\n` +
+        "Wait for a fixed RePoE export, or rebuild the rest with --keep-stats (or bases.json alone with --bases-only). " +
+        "--allow-fewer writes anyway, for a real removal.",
+    );
+  }
+
   mkdirSync(OUT, { recursive: true });
   const write = (name: string, data: unknown) => {
     const text = JSON.stringify(data);
@@ -264,11 +304,28 @@ function main(): void {
     console.log(`${name.padEnd(20)} ${(text.length / 1024).toFixed(0).padStart(6)} KB`);
   };
   const meta = { source: POE2 ? "https://repoe-fork.github.io/poe2/ (PoE2)" : "https://repoe-fork.github.io/ (PoE1)", game: GAME, built: new Date().toISOString().slice(0, 10) };
-  write("stats.json", { meta, stats });
+  if (keepStats) {
+    if (!existsSync(join(OUT, "stats.json"))) throw new Error(`--keep-stats: there is no ${join(OUT, "stats.json")} to keep`);
+    console.log("stats.json           kept (--keep-stats)");
+  } else write("stats.json", { meta, stats });
   write("mods.json", { meta, mods: outMods });
   write("bases.json", { meta, bases: outBases });
   write("item-classes.json", { meta, classes: outClasses });
-  console.log(`${stats.length} stats, ${outMods.length} mods, ${Object.keys(outBases).length} bases`);
+  console.log(`${keepStats ? "stats kept" : `${stats.length} stats`}, ${outMods.length} mods, ${Object.keys(outBases).length} bases`);
+}
+
+/** How many entries the committed data has, to catch an export that lost some. */
+function committedCounts(): { stats: number; mods: number; bases: number; implicitLines: number } | undefined {
+  const file = (name: string) => join(COMMITTED, name);
+  if (!["stats.json", "mods.json", "bases.json"].every((f) => existsSync(file(f)))) return undefined;
+  const read = <T>(name: string) => JSON.parse(readFileSync(file(name), "utf8")) as T;
+  const bases = Object.values(read<{ bases: Record<string, OutBase> }>("bases.json").bases);
+  return {
+    stats: read<{ stats: unknown[] }>("stats.json").stats.length,
+    mods: read<{ mods: unknown[] }>("mods.json").mods.length,
+    bases: bases.length,
+    implicitLines: bases.filter((b) => b.i?.length).length,
+  };
 }
 
 /** Only bases.json, from the raw files already on disk and the item classes already built. */
