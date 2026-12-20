@@ -378,7 +378,15 @@
   };
   const targetsApi = {
     targets: async () => editorState(),
-    catalog: async () => ({ stats: CAT, bases: Object.entries(DEF).map(([name, def], i) => ({ name, level: 60 - i * 5, itemClass: "Body Armour", def })) }),
+    // The slot's real bases from the game data, as the app's slotCatalog sends them (a rough slot -> item class map).
+    catalog: async (slot = "") => {
+      const { bases } = await (await fetch(`/game-data/${poe2 ? "generated-poe2" : "generated"}/bases.json`)).json().catch(() => ({ bases: {} }));
+      const s = slot.replace(/ (Swap|Set 3)$/, "");
+      const weapons = ["Bow", "Claw", "Dagger", "Rune Dagger", "One Hand Sword", "Thrusting One Hand Sword", "Two Hand Sword", "One Hand Axe", "Two Hand Axe", "One Hand Mace", "Two Hand Mace", "Sceptre", "Staff", "Warstaff", "Wand", "Crossbow", "Quarterstaff", "Spear", "Flail"];
+      const classes = /^Ring/.test(s) ? ["Ring"] : s === "Weapon 1" ? weapons : s === "Weapon 2" ? ["Shield", "Quiver", "Buckler", "Focus"] : [s];
+      const real = Object.entries(bases).filter(([, b]) => classes.includes(b.c)).map(([name, b]) => ({ name, level: b.r?.[0] ?? 1, itemClass: b.c, ...(b.p ? { def: b.p } : {}) })).sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
+      return { stats: CAT, bases: real.length ? real : Object.entries(DEF).map(([name, def], i) => ({ name, level: 60 - i * 5, itemClass: "Body Armour", def })) };
+    },
     setSlot: async (slot, t) => {
       if (state.targets.mode === "custom") customTargets[slot] = { ...structuredClone(t), slot, source: "custom" };
       else targetEdits[slot] = { ...structuredClone(t), slot, source: "guide", ...(guideTargets[slot]?.guideItem ? { guideItem: guideTargets[slot].guideItem } : {}) };
