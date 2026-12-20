@@ -45,20 +45,26 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   version back.
 - **Your rules, per slot.** Click a slot to change what counts as a good item there: must-have
   and nice-to-have stats, the base, or a specific unique. No guide? Make your own wishlist.
+- **Any of several bases.** A slot can accept up to ten bases, and an item on any of them
+  counts. Click **Base types** to see every base for that slot in one list, with its level and
+  defences, grouped by defence type (armour, evasion, energy shield and their mixes) or, for
+  weapons, by weapon type. Type to search by name.
 - **Shop for it on the trade site.** On a slot's rules, tick the stats and item bases you want
   and click **Open the search**: the official trade site opens in your browser, already
-  searching for items that have every stat you ticked. It looks in the current league and shows
-  items you can buy straight away (Instant Buyout); change **Status** or **League** if you want
-  something else. The site looks for one base at a time, so if you tick several bases each gets
-  its own tab (up to five). For a unique, it searches by the unique's name. PoEssential only
-  opens the page; buying is up to you.
+  searching for items that have every stat you ticked, wherever the stat sits on the item: a
+  normal roll, a crafted one, or one that comes with the base. It looks in the current league
+  and shows items you can buy straight away (Instant Buyout); change **Status** or **League** if
+  you want something else. The site looks for one base at a time, so if you tick several bases
+  each gets its own tab (up to five). For a unique, it searches by the unique's name.
+  PoEssential only opens the page; buying is up to you.
 - **Passive tree.** Your character's and the guide's trees, side by side if you like, in the
-  main window or a window of its own. Click passives to try changes and see what they do to your
-  DPS, life and defences. Attribute passives show Path of Building's Strength, Dexterity and
-  Intelligence colours. In Path of Exile 2, weapon set passives show in their set's colour (set I
-  turquoise, set II pink, set III violet), and you can allocate into any set. Nothing is saved to
-  your build. Maxroll guides bring their leveling path: step through the order the guide takes
-  its passives in, on its tree or over yours.
+  main window or a window of its own. It opens on the guide's tree, so you see the goal first.
+  Click passives to try changes and see what they do to your DPS, life and defences. Attribute
+  passives show Path of Building's Strength, Dexterity and Intelligence colours. In Path of
+  Exile 2, weapon set passives show in their set's colour (set I turquoise, set II pink, set III
+  violet), and you can allocate into any set. Nothing is saved to your build. Maxroll guides
+  bring their leveling path: step through the order the guide takes its passives in, on its
+  tree or over yours.
 - **Guide gap.** Why is your character weaker than the guide? Click **Guide gap** on the
   Home page (it opens inside the app, or in its own window): Path of Building tries each piece
   of the guide on your character, one at a time, and ranks what to fix first, by damage or by
@@ -79,6 +85,14 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   use, the weapons of every weapon set included. A preview shows how your drops will look on the
   ground before you create it. Pick extra bases from a list sorted by item level, choose how
   each kind of drop looks (colours, label size, beam, minimap icon, sound) and name the file.
+- **Less clutter while levelling.** White (normal) and blue (magic) items on your build's bases
+  are useful while you level, and later only as something to craft on. Under **Normal and magic
+  build bases**, choose when they light up: **Levelling and crafting**, **Crafting only** or
+  **Always**. Crafting bases light up from item level 82, the level that makes them worth
+  crafting on. Rare and unique items on your bases always show. With **Crafting only** you can
+  also **Hide while levelling**: tick the bases, or the armour types (say, every evasion
+  helmet, gloves and boots), that you don't want to see in the campaign. They're hidden even if
+  your usual filter would show them, and nothing is hidden once you reach maps.
 - **Ready for Path of Exile 2 1.0.** The 1.0 passive tree and the new Duelist and Shadow
   classes, with their ascendancies.
 - **Windows and Linux.** The same app on both: an installer for Windows 10 and 11, an AppImage
@@ -113,3 +127,7 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   new version is checked before PoEssential switches to it. If you use a test (beta) version or
   a modified copy, tick **Use my own Path of Building install instead** in Settings and the
   numbers come from yours. On Linux, that means the Path of Building Flatpak.
+- **Safe updates.** When a new version is out, PoEssential asks first: **Install now**, **Not
+  now** (it installs the next time PoEssential closes), **Ask me later** or **Skip this
+  version**. You can also check any time in Settings. Every update must carry the PoEssential
+  owner's signature; an installed app refuses one that doesn't, so a fake update can't get in.
