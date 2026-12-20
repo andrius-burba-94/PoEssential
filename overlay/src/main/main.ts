@@ -163,6 +163,23 @@ async function tradeLeagueChoice(): Promise<{ league: string | null; leagues: st
   return { league: effectiveLeague(store.get().tradeLeague, list) ?? null, leagues: list?.leagues ?? [], current: list?.current ?? null };
 }
 
+/** The Status dropdown: a pick (saved for both kinds of trade search), then the status searches use. */
+function tradeStatusPick(status: unknown): string {
+  const valid = validTradeStatus(status);
+  if (valid) store.update({ tradeStatus: valid });
+  return store.get().tradeStatus ?? DEFAULT_TRADE_STATUS;
+}
+
+/** The League dropdown: a pick (saved at once, for both kinds of trade search), then the league and the list, like tradeLeagueChoice. */
+async function tradeLeaguePick(league: unknown): Promise<{ error: string } | Awaited<ReturnType<typeof tradeLeagueChoice>>> {
+  if (league !== undefined && league !== null) {
+    const valid = validLeague(league);
+    if (!valid) return { error: "That doesn't look like a league name." };
+    store.update({ tradeLeague: valid });
+  }
+  return tradeLeagueChoice();
+}
+
 /**
  * Opens trade site searches in the player's browser, in their league: their pick (remembered per
  * game; `league` is a new pick) while the trade site has it, otherwise the current league from
@@ -1104,21 +1121,9 @@ function registerIpc(): void {
     );
   });
   // Which listings Item targets' searches show (the trade site's Status filter): read, or set and read.
-  handleSettings("targets:trade-status", (status: unknown) => {
-    const valid = validTradeStatus(status);
-    if (valid) store.update({ tradeStatus: valid });
-    return store.get().tradeStatus ?? DEFAULT_TRADE_STATUS;
-  });
-  // The League dropdown: a pick is saved at once (Guide gap's searches use it too); answers the
-  // league searches use now and the trade site's list, like gap:league.
-  handleSettings("targets:trade-league", async (league: unknown) => {
-    if (league !== undefined && league !== null) {
-      const valid = validLeague(league);
-      if (!valid) return { error: "That doesn't look like a league name." };
-      store.update({ tradeLeague: valid });
-    }
-    return tradeLeagueChoice();
-  });
+  handleSettings("targets:trade-status", (status: unknown) => tradeStatusPick(status));
+  // The League dropdown: a pick is saved at once (Guide gap's searches use it too).
+  handleSettings("targets:trade-league", (league: unknown) => tradeLeaguePick(league));
   handleSettings("targets:copy-guide", () => {
     guide.copyGuideToCustom();
     return targetsChanged();
@@ -1486,7 +1491,8 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
     await new Promise((res) => setTimeout(res, 2500));
     const leagueShot = join(shots, "gap-trade-league.png");
     writeFileSync(leagueShot, (await gapWindow!.webContents.capturePage()).toPNG());
-    out.leagueAsked = await gapWindow!.webContents.executeJavaScript('!!document.querySelector(".rd-league")', true);
+    out.leagueAsked = await gapWindow!.webContents.executeJavaScript('!!document.querySelector(".rd-trade-msg")', true);
+    out.gapTradePicks = await gapWindow!.webContents.executeJavaScript('({ status: document.querySelector("#rd-trade-status")?.value ?? null, league: document.querySelector("#rd-trade-league")?.value ?? null })', true);
     out.tradeUrl = lastTradeUrl ?? null;
     out.leagueSaved = store.get().tradeLeague ?? null;
     out.leagueChoice = await tradeLeagueChoice();
@@ -1861,10 +1867,12 @@ function registerGapIpc(): void {
   });
   // Trade search: the guide's item for that slot on the official trade site, in the player's league
   // (the current one unless they picked another; see openTradeSearches).
-  handle("gap:league", gapPage, () => tradeLeagueChoice());
-  handle("gap:trade", gapPage, async (lineId, league) => {
-    const r = await openTradeSearches(league, () => {
-      const q = typeof lineId === "string" ? gapService!.tradeQueryFor(lineId) : undefined;
+  // The Status and League dropdowns under a line's actions: the same picks as Item targets'.
+  handle("gap:league", gapPage, (league) => tradeLeaguePick(league));
+  handle("gap:trade-status", gapPage, (status) => tradeStatusPick(status));
+  handle("gap:trade", gapPage, async (lineId) => {
+    const r = await openTradeSearches(undefined, () => {
+      const q = typeof lineId === "string" ? gapService!.tradeQueryFor(lineId, store.get().tradeStatus) : undefined;
       return q ? [q] : undefined;
     }, "Nothing to search for on this line.", "gap-trade");
     return { ok: r.ok, ...(r.needLeague ? { needLeague: true } : {}), ...(r.error ? { error: r.error } : {}), ...(r.league ? { league: r.league } : {}) };

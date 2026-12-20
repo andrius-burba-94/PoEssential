@@ -3,6 +3,7 @@
 // Stat names come from the bundled game data (see importer/src/check/catalog.ts).
 import { defenceShort, fmt, rarityClass, rollSpan, slotName, weaponSetOf } from "./format.js";
 import { svg } from "./icons.js";
+import { DEFAULT_TRADE_STATUS, leagueField, statusSelect } from "./trade.js";
 import { el, infoTip, watchScroll } from "./ui.js";
 
 const api = window.poeSettings;
@@ -39,20 +40,10 @@ let query = "";
 /** The guide's gear from the settings state, for item pictures ({ slot, item, rarity, art }). */
 let gear = new Map();
 let artOn = false;
-/** Which listings trade searches show (the trade site's Status filter), loaded once from the app. */
-let tradeStatus = "securable";
-let tradeStatusLoaded = false;
-/** The league searches use and the trade site's list ({ league, leagues, current }), loaded once. */
+/** Which listings trade searches show (the trade site's Status filter), as last read from the app. */
+let tradeStatus = DEFAULT_TRADE_STATUS;
+/** The league searches use and the trade site's list ({ league, leagues, current }), as last read. */
 let tradeLeague = null;
-let tradeLeagueLoad = null;
-/** The trade site's Status choices, in its order and words (main/store.ts TRADE_STATUSES). */
-const TRADE_STATUSES = [
-  ["securable", "Instant Buyout"],
-  ["available", "Instant Buyout and In Person"],
-  ["onlineleague", "In Person (Online in League)"],
-  ["online", "In Person (Online)"],
-  ["any", "Any"],
-];
 /** The weapon set the doll shows (1, 2 = weapon swap, 3 = PoE2's third set), like Home's doll. */
 let shownSet = 1;
 
@@ -917,25 +908,17 @@ function fieldRow(label, field, id) {
 
 /** Which listings searches show (the trade site's Status filter): Instant Buyout unless the player picked another. */
 function statusField(id) {
-  const select = el("select", "tg-trade-status");
+  const select = statusSelect(tradeStatus);
+  select.classList.add("tg-trade-status");
   select.id = id;
-  select.title = "Which listings the trade site shows";
-  for (const [id, label] of TRADE_STATUSES) {
-    const o = el("option", "", label);
-    o.value = id;
-    select.append(o);
-  }
-  select.value = tradeStatus;
   select.addEventListener("change", () => {
     tradeStatus = select.value;
     void api.tradeStatus(tradeStatus);
   });
-  if (!tradeStatusLoaded) {
-    void api.tradeStatus().then((v) => {
-      tradeStatusLoaded = true;
-      if (typeof v === "string") tradeStatus = select.value = v;
-    });
-  }
+  // Guide gap's dialog can change it too: check the saved pick (the cached one shows meanwhile).
+  void api.tradeStatus().then((v) => {
+    if (typeof v === "string" && v !== tradeStatus) tradeStatus = select.value = v;
+  });
   return select;
 }
 
@@ -964,33 +947,17 @@ function leagueControl(showMsg, id) {
     const wait = el("select", "", el("option", "", "Loading leagues…"));
     wait.disabled = true;
     holder.append(wait);
-    tradeLeagueLoad ??= api.tradeLeague().then((l) => (tradeLeague = l ?? { league: null, leagues: [], current: null }));
-    void tradeLeagueLoad.then((l) => holder.isConnected && fill(l));
   }
+  // The saved pick (Guide gap's dialog can change it too); redrawn only when it changed.
+  void api.tradeLeague().then((res) => {
+    const l = res ?? { league: null, leagues: [], current: null };
+    const same = tradeLeague && tradeLeague.league === l.league && tradeLeague.leagues.join("\n") === l.leagues.join("\n");
+    tradeLeague = l;
+    if (!same && holder.isConnected) fill(l);
+  });
   return holder;
 }
 
-/** The league picker: a list of the trade site's leagues, or a text field without them (offline). */
-function leagueField(l) {
-  if (!l?.leagues?.length) {
-    const input = el("input");
-    input.type = "text";
-    input.maxLength = 60;
-    input.placeholder = "Your league, e.g. Standard";
-    if (l?.league) input.value = l.league;
-    return input;
-  }
-  const select = el("select");
-  // A private league isn't in the public list: keep it as the first choice.
-  const names = l.league && !l.leagues.includes(l.league) ? [l.league, ...l.leagues] : l.leagues;
-  for (const name of names) {
-    const o = el("option", "", name === l.current ? `${name} (current league)` : name);
-    o.value = name;
-    select.append(o);
-  }
-  select.value = l.league ?? l.current ?? names[0];
-  return select;
-}
 
 // ---- Add a stat: one search field; its results open as a popover while typing
 let placeResults = null;

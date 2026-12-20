@@ -107,7 +107,7 @@ export interface Settings {
   guideAutoUpdate?: boolean;
   /** The league the trade site searches in (Guide gap's Trade search), as the site names it. */
   tradeLeague?: string;
-  /** Item targets' trade searches: which listings the trade site shows (its Status filter). */
+  /** Trade searches (Item targets, Guide gap): which listings the trade site shows (its Status filter). */
   tradeStatus?: TradeStatus;
 }
 

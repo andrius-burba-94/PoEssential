@@ -4,6 +4,7 @@
 import { artTile, el, infoTip, watchScroll } from "./ui.js";
 import { svg } from "./icons.js";
 import { rarityClass, slotName } from "./format.js";
+import { DEFAULT_TRADE_STATUS, leagueField, statusSelect } from "./trade.js";
 
 // ---- Numbers ----
 
@@ -104,6 +105,9 @@ export function mountGap(root, api, opts = {}) {
   let tab = "damage";
   /** The line the side panel shows: pinned by a click, else the one hovered or focused. */
   let pinned;
+  /** Trade search's picks as last read from the app: Status, and { league, leagues, current }. */
+  let tradeStatus = DEFAULT_TRADE_STATUS;
+  let tradeLeague = null;
   let shown;
 
   const metricOf = (line) => (tab === "damage" ? line.delta.dpsPct : line.delta.ehpPct);
@@ -320,77 +324,77 @@ export function mountGap(root, api, opts = {}) {
       render();
     });
     row.append(skip);
-    if (line.trade) {
-      const league = el("button", "btn ghost rd-league-btn", "League");
-      league.type = "button";
-      league.title = "Change the league Trade search uses";
-      league.addEventListener("click", () => {
-        box.querySelector(".rd-league")?.remove();
-        box.append(leagueForm(line, box));
-      });
-      // The league searches use: the current one, unless the player picked another.
-      void api.league().then((l) => { if (l?.league) league.textContent = `League: ${l.league}`; });
-      row.append(league);
-    }
     out.push(row);
+    if (line.trade) out.push(tradePicks(box));
     if (explain) out.push(explain);
     return out;
   }
 
-  /** Trade search: opens the browser in the player's league (asked only when the trade site's league list can't be loaded). */
-  async function searchTrade(line, box, league) {
-    const res = await api.trade(line.id, league);
-    box.querySelector(".rd-league")?.remove();
+  /** Trade search: opens the browser with the picked Status, in the player's league. */
+  async function searchTrade(line, box) {
+    const res = await api.trade(line.id);
+    tradeMsg(box);
     if (res.ok) return;
-    if (!res.needLeague && !league) return box.append(el("p", "rd-note bad", svg("warn", "icon"), res.error ?? "Couldn't open the trade site."));
-    box.append(leagueForm(line, box, res.error));
+    if (res.needLeague) {
+      tradeMsg(box, "The trade site's league list couldn't be loaded: type your league's name below, then search again.");
+      box.querySelector(".rd-trade-league")?.focus();
+    } else tradeMsg(box, res.error ?? "Couldn't open the trade site.");
   }
 
-  /** Pick the league: the trade site's leagues (the current one picked), or a name to type when they can't be loaded. */
-  function leagueForm(line, box, error) {
-    const go = el("button", "btn sm primary", "Search");
-    go.type = "submit";
-    const row = el("div", "rd-league-row");
-    const note = el("p", "muted small");
-    const form = el("form", "rd-league", el("label", null, "Which league do you trade in?"), row, note, error ? el("p", "small bad", error) : null);
-    let field;
-    void api.league().then((l) => {
-      field = leagueField(l);
-      note.textContent = l?.leagues?.length
-        ? "The current league is picked for you. Your choice is remembered; when its league ends, searches use the new one."
-        : "The trade site's league list couldn't be loaded: type the league's name as the trade site shows it.";
-      row.append(field, go);
-      field.focus();
-    });
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (field) void searchTrade(line, box, field.value);
-    });
-    return form;
+  function tradeMsg(box, text) {
+    box.querySelector(".rd-trade-msg")?.remove();
+    if (text) box.querySelector(".rd-trade")?.before(el("p", "rd-note bad rd-trade-msg", svg("warn", "icon"), text));
   }
 
-  /** The league picker: a list of the trade site's leagues, or a text field without them (offline). */
-  function leagueField(l) {
-    if (!l?.leagues?.length) {
-      const input = el("input");
-      input.type = "text";
-      input.maxLength = 60;
-      input.placeholder = "e.g. Standard";
-      input.setAttribute("aria-label", "League");
-      if (l?.league) input.value = l.league;
-      return input;
+  /**
+   * Trade search's Status and League, the same picks as Item targets' (saved at once, for both):
+   * Instant Buyout and the current league unless the player picked others.
+   */
+  function tradePicks(box) {
+    const status = statusSelect(tradeStatus);
+    status.id = "rd-trade-status";
+    status.addEventListener("change", () => {
+      tradeStatus = status.value;
+      void api.tradeStatus(tradeStatus);
+    });
+    void api.tradeStatus().then((v) => {
+      if (typeof v === "string" && v !== tradeStatus) tradeStatus = status.value = v;
+    });
+
+    const holder = el("div", "rd-trade-field");
+    const fill = (l) => {
+      const field = leagueField(l);
+      field.classList.add("rd-trade-league");
+      field.id = "rd-trade-league";
+      field.addEventListener("change", () => {
+        void api.league(field.value).then((res) => {
+          if (res?.error) return tradeMsg(box, res.error);
+          tradeMsg(box);
+          if (res) tradeLeague = res;
+        });
+      });
+      holder.replaceChildren(field);
+    };
+    if (tradeLeague) fill(tradeLeague);
+    else {
+      const wait = el("select", null, el("option", null, "Loading leagues…"));
+      wait.disabled = true;
+      holder.append(wait);
     }
-    const select = el("select");
-    select.setAttribute("aria-label", "League");
-    // A private league isn't in the public list: keep it as the first choice.
-    const names = l.league && !l.leagues.includes(l.league) ? [l.league, ...l.leagues] : l.leagues;
-    for (const name of names) {
-      const o = el("option", null, name === l.current ? `${name} (current league)` : name);
-      o.value = name;
-      select.append(o);
-    }
-    select.value = l.league ?? l.current ?? names[0];
-    return select;
+    // The saved pick (Item targets can change it too); redrawn only when it changed.
+    void api.league().then((res) => {
+      const l = res ?? { league: null, leagues: [], current: null };
+      const same = tradeLeague && tradeLeague.league === l.league && tradeLeague.leagues.join("\n") === l.leagues.join("\n");
+      tradeLeague = l;
+      if (!same && holder.isConnected) fill(l);
+    });
+
+    const row = (label, field, id) => {
+      const k = el("label", null, label);
+      k.htmlFor = id;
+      return el("div", "rd-trade-row", k, field);
+    };
+    return el("div", "rd-trade", row("Status", status, "rd-trade-status"), row("League", holder, "rd-trade-league"));
   }
 
   function showDetail(line) {

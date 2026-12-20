@@ -143,15 +143,12 @@
   .rd-note.craft .icon { color: var(--chrome); }
   .rd-note strong { font-weight: 500; color: #f3dfae; }
   .rd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .rd-league-btn { height: 28px; font-size: 13px; }
   .rd-explain { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--note); }
-  .rd-league { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line-2); background: var(--panel-2); }
-  .rd-league label { display: block; margin-bottom: 6px; color: var(--text); }
-  .rd-league p { margin: 6px 0 0; }
-  .rd-league-row { display: flex; gap: 8px; }
-  .rd-league-row input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; background: #0b0907; border: 1px solid var(--line-2); color: var(--text); font: inherit; }
-  .rd-league-row select { flex: 1; min-width: 0; height: 30px; }
-  .rd-league-row input:focus-visible { outline: none; border-color: var(--select-line); }
+  /* Trade search's Status and League: a labelled dropdown each, under the actions. */
+  .rd-trade { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 12px; margin-top: 12px; }
+  .rd-trade-row { display: contents; }
+  .rd-trade-row > label { font-size: 13px; color: var(--note); }
+  .rd-trade select, .rd-trade input[type="text"] { width: 100%; max-width: 320px; height: 30px; font-size: 13.5px; }
 
   /* ---- The guide's settings ---- */
   .rs-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px 16px; }

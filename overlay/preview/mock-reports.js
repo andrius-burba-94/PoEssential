@@ -83,14 +83,23 @@
 
   window.makeFakeGapApi = () => {
     let report = structuredClone(gapReport);
+    const noLeague = q.has("noleague");
+    let league = noLeague ? { league: null, leagues: [], current: null } : { league: "Dawn of the Hunt", leagues: ["Dawn of the Hunt", "Hardcore Dawn of the Hunt", "Standard", "Hardcore"], current: "Dawn of the Hunt" };
+    let tradeStatus = "securable";
     const listeners = [];
     const done = () => ({ state: "done", report: structuredClone(report) });
     return {
       status: async () => ({ ...(q.get("gap") === "running" ? { state: "running", step: "Trying the guide's quiver on your character…", progress: 0.4 } : done()), ready: { ok: true } }),
       run: async () => (q.get("gap") === "running" ? { state: "running", step: "Trying the guide's quiver on your character…", progress: 0.4 } : (await new Promise((r) => setTimeout(r, 300)), done())),
       editSlot: async () => true,
-      league: async () => "Dawn of the Hunt",
-      trade: async () => ({ ok: true, league: "Dawn of the Hunt" }),
+      // Trade search's pickers (?noleague: the league list couldn't be loaded, type a name).
+      league: async (name) => (name ? (league = { ...league, league: name }) : league),
+      tradeStatus: async (v) => (v ? (tradeStatus = v) : tradeStatus),
+      trade: async (id) => {
+        if (!league.league) return { ok: false, needLeague: true };
+        console.log("[preview] gap trade search", { id, league: league.league, status: tradeStatus });
+        return { ok: true, league: league.league };
+      },
       hunt: async (id, on) => ((report.hunted = on ? [...report.hunted.filter((h) => h !== id), id] : report.hunted.filter((h) => h !== id)), done()),
       skip: async (id, skipped) => ((report.skipped = skipped ? [...report.skipped, id] : report.skipped.filter((s) => s !== id)), done()),
       onChanged: (cb) => listeners.push(cb),

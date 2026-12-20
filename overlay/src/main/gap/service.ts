@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { editorSlots, gemArtPath, itemArtPath, parseItemText, type SlotTarget } from "@poe-build-checker/importer";
 import type { Character, PobTarget } from "../character.js";
 import type { GapSnapshot, PobEngine, WhatIf, WhatIfResult } from "../pob/engine.js";
+import type { TradeStatus } from "../store.js";
 import { craftHint, huntFor, huntMatch, tradeQuery, type Hunt, type TradeQuery } from "./actions.js";
 import { assembleGap, closedGaps, planGap, planSettings, planWhatIfs, type ClosedGap, type GapReport } from "./report.js";
 
@@ -292,7 +293,7 @@ export class GuideGapService {
       const art = artOf(line);
       if (art) line.art = art;
       if (!line.slot || (line.kind !== "gear" && line.kind !== "flask" && line.kind !== "jewel")) continue;
-      if (tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem, undefined, this.poe1())) line.trade = true;
+      if (tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem)) line.trade = true;
       if (line.kind === "jewel") continue;
       if (editable.has(line.slot)) line.editSlot = line.slot;
       if (huntFor({ ...line, slot: line.slot }, report.dpsLabel, this.slotTarget(line.slot), mine.get(line.slot))) line.huntable = true;
@@ -302,11 +303,11 @@ export class GuideGapService {
   }
 
   /** The trade search for a line of the report shown now (the guide's item in that slot). */
-  tradeQueryFor(lineId: string): TradeQuery | undefined {
+  tradeQueryFor(lineId: string, status?: TradeStatus): TradeQuery | undefined {
     const r = this.status.report;
     const line = r && [...r.damage, ...r.defence].find((l) => l.id === lineId);
     if (!line?.slot || !line.trade) return undefined;
-    return tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem, this.charItems.get(line.slot), this.poe1());
+    return tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem, this.charItems.get(line.slot), status);
   }
 
   /** Starts or stops hunting a line's slot (one hunt per slot) for this character and guide stage. */
