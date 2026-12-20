@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="172" height="56" viewBox="0 0 172 56" role="img" aria-label="All versions">
+<svg xmlns="http://www.w3.org/2000/svg" width="172" height="66" viewBox="0 0 172 66" role="img" aria-label="All versions">
 <defs>
 <path id="b3" d="M584 0L446 0L430 84L413 144L287 147L176 144L159 91L142 0L8 0L226 644L387 644ZM384 249L308 517L299 517L211 249L297 247Z"/>
 <path id="b108" d="M191 205L198 0L65 0L72 193L66 692L199 702Z"/>
@@ -11,7 +11,7 @@
 <path id="b111" d="M347 290Q348 325 332 345Q315 364 284 364Q239 364 188 321L188 205L194 0L61 0L68 192L63 456L189 467L189 399L196 399Q251 449 316 471Q392 471 432 437Q472 402 470 337L467 204L473 0L339 0Z"/>
 </defs>
 <defs><linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2d38c"/><stop offset="1" stop-color="#c9ab6c"/></linearGradient></defs>
-<rect x=".5" y=".5" width="171" height="55" rx="9" fill="#14110d" stroke="#6b5a3a"/>
-<path d="M-4 -6H9M-4 0H9M-4 6H9M-9 -6H-8M-9 0H-8M-9 6H-8" transform="translate(38.44 28)" fill="none" stroke="#c9ab6c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-<g fill="#c9ab6c" transform="translate(58.44 34.5) scale(0.019 -0.019)"><use href="#b3" x="0"/><use href="#b108" x="609"/><use href="#b108" x="872"/><use href="#b135" x="1286"/><use href="#b88" x="1719"/><use href="#b124" x="2191"/><use href="#b125" x="2539"/><use href="#b97" x="2923"/><use href="#b113" x="3184"/><use href="#b111" x="3672"/><use href="#b125" x="4201"/></g>
+<rect x=".5" y=".5" width="171" height="65" rx="9" fill="#14110d" stroke="#6b5a3a"/>
+<path d="M-4 -6H9M-4 0H9M-4 6H9M-9 -6H-8M-9 0H-8M-9 6H-8" transform="translate(38.44 33)" fill="none" stroke="#c9ab6c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<g fill="#c9ab6c" transform="translate(58.44 39.5) scale(0.019 -0.019)"><use href="#b3" x="0"/><use href="#b108" x="609"/><use href="#b108" x="872"/><use href="#b135" x="1286"/><use href="#b88" x="1719"/><use href="#b124" x="2191"/><use href="#b125" x="2539"/><use href="#b97" x="2923"/><use href="#b113" x="3184"/><use href="#b111" x="3672"/><use href="#b125" x="4201"/></g>
 </svg>

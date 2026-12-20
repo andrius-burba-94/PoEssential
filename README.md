@@ -5,11 +5,7 @@
 </p>
 
 <p align="center">
-<a href="https://github.com/andrius-burba-94/PoEssential/releases/latest/download/PoEssential-Setup.exe"><img src="docs/readme/button-download.svg" width="262" alt="Download for Windows"></a>&nbsp;&nbsp;<a href="https://github.com/andrius-burba-94/PoEssential/releases"><img src="docs/readme/button-versions.svg" width="172" alt="All versions"></a>
-</p>
-
-<p align="center">
-<sub>Windows 10 or 11</sub>
+<a href="https://github.com/andrius-burba-94/PoEssential/releases/latest/download/PoEssential-Setup.exe"><img src="docs/readme/button-download.svg" width="262" alt="Download for Windows. Windows 10 or 11"></a>&nbsp;&nbsp;<a href="https://github.com/andrius-burba-94/PoEssential/releases"><img src="docs/readme/button-versions.svg" width="172" alt="All versions"></a>
 </p>
 
 <p align="center">

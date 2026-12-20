@@ -409,11 +409,14 @@ function hero() {
   );
 }
 
-/** A button. `primary` is solid gold, the others outlined. */
-function button(label, icon, primary) {
-  const H = 56;
+/**
+ * A button. `primary` is solid gold, the others outlined. `sub` is an optional small second line
+ * under the label; `H` lets buttons in one row share a height.
+ */
+function button(label, icon, primary, sub, H = 56) {
   const size = 19;
-  const lw = measure(F.bold, label, size);
+  const subSize = 14.5;
+  const lw = Math.max(measure(F.bold, label, size), sub ? measure(F.regular, sub, subSize) : 0);
   const iconW = icon ? 32 : 0;
   const w = Math.ceil(lw + iconW + 52);
   const x0 = (w - lw - iconW) / 2;
@@ -439,9 +442,12 @@ function button(label, icon, primary) {
         icon
           ? `<path d="${icons[icon]}" transform="translate(${r2(x0 + 12)} ${H / 2})" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`
           : "",
-        text(F.bold, label, r2(x0 + iconW), H / 2 + 6.5, size, ink),
-      ].join("\n"),
-      label,
+        text(F.bold, label, r2(x0 + iconW), sub ? H / 2 - 1 : H / 2 + 6.5, size, ink),
+        sub ? `<g opacity=".72">${text(F.regular, sub, r2(x0 + iconW), H / 2 + 16, subSize, ink)}</g>` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      sub ? `${label}. ${sub}` : label,
     ),
   };
 }
@@ -651,12 +657,13 @@ const heading = (id, title, accent = C.chrome, big = true) => {
   center(`<picture><source media="(prefers-color-scheme: dark)" srcset="${ART}/${id}-dark.svg">${img(`${id}-light.svg`, W, title)}</picture>`);
 };
 const buttons = (list) => {
+  const H = list.some((b) => b[5]) ? 66 : 56; // a second line makes the whole row taller
   center(
     list
-      .map(([file, labelText, icon, primary, url]) => {
-        const b = button(labelText, icon, primary);
+      .map(([file, labelText, icon, primary, url, sub]) => {
+        const b = button(labelText, icon, primary, sub, H);
         write(file, b.svg);
-        return link(url, img(file, b.w, labelText));
+        return link(url, img(file, b.w, sub ? `${labelText}. ${sub}` : labelText));
       })
       .join("&nbsp;&nbsp;"),
   );
@@ -686,10 +693,9 @@ const CREDIT_SHOWN = 372;
 write("hero.svg", hero());
 center(img("hero.svg", W, `PoEssential. ${HERO.tagline} ${HERO.about}. ${HERO.chips.join(", ")}.`));
 buttons([
-  ["button-download.svg", "Download for Windows", "download", true, DOWNLOAD],
+  ["button-download.svg", "Download for Windows", "download", true, DOWNLOAD, "Windows 10 or 11"],
   ["button-versions.svg", "All versions", "list", false, `${REPO}/releases`],
 ]);
-center(`<sub>Windows 10 or 11</sub>`);
 center(`<img src="docs/in-game.png" width="${W}" alt="The in-game panel: a ring worth keeping, and a sword to skip">`);
 
 // How it works.
