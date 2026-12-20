@@ -30,7 +30,7 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   missing mods or gems matter most. The guide's own Path of Building settings (charges, enemy
   shocked…) are listed with what they're worth, and the comparison uses your settings on both.
   From a line: **Track in game** (when you check an item for that slot in game, the panel says which of the missing mods it has),
-  **Trade search** (the official trade site, Instant Buyout in Path of Exile 1, in your league),
+  **Trade search** (the official trade site, Instant Buyout in Path of Exile 1, in the current league unless you pick another),
   a crafting bench hint when your item has room for a missing stat, and **Edit slot rule**.
 - **Patch impact.** After a Path of Exile update, click **Patch impact** on the Home page (inside
   the app, or in its own window): your build (or the guide's) is calculated before and after the

@@ -24,6 +24,7 @@ import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
 import { GuideState, guideFacts, type OverlayPayload } from "./guide.js";
 import { SettingsStore, validLeague, validSelection } from "./store.js";
+import { effectiveLeague, TradeLeagues } from "./tradeLeagues.js";
 import { ART_HOSTS, ART_SCHEME, ART_SOURCES, ItemArt, PASSIVE_ART_HOSTS, PASSIVE_ART_SOURCES } from "./itemArt.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
 import type { PobSection } from "./character.js";
@@ -151,18 +152,31 @@ function schedulePatchNotice(delayMs = 5000): void {
 /** Self-test: the last trade link Trade search made (it isn't opened). */
 let lastTradeUrl: string | undefined;
 
+/** The trade site's league lists (tradeLeagues.ts), made once Electron's network is ready. */
+let tradeLeagueList: TradeLeagues | undefined;
+const tradeLeagues = () =>
+  (tradeLeagueList ??= new TradeLeagues((url, init) => net.fetch(url, init), `PoEssential/${app.getVersion()} (+https://github.com/andrius-burba-94/PoEssential)`, (e, d) => diag.log(e, d)));
+
+/** The league trade searches use, and the trade site's leagues for the picker (empty when it can't be reached). */
+async function tradeLeagueChoice(): Promise<{ league: string | null; leagues: string[]; current: string | null }> {
+  const list = await tradeLeagues().get(game().id);
+  return { league: effectiveLeague(store.get().tradeLeague, list) ?? null, leagues: list?.leagues ?? [], current: list?.current ?? null };
+}
+
 /**
- * Opens trade site searches in the player's browser, in the league they trade in (asked once,
- * then remembered per game; `league` is a new answer). The app only opens the site; it never
- * calls the trade API. `queries` runs only once a league is known.
+ * Opens trade site searches in the player's browser, in their league: their pick (remembered per
+ * game; `league` is a new pick) while the trade site has it, otherwise the current league from
+ * the site's public league list. The app only reads that list and opens the site; it never
+ * searches through the trade API. `queries` runs only once a league is known.
  */
-function openTradeSearches(league: unknown, queries: () => TradeQuery[] | undefined, nothing: string, tag: string): { ok: boolean; needLeague?: boolean; error?: string; league?: string; opened?: number } {
+async function openTradeSearches(league: unknown, queries: () => TradeQuery[] | undefined, nothing: string, tag: string): Promise<{ ok: boolean; needLeague?: boolean; error?: string; league?: string; opened?: number }> {
   if (league !== undefined && league !== null) {
     const valid = validLeague(league);
     if (!valid) return { ok: false, error: "That doesn't look like a league name." };
     store.update({ tradeLeague: valid });
   }
-  const saved = store.get().tradeLeague;
+  // No pick and no league list (offline): ask, as before.
+  const saved = (await tradeLeagueChoice()).league ?? undefined;
   if (!saved) return { ok: false, needLeague: true };
   const qs = queries();
   if (!qs?.length) return { ok: false, error: nothing };
@@ -1451,23 +1465,27 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
     const targetsShot = join(shots, "gap-edit-slot.png");
     if (settings) writeFileSync(targetsShot, (await settings.webContents.capturePage()).toPNG());
     shotsOut.push(pinnedShot, targetsShot);
-    // Trade search: asks for the league the first time, then makes the link.
+    // Trade search: no question, the current league from the trade site's list (tradeLeagues.ts).
     await gapWindow!.webContents.executeJavaScript('[...document.querySelectorAll(".rd-actions .btn")].find((b) => b.textContent.includes("Trade search"))?.click(); true', true);
-    await new Promise((res) => setTimeout(res, 600));
+    await new Promise((res) => setTimeout(res, 2500));
     const leagueShot = join(shots, "gap-trade-league.png");
     writeFileSync(leagueShot, (await gapWindow!.webContents.capturePage()).toPNG());
-    out.leagueAsked = await gapWindow!.webContents.executeJavaScript('!!document.querySelector(".rd-league input")', true);
-    await gapWindow!.webContents.executeJavaScript('(() => { const i = document.querySelector(".rd-league input"); if (!i) return false; i.value = "Standard"; i.form.requestSubmit(); return true; })()', true);
-    await new Promise((res) => setTimeout(res, 600));
+    out.leagueAsked = await gapWindow!.webContents.executeJavaScript('!!document.querySelector(".rd-league")', true);
     out.tradeUrl = lastTradeUrl ?? null;
     out.leagueSaved = store.get().tradeLeague ?? null;
+    out.leagueChoice = await tradeLeagueChoice();
     shotsOut.push(leagueShot);
-    // Item targets' own trade search, on the slot Edit slot rule opened (the league is known now).
+    // Item targets' own trade search, on the slot Edit slot rule opened; then its League picker.
     if (settings) {
       lastTradeUrl = undefined;
       await settings.webContents.executeJavaScript('(() => { const b = document.querySelector(".tg-trade-go"); b?.scrollIntoView({ block: "end" }); b?.click(); return !!b; })()', true);
       await new Promise((res) => setTimeout(res, 800));
       out.targetsTradeUrl = lastTradeUrl ?? null;
+      await settings.webContents.executeJavaScript('(() => { document.querySelector(".tg-trade-league")?.click(); return true; })()', true);
+      await new Promise((res) => setTimeout(res, 800));
+      out.targetsLeagueButton = await settings.webContents.executeJavaScript('document.querySelector(".tg-trade-league")?.textContent ?? null', true);
+      out.targetsLeagueOptions = await settings.webContents.executeJavaScript('(() => { const s = document.querySelector(".tg-league select"); return s ? { value: s.value, options: [...s.options].map((o) => o.textContent) } : null; })()', true);
+      await settings.webContents.executeJavaScript('document.querySelector(".tg-league")?.scrollIntoView({ block: "center" }); true', true);
       const tradeShot = join(shots, "targets-trade.png");
       writeFileSync(tradeShot, (await settings.webContents.capturePage()).toPNG());
       shotsOut.push(tradeShot);
@@ -1827,10 +1845,10 @@ function registerGapIpc(): void {
     return true;
   });
   // Trade search: the guide's item for that slot on the official trade site, in the player's league
-  // (asked once, then remembered per game). The app only opens the site; it never calls the trade API.
-  handle("gap:league", gapPage, () => store.get().tradeLeague ?? null);
-  handle("gap:trade", gapPage, (lineId, league) => {
-    const r = openTradeSearches(league, () => {
+  // (the current one unless they picked another; see openTradeSearches).
+  handle("gap:league", gapPage, () => tradeLeagueChoice());
+  handle("gap:trade", gapPage, async (lineId, league) => {
+    const r = await openTradeSearches(league, () => {
       const q = typeof lineId === "string" ? gapService!.tradeQueryFor(lineId) : undefined;
       return q ? [q] : undefined;
     }, "Nothing to search for on this line.", "gap-trade");

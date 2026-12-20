@@ -867,8 +867,9 @@ function tradeSection(info) {
     box.querySelector(".tg-league")?.remove();
     box.append(leagueForm());
   }, { title: "Change the league the search uses" });
+  // The league searches use: the current one, unless the player picked another (see tradeLeagues.ts).
   void api.gap.league().then((l) => {
-    if (l) leagueBtn.textContent = `League: ${l}`;
+    if (l?.league) leagueBtn.textContent = `League: ${l.league}`;
   });
   const note = el("p", "tg-trade-note", isUnique
     ? usable.length ? "Searches for this unique by name, with the rolls you ticked." : "Searches for this unique by name."
@@ -893,31 +894,53 @@ function tradeSection(info) {
   };
   go.addEventListener("click", () => void run());
 
+  /** Pick the league: the trade site's leagues (the current one picked), or a name to type when they can't be loaded. */
   function leagueForm(error) {
+    const ok = el("button", "btn primary", "Search");
+    ok.type = "submit";
+    const row = el("div", "tg-league-row");
+    const note = el("p", "tg-trade-note");
+    const form = el("form", "tg-league", el("label", "", "Which league do you trade in?"), row, note, error ? el("p", "tg-trade-msg bad", error) : null);
+    let field;
+    void api.gap.league().then((l) => {
+      field = leagueField(l);
+      note.textContent = l?.leagues?.length
+        ? "The current league is picked for you. Your choice is remembered; when its league ends, searches use the new one."
+        : "The trade site's league list couldn't be loaded: type the league's name as the trade site shows it.";
+      row.append(field, ok);
+      field.focus();
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (field) void run(field.value);
+    });
+    return form;
+  }
+  return box;
+}
+
+/** The league picker: a list of the trade site's leagues, or a text field without them (offline). */
+function leagueField(l) {
+  if (!l?.leagues?.length) {
     const input = el("input");
     input.type = "text";
     input.maxLength = 60;
     input.placeholder = "e.g. Standard";
     input.setAttribute("aria-label", "League");
-    const ok = el("button", "btn primary", "Search");
-    ok.type = "submit";
-    const form = el("form", "tg-league",
-      el("label", "", "Which league do you trade in?"),
-      el("div", "tg-league-row", input, ok),
-      el("p", "tg-trade-note", "Its name as the trade site shows it. Asked once; change it with the League button any time."),
-      error ? el("p", "tg-trade-msg bad", error) : null,
-    );
-    void api.gap.league().then((l) => {
-      if (l && !input.value) input.value = l;
-    });
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      void run(input.value);
-    });
-    queueMicrotask(() => input.focus());
-    return form;
+    if (l?.league) input.value = l.league;
+    return input;
   }
-  return box;
+  const select = el("select");
+  select.setAttribute("aria-label", "League");
+  // A private league isn't in the public list: keep it as the first choice.
+  const names = l.league && !l.leagues.includes(l.league) ? [l.league, ...l.leagues] : l.leagues;
+  for (const name of names) {
+    const o = el("option", "", name === l.current ? `${name} (current league)` : name);
+    o.value = name;
+    select.append(o);
+  }
+  select.value = l.league ?? l.current ?? names[0];
+  return select;
 }
 
 // ---- Add a stat: one search field; its results open as a popover while typing
