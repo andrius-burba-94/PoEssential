@@ -36,6 +36,11 @@
   --unique: #d68a45;
   --magic: #8f8fff;
   --normal: #e6e2d8;
+  /* Attributes, and the defence each goes with: Strength / Armour red, Dexterity / Evasion green,
+     Intelligence / Energy Shield blue (the game's own pairing). Kept apart from --bad, --ok and --magic. */
+  --str: #f2695c;
+  --dex: #7fd36a;
+  --int: #6ea6ff;
 
   /* selection */
   --select: #2a2215;
@@ -54,7 +59,9 @@ body {
   font-size: 15px;
   line-height: 1.4;
   color: var(--text);
-  font-variant-numeric: tabular-nums;
+  /* Full-height digits that line up in columns: Alegreya's default digits are shorter than capitals,
+     so "Armour 63" or "13 Str" looked misaligned. Rules that set font-variant-numeric repeat both. */
+  font-variant-numeric: lining-nums tabular-nums;
   -webkit-font-smoothing: antialiased;
   caret-color: var(--chrome);
 }
@@ -89,7 +96,7 @@ p, li, dd { text-wrap: pretty; }
 .icon.sm { width: 13px; height: 13px; }
 
 .q1 { color: var(--q1); } .q2 { color: var(--q2); } .q3 { color: var(--q3); } .q4 { color: var(--q4); } .q5 { color: var(--q5); }
-.roll { font-weight: 700; font-variant-numeric: tabular-nums; }
+.roll { font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 .ok { color: var(--ok); }
 .warn { color: var(--warn); }
 .bad { color: var(--bad); }
@@ -270,3 +277,8 @@ input:disabled, select:disabled { opacity: 0.5; cursor: default; }
 svg.brand-mark { display: block; flex: none; width: auto; aspect-ratio: 112 / 86; filter: drop-shadow(0 1px 0 #000); }
 .wordmark { color: var(--text); }
 .brand-e { color: var(--chrome); }
+
+/* A defence or attribute name in its attribute's colour (see --str, --dex, --int). */
+.attr-str { color: var(--str); }
+.attr-dex { color: var(--dex); }
+.attr-int { color: var(--int); }

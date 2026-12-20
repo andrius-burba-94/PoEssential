@@ -231,24 +231,42 @@ test("defence types: seven, armour only", () => {
   assert.equal(defenceOf(bases["Gold Ring"]), undefined);
 });
 
-test("hide while levelling: all, by name, or by armour type; saved rules are cleaned", () => {
+test("hide while levelling: none, by name, or by armour type; saved rules are cleaned", () => {
   const names = ["Vaal Regalia", "Full Wyrmscale", "Driftwood Wand"];
-  assert.deepEqual(hiddenWhileLevelling(names, bases, levellingHide(undefined)), names);
+  assert.deepEqual(hiddenWhileLevelling(names, bases, levellingHide(undefined)), []);
   assert.deepEqual(hiddenWhileLevelling(names, bases, levellingHide({ by: "names", names: ["Driftwood Wand", "Not Here"] })), ["Driftwood Wand"]);
-  // By armour type: the wand isn't armour, so it keeps its highlight whatever is picked.
+  // By armour type: only armour has one; the wand never matches.
   assert.deepEqual(hiddenWhileLevelling(names, bases, levellingHide({ by: "defence", defences: ["int_armour", "str_dex_armour"] })), ["Vaal Regalia", "Full Wyrmscale"]);
-  assert.deepEqual(levellingHide({ by: "nonsense", names: ['bad"name', 7, "Gold Ring", "Gold Ring"], defences: ["int_armour", "bogus"] }), { by: "all", names: ["Gold Ring"], defences: ["int_armour"] });
+  assert.deepEqual(levellingHide({ by: "nonsense", names: ['bad"name', 7, "Gold Ring", "Gold Ring"], defences: ["int_armour", "bogus"] }), { by: "none", names: ["Gold Ring"], defences: ["int_armour"] });
+  // 0.9.21 saved "all", which meant what "none" means now.
+  assert.equal(levellingHide({ by: "all" }).by, "none");
 });
 
-test("filter text: crafting only with some bases hidden keeps the others' levelling block", () => {
+test("filter text: crafting only hides the picked white and blue items while levelling, after our blocks", () => {
   const plan = planFilter({ bases: ["Vaal Regalia", "Driftwood Wand"], uniques: [] }, bases, 0);
-  const text = renderFilter(plan, { source: "Test", importFile: "Base.filter", generatedAt: "now", tiers: 0, endgameAreaLevel: 65, plain: plainMode("crafting"), levellingHidden: ["Vaal Regalia"] });
-  const levelling = text.split("\r\n\r\n").filter((b) => b.includes("\tRarity Normal Magic") && b.includes("AreaLevel < 65"));
-  assert.equal(levelling.length, 1);
-  assert.ok(levelling[0]!.includes('BaseType == "Driftwood Wand"') && !levelling[0]!.includes("Vaal Regalia"));
-  // Everything hidden: no levelling block at all, as with no list.
-  const none = renderFilter(plan, { source: "Test", importFile: "Base.filter", generatedAt: "now", tiers: 0, endgameAreaLevel: 65, plain: plainMode("crafting"), levellingHidden: ["Vaal Regalia", "Driftwood Wand"] });
-  assert.ok(!none.includes("AreaLevel < 65"));
+  const render = (hide?: unknown, plain = "crafting") =>
+    renderFilter(plan, { source: "Test", importFile: "Base.filter", generatedAt: "now", tiers: 0, endgameAreaLevel: 65, plain: plainMode(plain), ...(hide ? { levellingHide: levellingHide(hide) } : {}) });
+  const blocksOf = (text: string) => text.split("\r\n\r\n");
+  const hides = (text: string) => blocksOf(text).filter((b) => b.includes("\nHide"));
+  // Crafting only: no levelling highlight for any build base, and nothing hidden by default.
+  assert.ok(!render().includes("AreaLevel < 65"));
+  assert.equal(hides(render({ by: "none" })).length, 0);
+  // By armour type: one Hide per type, matched by base defences (any base), normal and magic, levelling only.
+  const typed = render({ by: "defence", defences: ["str_int_armour", "dex_armour"] });
+  const typeHides = hides(typed);
+  assert.equal(typeHides.length, 2);
+  const arEs = typeHides.find((b) => b.includes("defences Armour + Energy Shield"))!;
+  for (const line of ["Rarity Normal Magic", "AreaLevel < 65", "BaseArmour > 0", "BaseEvasion 0", "BaseEnergyShield > 0"]) assert.ok(arEs.includes(`\t${line}`), line);
+  assert.ok(!/Rare|Unique/.test(arEs.split("\n").filter((l) => l.startsWith("\t")).join("\n")));
+  // After every Show of ours, before the base filter.
+  const lastShow = typed.lastIndexOf("\nShow");
+  assert.ok(typed.indexOf("\nHide") > lastShow && typed.indexOf("\nHide") < typed.indexOf("Import"));
+  // By base: one Hide with the names.
+  const named = hides(render({ by: "names", names: ["Driftwood Wand"] }));
+  assert.equal(named.length, 1);
+  assert.ok(named[0]!.includes('BaseType == "Driftwood Wand"') && named[0]!.includes("AreaLevel < 65"));
+  // Only with Crafting only: the other modes highlight build bases while levelling, so nothing is hidden.
+  assert.equal(hides(render({ by: "defence", defences: ["dex_armour"] }, "levelling")).length, 0);
 });
 
 test("similar bases: lower and higher tiers are picked apart", () => {

@@ -48,12 +48,21 @@ const kindName = (id) => KINDS.find((k) => k[0] === id)?.[2] ?? id;
 const DEFENCES = [
   ["str_armour", "Armour"],
   ["dex_armour", "Evasion"],
-  ["int_armour", "Energy shield"],
-  ["str_dex_armour", "Armour / Evasion"],
-  ["str_int_armour", "Armour / Energy shield"],
-  ["dex_int_armour", "Evasion / Energy shield"],
-  ["str_dex_int_armour", "All three"],
+  ["int_armour", "Energy Shield"],
+  ["str_dex_armour", "Armour + Evasion"],
+  ["str_int_armour", "Armour + Energy Shield"],
+  ["dex_int_armour", "Evasion + Energy Shield"],
+  ["str_dex_int_armour", "Armour + Evasion + Energy Shield"],
 ];
+
+/** Each defence and attribute goes with a colour: Strength and Armour red, Dexterity and Evasion green, Intelligence and Energy Shield blue. */
+const ATTR_OF = { Armour: "str", Str: "str", Strength: "str", Evasion: "dex", Dex: "dex", Dexterity: "dex", "Energy Shield": "int", "Energy shield": "int", Int: "int", Intelligence: "int" };
+/** A defence or attribute name in its colour (plain text for anything else). */
+const attrWord = (word) => (ATTR_OF[word] ? el("span", `attr-${ATTR_OF[word]}`, word) : word);
+/** "Armour + Energy Shield" as coloured names with the " + " between them. */
+const defenceName = (label) => label.split(" + ").flatMap((w, i) => (i ? [" + ", attrWord(w)] : [attrWord(w)]));
+/** Names in a list ("A, B and C"), each in its colour. */
+const defenceList = (labels) => labels.flatMap((l, i) => [...(i ? [i === labels.length - 1 ? " and " : ", "] : []), ...defenceName(l)]);
 
 /** Where the minimap's icons sit, per kind. */
 const MAP_AT = { unique: [30, 28], base: [70, 42], similar: [40, 68] };
@@ -114,7 +123,7 @@ function traits(l) {
 function baseStats(b) {
   const out = [];
   const range = ([min, max]) => (min === max ? String(min) : `${min}–${max}`);
-  for (const [key, label] of [["ar", "Armour"], ["ev", "Evasion"], ["es", "Energy shield"], ["wd", "Ward"]]) if (b.p?.[key]) out.push([label, range(b.p[key])]);
+  for (const [key, label] of [["ar", "Armour"], ["ev", "Evasion"], ["es", "Energy Shield"], ["wd", "Ward"]]) if (b.p?.[key]) out.push([label, range(b.p[key])]);
   if (b.bl) out.push(["Block", `${b.bl}%`]);
   if (b.w) {
     const [min, max, time, crit] = b.w;
@@ -123,11 +132,17 @@ function baseStats(b) {
   }
   return out;
 }
-const SHORT = { Armour: "AR", Evasion: "EV", "Energy shield": "ES", Ward: "Ward", Block: "Block", "Physical damage": "Phys", "Attacks per second": "APS", "Critical chance": "Crit", "Physical DPS": "pDPS" };
+const SHORT = { Armour: "AR", Evasion: "EV", "Energy Shield": "ES", Ward: "Ward", Block: "Block", "Physical damage": "Phys", "Attacks per second": "APS", "Critical chance": "Crit", "Physical DPS": "pDPS" };
 /** What a base needs to be worn: "37 Int", "45 Str · 45 Dex". */
 function baseNeeds(b) {
   const [, str, dex, int] = b.r ?? [];
   return [str && `${str} Str`, dex && `${dex} Dex`, int && `${int} Int`].filter(Boolean).join(" · ");
+}
+/** The same, with Str, Dex and Int in their colours. */
+function baseNeedsNodes(b) {
+  const [, str, dex, int] = b.r ?? [];
+  const parts = [[str, "Str"], [dex, "Dex"], [int, "Int"]].filter(([n]) => n).map(([n, a]) => [`${n} `, attrWord(a)]);
+  return parts.flatMap((p, i) => (i ? [" · ", ...p] : p));
 }
 
 /** Mounts the tab into `root`; `api` is window.poeSettings, `game()` the current game info. */
@@ -268,8 +283,8 @@ export function mountFilter(root, api, game) {
     [
       el("span", "fb-eyebrow", "Highlight items from"),
       infoTip("About where the items come from", [
-        el("p", "", "The guide's gear follows the loadout picked in the ", el("strong", "", "Guide"), " menu above. My character's gear is what your character wears now."),
-        el("p", "", "Add or switch off single bases under ", el("strong", "", "Pick bases"), "."),
+        el("p", "", el("strong", "", "The guide's gear"), " is the gear for the guide stage picked in the ", el("strong", "", "Guide"), " menu at the top. ", el("strong", "", "My character's gear"), " is what your character wears now."),
+        el("p", "", "A ", el("strong", "", "base"), " is an item type, like Silk Robe or Iron Ring. Add or remove single bases under ", el("strong", "", "Pick bases"), "."),
         el("p", "", "Now: ", sourceNow, "."),
       ], { side: "right" }),
     ],
@@ -317,7 +332,7 @@ export function mountFilter(root, api, game) {
       infoTip(
         "About similar bases",
         [
-          el("p", "", el("strong", "", "Other bases of the same kind of item as your build's, a step weaker or stronger. "), "−1 also lights up the next weaker base (it drops earlier in the game), +1 the next stronger one (it drops later). Pick one side or both."),
+          el("p", "", el("strong", "", "The same kind of item as your build's, one step weaker or stronger. "), "−1 also lights up the next weaker base (it drops earlier in the game), +1 the next stronger one (it drops later). You can pick one side or both."),
           el("p", "", tiersTipText),
         ],
         { side: "right" },
@@ -355,9 +370,10 @@ export function mountFilter(root, api, game) {
       infoTip(
         "About normal and magic build bases",
         [
-          el("p", "", el("strong", "", "Normal and magic items are the white and blue drops. "), "Rare (yellow) drops on your build's bases always light up; this setting is only for the white and blue ones."),
+          el("p", "", el("strong", "", "Normal items drop with white names, magic items with blue ones. "), "This setting is only for those. Rare (yellow) items on your build's bases always light up."),
           el("p", "", plainTipText),
-          el("p", "", "Similar bases follow the same choice, except Always: they keep to Levelling and crafting."),
+          el("p", "", el("strong", "", "Item level 82 or higher"), " is what makes a base worth crafting on, so that's when white and blue ones light up in maps."),
+          el("p", "", "Similar bases follow the same choice. With Always, they still only light up while levelling and from item level 82."),
         ],
         { side: "right" },
       ),
@@ -374,7 +390,7 @@ export function mountFilter(root, api, game) {
   hideSeg.setAttribute("role", "group");
   hideSeg.setAttribute("aria-labelledby", "fb-hide-l");
   const hideBtns = [
-    ["all", "All bases"],
+    ["none", "None"],
     ["names", "By base"],
     ["defence", "By armour type"],
   ].map(([id, text]) => {
@@ -394,8 +410,9 @@ export function mountFilter(root, api, game) {
       infoTip(
         "About hiding bases while levelling",
         [
-          el("p", "", el("strong", "", "Pick which white and blue bases stop lighting up while you level. "), "Your base filter then decides whether they show, as it does for any other drop. In maps they still light up from item level 82."),
-          el("p", "", el("strong", "", "By armour type"), " only covers armour: helmets, body armours, gloves, boots, shields and foci. Weapons, rings, amulets, belts and quivers keep lighting up; pick them By base instead."),
+          el("p", "", el("strong", "", "Hides white and blue items while you level"), " (the campaign, before maps), even ones your base filter would show. Rare and unique items always show, and nothing is hidden in maps."),
+          el("p", "", el("strong", "", "By base"), " hides the bases you tick. ", el("strong", "", "By armour type"), " hides every helmet, body armour, pair of gloves or boots, shield and focus with the defences you tick, whatever its base. Weapons and jewellery have no armour type: hide those By base."),
+          el("p", "", "Each defence goes with an attribute and is coloured to match: ", attrWord("Armour"), " with ", attrWord("Strength"), ", ", attrWord("Evasion"), " with ", attrWord("Dexterity"), ", ", attrWord("Energy Shield"), " with ", attrWord("Intelligence"), "."),
         ],
         { side: "right" },
       ),
@@ -452,7 +469,7 @@ export function mountFilter(root, api, game) {
         const n = names.filter((x) => s.planDefences[x] === d.id).length;
         const chip = hideChip(
           `defence:${d.id}`,
-          [d.label, el("span", "fb-pick-n", String(n))],
+          [...defenceName(d.label), el("span", "fb-pick-n", String(n))],
           picked.has(d.id),
           (on) => void setFilter({ levellingHide: { defences: on ? [...picked, d.id] : [...picked].filter((x) => x !== d.id) } }),
           `${d.label}: ${n ? `${n} of your bases` : "none of your bases"}`,
@@ -461,26 +478,29 @@ export function mountFilter(root, api, game) {
         if (!n) chip.classList.add("is-empty");
         return chip;
       });
-      groups.push(chipGroup("fb-hide-types", "Armour types (number of your bases)", chips));
+      groups.push(chipGroup("fb-hide-types", "Armour types (how many of your bases are that type)", chips));
     }
     hidePicks.replaceChildren(...groups);
     hidePicks.hidden = !groups.length;
     if (focused) hidePicks.querySelector(`input[data-key="${CSS.escape(focused)}"]`)?.focus();
 
     const total = names.length;
-    const hidden = s.levellingHidden.length;
-    const tickedNothing = (h.by === "names" && !h.names.some((n) => names.includes(n))) || (h.by === "defence" && !h.defences.length);
-    hideNow.textContent = !total
-      ? "Your filter has no bases to hide yet."
-      : h.by === "all"
-        ? `None of your ${total} bases light up while levelling.`
-        : tickedNothing
-          ? `Nothing hidden yet: tick the ${h.by === "names" ? "bases" : "armour types"} to hide while levelling.`
-          : !hidden
-            ? "None of your bases have the armour types you ticked, so nothing is hidden."
-            : `${hidden} of ${total} bases hidden while levelling. The other ${total - hidden} still light up.`;
+    const ownHidden = s.levellingHidden.length;
+    const typeLabels = s.defences.filter((d) => h.defences.includes(d.id)).map((d) => d.label);
+    hideNow.replaceChildren(
+      ...(h.by === "none"
+        ? ["Nothing is hidden: while levelling, your base filter decides what shows."]
+        : h.by === "names"
+          ? [h.names.length ? `${h.names.length === 1 ? "1 base is" : `${h.names.length} bases are`} hidden while levelling, white and blue only.` : "Nothing hidden yet: tick the bases to hide while levelling."]
+          : !typeLabels.length
+            ? ["Nothing hidden yet: tick the armour types to hide while levelling."]
+            : [
+                `Hiding white and blue armour of ${typeLabels.length === 1 ? "this type" : "these types"} while levelling: `,
+                ...defenceList(typeLabels),
+                `.${ownHidden ? ` ${ownHidden} of your ${total} bases are among them.` : ""}`,
+              ]),
+    );
   }
-
 
   const base = el("select");
   base.id = "filter-base";
@@ -492,8 +512,8 @@ export function mountFilter(root, api, game) {
       infoTip(
         "What is a base filter",
         [
-          el("p", "", el("strong", "", "A base filter handles everything that isn't your build's"), ": it decides how the rest of the loot looks and hides low-value drops. Your build's items always show, even where it hides things."),
-          el("p", "", "NeverSink's is the one most players use; it's included (MIT licence). ", el("strong", "", "Stricter hides more"), ": Semi-strict is a good start."),
+          el("p", "", el("strong", "", "Your build's items are only a small part of what drops. "), "The base filter decides everything else: how currency, gems and other items look, and which low-value drops are hidden. PoEssential's rules come first, so your build's items always show, even where the base filter would hide them."),
+          el("p", "", "NeverSink's filter is the one most players use, and it comes with PoEssential (MIT licence). ", el("strong", "", "Stricter hides more"), ": Semi-strict is a good start."),
         ],
         { side: "right", cls: "fb-tip-wide" },
       ),
@@ -501,7 +521,7 @@ export function mountFilter(root, api, game) {
     base,
   );
   const styleField = field(
-    [eyebrow("Style", "filter-style"), infoTip("About colour styles", [el("p", "", el("strong", "", "How everything that isn't your build's looks"), ": currency, other gear and so on. NeverSink's colour styles, the same ones FilterBlade offers."), el("p", "", "The Chaos Orb and Exalted Orb in the preview show the style. Your build's own drops keep the colours under Customize.")], { side: "right" })],
+    [eyebrow("Style", "filter-style"), infoTip("About colour styles", [el("p", "", el("strong", "", "How everything that isn't your build's looks"), ": currency, other gear and so on. These are NeverSink's own colour styles, the same ones the FilterBlade website offers."), el("p", "", "The Chaos Orb and Exalted Orb in the preview show the style. Your build's own drops keep the colours under Customize.")], { side: "right" })],
     style,
   );
   const baseRow = el("div", "fb-base", baseField, styleField);
@@ -532,7 +552,7 @@ export function mountFilter(root, api, game) {
     "fb-folder",
     folderIcon,
     folderText,
-    infoTip("About the filter folder", [el("p", "", folderTipText), el("p", "", "Filters synced from the website can't be used here: download yours from FilterBlade, or use NeverSink's.")], { side: "right", up: true }),
+    infoTip("About the filter folder", [el("p", "", folderTipText), el("p", "", "Filters you follow on the Path of Exile website aren't files on your computer, so they can't be used here. Download yours from FilterBlade into this folder, or use NeverSink's.")], { side: "right", up: true }),
     el("span", "fb-folder-btns", openFolder, locate),
   );
   const paneFilter = el("div", "fb-pane", fromField, tiersField, plainField, baseRow, nameField, folder);
@@ -594,9 +614,9 @@ export function mountFilter(root, api, game) {
     infoTip(
       "About the highlight colour",
       [
-        el("p", "", el("strong", "", "The border of every build drop"), ", with a dark tint of it behind the name. Each kind of drop below can have its own colours instead."),
+        el("p", "", el("strong", "", "The border colour of every item PoEssential highlights"), ", with a dark tint of it behind the name. Each kind of drop below can have its own colours instead."),
         el("p", "", "Beams and minimap icons only come in the game's own eleven colours. Left on Match the border, they take the one nearest the border colour."),
-        el("p", "", "Normal and magic build bases get the same colours on a smaller label, without beam or sound."),
+        el("p", "", "White and blue items on your bases get the same colours on a smaller label, without a beam or sound."),
       ],
       { side: "right", cls: "fb-tip-wide" },
     ),
@@ -795,29 +815,29 @@ export function mountFilter(root, api, game) {
     // The example matches the game: PoE2's bases, PoE1's.
     tiersTipText.textContent =
       g.id === "poe2"
-        ? "For example, with a Silk Robe in your build, −1 adds Bone Raiment and +1 adds Keth Raiment. Runeforged bases only go with Runeforged ones. Rings, amulets and belts only light up as the exact base."
-        : "For example, with a Vaal Regalia in your build, −1 adds Widowsilk Robe. Rings, amulets and belts only light up as the exact base.";
+        ? "For example, with a Silk Robe in your build, −1 adds Bone Raiment and +1 adds Keth Raiment. Runeforged bases only go with Runeforged ones. Rings, amulets and belts have no similar bases: only the exact one lights up."
+        : "For example, with a Vaal Regalia in your build, −1 adds Widowsilk Robe. Rings, amulets and belts have no similar bases: only the exact one lights up.";
     for (const b of plainBtns) b.setAttribute("aria-pressed", String(b.dataset.plain === o.plain));
     plainNow.textContent = {
-      levelling: `They light up while levelling (areas below level ${s.mapsAreaLevel}), and in maps from item level 82.`,
-      crafting: "They light up in maps from item level 82, for crafting. While levelling, the ones you hide below are left to your base filter.",
-      always: "They light up everywhere, at any item level.",
+      levelling: `White and blue items on your bases light up while levelling (areas below level ${s.mapsAreaLevel}), and in maps from item level 82.`,
+      crafting: "White and blue items on your bases light up only in maps, from item level 82. While levelling, your base filter decides, unless you hide them below.",
+      always: "White and blue items on your bases light up everywhere, whatever their item level.",
     }[o.plain] ?? "";
     renderHide(s);
     plainTipText.replaceChildren(
       el("strong", "", "Levelling and crafting"),
-      `: in areas below level ${s.mapsAreaLevel}, and in maps only from item level 82, where a base is worth crafting. `,
+      `: while levelling (the campaign, areas below level ${s.mapsAreaLevel}), and in maps from item level 82. `,
       el("strong", "", "Crafting only"),
-      ": only the item level 82 ones in maps. While levelling they're left to the base filter, like any other drop. ",
+      ": only in maps, from item level 82. While levelling, your base filter decides, as for any other drop. ",
       el("strong", "", "Always"),
-      ": every one that drops, in maps too.",
+      ": everywhere, whatever their item level.",
     );
     plainNote.textContent =
       o.plain === "always"
-        ? "Normal and magic build bases show at any level: a smaller label, no beam or sound."
+        ? "White and blue items on your bases show everywhere, with a smaller label and no beam or sound."
         : o.plain === "crafting"
-          ? "Normal and magic build bases show in maps from item level 82 (for crafting): a smaller label, no beam or sound. While levelling, the base filter decides. Change it under Filter."
-          : "Normal and magic build bases show while levelling, and in maps from item level 82 (for crafting): a smaller label, no beam or sound. Change it under Filter.";
+          ? "White and blue items on your bases show in maps from item level 82, with a smaller label and no beam or sound. While levelling, your base filter decides. Change this under Filter."
+          : "White and blue items on your bases show while levelling, and in maps from item level 82, with a smaller label and no beam or sound. Change this under Filter.";
     showMaster(o.colour);
 
     // Base filter: NeverSink's (included) and the player's own filters in the game's folder.
@@ -988,8 +1008,8 @@ export function mountFilter(root, api, game) {
           el("span", "fb-b-n", el("span", "fb-b-name", b.n), st ? el("span", `fb-tag ${st}`, STATE_TAG[st]) : undefined, mixed && b.c ? el("span", "fb-b-c", catalogue.names[b.c] ?? b.c) : undefined),
           el("span", "fb-b-lv", b.lv ? String(b.lv) : "–"),
           // Jewellery has no numbers of its own: its implicit says what it is.
-          el("span", "fb-b-st", ...(stats.length ? stats.map(([k, v]) => el("span", "", el("i", "", SHORT[k]), ` ${v}`)) : b.i?.length ? [el("span", "imp", b.i.join(", "))] : [])),
-          el("span", "fb-b-rq", baseNeeds(b) || "–"),
+          el("span", "fb-b-st", ...(stats.length ? stats.map(([k, v]) => el("span", "", el("i", ATTR_OF[k] ? `attr-${ATTR_OF[k]}` : "", SHORT[k]), ` ${v}`)) : b.i?.length ? [el("span", "imp", b.i.join(", "))] : [])),
+          el("span", "fb-b-rq", ...(baseNeeds(b) ? baseNeedsNodes(b) : ["–"])),
         );
         line.dataset.base = b.n;
         line.dataset.card = "side";
@@ -1027,10 +1047,10 @@ export function mountFilter(root, api, game) {
     if (uBases[1]) add("unq2", "unique", uBases[1].base, "Build unique", `${uBases[1].name} (${uBases[1].base}): ${traits(L.unique)}.`, { minor: true });
     if (exact[1]) add("rare2", "base", exact[1], "Build base", `A rare ${exact[1]}: ${traits(L.base)}.`, { minor: true });
     const plain = exact[2] ?? exact[0];
-    if (plain) add("nrm", "base", plain, "Build base, normal", `A normal or magic ${plain}: ${({ always: "shows at any level", crafting: "shows in maps from item level 82; while levelling, the base filter decides" })[state.options.plain] ?? "shows while levelling, and in maps from item level 82"}.`, { minor: true, plain: true });
+    if (plain) add("nrm", "base", plain, "Build base, white or blue", `A white or blue ${plain}: ${({ always: "shows everywhere", crafting: "shows in maps from item level 82; while levelling, your base filter decides" })[state.options.plain] ?? "shows while levelling, and in maps from item level 82"}.`, { minor: true, plain: true });
     const used = new Set([...p.exact, ...p.similar, ...p.uniques.map((u) => u.base)]);
     const junk = (JUNK[g.id] ?? JUNK.poe1).find((n) => !used.has(n));
-    if (drops.length && junk) add("junk", "", junk, "Junk: hidden by base filter", "Low-value drops are the base filter's call: at its strictness, this one is hidden.", { minor: true });
+    if (drops.length && junk) add("junk", "", junk, "Junk: hidden by base filter", "Low-value drops are up to your base filter. At the strictness you picked, this one is hidden.", { minor: true });
     // Everything else follows the base filter and its Style: two common drops show that look.
     const styled = s.styles.length > 1 && s.bundled.some((b) => b.id === s.options.base);
     const styleName = styled ? s.styles.find((x) => x.id === s.options.style)?.label : undefined;
@@ -1108,14 +1128,15 @@ export function mountFilter(root, api, game) {
     const sets = planSets();
     const st = baseState(name, sets);
     const stats = b ? baseStats(b) : [];
-    const needs = b ? [b.r?.[0] > 1 ? `Level ${b.r[0]}` : "", baseNeeds(b)].filter(Boolean).join(" · ") : "";
+    const level = b?.r?.[0] > 1 ? `Level ${b.r[0]}` : "";
+    const needs = b && (level || baseNeeds(b)) ? [level, ...(level && baseNeeds(b) ? [" · "] : []), ...(baseNeeds(b) ? baseNeedsNodes(b) : [])].filter(Boolean) : undefined;
     const lines = [
       el("p", "fb-card-h", el("strong", "", name), b ? el("span", "", catalogue.names[b.c] ?? b.c) : undefined),
       ...(b
         ? [
             el("p", "fb-card-lv", "Drops from item level ", el("b", "", String(b.lv || 1))),
-            needs ? el("p", "fb-card-rq", "Requires ", needs) : undefined,
-            stats.length ? el("dl", "fb-card-st", ...stats.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)])) : undefined,
+            needs ? el("p", "fb-card-rq", "Requires ", ...needs) : undefined,
+            stats.length ? el("dl", "fb-card-st", ...stats.flatMap(([k, v]) => [el("dt", "", attrWord(k)), el("dd", "", v)])) : undefined,
             ...(b.i ?? []).map((line) => el("p", "fb-card-imp", line)),
           ]
         : [el("p", "fb-card-rq", "No stats for this base in PoEssential's data.")]),

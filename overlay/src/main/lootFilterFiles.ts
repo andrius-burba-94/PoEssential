@@ -108,7 +108,7 @@ export interface LootFilterState {
   defences: readonly { id: DefenceId; label: string }[];
   /** The defence type of each armour base in the plan (weapons and jewellery have none). */
   planDefences: Record<string, DefenceId>;
-  /** With "crafting": the plan's bases that lose their levelling highlight under the current rule. */
+  /** With "crafting": the plan's bases the hide rule hides while levelling. */
   levellingHidden: string[];
   plan: FilterPlan;
   sourceLabel: string;
@@ -189,7 +189,7 @@ export class LootFilters {
     };
   }
 
-  /** With Crafting only: the plan's bases that lose their levelling highlight under the saved rule. */
+  /** With Crafting only: the plan's bases the saved hide rule hides while levelling. */
   private levellingHidden(plan: FilterPlan, o: LootFilterOptions): string[] {
     return o.plain === "crafting" ? hiddenWhileLevelling([...plan.exact, ...plan.similar], gameData().bases, o.levellingHide) : [];
   }
@@ -446,7 +446,7 @@ export class LootFilters {
       const at = new Date();
       writeAtomic(
         out,
-        renderFilter(plan, { source: label, ...(inline ? { inline } : { importFile }), generatedAt: at.toLocaleString(), tiers: { below: o.tiersBelow, above: o.tiersAbove }, colour: o.colour, looks: o.looks, endgameAreaLevel: MAPS_AREA_LEVEL[game().id], plain: o.plain, levellingHidden: this.levellingHidden(plan, o) }),
+        renderFilter(plan, { source: label, ...(inline ? { inline } : { importFile }), generatedAt: at.toLocaleString(), tiers: { below: o.tiersBelow, above: o.tiersAbove }, colour: o.colour, looks: o.looks, endgameAreaLevel: MAPS_AREA_LEVEL[game().id], plain: o.plain, levellingHide: o.levellingHide }),
       );
       this.store.update({ lootFilter: { ...(this.store.get().lootFilter ?? {}), lastFile: out, lastAt: at.toISOString() } });
       const again = inline ? " Make it again after your base filter changes too: it holds a copy of it." : "";

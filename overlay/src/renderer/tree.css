@@ -154,7 +154,7 @@
 .path-row.on { background: linear-gradient(90deg, rgb(255 233 168 / 0.14), rgb(255 233 168 / 0.03)); border-color: #8a7244; }
 .path-row.later { color: var(--dim); }
 .path-row.later .path-ic { filter: grayscale(0.85) brightness(0.55); }
-.path-idx { font-size: 13px; color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; }
+.path-idx { font-size: 13px; color: var(--dim); text-align: right; font-variant-numeric: lining-nums tabular-nums; }
 .path-row.on .path-idx { color: #ffe9a8; font-weight: 600; }
 .path-ic { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; background: #14110d; box-shadow: 0 0 0 1.5px #7d6740; }
 .path-ic.none { box-shadow: 0 0 0 1.5px #3d3427; }

@@ -180,7 +180,7 @@ img.tg-img { width: 100%; height: 100%; }
 .tg-row > .tg-col-guide { font-size: 14px; color: var(--note); }
 .tg-row > .tg-col-guide.dim { color: var(--dim); }
 .tg-cell { display: flex; min-width: 0; }
-.tg-cell .tg-num { width: 100%; height: 34px; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.tg-cell .tg-num { width: 100%; height: 34px; padding: 0 8px; font-variant-numeric: lining-nums tabular-nums; }
 .tg-afx-wrap, .tg-afx-none { flex: none; }
 .tg-afx-none { width: 22px; }
 .tg-afx { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border: 1px solid #4b3e2a; background: #0b0907; color: var(--chrome); font-family: var(--display); font-weight: 700; font-size: 12.5px; line-height: 1; cursor: help; }
@@ -253,7 +253,7 @@ img.tg-img { width: 100%; height: 100%; }
 .tg-pick-box { flex: none; display: inline-grid; place-items: center; width: 15px; height: 15px; border: 1px solid var(--frame); background: #050403; }
 .tg-pick.on .tg-pick-box { border-color: var(--select-line); color: var(--select-line); }
 .tg-pick-box .icon { width: 11px; height: 11px; }
-.tg-pick-val { color: var(--note); font-variant-numeric: tabular-nums; }
+.tg-pick-val { color: var(--note); font-variant-numeric: lining-nums tabular-nums; }
 .tg-trade-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tg-trade-go .icon { width: 14px; height: 14px; }
 /* Status and League: a dropdown each, on rows lined up with Stats and Bases. */
