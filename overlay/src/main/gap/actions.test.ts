@@ -28,7 +28,8 @@ test("craft hint: none in PoE2, for uniques, or when that affix type is full", (
 test("trade: unique by name, rares by base and must-have stats, the league in the path", () => {
   const q = tradeQuery({ ...target([life]), unique: "Headhunter", guideItem: { name: "Headhunter", baseType: "Leather Belt", rarity: "UNIQUE" } });
   assert.deepEqual(q, { query: { status: { option: "securable" }, name: "Headhunter", type: "Leather Belt" } });
-  assert.deepEqual(tradeQuery({ ...target([life]), unique: "Headhunter" }, undefined, undefined, false)?.query.status, { option: "online" });
+  // Instant Buyout unless the player picked another Status (the same on PoE1's and PoE2's site).
+  assert.deepEqual(tradeQuery({ ...target([life]), unique: "Headhunter" }, undefined, undefined, "onlineleague")?.query.status, { option: "onlineleague" });
   const rare = tradeQuery({ ...target([life, { ...int, priority: "nice" }, { key: "pseudo.total_elemental_resistance", label: "+#% total Elemental Resistance", min: 80, priority: "must" }]), baseTypes: ["Two-Stone Ring"] });
   assert.deepEqual(rare, {
     query: {

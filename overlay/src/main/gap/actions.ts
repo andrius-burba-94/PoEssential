@@ -1,4 +1,5 @@
 import { checkItem, tradeStatTypes, type SlotTarget } from "@poe-build-checker/importer";
+import { DEFAULT_TRADE_STATUS, type TradeStatus } from "../store.js";
 
 /**
  * Line actions for the guide gap report (docs/spec-guide-gap.md, section 7) that need the
@@ -88,10 +89,9 @@ export function tradeStatGroups(
  * (must-haves first, at most four), at the guide's minimums. With no item of the character's to
  * compare, the guide's must-have stats.
  */
-export function tradeQuery(target: SlotTarget | undefined, guideItem?: { name?: string; base?: string; rarity?: string }, charItemText?: string, poe1 = true): TradeQuery | undefined {
-  // PoE1: Instant Buyout ("securable"), items you can buy without a whisper. PoE2: sellers online
-  // (not yet checked whether its trade site has the same option).
-  const status = { option: poe1 ? "securable" : "online" };
+export function tradeQuery(target: SlotTarget | undefined, guideItem?: { name?: string; base?: string; rarity?: string }, charItemText?: string, pick: TradeStatus = DEFAULT_TRADE_STATUS): TradeQuery | undefined {
+  // The trade site's Status filter: Instant Buyout unless the player picked another (store.ts).
+  const status = { option: pick };
   const uniqueName = target?.unique ?? (guideItem?.rarity === "UNIQUE" ? guideItem.name : undefined);
   if (uniqueName) {
     const type = target?.guideItem?.baseType ?? guideItem?.base;

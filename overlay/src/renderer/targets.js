@@ -3,6 +3,7 @@
 // Stat names come from the bundled game data (see importer/src/check/catalog.ts).
 import { defenceShort, fmt, rarityClass, rollSpan, slotName, weaponSetOf } from "./format.js";
 import { svg } from "./icons.js";
+import { DEFAULT_TRADE_STATUS, leagueField, statusSelect } from "./trade.js";
 import { el, infoTip, watchScroll } from "./ui.js";
 
 const api = window.poeSettings;
@@ -39,6 +40,10 @@ let query = "";
 /** The guide's gear from the settings state, for item pictures ({ slot, item, rarity, art }). */
 let gear = new Map();
 let artOn = false;
+/** Which listings trade searches show (the trade site's Status filter), as last read from the app. */
+let tradeStatus = DEFAULT_TRADE_STATUS;
+/** The league searches use and the trade site's list ({ league, leagues, current }), as last read. */
+let tradeLeague = null;
 /** The weapon set the doll shows (1, 2 = weapon swap, 3 = PoE2's third set), like Home's doll. */
 let shownSet = 1;
 
@@ -863,14 +868,6 @@ function tradeSection(info) {
   go.dataset.focusKey = "trade-go";
   go.disabled = !ready;
   go.title = ready ? "Opens the official trade site in your browser" : "Tick a stat or a base first";
-  const leagueBtn = button("League", "btn ghost tg-trade-league", () => {
-    box.querySelector(".tg-league")?.remove();
-    box.append(leagueForm());
-  }, { title: "Change the league the search uses" });
-  // The league searches use: the current one, unless the player picked another (see tradeLeagues.ts).
-  void api.gap.league().then((l) => {
-    if (l?.league) leagueBtn.textContent = `League: ${l.league}`;
-  });
   const note = el("p", "tg-trade-note", isUnique
     ? usable.length ? "Searches for this unique by name, with the rolls you ticked." : "Searches for this unique by name."
     : tickedBases.length > 5
@@ -878,70 +875,89 @@ function tradeSection(info) {
       : searches > 1
       ? "The trade site searches one base at a time, so each base opens in its own tab."
       : tickedBases.length ? "Every ticked stat must be on the item." : "No base ticked: any base for this slot. Every ticked stat must be on the item.");
-  box.append(el("div", "tg-trade-actions", go, leagueBtn), note);
-
-  const run = async (league) => {
-    if (saveTimer) await flushSave();
-    const res = await api.tradeTargets(info.slot, keys, tickedBases, league);
-    box.querySelector(".tg-league")?.remove();
+  const showMsg = (text) => {
     box.querySelector(".tg-trade-msg")?.remove();
-    if (res.ok) {
-      if (res.league) leagueBtn.textContent = `League: ${res.league}`;
-      return;
-    }
-    if (res.needLeague || league !== undefined) box.append(leagueForm(res.error));
-    else box.append(el("p", "tg-trade-msg bad", svg("warn", "icon"), res.error ?? "Couldn't open the trade site."));
+    if (text) note.before(el("p", "tg-trade-msg bad", svg("warn", "icon"), text));
+  };
+  box.append(
+    fieldRow("Status", statusField("tg-trade-status"), "tg-trade-status"),
+    fieldRow("League", leagueControl(showMsg, "tg-trade-league"), "tg-trade-league"),
+    el("div", "tg-trade-actions", go),
+    note,
+  );
+
+  const run = async () => {
+    if (saveTimer) await flushSave();
+    const res = await api.tradeTargets(info.slot, keys, tickedBases);
+    if (res.ok) return showMsg();
+    if (res.needLeague) {
+      showMsg("The trade site's league list couldn't be loaded: type your league's name above, then search again.");
+      box.querySelector(".tg-trade-league-field")?.focus();
+    } else showMsg(res.error ?? "Couldn't open the trade site.");
   };
   go.addEventListener("click", () => void run());
-
-  /** Pick the league: the trade site's leagues (the current one picked), or a name to type when they can't be loaded. */
-  function leagueForm(error) {
-    const ok = el("button", "btn primary", "Search");
-    ok.type = "submit";
-    const row = el("div", "tg-league-row");
-    const note = el("p", "tg-trade-note");
-    const form = el("form", "tg-league", el("label", "", "Which league do you trade in?"), row, note, error ? el("p", "tg-trade-msg bad", error) : null);
-    let field;
-    void api.gap.league().then((l) => {
-      field = leagueField(l);
-      note.textContent = l?.leagues?.length
-        ? "The current league is picked for you. Your choice is remembered; when its league ends, searches use the new one."
-        : "The trade site's league list couldn't be loaded: type the league's name as the trade site shows it.";
-      row.append(field, ok);
-      field.focus();
-    });
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (field) void run(field.value);
-    });
-    return form;
-  }
   return box;
 }
 
-/** The league picker: a list of the trade site's leagues, or a text field without them (offline). */
-function leagueField(l) {
-  if (!l?.leagues?.length) {
-    const input = el("input");
-    input.type = "text";
-    input.maxLength = 60;
-    input.placeholder = "e.g. Standard";
-    input.setAttribute("aria-label", "League");
-    if (l?.league) input.value = l.league;
-    return input;
-  }
-  const select = el("select");
-  select.setAttribute("aria-label", "League");
-  // A private league isn't in the public list: keep it as the first choice.
-  const names = l.league && !l.leagues.includes(l.league) ? [l.league, ...l.leagues] : l.leagues;
-  for (const name of names) {
-    const o = el("option", "", name === l.current ? `${name} (current league)` : name);
-    o.value = name;
-    select.append(o);
-  }
-  select.value = l.league ?? l.current ?? names[0];
+/** A labelled row of the trade box with one field (Status, League), lined up with Stats and Bases. */
+function fieldRow(label, field, id) {
+  const k = el("label", "tg-k", label);
+  k.htmlFor = id;
+  return el("div", "tg-trade-row is-field", k, field);
+}
+
+/** Which listings searches show (the trade site's Status filter): Instant Buyout unless the player picked another. */
+function statusField(id) {
+  const select = statusSelect(tradeStatus);
+  select.classList.add("tg-trade-status");
+  select.id = id;
+  select.addEventListener("change", () => {
+    tradeStatus = select.value;
+    void api.tradeStatus(tradeStatus);
+  });
+  // Guide gap's dialog can change it too: check the saved pick (the cached one shows meanwhile).
+  void api.tradeStatus().then((v) => {
+    if (typeof v === "string" && v !== tradeStatus) tradeStatus = select.value = v;
+  });
   return select;
 }
+
+/**
+ * The league searches use: a list of the trade site's leagues (the current one picked unless the
+ * player chose another, see tradeLeagues.ts), or a name to type when the list can't be loaded.
+ * A change is saved at once, for Guide gap's searches too.
+ */
+function leagueControl(showMsg, id) {
+  const holder = el("div", "tg-trade-field");
+  const fill = (l) => {
+    const field = leagueField(l);
+    field.classList.add("tg-trade-league-field");
+    field.id = id;
+    field.addEventListener("change", () => {
+      void api.tradeLeague(field.value).then((res) => {
+        if (res?.error) return showMsg(res.error);
+        showMsg();
+        if (res) tradeLeague = res;
+      });
+    });
+    holder.replaceChildren(field);
+  };
+  if (tradeLeague) fill(tradeLeague);
+  else {
+    const wait = el("select", "", el("option", "", "Loading leagues…"));
+    wait.disabled = true;
+    holder.append(wait);
+  }
+  // The saved pick (Guide gap's dialog can change it too); redrawn only when it changed.
+  void api.tradeLeague().then((res) => {
+    const l = res ?? { league: null, leagues: [], current: null };
+    const same = tradeLeague && tradeLeague.league === l.league && tradeLeague.leagues.join("\n") === l.leagues.join("\n");
+    tradeLeague = l;
+    if (!same && holder.isConnected) fill(l);
+  });
+  return holder;
+}
+
 
 // ---- Add a stat: one search field; its results open as a popover while typing
 let placeResults = null;

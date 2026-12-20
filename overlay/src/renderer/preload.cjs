@@ -58,7 +58,9 @@ contextBridge.exposeInMainWorld("poeSettings", {
   clearSlot: (slot) => ipcRenderer.invoke("targets:clear-slot", slot),
   setTargetMode: (mode) => ipcRenderer.invoke("targets:mode", mode),
   copyGuideToCustom: () => ipcRenderer.invoke("targets:copy-guide"),
-  tradeTargets: (slot, keys, bases, league) => ipcRenderer.invoke("targets:trade", String(slot), keys, bases, typeof league === "string" ? league : undefined),
+  tradeStatus: (status) => ipcRenderer.invoke("targets:trade-status", typeof status === "string" ? status : undefined),
+  tradeLeague: (league) => ipcRenderer.invoke("targets:trade-league", typeof league === "string" ? league : undefined),
+  tradeTargets: (slot, keys, bases) => ipcRenderer.invoke("targets:trade", String(slot), keys, bases),
   // The Passive tree tab (same calls as the tree window's poeTree, see preload-tree.cjs).
   tree: {
     sources: () => ipcRenderer.invoke("tree:sources"),
@@ -78,8 +80,9 @@ contextBridge.exposeInMainWorld("poeSettings", {
     status: () => ipcRenderer.invoke("gap:status"),
     run: (force) => ipcRenderer.invoke("gap:run", force === true),
     editSlot: (slot) => ipcRenderer.invoke("gap:edit-slot", String(slot)),
-    league: () => ipcRenderer.invoke("gap:league"),
-    trade: (id, league) => ipcRenderer.invoke("gap:trade", String(id), typeof league === "string" ? league : undefined),
+    league: (league) => ipcRenderer.invoke("gap:league", typeof league === "string" ? league : undefined),
+    tradeStatus: (status) => ipcRenderer.invoke("gap:trade-status", typeof status === "string" ? status : undefined),
+    trade: (id) => ipcRenderer.invoke("gap:trade", String(id)),
     hunt: (id, on) => ipcRenderer.invoke("gap:hunt", String(id), on !== false),
     skip: (id, skipped) => ipcRenderer.invoke("gap:skip", String(id), skipped !== false),
     onChanged: (cb) => ipcRenderer.on("gap:changed", (_e, status) => cb(status)),

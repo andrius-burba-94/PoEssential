@@ -46,9 +46,8 @@ test("no base: the slot's category keeps the search to rings", () => {
   assert.deepEqual(f.type_filters.filters, { rarity: { option: "nonunique" }, category: { option: "accessory.ring" }, ilvl: { min: 75 } });
 });
 
-test("item level goes with the misc filters on PoE1's site, and PoE1 searches instant buyout", () => {
+test("item level goes with the misc filters on PoE1's site", () => {
   const [q] = targetTradeQueries(ring, { keys: [], bases: ["Gold Ring"] }, true, explicitOnly)!;
-  assert.deepEqual(q!.query.status, { option: "securable" });
   const f = q!.query.filters as Record<string, { filters: Record<string, unknown> }>;
   assert.deepEqual(f.misc_filters!.filters, { ilvl: { min: 75 } });
   assert.equal(f.type_filters!.filters.ilvl, undefined);
@@ -100,4 +99,17 @@ test("the bundled data: PoE1 life is searched as explicit, implicit, fractured a
   const groups = q!.query.stats as { type: string; filters: { id: string }[] }[];
   assert.deepEqual(groups.map((g) => g.type), ["count"]);
   assert.deepEqual(groups[0]!.filters.map((f) => f.id.split(".")[0]), ["explicit", "implicit", "fractured", "crafted"]);
+});
+
+test("both games search Instant Buyout unless another status is picked", () => {
+  for (const poe1 of [true, false]) {
+    const [q] = targetTradeQueries(ring, { keys: [], bases: ["Gold Ring"] }, poe1, explicitOnly)!;
+    assert.deepEqual(q!.query.status, { option: "securable" });
+  }
+  for (const status of ["available", "onlineleague", "online", "any"] as const) {
+    const [rare] = targetTradeQueries(ring, { keys: ["stat_3299347043"], bases: [], status }, false, explicitOnly)!;
+    assert.deepEqual(rare!.query.status, { option: status });
+    const [uniq] = targetTradeQueries({ ...ring, unique: "Kalandra's Touch" }, { keys: [], bases: [], status }, true, explicitOnly)!;
+    assert.deepEqual(uniq!.query.status, { option: status });
+  }
 });
