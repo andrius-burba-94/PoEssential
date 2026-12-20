@@ -1,7 +1,7 @@
 <!-- Written by overlay/scripts/make-readme.mjs: change the words there and run it again. -->
 
 <p align="center">
-<img src="docs/readme/hero.svg" width="796" alt="PoEssential. Hover an item. Press a key. Know if it's worth keeping. A small helper for Path of Exile and Path of Exile 2. It checks any item against your build guide and shows what it would do to your character's damage, life and defences. It all happens in game, right next to your cursor.">
+<img src="docs/readme/hero.svg" width="796" alt="PoEssential. Your build guide, in game. Path of Exile 1 and 2 · runs with Path of Building. Item check, Passive tree, Guide gap, Loot filter.">
 </p>
 
 <p align="center">
