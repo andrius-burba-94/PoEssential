@@ -6,6 +6,10 @@
   const q = new URLSearchParams(location.search);
   const poe2 = q.get("game") !== "poe1";
   const empty = q.has("empty");
+  let mockTradeStatus = "securable";
+  const mockLeagues = ["Dawn of the Hunt", "Hardcore Dawn of the Hunt", "Standard", "Hardcore"];
+  let mockLeague = { league: "Dawn of the Hunt", leagues: q.has("noleague") ? [] : mockLeagues, current: q.has("noleague") ? null : "Dawn of the Hunt" };
+  if (q.has("noleague")) mockLeague.league = null;
   const target = (must, nice, extra = {}) => ({ must, nice, niceAtLeast: nice.length ? 1 : 0, edited: false, ...extra });
   const slots = poe2
     ? [
@@ -382,11 +386,15 @@
       customTargets = Object.fromEntries(Object.entries(guideTargets).map(([k, t]) => [k, { ...structuredClone(t), source: "custom" }]));
       return editorState();
     },
-    // Search the trade site: logs what the app would search for (?noleague asks for the league first).
-    tradeTargets: async (slot, keys, bases, league) => {
-      if (q.has("noleague") && !league) return { ok: false, needLeague: true };
-      console.log("[preview] trade search", { slot, keys, bases, league });
-      return { ok: true, league: league || "Dawn of the Hunt", opened: Math.max(1, Math.min(5, bases.length)) };
+    // The trade site's Status filter for searches (Instant Buyout until changed).
+    tradeStatus: async (status) => (status ? (mockTradeStatus = status) : mockTradeStatus),
+    // The League dropdown (?noleague: the list couldn't be loaded, type a name).
+    tradeLeague: async (league) => (league ? (mockLeague = { ...mockLeague, league }) : mockLeague),
+    // Search the trade site: logs what the app would search for (?noleague with no name typed asks for one).
+    tradeTargets: async (slot, keys, bases) => {
+      if (!mockLeague.league) return { ok: false, needLeague: true };
+      console.log("[preview] trade search", { slot, keys, bases, league: mockLeague.league, status: mockTradeStatus });
+      return { ok: true, league: mockLeague.league, opened: Math.max(1, Math.min(5, bases.length)) };
     },
   };
   window.poeSettings = new Proxy(

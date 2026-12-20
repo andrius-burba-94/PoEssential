@@ -23,7 +23,7 @@ import { runEngineCheck } from "./engineCheck.js";
 import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
 import { GuideState, guideFacts, type OverlayPayload } from "./guide.js";
-import { SettingsStore, validLeague, validSelection } from "./store.js";
+import { DEFAULT_TRADE_STATUS, SettingsStore, validLeague, validSelection, validTradeStatus } from "./store.js";
 import { effectiveLeague, TradeLeagues } from "./tradeLeagues.js";
 import { ART_HOSTS, ART_SCHEME, ART_SOURCES, ItemArt, PASSIVE_ART_HOSTS, PASSIVE_ART_SOURCES } from "./itemArt.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
@@ -1094,14 +1094,30 @@ function registerIpc(): void {
     return targetsChanged();
   });
   // Search the trade site: the slot's saved target, with the stats and bases the player ticked.
-  handleSettings("targets:trade", (slot: unknown, keys: unknown, bases: unknown, league: unknown) => {
+  handleSettings("targets:trade", (slot: unknown, keys: unknown, bases: unknown) => {
     const list = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length <= 200).slice(0, max) : []);
     return openTradeSearches(
-      league,
-      () => targetTradeQueries(guide.slotTarget(slotName(slot)), { keys: list(keys, 40), bases: list(bases, 10) }, game().id === "poe1"),
+      undefined,
+      () => targetTradeQueries(guide.slotTarget(slotName(slot)), { keys: list(keys, 40), bases: list(bases, 10), status: store.get().tradeStatus }, game().id === "poe1"),
       "Tick a stat or a base to search for.",
       "targets-trade",
     );
+  });
+  // Which listings Item targets' searches show (the trade site's Status filter): read, or set and read.
+  handleSettings("targets:trade-status", (status: unknown) => {
+    const valid = validTradeStatus(status);
+    if (valid) store.update({ tradeStatus: valid });
+    return store.get().tradeStatus ?? DEFAULT_TRADE_STATUS;
+  });
+  // The League dropdown: a pick is saved at once (Guide gap's searches use it too); answers the
+  // league searches use now and the trade site's list, like gap:league.
+  handleSettings("targets:trade-league", async (league: unknown) => {
+    if (league !== undefined && league !== null) {
+      const valid = validLeague(league);
+      if (!valid) return { error: "That doesn't look like a league name." };
+      store.update({ tradeLeague: valid });
+    }
+    return tradeLeagueChoice();
   });
   handleSettings("targets:copy-guide", () => {
     guide.copyGuideToCustom();
@@ -1481,11 +1497,10 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
       await settings.webContents.executeJavaScript('(() => { const b = document.querySelector(".tg-trade-go"); b?.scrollIntoView({ block: "end" }); b?.click(); return !!b; })()', true);
       await new Promise((res) => setTimeout(res, 800));
       out.targetsTradeUrl = lastTradeUrl ?? null;
-      await settings.webContents.executeJavaScript('(() => { document.querySelector(".tg-trade-league")?.click(); return true; })()', true);
-      await new Promise((res) => setTimeout(res, 800));
-      out.targetsLeagueButton = await settings.webContents.executeJavaScript('document.querySelector(".tg-trade-league")?.textContent ?? null', true);
-      out.targetsLeagueOptions = await settings.webContents.executeJavaScript('(() => { const s = document.querySelector(".tg-league select"); return s ? { value: s.value, options: [...s.options].map((o) => o.textContent) } : null; })()', true);
-      await settings.webContents.executeJavaScript('document.querySelector(".tg-league")?.scrollIntoView({ block: "center" }); true', true);
+      // The Status and League dropdowns under the picks.
+      out.targetsStatus = await settings.webContents.executeJavaScript('document.querySelector("#tg-trade-status")?.value ?? null', true);
+      out.targetsLeagueOptions = await settings.webContents.executeJavaScript('(() => { const s = document.querySelector("select#tg-trade-league"); return s ? { value: s.value, options: [...s.options].map((o) => o.textContent) } : null; })()', true);
+      await settings.webContents.executeJavaScript('document.querySelector(".tg-trade-go")?.scrollIntoView({ block: "center" }); true', true);
       const tradeShot = join(shots, "targets-trade.png");
       writeFileSync(tradeShot, (await settings.webContents.capturePage()).toPNG());
       shotsOut.push(tradeShot);

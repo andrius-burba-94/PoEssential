@@ -107,6 +107,24 @@ export interface Settings {
   guideAutoUpdate?: boolean;
   /** The league the trade site searches in (Guide gap's Trade search), as the site names it. */
   tradeLeague?: string;
+  /** Item targets' trade searches: which listings the trade site shows (its Status filter). */
+  tradeStatus?: TradeStatus;
+}
+
+/** The trade site's Status filter, in its own order and words (the same on PoE1's and PoE2's site). */
+export const TRADE_STATUSES = [
+  { id: "securable", label: "Instant Buyout" },
+  { id: "available", label: "Instant Buyout and In Person" },
+  { id: "onlineleague", label: "In Person (Online in League)" },
+  { id: "online", label: "In Person (Online)" },
+  { id: "any", label: "Any" },
+] as const;
+export type TradeStatus = (typeof TRADE_STATUSES)[number]["id"];
+/** Instant Buyout: items bought straight from a merchant tab, no whisper. */
+export const DEFAULT_TRADE_STATUS: TradeStatus = "securable";
+
+export function validTradeStatus(v: unknown): TradeStatus | undefined {
+  return TRADE_STATUSES.find((t) => t.id === v)?.id;
 }
 
 /** A tier or two below the guide's roll is a fine item for most players. */
@@ -300,6 +318,8 @@ export function validateSettings(raw: unknown): Settings {
   if (r.guideAutoUpdate === false) s.guideAutoUpdate = false;
   const league = validLeague(r.tradeLeague);
   if (league) s.tradeLeague = league;
+  const status = validTradeStatus(r.tradeStatus);
+  if (status) s.tradeStatus = status;
   return s;
 }
 

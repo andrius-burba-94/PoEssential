@@ -1,4 +1,5 @@
 import type { SlotTarget } from "@poe-build-checker/importer";
+import { DEFAULT_TRADE_STATUS, type TradeStatus } from "./store.js";
 import { tradeStatGroups, tradeStatId, type TradeQuery } from "./gap/actions.js";
 
 /**
@@ -29,6 +30,8 @@ export interface TargetTradePick {
   keys: string[];
   /** Bases to search for; each must be one of the target's. None: any base. */
   bases: string[];
+  /** The trade site's Status filter (which listings it shows). Default: Instant Buyout. */
+  status?: TradeStatus;
 }
 
 /**
@@ -43,7 +46,7 @@ export function targetTradeQueries(
   types?: (key: string) => string[],
 ): TradeQuery[] | undefined {
   if (!target) return undefined;
-  const status = { option: poe1 ? "securable" : "online" };
+  const status = { option: pick.status ?? DEFAULT_TRADE_STATUS };
   const wanted = new Set(pick.keys);
   // Each stat on any kind of line: a random affix, an implicit, a bench craft (see tradeStatGroups).
   const groups = tradeStatGroups(target.stats.filter((s) => wanted.has(s.key) && tradeStatId(s.key)).slice(0, MAX_STATS), types);

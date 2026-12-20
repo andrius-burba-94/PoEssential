@@ -58,7 +58,9 @@ contextBridge.exposeInMainWorld("poeSettings", {
   clearSlot: (slot) => ipcRenderer.invoke("targets:clear-slot", slot),
   setTargetMode: (mode) => ipcRenderer.invoke("targets:mode", mode),
   copyGuideToCustom: () => ipcRenderer.invoke("targets:copy-guide"),
-  tradeTargets: (slot, keys, bases, league) => ipcRenderer.invoke("targets:trade", String(slot), keys, bases, typeof league === "string" ? league : undefined),
+  tradeStatus: (status) => ipcRenderer.invoke("targets:trade-status", typeof status === "string" ? status : undefined),
+  tradeLeague: (league) => ipcRenderer.invoke("targets:trade-league", typeof league === "string" ? league : undefined),
+  tradeTargets: (slot, keys, bases) => ipcRenderer.invoke("targets:trade", String(slot), keys, bases),
   // The Passive tree tab (same calls as the tree window's poeTree, see preload-tree.cjs).
   tree: {
     sources: () => ipcRenderer.invoke("tree:sources"),
