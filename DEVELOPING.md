@@ -83,8 +83,9 @@ request whose **Tests and build** check passed, and nobody can force-push to it 
   weekly update pull requests (`.github/dependabot.yml`).
 - **Secret scanning**: blocks pushes that contain tokens or keys.
 
-A pull request that changes the version in `overlay/package.json` releases that version once
-merged (see [overlay/RELEASING.md](overlay/RELEASING.md)).
+A pull request that changes the version in `overlay/package.json` builds that version as a draft
+release once merged; the owner then signs and publishes it with `npm run sign-release` (installed
+apps refuse unsigned updates; see [overlay/RELEASING.md](overlay/RELEASING.md)).
 
 ## Status
 

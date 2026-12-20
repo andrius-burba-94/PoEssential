@@ -1,6 +1,6 @@
 {
   "name": "@poe-build-checker/overlay",
-  "version": "0.9.15",
+  "version": "0.9.16",
   "description": "In-game overlay for Path of Exile 1: hover an item, press the hotkey, see how it compares with your guide.",
   "license": "MIT",
   "private": true,
@@ -14,6 +14,7 @@
     "engine-check": "tsc -p tsconfig.json && electron . --engine-check",
     "package": "node scripts/package.mjs",
     "package:dir": "node scripts/package.mjs --dir",
+    "sign-release": "tsc -p tsconfig.json && node scripts/sign-release.mjs",
     "preview": "node scripts/serve-renderer.mjs"
   },
   "dependencies": {
