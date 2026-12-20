@@ -231,7 +231,7 @@
   // own logic (dist/main/lootFilter.js, served by the preview at /app-logic/: `npm run build`
   // first) over the importer's base data, so the preview shows what the app would.
   // ?filterskip=1 adds names that aren't base types; ?nofolder=1 a wrong folder.
-  const filterOptions = { fromGuide: true, fromCharacter: false, tiersBelow: 2, tiersAbove: 2, base: "neversink-2", style: "default", colour: "#00dcdc", looks: {}, extra: [], skipped: [], fileName: "PoEssential", plain: "levelling", levellingHide: { by: "all", names: [], defences: [] } };
+  const filterOptions = { fromGuide: true, fromCharacter: false, tiersBelow: 2, tiersAbove: 2, base: "neversink-2", style: "default", colour: "#00dcdc", looks: {}, extra: [], skipped: [], fileName: "PoEssential", plain: "levelling", levellingHide: { by: "none", names: [], defences: [] } };
   const strictness = ["Soft", "Regular", "Semi-strict", "Strict", "Very strict", "Uber strict", "Uber plus strict"];
   const filterStyles = poe2
     ? ["Default", "Aura", "Cobalt", "Dark mode", "Mythic", "Nebula", "Sunprism", "Vaal", "Zen"].map((label) => ({ id: label.toLowerCase().replace(" ", ""), label }))

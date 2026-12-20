@@ -39,7 +39,7 @@
   .seg.small .seg-btn { height: 28px; font-size: 14px; }
 
   /* Changes: arrow + signed number. */
-  .d { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .d { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
   .d .tri { width: 12px; height: 12px; stroke-width: 2.4; }
   .d.up { color: var(--ok); }
   .d.down { color: var(--bad); }
@@ -70,7 +70,7 @@
   .rh-meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .rm { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px; background: rgb(0 0 0 / 0.32); border: 1px solid #2b251c; }
   .rm-k { display: inline-flex; align-items: center; gap: 6px; font-family: var(--display); font-weight: 500; font-size: 13px; letter-spacing: 0.05em; color: var(--dim); }
-  .rm-v { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rm-v { font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
   .rm-v b { font-size: 26px; font-weight: 500; color: var(--text); }
   .rm-of { font-size: 15px; color: var(--dim); }
   .rm-bar { height: 6px; background: #0b0907; border: 1px solid #3d3427; }
@@ -128,7 +128,7 @@
   .rd-sub { margin: 2px 0 0; font-size: 13px; color: var(--dim); }
   .rd-sub:empty { display: none; }
   .rd-h { margin: 16px 0 6px; font-family: var(--display); font-weight: 500; font-size: 13px; letter-spacing: 0.05em; color: var(--dim); }
-  .rd-stats { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .rd-stats { border-collapse: collapse; font-size: 14px; font-variant-numeric: lining-nums tabular-nums; }
   .rd-stats th { padding: 3px 14px 3px 0; text-align: left; font-weight: 400; color: var(--note); }
   .rd-stats td { padding: 3px 6px; text-align: right; }
   .rd-stats td.arrow { color: var(--dim); padding: 3px 2px; }
