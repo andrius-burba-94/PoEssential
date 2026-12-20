@@ -1,7 +1,8 @@
 // "Light up your build's drops": the Loot filter, longer than the tour's. README only.
-import { at, HOTKEY_PARAM } from "../kit.mjs";
+import { at, HOTKEY_PARAM, lit } from "../kit.mjs";
 
-const button = (root, text) => `js:[...document.querySelectorAll("${root} button")].find((b) => b.textContent.trim() === ${JSON.stringify(text)})`;
+/** A button by its text, inside `root`. Both go into the page's script through lit(), which quotes them safely. */
+const button = (root, text) => `js:[...document.querySelectorAll(${lit(`${root} button`)})].find((b) => b.textContent.trim() === ${lit(text)})`;
 const tier = `js:[...document.querySelectorAll("#filter-root .fb-tiers .seg-btn")].find((b) => b.textContent.trim() === "+3")`;
 
 export const filter = {
