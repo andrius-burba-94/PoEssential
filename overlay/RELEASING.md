@@ -78,7 +78,8 @@ in one go and publishes the release (which creates the tag on the merged commit)
 "App updates" below). `--no-publish` signs and uploads but leaves the draft for you to publish.
 
 Pushing a tag by hand (`git tag v1.2.3`, `git push origin v1.2.3`) builds a draft for that
-version the same way. A re-run replaces a draft's files (sign it again afterwards); a published
+version the same way. Publishing creates the release's tag too; that run sees the release is
+already out and does nothing. A re-run replaces a draft's files (sign it again afterwards); a published
 release is never changed. Run from the Actions page, the workflow only builds.
 
 Installers aren't code-signed yet, so Windows SmartScreen shows "Windows protected your PC"

@@ -60,9 +60,25 @@ jobs:
           build=true
           publish=false
           if [ "$EVENT" = "push" ] && [ "${REF#refs/tags/}" != "$REF" ]; then
-            # A pushed tag: the build checks it matches the version.
+            # A pushed tag: the build checks it matches the version. Publishing a release
+            # (npm run sign-release) creates its tag, which lands here too: a release that's already
+            # published is left alone, so that run ends green instead of rebuilding and failing at
+            # "already published". A draft, or no release yet (a tag pushed by hand), goes ahead.
+            # As below, only "release not found" counts as new; any other error stops the run.
             tag="$REF_NAME"
-            publish=true
+            if draft=$(gh release view "$tag" --repo "${RELEASES_REPO:-$REPO}" --json isDraft --jq .isDraft 2>&1); then
+              if [ "$draft" = "false" ]; then
+                echo "$tag is already published: nothing to do."
+                build=false
+              else
+                publish=true
+              fi
+            elif printf '%s' "$draft" | grep -qi "release not found"; then
+              publish=true
+            else
+              echo "Couldn't check whether $tag is released: $draft" >&2
+              exit 1
+            fi
           elif [ "$EVENT" = "push" ]; then
             # A merge to main that touched overlay/package.json: release only a new version.
             # Only GitHub's "release not found" means it's new: any other error stops the run, so
