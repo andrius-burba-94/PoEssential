@@ -43,6 +43,8 @@ import { localFolder, type SettingsStore } from "./store.js";
 
 /** The most bases the player can switch on, or off, by hand. */
 const MAX_PICKS = 400;
+/** The base filter the preview samples read (bundled ones are about 0.5 MB, big custom ones a few MB). */
+const MAX_SAMPLE_FILTER_BYTES = 16 * 1024 * 1024;
 const COPY_MARKER = "# Copied by PoEssential";
 
 /** NeverSink's filters bundled with the app (MIT, see NeverSink-LICENSE.txt in resources/filters and resources/filters-poe2). */
@@ -339,7 +341,10 @@ export class LootFilters {
     const file = bundled ? join(paths.filtersDir(), bundled.file) : join(folder, basename(o.base));
     let mtime: number;
     try {
-      mtime = statSync(file).mtimeMs;
+      const st = statSync(file);
+      // Only a preview: a file far bigger than any real filter isn't read at every refresh.
+      if (!st.isFile() || st.size > MAX_SAMPLE_FILTER_BYTES) return [];
+      mtime = st.mtimeMs;
     } catch {
       return [];
     }

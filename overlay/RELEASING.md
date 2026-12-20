@@ -179,13 +179,14 @@ Nothing here is needed to build installers for yourself. For other players:
 2. In this repo's GitHub settings:
    - variable `RELEASES_REPO` = `andrius-burba-94/PoEssential` (this repo). Releases here are
      published with the workflow's own `GITHUB_TOKEN`; no personal token is needed.
-   - secret `ENGINE_SIGNING_KEY` = the contents of `keys/engine-signing-key.pem` (the private
-     half of the engine-list key; it's git-ignored and exists only on the machine that made it.
-     Keep a copy in your password manager)
+   - environment `engine-list` (Settings → Environments), with yourself as a required reviewer
+     and deployments limited to `main`; in it, secret `ENGINE_SIGNING_KEY` = the contents of
+     `keys/engine-signing-key.pem` (the private half of the engine-list key; it's git-ignored and
+     exists only on the machine that made it. Keep a copy in your password manager). Keep it an
+     environment secret, not a repository one, so no other workflow can read it.
    - only if `RELEASES_REPO` ever points at a *different* repo: secret `RELEASES_TOKEN` = a
      fine-grained token with *Contents: read and write* on that repo only
-3. Optional: Settings → Environments → `engine-list` → add yourself as a required reviewer.
-4. Build or tag a release. Apps built with `RELEASES_REPO` set check that repo for app updates
+3. Build or tag a release. Apps built with `RELEASES_REPO` set check that repo for app updates
    and for the signed list (release `pob-engines`, asset `pob-engines.json`). That release is a
    pre-release, so it never becomes the repo's "Latest" (which the update check follows).
 

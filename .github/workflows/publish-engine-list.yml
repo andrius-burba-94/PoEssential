@@ -6,8 +6,8 @@
 # signs the JSON with ENGINE_SIGNING_KEY and uploads it to the releases repo, where installed
 # apps read it. Without the releases repo or the key configured, it does nothing.
 #
-# Setup (overlay/RELEASING.md): variable RELEASES_REPO, secrets ENGINE_SIGNING_KEY and
-# RELEASES_TOKEN. Optionally protect the "engine-list" environment with a required reviewer.
+# Setup (overlay/RELEASING.md): variable RELEASES_REPO; secret ENGINE_SIGNING_KEY in the
+# "engine-list" environment, which needs the owner's approval and runs only from main.
 name: Publish engine list
 
 on:

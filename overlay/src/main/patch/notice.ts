@@ -55,6 +55,29 @@ export interface NoticeHooks {
   log: (event: string, detail?: unknown) => void;
 }
 
+/**
+ * patch-notice.json as saved, keeping only fields of the right type and a sane length: a file
+ * edited by hand or left half-written can't put anything else into Home or a notification.
+ */
+export function readNoticeState(raw: unknown): NoticeState {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const r = raw as Record<string, unknown>;
+  const text = (v: unknown, max: number) => (typeof v === "string" && v.length <= max ? v : undefined);
+  const out: NoticeState = {};
+  const pair = text(r.pair, 64);
+  const summary = text(r.summary, 200);
+  const label = text(r.label, 200);
+  const newVersion = text(r.newVersion, 32);
+  if (pair !== undefined) out.pair = pair;
+  if (summary !== undefined) out.summary = summary;
+  if (label !== undefined) out.label = label;
+  if (newVersion !== undefined) out.newVersion = newVersion;
+  if (r.source === "character" || r.source === "guide") out.source = r.source;
+  if (typeof r.notified === "boolean") out.notified = r.notified;
+  if (typeof r.opened === "boolean") out.opened = r.opened;
+  return out;
+}
+
 export class PatchNotice {
   private state: NoticeState = {};
   private busy = false;
@@ -67,8 +90,7 @@ export class PatchNotice {
   ) {
     try {
       if (existsSync(file)) {
-        const raw = JSON.parse(readFileSync(file, "utf8")) as unknown;
-        if (raw && typeof raw === "object" && !Array.isArray(raw)) this.state = raw as NoticeState;
+        this.state = readNoticeState(JSON.parse(readFileSync(file, "utf8")));
       }
     } catch {
       this.state = {};

@@ -26,11 +26,20 @@ function index(): ArtIndex {
   try {
     const dir = gameDataDirOverride();
     const file = dir ? join(dir, "art.json") : new URL(`../data/${dataFolderName(currentGame())}/art.json`, import.meta.url);
-    cached = JSON.parse(readFileSync(file, "utf8")) as ArtIndex;
+    const raw = JSON.parse(readFileSync(file, "utf8")) as ArtIndex;
+    cached = { b: lookup(raw.b), u: lookup(raw.u), s: raw.s && lookup(raw.s) };
   } catch {
-    cached = { b: {}, u: {} }; // no index shipped: items just have no picture
+    cached = { b: lookup(), u: lookup() }; // no index shipped: items just have no picture
   }
   return cached;
+}
+
+/**
+ * The names looked up here come from shared guides: without a prototype, "constructor" or
+ * "toString" find nothing instead of a built-in function the app can't send to its windows.
+ */
+function lookup(from: Record<string, string> = {}): Record<string, string> {
+  return Object.assign(Object.create(null) as Record<string, string>, from);
 }
 
 /** Every path in the index (the only pictures the app may download). */

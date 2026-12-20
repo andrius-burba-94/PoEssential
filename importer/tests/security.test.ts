@@ -1,6 +1,14 @@
 import { deflate } from "pako";
 import { describe, expect, it, vi } from "vitest";
-import { decodeBuildCode, encodeBuildCode, importBuild, parseItemText, repairGuideXml } from "../src/index.js";
+import {
+  decodeBuildCode,
+  encodeBuildCode,
+  gemArtPath,
+  importBuild,
+  itemArtPath,
+  parseItemText,
+  repairGuideXml,
+} from "../src/index.js";
 import { itemNote } from "../src/guides/buildFile.js";
 import { parseXml } from "../src/xmltree.js";
 
@@ -102,5 +110,25 @@ describe("size limits for untrusted builds", () => {
       code: "DOWNLOAD_FAILED",
       message: expect.stringContaining("far more data"),
     });
+  });
+});
+
+describe("guide names that are built-in property names (security review 2026-12-20)", () => {
+  const builtIns = ["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"];
+
+  it("find no picture instead of a built-in function", () => {
+    for (const name of builtIns) {
+      expect(itemArtPath({ name, rarity: "UNIQUE" })).toBeUndefined();
+      expect(itemArtPath({ name, baseType: name, rarity: "MAGIC" })).toBeUndefined();
+      expect(gemArtPath(name)).toBeUndefined();
+    }
+    // The app sends these to its windows: a function there can't be cloned.
+    expect(() => structuredClone(builtIns.map((name) => itemArtPath({ name, rarity: "UNIQUE" })))).not.toThrow();
+  });
+
+  it("real names still find their pictures", () => {
+    expect(itemArtPath({ name: "Abberath's Hooves", rarity: "UNIQUE" })).toBe("Armours/Boots/AbberathsHooves");
+    expect(itemArtPath({ name: "Fancy Belt", baseType: "Leather Belt", rarity: "RARE" })).toBe("Belts/Belt3");
+    expect(gemArtPath("Fireball")).toBe("Gems/Fireball");
   });
 });
