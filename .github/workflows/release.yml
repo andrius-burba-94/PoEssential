@@ -251,11 +251,14 @@ jobs:
           sed -e "s|@REPO@|$RELEASES_REPO|g" -e "s|@TAG@|$TAG|g" -e "s|@VERSION@|$v|g" source/.github/release-notes.md > notes.md
           if draft=$(gh release view "$TAG" --repo "$RELEASES_REPO" --json isDraft --jq .isDraft 2>/dev/null); then
             # Already there. A published release is never changed (players may have it): release a
-            # new version instead. A draft (not signed and published yet) gets the new files; it
-            # needs signing again, since a signature covers one exact installer.
+            # new version instead. A draft (not signed and published yet) gets the new files, and its
+            # target moves to this commit, so the tag that publishing creates points at the code
+            # these files were built from (v0.9.18's tag stayed on the draft's first commit). It needs
+            # signing again, since a signature covers one exact installer. (A pushed tag already
+            # exists: GitHub then keeps the tag where it is.)
             if [ "$draft" != "true" ]; then echo "$TAG is already published: bump the version to release again." >&2; exit 1; fi
             gh release upload "$TAG" "${files[@]}" --repo "$RELEASES_REPO" --clobber
-            gh release edit "$TAG" --repo "$RELEASES_REPO" --notes-file notes.md
+            gh release edit "$TAG" --repo "$RELEASES_REPO" --notes-file notes.md --target "$SHA"
           else
             # A draft has no tag yet: publishing it creates the tag on the merged commit.
             gh release create "$TAG" "${files[@]}" --repo "$RELEASES_REPO" --target "$SHA" --title "PoEssential $v" --draft \
