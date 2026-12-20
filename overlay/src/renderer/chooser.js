@@ -1,10 +1,10 @@
 // Game chooser: pick PoE1 or PoE2 when PoEssential starts.
-import { svg } from "./icons.js";
+import { brandMark } from "./brand.js";
 
 const api = window.poeChooser;
 const $ = (id) => document.getElementById(id);
 
-$("brand-mark").append(svg("diamond", "icon brand"));
+$("brand-mark").append(brandMark());
 
 const info = await api.info();
 const last = info?.last === "poe2" ? "poe2" : "poe1";

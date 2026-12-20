@@ -2,6 +2,7 @@
 // floating over it. Click passives to try changes; PoB recalculates, the numbers card and the
 // change bar show what changed. Used by the main window's "Passive tree" tab and by the tree's own
 // window (tree.html); `api` is poeSettings.tree or poeTree.
+import { drawBrandMark } from "./brand.js";
 import { svg } from "./icons.js";
 import { infoTip, pinTip, watchScroll } from "./ui.js";
 
@@ -110,6 +111,23 @@ const wrapAngle = (d) => {
   return d;
 };
 
+/**
+ * The empty middle the class starts sit around (Path of Exile 2), where the app's logo goes:
+ * its centre and how far the nearest start is. None when a passive is there (Path of Exile 1's
+ * Scion starts in the middle).
+ */
+function hubOf(nodes) {
+  const starts = nodes.filter((n) => n.t === "C");
+  if (starts.length < 3) return undefined;
+  const x = starts.reduce((a, n) => a + n.x, 0) / starts.length;
+  const y = starts.reduce((a, n) => a + n.y, 0) / starts.length;
+  const dist = starts.map((n) => Math.hypot(n.x - x, n.y - y));
+  const near = Math.min(...dist);
+  // The starts must ring the middle (in PoE1 one of them, the Scion's, is in it), with nothing else there.
+  if (!(near > Math.max(...dist) * 0.5) || nodes.some((n) => n.t !== "I" && Math.hypot(n.x - x, n.y - y) < near * 0.6)) return undefined;
+  return { x, y, near };
+}
+
 /** Links and groups of a tree, worked out once per node list (both panes of a comparison can share it). */
 const graphs = new WeakMap();
 function graphOf(nodes) {
@@ -138,7 +156,7 @@ function graphOf(nodes) {
     groups.set(n.g, gr);
   }
   const plates = [...groups.values()].filter((gr) => gr.size > 1 && gr.maxR > 0 && gr.maxR <= PLATE_MAX_R);
-  g = { byId, adj, groups, plates, fixedAttr };
+  g = { byId, adj, groups, plates, fixedAttr, hub: hubOf(nodes) };
   graphs.set(nodes, g);
   return g;
 }
@@ -714,6 +732,11 @@ export function mountTree(root, api, { standalone = false } = {}) {
       ctx.lineWidth = Math.max(1, 3 * s);
       ctx.strokeStyle = COLORS.plateEdge;
       ctx.stroke();
+    }
+    // The logo in the empty middle, where the game shows the class.
+    if (graph.hub) {
+      const width = graph.hub.near * 1.15 * s;
+      if (width > 12) drawBrandMark(ctx, sx(graph.hub.x), sy(graph.hub.y), width, 0.9);
     }
     const litGroups = new Set();
     for (const id of alloc) {

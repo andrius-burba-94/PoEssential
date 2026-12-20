@@ -52,9 +52,9 @@ test("notice: once per update, outside the game; the notification opens the repo
   assert.equal(t.runs(), 0, "nothing runs while the game is in front");
   t.setInGame(false);
   await t.notice.check();
-  assert.deepEqual(t.shown, ["Path of Building 0.26.0: −3.6% Full DPS, −31 life | For Me. See what changed."]);
+  assert.deepEqual(t.shown, ["Game update: −3.6% Full DPS, −31 life | For Me. See what changed."]);
   assert.equal(t.opened(), 1);
-  assert.deepEqual(t.notice.home(), { text: "Path of Building 0.26.0: −3.6% Full DPS, −31 life", version: "0.26.0" });
+  assert.deepEqual(t.notice.home(), { text: "Game update: −3.6% Full DPS, −31 life", version: "0.26.0" });
   await t.notice.check();
   assert.equal(t.runs(), 1, "the same update isn't reported twice");
   assert.equal(t.shown.length, 1);

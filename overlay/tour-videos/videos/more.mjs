@@ -2,24 +2,14 @@
 import { at, HOTKEY_PARAM } from "../kit.mjs";
 
 /** Synthetic pointer events on the tree's canvas (it takes them like real ones). */
-const POINTER = `
+export const POINTER = `
   const canvas = document.querySelector("#tree-root canvas");
   const box = canvas.getBoundingClientRect();
   const fire = (type, x, y) => canvas.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, pointerId: 1, button: 0 }));`;
 
-export const more = {
-  id: "more",
-  duration: 15,
-  poster: 3.6,
-  async capture(page, game) {
-    await page.goto(`settings.html?game=${game}&${HOTKEY_PARAM}#tree`);
-    // The tree's icons arrive one by one and are drawn on the canvas as they do.
-    await page.wait(6000);
-    await page.shot("tree");
-    await page.rect("canvas", "#tree-root canvas");
-    await page.rect("hud", "#tree-root .tree-hud");
-    // A passive next to the allocated ones: the first point where a click adds a passive.
-    const node = await page.js(`${POINTER}
+/** A passive next to the allocated ones: the first point where a click adds one passive (tried, then undone). */
+export async function findPassive(page) {
+  const node = await page.js(`${POINTER}
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const changes = () => document.querySelector("#tree-root .tree-changes")?.textContent.trim() ?? "";
       for (let y = box.top + 60; y < box.bottom - 90; y += 9) {
@@ -41,7 +31,22 @@ export const more = {
         }
       }
       return null;`);
-    if (!node) throw new Error("No passive to try was found on the tree.");
+  if (!node) throw new Error("No passive to try was found on the tree.");
+  return node;
+}
+
+export const more = {
+  id: "more",
+  duration: 15,
+  poster: 3.6,
+  async capture(page, game) {
+    await page.goto(`settings.html?game=${game}&${HOTKEY_PARAM}#tree`);
+    // The tree's icons arrive one by one and are drawn on the canvas as they do.
+    await page.wait(6000);
+    await page.shot("tree");
+    await page.rect("canvas", "#tree-root canvas");
+    await page.rect("hud", "#tree-root .tree-hud");
+    const node = await findPassive(page);
     page.manifest.r.node = node;
     await page.js(`${POINTER} fire("pointermove", ${node.x}, ${node.y});`);
     await page.wait(500);

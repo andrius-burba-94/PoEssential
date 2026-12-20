@@ -1,5 +1,6 @@
 // Settings window. Text from builds (titles, item names) is inserted with textContent only.
 import { defenceLines, slotName, weaponSetOf } from "./format.js";
+import { brandMark } from "./brand.js";
 import { svg } from "./icons.js";
 import { infoTip, watchScroll } from "./ui.js";
 import { mountTree } from "./tree.js";
@@ -18,8 +19,8 @@ function el(tag, cls, ...children) {
 const rarityClass = (r) => ({ RARE: "rare", UNIQUE: "unique", RELIC: "unique", MAGIC: "magic" })[r] || "normal";
 const lv = (l) => (l.levelRange ? `Lv ${l.levelRange.min}${l.levelRange.max ? `–${l.levelRange.max}` : "+"}` : l.kind === "fallback" ? "item set" : "");
 
-$("brand-mark").append(svg("diamond", "icon brand"));
-$("about-mark").append(svg("diamond", "icon brand"));
+$("brand-mark").append(brandMark());
+$("about-mark").append(brandMark("brand-mark sm", { small: true }));
 $("start-icon-guide").append(svg("book", "icon start-svg"));
 $("start-icon-char").append(svg("person", "icon start-svg"));
 $("start-icon-list").append(svg("list", "icon start-svg"));
@@ -1146,11 +1147,11 @@ function renderGear(g, state) {
   // The Guide gap report needs both builds.
   $("gap-open").hidden = !(g && state.character?.active);
   $("patch-open").hidden = !(g || state.character?.active);
-  // After a Path of Building update: the button says what it did, until the report is opened.
+  // After a game update: the button says what it did to the build, until the report is opened.
   const notice = state.patchNotice;
   const patchBtn = $("patch-open");
   patchBtn.classList.toggle("notice", !!notice);
-  $("patch-open-v").textContent = notice ? notice.text.replace(/^Path of Building /, "PoB ") : "What the last Path of Building update changed";
+  $("patch-open-v").textContent = notice ? notice.text : "What the last game update changed";
   patchBtn.title = notice ? `${notice.text}. Open the report to see each change.` : "";
   $("gear-empty-text").textContent = custom
     ? g

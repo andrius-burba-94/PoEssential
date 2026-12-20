@@ -12,6 +12,20 @@ This folder makes them. Nothing here is part of the app.
 | `targets` | Item targets: a slot, must or nice, a number, your own list | 15 s |
 | `more` | Passive tree: try a passive. Loot filter: create it | 15 s |
 
+The project README shows four more, made the same way but for Path of Exile 2 only, and not
+shipped with the app: they land in `docs/videos/` (`render.mjs` puts each video marked
+`readme: true` there).
+
+| Video | What it shows | Length |
+|---|---|---|
+| `tree` | Passive tree: try a passive, see the numbers, then both trees side by side | 15 s |
+| `gap` | Guide gap: what to fix first, what each fix is worth, damage or defence | 15 s |
+| `patch` | Patch impact: what the game update did to your build, change by change | 15 s |
+| `filter` | Loot filter: the preview, similar bases, the look, create it | 15 s |
+
+The README plays a video only when it was uploaded through GitHub's own editor (see `VIDEOS` in
+`scripts/make-readme.mjs`): after a new render, upload the changed files there again.
+
 ## How they're made
 
 The videos are [HyperFrames](https://hyperframes.heygen.com) compositions (HTML rendered to

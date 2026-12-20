@@ -1,7 +1,8 @@
 // Draws the installer wizard's side panel (welcome and finish pages): build/installerSidebar.bmp
 // and build/uninstallerSidebar.bmp, 164x314, 24-bit BMP as NSIS requires. Dark panel, the app's
-// gold diamond, a thin gold rule. Run: node scripts/make-installer-art.mjs
+// logo (the four-link, scripts/brand-mark.mjs), a thin gold rule. Run: node scripts/make-installer-art.mjs
 import { mkdirSync, writeFileSync } from "node:fs";
+import { gold, markDistance } from "./brand-mark.mjs";
 
 const W = 164;
 const H = 314;
@@ -21,29 +22,21 @@ for (let y = 0; y < H; y++) {
   for (let x = 0; x < W; x++) set(x, y, [0x16 * (1 - t) + 0x0b * t, 0x13 * (1 - t) + 0x0a * t, 0x0f * (1 - t) + 0x09 * t]);
 }
 
-// The diamond (same colours as the app icon).
+// The logo, 120 px wide (its holes show the panel).
 const cx = (W - 1) / 2;
 const cy = 112;
-const R = 44;
-const RIM = 6;
-for (let y = cy - R - 2; y <= cy + R + 2; y++) {
-  for (let x = Math.floor(cx - R - 2); x <= Math.ceil(cx + R + 2); x++) {
+const SCALE = 120 / 108; // pixels per mark unit (the mark is 108 units wide)
+for (let y = Math.floor(cy - 50); y <= cy + 50; y++) {
+  for (let x = 0; x < W; x++) {
     let cover = 0;
-    let rim = 0;
     for (let sy = 0; sy < SS; sy++) {
       for (let sx = 0; sx < SS; sx++) {
-        const d = Math.abs(x + (sx + 0.5) / SS - 0.5 - cx) + Math.abs(y + (sy + 0.5) / SS - 0.5 - cy);
-        if (d <= R) {
-          cover++;
-          if (d > R - RIM) rim++;
-        }
+        const mx = 60 + (x + (sx + 0.5) / SS - 0.5 - cx) / SCALE;
+        const my = 60 + (y + (sy + 0.5) / SS - 0.5 - cy) / SCALE;
+        if (markDistance(mx, my) <= 0) cover++;
       }
     }
-    if (!cover) continue;
-    const t = rim / cover;
-    const lift = Math.max(0, 1 - (x - cx + R + (y - cy + R)) / (4 * R)) * 0.2 * (1 - t);
-    const c = (a, b) => Math.min(255, (a * (1 - t) + b * t) * (1 + lift));
-    set(x, y, [c(0xc8, 0x6b), c(0xaa, 0x5a), c(0x6e, 0x3a)], cover / (SS * SS));
+    if (cover) set(x, y, gold(60 + (y - cy) / SCALE), cover / (SS * SS));
   }
 }
 

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="796" height="56" viewBox="0 0 796 56" role="img" aria-label="Installing">
+<defs>
+<path id="c97" d="M194 162L199 0L73 0L78 150L73 505L201 505Z"/>
+<path id="c111" d="M525 160L530 0L393 0L191 313L184 313L183 177L187 0L73 0L78 148L73 505L209 505L411 192L420 192L416 500L532 508Z"/>
+<path id="c125" d="M252 512Q324 512 390 487L371 375L353 370Q321 394 291 406Q261 418 236 418Q208 418 192 405Q176 391 176 372Q176 351 196 338Q216 324 259 306Q304 287 333 271Q361 255 382 227Q402 198 402 155Q402 112 380 75Q357 37 312 14Q266 -9 199 -9Q163 -9 121 -2Q78 6 38 22L55 140L68 149Q101 119 142 101Q183 83 215 83Q243 83 261 97Q278 111 278 132Q278 154 258 168Q237 181 194 198Q149 217 121 234Q92 250 72 279Q51 308 51 351Q51 396 76 433Q100 470 146 491Q191 512 252 512Z"/>
+<path id="c128" d="M423 495L416 399L314 406L285 406L282 162L286 0L161 0L166 150L164 406L135 406L31 399L23 409L30 505L416 505Z"/>
+<path id="c75" d="M504 0L377 0L363 73L354 102L252 103L162 101L155 80L140 0L17 0L194 505L343 505ZM327 197L270 390L262 390L195 197L260 196Z"/>
+<path id="c108" d="M374 94L366 0L69 0L75 150L69 505L197 505L190 162L192 103L367 103Z"/>
+<path id="c95" d="M317 512Q401 512 475 484L442 370L431 370Q392 392 362 401Q331 410 294 410Q225 410 195 374Q164 337 164 247Q164 187 177 153Q190 119 219 105Q247 90 296 90Q326 90 359 102L359 134L358 214L473 222L471 155L471 25Q373 -8 287 -8Q161 -8 97 57Q33 121 33 241Q33 373 107 443Q181 512 317 512Z"/>
+</defs>
+<defs><linearGradient id="l" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6b5a3a" stop-opacity="0"/><stop offset="1" stop-color="#6b5a3a"/></linearGradient>
+<linearGradient id="r" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6b5a3a"/><stop offset="1" stop-color="#6b5a3a" stop-opacity="0"/></linearGradient></defs>
+<rect x="72.09" y="29.5" width="230" height="1" fill="url(#l)"/>
+<path d="M312.09 25L317.09 30L312.09 35L307.09 30Z" fill="#c9ab6c"/>
+<g fill="#c9ab6c" transform="translate(336.09 37.92) scale(0.024 -0.024)"><use href="#c97" x="0"/><use href="#c111" x="362"/><use href="#c125" x="1050"/><use href="#c128" x="1565"/><use href="#c75" x="2043"/><use href="#c108" x="2656"/><use href="#c108" x="3127"/><use href="#c97" x="3598"/><use href="#c111" x="3961"/><use href="#c95" x="4639"/></g>
+<path d="M483.91 25L488.91 30L483.91 35L478.91 30Z" fill="#c9ab6c"/>
+<rect x="493.91" y="29.5" width="230" height="1" fill="url(#r)"/>
+</svg>
