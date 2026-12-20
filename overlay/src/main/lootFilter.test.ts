@@ -15,7 +15,11 @@ import {
   highlightColour,
   cleanLooks,
   filterFileName,
+  DEFENCES,
+  defenceOf,
+  hiddenWhileLevelling,
   ladderKey,
+  levellingHide,
   mergeLook,
   plainMode,
   planFilter,
@@ -203,6 +207,48 @@ test("filter text: normal and magic build bases at any level when asked, similar
   // Left out, or anything unknown: the rule as it was, and the same text as before the setting.
   assert.equal(own(render()).length, 2);
   assert.equal(render("nonsense"), renderFilter(plan, { source: "Test", importFile: "Base.filter", generatedAt: "now", tiers: 1, endgameAreaLevel: 65 }));
+});
+
+test("filter text: crafting only leaves normal and magic bases to the base filter while levelling", () => {
+  const plan = planFilter({ bases: ["Vaal Regalia"], uniques: [] }, bases, 1);
+  const text = renderFilter(plan, { source: "Test", importFile: "Base.filter", generatedAt: "now", tiers: 1, endgameAreaLevel: 65, plain: plainMode("crafting") });
+  const plainBlocks = text.split("\r\n\r\n").filter((b) => b.includes("\tRarity Normal Magic"));
+  // Build bases and similar bases: one block each, in maps from item level 82; nothing by area level.
+  assert.equal(plainBlocks.length, 2);
+  for (const b of plainBlocks) assert.ok(b.includes("ItemLevel >= 82") && !b.includes("AreaLevel"), b);
+  assert.ok(plainBlocks.some((b) => b.includes('"Vaal Regalia"')));
+  // Rares are untouched.
+  assert.ok(text.split("\r\n\r\n").some((b) => b.includes("\tRarity Rare") && b.includes('"Vaal Regalia"')));
+});
+
+test("defence types: seven, armour only", () => {
+  assert.equal(DEFENCES.length, 7);
+  assert.equal(defenceOf(bases["Vaal Regalia"]), "int_armour");
+  assert.equal(defenceOf(bases["Full Wyrmscale"]), "str_dex_armour");
+  assert.equal(defenceOf(bases["Sacrificial Garb"]), "str_dex_int_armour");
+  // Weapons and jewellery have none.
+  assert.equal(defenceOf(bases["Driftwood Wand"]), undefined);
+  assert.equal(defenceOf(bases["Gold Ring"]), undefined);
+});
+
+test("hide while levelling: all, by name, or by armour type; saved rules are cleaned", () => {
+  const names = ["Vaal Regalia", "Full Wyrmscale", "Driftwood Wand"];
+  assert.deepEqual(hiddenWhileLevelling(names, bases, levellingHide(undefined)), names);
+  assert.deepEqual(hiddenWhileLevelling(names, bases, levellingHide({ by: "names", names: ["Driftwood Wand", "Not Here"] })), ["Driftwood Wand"]);
+  // By armour type: the wand isn't armour, so it keeps its highlight whatever is picked.
+  assert.deepEqual(hiddenWhileLevelling(names, bases, levellingHide({ by: "defence", defences: ["int_armour", "str_dex_armour"] })), ["Vaal Regalia", "Full Wyrmscale"]);
+  assert.deepEqual(levellingHide({ by: "nonsense", names: ['bad"name', 7, "Gold Ring", "Gold Ring"], defences: ["int_armour", "bogus"] }), { by: "all", names: ["Gold Ring"], defences: ["int_armour"] });
+});
+
+test("filter text: crafting only with some bases hidden keeps the others' levelling block", () => {
+  const plan = planFilter({ bases: ["Vaal Regalia", "Driftwood Wand"], uniques: [] }, bases, 0);
+  const text = renderFilter(plan, { source: "Test", importFile: "Base.filter", generatedAt: "now", tiers: 0, endgameAreaLevel: 65, plain: plainMode("crafting"), levellingHidden: ["Vaal Regalia"] });
+  const levelling = text.split("\r\n\r\n").filter((b) => b.includes("\tRarity Normal Magic") && b.includes("AreaLevel < 65"));
+  assert.equal(levelling.length, 1);
+  assert.ok(levelling[0]!.includes('BaseType == "Driftwood Wand"') && !levelling[0]!.includes("Vaal Regalia"));
+  // Everything hidden: no levelling block at all, as with no list.
+  const none = renderFilter(plan, { source: "Test", importFile: "Base.filter", generatedAt: "now", tiers: 0, endgameAreaLevel: 65, plain: plainMode("crafting"), levellingHidden: ["Vaal Regalia", "Driftwood Wand"] });
+  assert.ok(!none.includes("AreaLevel < 65"));
 });
 
 test("similar bases: lower and higher tiers are picked apart", () => {

@@ -231,7 +231,7 @@
   // own logic (dist/main/lootFilter.js, served by the preview at /app-logic/: `npm run build`
   // first) over the importer's base data, so the preview shows what the app would.
   // ?filterskip=1 adds names that aren't base types; ?nofolder=1 a wrong folder.
-  const filterOptions = { fromGuide: true, fromCharacter: false, tiersBelow: 2, tiersAbove: 2, base: "neversink-2", style: "default", colour: "#00dcdc", looks: {}, extra: [], skipped: [], fileName: "PoEssential", plain: "levelling" };
+  const filterOptions = { fromGuide: true, fromCharacter: false, tiersBelow: 2, tiersAbove: 2, base: "neversink-2", style: "default", colour: "#00dcdc", looks: {}, extra: [], skipped: [], fileName: "PoEssential", plain: "levelling", levellingHide: { by: "all", names: [], defences: [] } };
   const strictness = ["Soft", "Regular", "Semi-strict", "Strict", "Very strict", "Uber strict", "Uber plus strict"];
   const filterStyles = poe2
     ? ["Default", "Aura", "Cobalt", "Dark mode", "Mythic", "Nebula", "Sunprism", "Vaal", "Zen"].map((label) => ({ id: label.toLowerCase().replace(" ", ""), label }))
@@ -283,6 +283,14 @@
       folderLooksRight: filterRun.folderOk,
       folder: filterRun.folderOk ? `C:/Users/you/Documents/My Games/Path of Exile${poe2 ? " 2" : ""}` : "C:/Users/you/Documents/My Games/Path of Exile Old",
       plan: filterPlan(L),
+      defences: L.lf.DEFENCES,
+      ...(() => {
+        const p = filterPlan(L);
+        const names = [...p.exact, ...p.similar];
+        const planDefences = Object.fromEntries(names.flatMap((n) => (L.lf.defenceOf(L.bases[n]) ? [[n, L.lf.defenceOf(L.bases[n])]] : [])));
+        const levellingHidden = filterOptions.plain === "crafting" ? L.lf.hiddenWhileLevelling(names, L.bases, filterOptions.levellingHide) : [];
+        return { planDefences, levellingHidden };
+      })(),
       sourceLabel: filterSource(),
       // Chaos Orb and Exalted Orb as NeverSink's Semi-strict shows them, per style (filterStyles.ts styleSamples).
       baseSamples: filterOptions.base.startsWith("neversink") ? (BASE_SAMPLES[filterOptions.style] ?? BASE_SAMPLES.default) : [],
@@ -294,6 +302,7 @@
   const patchFilter = (L, target, patch) => {
     for (const key of ["fromGuide", "fromCharacter", "base", "style", "tiersBelow", "tiersAbove", "colour"]) if (key in patch) target[key] = patch[key];
     if ("plain" in patch) target.plain = L.lf.plainMode(patch.plain);
+    if (patch.levellingHide) target.levellingHide = L.lf.levellingHide({ ...target.levellingHide, ...patch.levellingHide });
     if (patch.look) {
       const merged = patch.look.reset ? {} : L.lf.mergeLook(target.looks[patch.look.kind], patch.look.set);
       target.looks = { ...target.looks, [patch.look.kind]: merged };

@@ -152,13 +152,27 @@ button.drop:focus-visible { outline: 2px solid var(--select-line); outline-offse
 .fb-card-state.off { color: var(--dim); }
 
 /* ---- settings */
-.fb-side-body { flex: 1; }
+/* Settings taller than the window scroll inside the frame; the Create bar stays pinned at its foot. */
+.fb-side-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .fb-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .fb-field[hidden] { display: none; }
 .fb-field-k { display: flex; align-items: center; gap: 8px; min-height: 20px; }
 .fb-eyebrow { margin: 0; font-family: var(--display); font-weight: 500; font-size: 13.5px; letter-spacing: 0.05em; color: var(--note); }
 label.fb-eyebrow { cursor: pointer; }
 .fb-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+/* What a choice does, under its control. */
+.fb-field-note { margin: 0; font-size: 13.5px; line-height: 1.4; color: var(--note); }
+.fb-field-note:empty { display: none; }
+/* A setting that belongs to the one above it (Hide while levelling under Crafting only). */
+.fb-subfield { margin-top: 6px; padding-left: 12px; border-left: 1px solid var(--line-2); }
+.fb-subfield[hidden], .fb-hide-picks[hidden] { display: none; }
+.fb-hide-picks { display: flex; flex-direction: column; gap: 10px; }
+.fb-hide-group { display: flex; flex-direction: column; gap: 6px; }
+.fb-hide-group-h { font-size: 13px; color: var(--dim); }
+.fb-hide-picks .fb-pick { height: 30px; padding: 0 10px; font-size: 14px; }
+.fb-pick-n { min-width: 20px; padding: 0 5px; border: 1px solid var(--line-2); font-size: 12.5px; line-height: 18px; text-align: center; color: var(--note); font-variant-numeric: tabular-nums; }
+.fb-pick.is-empty:not(:has(input:checked)) { color: var(--dim); border-color: var(--line); }
+.fb-pick.is-empty .fb-pick-n { color: var(--dim); border-color: var(--line); }
 .fb-pick { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid #3d3427; background: #0b0907; color: var(--note); font-size: 14.5px; cursor: pointer; white-space: nowrap; }
 .fb-pick:hover { color: var(--text); border-color: var(--frame); }
 .fb-pick input { width: 15px; height: 15px; margin: 0; accent-color: var(--chrome); cursor: pointer; }
@@ -217,7 +231,9 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
 .fb-folder.bad .fb-folder-icon { color: var(--bad); }
 .fb-folder.bad strong { font-weight: 500; }
 
-.fb-go { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 14px; border-top: 1px solid #2b251c; }
+.fb-go { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 14px; border-top: 1px solid #2b251c; position: sticky; bottom: 0; z-index: 1; background: rgb(11 10 8); box-shadow: 0 -10px 12px -10px rgb(0 0 0 / 0.9); }
+/* Covers the panel's bottom padding under the pinned bar, so scrolled settings don't show through it. */
+.fb-go::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 12px; background: rgb(11 10 8); }
 .fb-create { width: 100%; height: 44px; padding: 0 24px; font-size: 18px; }
 .fb-go-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
 .fb-status { display: flex; align-items: flex-start; gap: 7px; margin: 0; padding-top: 4px; font-size: 13.5px; line-height: 1.35; color: var(--note); min-width: 0; }
@@ -247,10 +263,11 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
   .fb-p-head, .fb-b { grid-template-columns: 18px minmax(150px, 1.4fr) 70px minmax(120px, 1.3fr) minmax(84px, 0.8fr); column-gap: 10px; }
 }
 /* Small or short windows: the scene becomes a strip on top (key labels only) and the settings sit below
-   in two columns, Create on its own row at the bottom. The settings keep their height so their
-   tooltips are never clipped; the strip takes what's left. */
+   in two columns, Create on its own row at the bottom. The settings take the height they need and
+   the strip what's left; past that (Hide while levelling's lists) they scroll, Create still pinned.
+   Tooltips open in the top layer, so the scroll never clips them. */
 @media (max-width: 900px), (max-height: 740px) {
-  .fb-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(100px, 1fr) auto; }
+  .fb-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(100px, 1fr) minmax(0, auto); }
   .fb-legend { display: none; }
   .fb-side > .plate-head { display: none; }
   .fb-side .fb-side-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; gap: 10px 16px; padding: 10px 12px; }
