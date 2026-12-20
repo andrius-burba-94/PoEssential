@@ -9,7 +9,10 @@
  * No Electron here, so it can be tested; main-process callers pass Electron's Documents folder.
  */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { posix, win32 } from "node:path";
+
+// Steam and Proton paths are Linux paths, whatever system runs the tests.
+const { join } = posix;
 
 /** Steam's own folders on Linux (native install, its ~/.steam links, the Flatpak). */
 export function steamRoots(home: string): string[] {
@@ -134,7 +137,7 @@ export function myGamesDir(
 ): string {
   const platform = opts.platform ?? process.platform;
   const docs = platform === "linux" && opts.home ? (protonDocuments(game.steamAppId, opts.home, opts.fs) ?? documents) : documents;
-  return join(docs, "My Games", game.filterFolderName);
+  return (platform === "win32" ? win32.join : posix.join)(docs, "My Games", game.filterFolderName);
 }
 
 /** How Settings describes where that folder is, for the folder picker's hints. */

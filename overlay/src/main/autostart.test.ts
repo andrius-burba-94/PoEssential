@@ -32,7 +32,7 @@ test("switching it on and off writes and removes the file", () => {
   assert.equal(autostartEnabled(dir), false);
   setAutostart(dir, true, "/opt/app", ["--hidden"]);
   assert.equal(autostartEnabled(dir), true);
-  assert.equal(statSync(join(dir, AUTOSTART_FILE)).mode & 0o777, 0o644);
+  if (process.platform !== "win32") assert.equal(statSync(join(dir, AUTOSTART_FILE)).mode & 0o777, 0o644);
   assert.ok(!existsSync(join(dir, `${AUTOSTART_FILE}.tmp`)));
   setAutostart(dir, true, "/moved/app", ["--hidden"]); // refreshed after the AppImage moved
   assert.match(readFileSync(join(dir, AUTOSTART_FILE), "utf8"), /^Exec=\/moved\/app --hidden$/m);

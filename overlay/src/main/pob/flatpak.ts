@@ -13,10 +13,13 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, relative, isAbsolute, dirname } from "node:path";
+import { posix } from "node:path";
 import type { Readable } from "node:stream";
 import type { EngineChild } from "./engine.js";
 import { luaCall } from "./luaHost.js";
+
+// Linux paths, whatever system runs the tests.
+const { join, relative, isAbsolute, dirname } = posix;
 
 export const RUSTY_POB_APP = "community.pathofbuilding.PathOfBuilding";
 

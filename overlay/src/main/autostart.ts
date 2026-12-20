@@ -4,7 +4,10 @@
  * KDE Plasma, GNOME and the other desktops read. No Electron here, so it can be tested.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { posix } from "node:path";
+
+// Linux paths, whatever system runs the tests.
+const { join } = posix;
 
 export const AUTOSTART_FILE = "poessential.desktop";
 

@@ -14,7 +14,7 @@
  */
 import { readFileSync, readlinkSync } from "node:fs";
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { posix } from "node:path";
 import type { ForegroundInfo } from "./types.js";
 
 const require = createRequire(import.meta.url);
@@ -350,7 +350,7 @@ const unescapeMount = (s: string) => s.replace(/\\([0-7]{3})/g, (_m, o: string) 
 
 /** The filesystem type a path is on, from mountinfo text (the longest mount point that contains it). */
 export function filesystemOf(path: string, mountinfo: string): string | undefined {
-  const target = resolve(path);
+  const target = posix.resolve(path);
   let best: { point: string; type: string } | undefined;
   for (const line of mountinfo.split("\n")) {
     const [left, right] = line.split(" - ");
