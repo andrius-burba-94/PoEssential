@@ -1,38 +1,47 @@
-// Draws the app icon (the tray's gold diamond, larger) as build/icon.png, 256x256.
+// Draws the app icon as build/icon.png, 256x256: the four-link logo (scripts/brand-mark.mjs) on a
+// dark rounded tile with a thin gold frame, like the app's windows.
 // No image tools needed: a tiny PNG writer. Run: node scripts/make-icon.mjs
 import { mkdirSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
+import { gold, markDistance } from "./brand-mark.mjs";
 
 const SIZE = 256;
 const px = Buffer.alloc(SIZE * SIZE * 4);
-const c = (SIZE - 1) / 2;
-const R = 118; // outer radius (Manhattan distance)
-const EDGE = 16; // dark rim width
 const SS = 4; // supersampling for smooth edges
+const U = SIZE / 120; // pixels per design unit (the logo board's 120 x 120 icon)
+const TILE = [0x14, 0x11, 0x0d];
+const FRAME = [0x6b, 0x5a, 0x3a];
+
+/** Signed distance to the tile's rounded square (2..118, corner radius 26), in design units. */
+function tileDistance(x, y) {
+  const qx = Math.abs(x - 60) - (58 - 26);
+  const qy = Math.abs(y - 60) - (58 - 26);
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - 26;
+}
 
 for (let y = 0; y < SIZE; y++) {
   for (let x = 0; x < SIZE; x++) {
-    let cover = 0;
-    let rim = 0;
+    let r = 0, g = 0, b = 0, a = 0;
     for (let sy = 0; sy < SS; sy++) {
       for (let sx = 0; sx < SS; sx++) {
-        const d = Math.abs(x + (sx + 0.5) / SS - 0.5 - c) + Math.abs(y + (sy + 0.5) / SS - 0.5 - c);
-        if (d <= R) {
-          cover++;
-          if (d > R - EDGE) rim++;
-        }
+        const u = (x + (sx + 0.5) / SS) / U;
+        const v = (y + (sy + 0.5) / SS) / U;
+        const t = tileDistance(u, v);
+        if (t > 1.25) continue;
+        let c = t > -1.25 ? FRAME : TILE;
+        // The logo sits at translate(8 9) scale(.87) on the tile.
+        const mu = (u - 8) / 0.87;
+        const mv = (v - 9) / 0.87;
+        if (t <= -1.25 && markDistance(mu, mv) <= 0) c = gold(mv);
+        r += c[0]; g += c[1]; b += c[2]; a++;
       }
     }
-    if (!cover) continue;
-    const t = rim / cover;
-    // Inner gold #c8aa6e, rim #6b5a3a; a soft top-left highlight on the face.
-    const lift = Math.max(0, 1 - (x + y) / SIZE) * 0.18 * (1 - t);
-    const mix = (a, b) => Math.round(Math.min(255, (a * (1 - t) + b * t) * (1 + lift)));
+    if (!a) continue;
     const i = (y * SIZE + x) * 4;
-    px[i] = mix(0xc8, 0x6b);
-    px[i + 1] = mix(0xaa, 0x5a);
-    px[i + 2] = mix(0x6e, 0x3a);
-    px[i + 3] = Math.round((cover / (SS * SS)) * 255);
+    px[i] = Math.round(r / a);
+    px[i + 1] = Math.round(g / a);
+    px[i + 2] = Math.round(b / a);
+    px[i + 3] = Math.round((a / (SS * SS)) * 255);
   }
 }
 

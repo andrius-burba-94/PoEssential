@@ -78,7 +78,7 @@ export class PatchNotice {
   /** For Home: the summary to show on the Patch impact button, until the report is opened. */
   home(): { text: string; version: string } | undefined {
     const s = this.state;
-    return s.summary && !s.opened && s.newVersion ? { text: `Path of Building ${s.newVersion}: ${s.summary}`, version: s.newVersion } : undefined;
+    return s.summary && !s.opened && s.newVersion ? { text: `Game update: ${s.summary}`, version: s.newVersion } : undefined;
   }
 
   /** The report window opened: the notice has done its job. */
@@ -145,7 +145,7 @@ export class PatchNotice {
     this.save({ ...s, notified: true });
     if (!recent) return;
     const whose = s.source === "guide" ? "the guide build" : (s.label ?? "your character");
-    this.hooks.notify(`Path of Building ${s.newVersion}: ${s.summary}`, `For ${whose}. See what changed.`, () => {
+    this.hooks.notify(`Game update: ${s.summary}`, `For ${whose}. See what changed.`, () => {
       this.hooks.openReport();
     });
   }

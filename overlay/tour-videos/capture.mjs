@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { lit } from "./kit.mjs";
-import { VIDEOS } from "./videos/index.mjs";
+import { forGame, VIDEOS } from "./videos/index.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const arg = (name) => ((i) => (i >= 0 ? process.argv[i + 1] : undefined))(process.argv.indexOf(name));
@@ -114,6 +114,7 @@ let failed = false;
 for (const game of games) {
   for (const video of VIDEOS) {
     if (only && !only.includes(video.id)) continue;
+    if (!forGame(video, game)) continue;
     const outDir = join(here, ".work", game, video.id);
     rmSync(outDir, { recursive: true, force: true });
     mkdirSync(join(outDir, "assets"), { recursive: true });

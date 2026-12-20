@@ -265,3 +265,8 @@ input:disabled, select:disabled { opacity: 0.5; cursor: default; }
 .scroll-panel.sideways.more-above { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - 28px), transparent); }
 .scroll-panel.sideways.more-above.more-below { -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 36px), transparent); }
 @media (prefers-reduced-motion: reduce) { .scroll-panel { scroll-behavior: auto; } }
+
+/* ---- The logo (brand.js) and the wordmark: ivory, with the E that PoE and Essential share in gold ---- */
+svg.brand-mark { display: block; flex: none; width: auto; aspect-ratio: 112 / 86; filter: drop-shadow(0 1px 0 #000); }
+.wordmark { color: var(--text); }
+.brand-e { color: var(--chrome); }

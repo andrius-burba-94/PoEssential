@@ -42,8 +42,8 @@ body { overflow: hidden; }
   opacity: 0.3;
 }
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand-name { font-family: var(--display); font-weight: 700; font-size: 25px; color: var(--chrome); letter-spacing: 0.02em; text-shadow: 0 1px 0 #000, 0 2px 6px rgb(0 0 0 / 0.6); }
-.icon.brand { width: 18px; height: 18px; color: var(--frame-hi); }
+.brand-name { font-family: var(--display); font-weight: 700; font-size: 25px; color: var(--text); letter-spacing: 0.02em; text-shadow: 0 1px 0 #000, 0 2px 6px rgb(0 0 0 / 0.6); }
+svg.brand-mark { height: 22px; }
 .appbar-end { display: flex; align-items: center; gap: 12px; }
 
 .tabs { display: flex; align-items: stretch; justify-content: center; gap: 4px; height: 100%; }
@@ -452,7 +452,7 @@ input[type="number"] { width: 84px; }
 .about, .about[hidden] { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; }
 .about-head { display: flex; flex-direction: column; gap: 4px; }
 .about-head h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 700; font-size: 20px; color: var(--chrome); }
-.about-head .icon.brand { width: 16px; height: 16px; color: var(--frame-hi); }
+svg.brand-mark.sm { height: 15px; }
 .about-version { font-family: var(--body); font-weight: 400; font-size: 15px; color: var(--note); }
 .about-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 18px; margin: 0; padding: 10px 0; border-block: 1px solid #2b251c; font-size: 14px; }
 .about-facts dt { color: var(--dim); }

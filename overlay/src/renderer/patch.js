@@ -115,7 +115,7 @@ export function mountPatch(root, api) {
     const mark = el("span", `pt-mark ${v.tone}`, svg(v.tone === "up" ? "up" : v.tone === "down" ? "below" : v.tone === "mixed" ? "maybe" : "check", "icon"));
     return el("section", "report-hero plate",
       el("div", "rh-who",
-        el("p", "rh-pair", el("strong", null, `Path of Building ${r.oldVersion}`), el("span", "rh-vs", "→"), el("strong", null, r.newVersion)),
+        el("p", "rh-pair", el("strong", null, "Game update"), el("span", "rh-vs", "·"), `Path of Building ${r.oldVersion} → ${r.newVersion}`),
         notesButton(r),
         el("p", "rh-meta", `${r.source === "guide" ? "The guide build" : "Your character"}: ${r.label}`, both ? sourceSwitch() : null, again),
       ),
@@ -134,7 +134,7 @@ export function mountPatch(root, api) {
   function notesButton(r) {
     const b = el("button", "btn primary pt-notes", svg("book", "icon"), `Release notes for ${r.newVersion}`, svg("window", "icon ext"));
     b.type = "button";
-    b.title = `Path of Building ${r.newVersion}'s release notes, on GitHub: everything this update changed, in its authors' words`;
+    b.title = `The release notes of Path of Building ${r.newVersion}, the version that follows this game update, on GitHub`;
     b.addEventListener("click", () => void api.openNotes());
     return b;
   }
@@ -202,7 +202,7 @@ export function mountPatch(root, api) {
       if (c.old !== undefined) ul.append(el("li", null, el("span", "was", MINUS), el("code", null, cut(c.old))));
       if (c.new !== undefined) ul.append(el("li", null, el("span", "now", "+"), el("code", null, cut(c.new))));
     }
-    return el("details", "pt-raw", el("summary", null, "Path of Building's data, line by line"), ul);
+    return el("details", "pt-raw", el("summary", null, "The game data, line by line"), ul);
   }
 
   const STATS = (r) => [[r.dpsKey, "Damage"], ["Life", "Life"], ["EnergyShield", "Energy shield"], ["TotalEHP", "Effective HP"], ["FireResist", "Fire res."], ["ColdResist", "Cold res."], ["LightningResist", "Lightning res."], ["ChaosResist", "Chaos res."], ["Armour", "Armour"], ["Evasion", "Evasion"], ["Spirit", "Spirit"]];
@@ -254,8 +254,8 @@ export function mountPatch(root, api) {
       ? el("p", "pt-result", "Together they change your numbers by ", ...bits.flatMap((b, i) => (i ? [" and ", b] : [b])), ".")
       : el("p", "pt-result", r.lines.length ? "They change nothing else: the changes above explain the whole difference." : "Together they don't change your damage, life or EHP.");
     const card = el("section", "report-card plate pt-other",
-      el("header", "rc-head", el("h2", "rc-h", "Changes to Path of Building's own maths")),
-      el("p", "pt-explain", "Besides the game data above, the update changed how Path of Building works your numbers out. Those changes can't be measured one at a time, so they're counted here together, with changes that only add up in combination."),
+      el("header", "rc-head", el("h2", "rc-h", "Other changes to the maths")),
+      el("p", "pt-explain", "Besides the game data above, Path of Building also changed how it works your numbers out. Those changes can't be measured one at a time, so they're counted here together, with changes that only add up in combination."),
       result,
     );
     const areas = codeAreas(r.codeFiles);
@@ -294,8 +294,8 @@ export function mountPatch(root, api) {
     bar.firstChild.style.width = `${Math.round((s.progress ?? 0) * 100)}%`;
     bar.setAttribute("role", "progressbar");
     bar.setAttribute("aria-valuenow", String(Math.round((s.progress ?? 0) * 100)));
-    return el("section", "report-card plate report-state", el("h2", "rc-h", "Comparing the two versions"), el("p", null, s.step ?? "Starting Path of Building…"), bar,
-      el("p", "muted small", "Your build runs in the old Path of Building, then in the new one, where each change is put back on its own. This takes up to a minute."));
+    return el("section", "report-card plate report-state", el("h2", "rc-h", "Comparing before and after the update"), el("p", null, s.step ?? "Starting…"), bar,
+      el("p", "muted small", "Your build is calculated before and after the update, then each change is put back on its own. This takes up to a minute."));
   }
 
   function problem(text) {
@@ -324,7 +324,7 @@ export function mountPatch(root, api) {
       return render();
     }
     source = source ?? (ready.sources.character ? "character" : "guide");
-    status = { state: "running", step: "Starting Path of Building…", progress: 0 };
+    status = { state: "running", step: "Starting…", progress: 0 };
     render();
     status = await api.run(source, force);
     render();

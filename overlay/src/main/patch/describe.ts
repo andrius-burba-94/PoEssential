@@ -197,7 +197,7 @@ function describeData(gone: string[], added: string[]): ChangePoint[] {
   }
 
   for (const l of [...gone, ...added]) if (!statLine(l) && !levelLine(l) && !fieldLine(l)) other++;
-  if (other) out.push({ note: `${other} other line${other === 1 ? "" : "s"} of Path of Building's data changed` });
+  if (other) out.push({ note: `${other} other line${other === 1 ? "" : "s"} of game data changed` });
   return out;
 }
 

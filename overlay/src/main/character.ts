@@ -568,7 +568,7 @@ export class Character {
     const now = this.manager.current();
     if (!now) return { reason: "Path of Building is being set up." };
     const older = this.manager.installed().find((e) => compareVersions(e.version, now.version) < 0);
-    if (!older) return { reason: `There's no earlier Path of Building to compare ${now.version} with yet: the report shows up after PoEssential's next Path of Building update.` };
+    if (!older) return { reason: "There's nothing to compare yet: the report shows up after the next game update, once Path of Building has caught up with it." };
     return { old: older, new: now };
   }
 

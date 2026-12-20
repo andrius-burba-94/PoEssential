@@ -117,25 +117,59 @@ let pendingView: string | undefined;
 let hideTour = false;
 let tourOpened = false;
 
-// ---- Tray icon: a small gold diamond drawn into a BGRA bitmap (no image files needed).
+// ---- Tray icon: the logo (the four-link, see renderer/brand.js) drawn into a BGRA bitmap, no
+// image files needed. At tray size the sockets are filled in and the links thicker, so it stays
+// sharp; a dark edge keeps it readable on a light taskbar.
+let trayImage: Electron.NativeImage | undefined;
 function trayIcon(): Electron.NativeImage {
+  if (trayImage) return trayImage;
   const size = 32;
+  const ss = 4; // supersampling for smooth edges
+  const scale = 30 / 108; // pixels per mark unit: the mark is 108 units wide
+  const points = [[21, 60], [47, 86], [73, 60], [99, 34]] as const;
+  const toSegment = (px: number, py: number, [ax, ay]: readonly number[], [bx, by]: readonly number[]) => {
+    const dx = bx! - ax!, dy = by! - ay!;
+    const t = Math.max(0, Math.min(1, ((px - ax!) * dx + (py - ay!) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(px - ax! - t * dx, py - ay! - t * dy);
+  };
+  /** Distance to the mark's edge in pixels, negative inside. */
+  const dist = (x: number, y: number) => {
+    const mx = 60 + (x - size / 2) / scale, my = 60 + (y - size / 2) / scale;
+    let d = Infinity;
+    for (const [cx, cy] of points) d = Math.min(d, Math.hypot(mx - cx, my - cy) - 15);
+    for (let i = 1; i < points.length; i++) d = Math.min(d, toSegment(mx, my, points[i - 1]!, points[i]!) - 7);
+    return d * scale;
+  };
   const buf = Buffer.alloc(size * size * 4);
-  const c = (size - 1) / 2;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const d = Math.abs(x - c) + Math.abs(y - c);
-      const i = (y * size + x) * 4;
-      if (d <= 14) {
-        const edge = d > 11.5;
-        buf[i] = edge ? 0x3a : 0x6e; // B
-        buf[i + 1] = edge ? 0x5a : 0xaa; // G
-        buf[i + 2] = edge ? 0x6b : 0xc8; // R
-        buf[i + 3] = 0xff;
+      let cover = 0, edge = 0;
+      for (let sy = 0; sy < ss; sy++) {
+        for (let sx = 0; sx < ss; sx++) {
+          const d = dist(x + (sx + 0.5) / ss, y + (sy + 0.5) / ss);
+          if (d <= 0) {
+            cover++;
+            if (d > -1.1) edge++;
+          }
+        }
       }
+      if (!cover) continue;
+      // Gold, lighter at the top; the outer pixel darker.
+      const t = edge / cover;
+      const lift = 1 - y / size;
+      const gold = [0xb8 + (0xf2 - 0xb8) * lift, 0x97 + (0xd3 - 0x97) * lift, 0x5a + (0x8c - 0x5a) * lift];
+      const rim = [0x4a, 0x3e, 0x2b];
+      const a = cover / (ss * ss);
+      const i = (y * size + x) * 4;
+      // BGRA, premultiplied by alpha.
+      buf[i] = Math.round((gold[2]! * (1 - t) + rim[2]! * t) * a);
+      buf[i + 1] = Math.round((gold[1]! * (1 - t) + rim[1]! * t) * a);
+      buf[i + 2] = Math.round((gold[0]! * (1 - t) + rim[0]! * t) * a);
+      buf[i + 3] = Math.round(a * 255);
     }
   }
-  return nativeImage.createFromBitmap(buf, { width: size, height: size });
+  trayImage = nativeImage.createFromBitmap(buf, { width: size, height: size });
+  return trayImage;
 }
 
 function createOverlay(): BrowserWindow {
@@ -1451,7 +1485,12 @@ async function treeSelfTest(shots: string): Promise<Record<string, unknown>> {
   await new Promise<void>((r) => treeWindow!.webContents.once("did-finish-load", () => setTimeout(r, 6000)));
   const winOut = join(shots, "tree-window.png");
   writeFileSync(winOut, (await treeWindow!.webContents.capturePage()).toPNG());
-  out.shots = [tabOut, winOut];
+  // Zoomed out (the - key), so the middle shows, with the logo where there is room for it.
+  await treeWindow!.webContents.executeJavaScript(`for (let i = 0; i < 4; i++) document.querySelector(".tree-canvas")?.dispatchEvent(new KeyboardEvent("keydown", { key: "-" }))`);
+  await new Promise((r) => setTimeout(r, 1000));
+  const fitOut = join(shots, "tree-fit.png");
+  writeFileSync(fitOut, (await treeWindow!.webContents.capturePage()).toPNG());
+  out.shots = [tabOut, winOut, fitOut];
   return out;
 }
 

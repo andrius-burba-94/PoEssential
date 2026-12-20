@@ -1,11 +1,11 @@
 // "Update available": asks before PoEssential downloads and installs a new version.
 // Closing the window counts as "Ask me later".
-import { svg } from "./icons.js";
+import { brandMark } from "./brand.js";
 
 const api = window.poeUpdate;
 const $ = (id) => document.getElementById(id);
 
-$("brand-mark").append(svg("diamond", "icon brand"));
+$("brand-mark").append(brandMark());
 
 const info = await api.info();
 $("new-version").textContent = info?.version ?? "";

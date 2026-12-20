@@ -7,7 +7,7 @@ body { margin: 0; }
 .chooser button, .chooser label { -webkit-app-region: no-drag; }
 .chooser h1 { padding-right: 50px; user-select: none; }
 h1 { margin: 0; display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 700; font-size: 28px; color: var(--chrome); letter-spacing: 0.02em; text-shadow: 0 1px 0 #000, 0 2px 6px rgb(0 0 0 / 0.6); }
-.icon.brand { width: 20px; height: 20px; color: var(--frame-hi); }
+svg.brand-mark { height: 24px; }
 .question { margin: 0; font-family: var(--display); font-size: 21px; color: var(--text); }
 .games { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 460px) { .games { grid-template-columns: 1fr; } }

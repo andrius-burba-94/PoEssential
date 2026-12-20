@@ -6,7 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFi
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Demo } from "./kit.mjs";
-import { VIDEOS } from "./videos/index.mjs";
+import { forGame, VIDEOS } from "./videos/index.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const arg = (name) => ((i) => (i >= 0 ? process.argv[i + 1] : undefined))(process.argv.indexOf(name));
@@ -17,6 +17,7 @@ const fonts = join(here, "../src/renderer/fonts");
 for (const game of games) {
   for (const video of VIDEOS) {
     if (only && !only.includes(video.id)) continue;
+    if (!forGame(video, game)) continue;
     const dir = join(here, ".work", game, video.id);
     if (!existsSync(join(dir, "manifest.json"))) {
       console.error(`${game}/${video.id}: not filmed yet (run capture.mjs first)`);

@@ -120,10 +120,10 @@ export class PatchService {
       return { engine, snap, nodes };
     };
     try {
-      step(`Your build in Path of Building ${e.old.version}`, 0.05);
+      step("Your build before the update", 0.05);
       const before = await open(e.old.dir);
       before.engine.stop();
-      step(`Your build in Path of Building ${e.new.version}`, 0.3);
+      step("Your build after the update", 0.3);
       const after = await open(e.new.dir);
 
       step("Finding what changed", 0.45);
@@ -161,7 +161,7 @@ export class PatchService {
       // Passives the new tree no longer has: what they were worth, in the old version.
       let removedInfo: { names: string[]; without?: Record<string, number>; error?: string } | undefined;
       if (removed.length) {
-        step(`Passives that no longer exist, in Path of Building ${e.old.version}`, 0.92);
+        step("Passives the update removed", 0.92);
         const again = await open(e.old.dir);
         const r = (await again.engine.whatIfBatch([{ id: "removed", nodes: { ids: [], remove: removed.map((x) => x.node) } }])).results[0];
         removedInfo = { names: removed.map((x) => x.name), ...(r?.ok && r.stats ? { without: r.stats } : { error: r?.error ?? "couldn't be measured" }) };
