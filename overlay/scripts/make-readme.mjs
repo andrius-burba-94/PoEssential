@@ -135,7 +135,7 @@ const UPDATES =
 const FULLSCREEN = "Otherwise the panel can't show on top of the game.";
 
 const SAFETY = [
-  ["It only does what you'd do yourself", "One key press sends one item copy (**Ctrl+Alt+C**) to the game and reads the text. That's it."],
+  ["It only does what you'd do yourself", "One key press sends one item copy (**Ctrl+C**) to the game and reads the text. That's it."],
   ["Nothing reads the game's memory or files", "The only thing it gets from the game is the item text it copies when you press the key."],
   ["Your builds stay on your PC", "Path of Building runs locally, and your build files are only read, never changed."],
   ["Item pictures are downloaded once", "Item pictures and passive tree icons are saved on your PC. Path of Exile 1's come from GGG's image server and poedb.tw, Path of Exile 2's from poe2db.tw. You can turn them off in Settings."],
