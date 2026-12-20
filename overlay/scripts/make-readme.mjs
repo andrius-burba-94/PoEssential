@@ -57,9 +57,10 @@ const W = 796; // the README's picture width; GitHub's README column is a little
 // **bold** marks words drawn in bold.
 
 const HERO = {
-  tagline: "Hover an item. Press a key. Know if it's worth keeping.",
-  about:
-    "A small helper for Path of Exile and Path of Exile 2. It checks any item against your build guide and shows what it would do to your character's damage, life and defences. It all happens in game, right next to your cursor.",
+  tagline: "Your build guide, in game.",
+  about: "Path of Exile 1 and 2 · runs with Path of Building",
+  // What it does, one chip each. The icons are drawn in hero().
+  chips: ["Item check", "Passive tree", "Guide gap", "Loot filter"],
 };
 
 const STEPS = [
@@ -346,35 +347,45 @@ function logo(cx, cy, width) {
 // ---- the pictures ---------------------------------------------------------------------------
 
 function hero() {
-  const H = 384;
+  const H = 318;
   const cx = W / 2;
   const word = "PoEssential";
   const wSize = 66;
   const ww = measure(F.caps, word, wSize, 1.5);
-  const tSize = 23;
+  const tSize = 27;
   const tw = measure(F.bold, HERO.tagline, tSize);
-  const about = wrap(HERO.about, 16.5, 560);
-  const verdicts = [
-    ["Keep", C.ok, "M-6 0.5L-1.8 4.6L6.2 -4.4"],
-    ["Craft", C.warn, "M-5 5L5 -5M1 -5H5V-1"],
-    ["Maybe", C.warn, "M-5.5 0H5.5"],
-    ["Skip", C.bad, "M-4.6 -4.6L4.6 4.6M4.6 -4.6L-4.6 4.6"],
+  const aSize = 17;
+  const aw = measure(F.regular, HERO.about, aSize);
+  // One icon per chip, drawn around (0, 0) in the same stroke as the in-game verdict marks.
+  const icons = [
+    // Item check: a magnifier.
+    `<circle cx="-1.4" cy="-1.4" r="4.1"/><path d="M1.6 1.6L5.4 5.4"/>`,
+    // Passive tree: three linked nodes.
+    `<path d="M-3.9 3.6L0 -3.4L3.9 3.6"/><circle cx="0" cy="-4.2" r="1.6"/><circle cx="-4.4" cy="4.4" r="1.6"/><circle cx="4.4" cy="4.4" r="1.6"/>`,
+    // Guide gap: a full bar over a short one, dotted out to the full length.
+    `<path d="M-5.4 -2.8H5.4M-5.4 2.8H-0.6"/><path d="M2.4 2.8H5.6" stroke-dasharray=".1 3.2"/>`,
+    // Loot filter: a funnel.
+    `<path d="M-5.4 -4.6H5.4L1.3 0.6V5L-1.3 3.7V0.6Z"/>`,
   ];
-  const chipW = 132;
-  const chipGap = 14;
-  const rowX = cx - (verdicts.length * chipW + (verdicts.length - 1) * chipGap) / 2;
-  const chipY = 314;
-  const chips = verdicts.map(([name, tone, mark], i) => {
-    const x = rowX + i * (chipW + chipGap);
-    const nw = measure(F.caps, name.toLowerCase(), 17, 1);
+  const cSize = 17;
+  const chipH = 42;
+  const chipGap = 12;
+  const chipWs = HERO.chips.map((name) => Math.ceil(56 + measure(F.caps, name.toLowerCase(), cSize, 1) + 18));
+  const rowW = chipWs.reduce((a, b) => a + b, 0) + chipGap * (chipWs.length - 1);
+  const chipY = 246;
+  let x = cx - rowW / 2;
+  const chips = HERO.chips.map((name, i) => {
+    const w = chipWs[i];
     const mx = x + 26;
-    const my = chipY + 21;
-    return [
-      `<rect x="${r2(x + 0.5)}" y="${chipY + 0.5}" width="${chipW - 1}" height="41" rx="7" fill="${tone}" fill-opacity=".07" stroke="${tone}" stroke-opacity=".45"/>`,
-      diamond(mx, my, 13, tone, ` fill-opacity=".12" stroke="${tone}" stroke-opacity=".7"`),
-      `<path d="${mark}" transform="translate(${r2(mx)} ${my}) scale(.85)" fill="none" stroke="${tone}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
-      text(F.caps, name.toLowerCase(), r2(x + 48 + (chipW - 60 - nw) / 2), my + 6, 17, tone, { track: 1 }),
+    const my = chipY + chipH / 2;
+    const out = [
+      `<rect x="${r2(x + 0.5)}" y="${chipY + 0.5}" width="${w - 1}" height="${chipH - 1}" rx="7" fill="${C.chrome}" fill-opacity=".06" stroke="${C.frameHi}" stroke-opacity=".5"/>`,
+      diamond(mx, my, 13, C.chrome, ` fill-opacity=".1" stroke="${C.chrome}" stroke-opacity=".65"`),
+      `<g transform="translate(${r2(mx)} ${my}) scale(1.05)" fill="none" stroke="${C.goldHi}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icons[i]}</g>`,
+      text(F.caps, name.toLowerCase(), r2(x + 50), my + 6, cSize, C.text, { track: 1 }),
     ].join("");
+    x += w + chipGap;
+    return out;
   });
   return svg(
     W,
@@ -390,13 +401,11 @@ function hero() {
       text(F.caps, "Po", r2(cx - ww / 2), 136, wSize, C.text, { track: 1.5 }),
       text(F.caps, "E", r2(cx - ww / 2 + measure(F.caps, "Po", wSize, 1.5) + 1.5), 136, wSize, "url(#gold)", { track: 1.5 }),
       text(F.caps, "ssential", r2(cx - ww / 2 + measure(F.caps, "PoE", wSize, 1.5) + 1.5), 136, wSize, C.text, { track: 1.5 }),
-      text(F.bold, HERO.tagline, r2(cx - tw / 2), 182, tSize, C.text),
-      para(about, cx, 218, 16.5, 24, C.note, C.text, "center"),
-      `<path d="M${cx - 150} 290H${cx + 150}" stroke="${C.frame}" stroke-opacity=".6"/>`,
-      diamond(cx, 290, 3, C.chrome),
+      text(F.bold, HERO.tagline, r2(cx - tw / 2), 184, tSize, C.text),
+      text(F.regular, HERO.about, r2(cx - aw / 2), 214, aSize, C.note),
       ...chips,
     ].join("\n"),
-    `PoEssential. ${HERO.tagline} ${HERO.about} Every item gets one answer: Keep, Craft, Maybe or Skip.`,
+    `PoEssential. ${HERO.tagline} ${HERO.about}. ${HERO.chips.join(", ")}.`,
   );
 }
 
@@ -675,7 +684,7 @@ const CREDIT_SHOWN = 372;
 
 // Hero, buttons, the in-game panel.
 write("hero.svg", hero());
-center(img("hero.svg", W, `PoEssential. ${HERO.tagline} ${HERO.about}`));
+center(img("hero.svg", W, `PoEssential. ${HERO.tagline} ${HERO.about}. ${HERO.chips.join(", ")}.`));
 buttons([
   ["button-download.svg", "Download for Windows", "download", true, DOWNLOAD],
   ["button-versions.svg", "All versions", "list", false, `${REPO}/releases`],
