@@ -96,10 +96,11 @@ const FEATURES = [
   ["Path of Exile 2 1.0", "The 1.0 passive tree and the new Duelist and Shadow classes."],
 ];
 
+// Screenshots of the main windows, each with a caption bar drawn under it: [file, title, line].
 const SHOTS = [
-  ["home.png", "The main window: the guide's gear, flasks, charms, jewels and skill gems"],
-  ["item-targets.png", "Item targets: pick a slot and decide what counts as a good item there"],
-  ["passive-tree.png", "The passive tree: click passives to try changes, and Path of Building shows what they do"],
+  ["home.png", "The main window", "The guide's gear, flasks, charms, jewels and skill gems."],
+  ["item-targets.png", "Item targets", "Pick a slot and decide what counts as a good item there."],
+  ["passive-tree.png", "The passive tree", "Click passives to try changes, and Path of Building shows what they do."],
 ];
 
 // Short videos of each part, made by tour-videos/ (Path of Exile 2). GitHub only plays a video in
@@ -554,6 +555,23 @@ function featureCard(title, body, accent, h) {
 }
 const cardHeight = (lineCount) => 66 + (lineCount - 1) * 22 + 26;
 
+/** A screenshot's caption: a full-width bar that sits right under the picture. */
+function caption(title, body, accent = C.chrome) {
+  const lines = wrap(body, 15, W - 46 - 30);
+  const h = 64 + (lines.length - 1) * 22 + 22;
+  return svg(
+    W,
+    h,
+    [
+      panel(W, h),
+      diamond(30, 31, 6, accent, ` stroke="${accent}" stroke-opacity=".5" stroke-width="3" paint-order="stroke"`),
+      text(F.bold, title, 46, 37, 18.5, C.text),
+      para(lines, 46, 63, 15, 22, C.note, C.text),
+    ].join("\n"),
+    `${title}. ${body}`,
+  );
+}
+
 /** One panel listing every feature: its name, then one short sentence. */
 function featureList(list) {
   const nameX = 52;
@@ -740,8 +758,11 @@ heading("what-you-get", "What you get");
 write("features.svg", featureList(FEATURES));
 center(img("features.svg", W, FEATURES.map(([n, l]) => `${n}: ${l}`).join(" ")));
 buttons([["button-features.svg", "Every feature in detail", "book", false, "docs/features.md"]]);
-for (const [file, alt] of SHOTS) {
-  center(`<img src="docs/${file}" width="${W}" alt="${attr(alt)}">`, `<br><sub>${alt}</sub>`);
+for (const [file, title, body] of SHOTS) {
+  const name = `shot-${slug(title)}.svg`;
+  write(name, caption(title, body));
+  // The caption picture carries the words; the screenshot's own alt only names it.
+  center(`<img src="docs/${file}" width="${W}" alt="${attr(`Screenshot: ${title.toLowerCase()}`)}">`, `<br>`, img(name, W, `${title}. ${body}`));
 }
 
 // The videos: each in a section that opens on a click, so nothing loads until then.
