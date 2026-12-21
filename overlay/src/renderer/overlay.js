@@ -105,10 +105,13 @@ function tilesCaption(pob) {
     if (samePair(pob.pair)) cap.append(el("span", "sep", "·"), "the same in either hand");
     return cap;
   }
-  const tree = imp && isTreeSocket(imp.slot);
-  cap.append(el("span", "sep", "·"), imp?.replacing ? `instead of ${imp.replacing}` : tree ? "in an empty socket" : "in an empty slot");
-  const n = pob.sockets?.choices.length;
-  if (tree && n > 1) cap.append(el("span", "sep", "·"), `best of ${n} sockets`);
+  // A jewel's sockets section names the jewel each socket holds: the caption only counts them.
+  const n = imp && isTreeSocket(imp.slot) ? pob.sockets?.choices.length : 0;
+  if (n) {
+    if (n > 1) cap.append(el("span", "sep", "·"), `best of ${n} sockets`);
+    return cap;
+  }
+  cap.append(el("span", "sep", "·"), imp?.replacing ? `instead of ${imp.replacing}` : "in an empty slot");
   return cap;
 }
 
@@ -375,37 +378,47 @@ function guideJewels(p) {
   return `${rest.length} more guide jewels · ${span(rest.map((r) => r.matched))} of ${span(rest.map((r) => r.total))} stats`;
 }
 
-/** Shows every socket up to five, else the best four and a count. */
-const SOCKETS_SHOWN = 5;
+/** Shows every socket up to four, else the best three and a count. */
+const SOCKETS_SHOWN = 4;
 
+/** "−4.2%" -> -4.2 (the panel's deltas use a true minus sign). */
+const deltaNumber = (d) => parseFloat(String(d).replace("−", "-")) || 0;
+
+/**
+ * Each socket the jewel could go in, named by the jewel in it now, best first: the headline DPS
+ * change on the right, and under it everything else it changes, however small. For a jewel this
+ * stands in for "Also changes" (one socket included), so the panel always says what it's compared with.
+ */
 function socketsSection(p) {
   const sk = p.pob?.state === "ready" ? p.pob.sockets : undefined;
   if (!sk?.choices.length) return null;
-  const s = el("section", "sec sockets", el("h2", "sec-head", el("span", "sec-title", "Which socket"), el("span", "sec-meta", sk.label)));
+  const one = sk.choices.length === 1;
+  const s = el("section", "sec sockets", el("h2", "sec-head", el("span", "sec-title", one ? "Your socket" : "Your sockets"), el("span", "sec-meta", sk.label)));
   const shown = sk.choices.length <= SOCKETS_SHOWN ? sk.choices : sk.choices.slice(0, SOCKETS_SHOWN - 1);
-  // Bars share one scale; DPS from nothing (pct null) fills its half.
-  const max = Math.max(0, ...shown.map((c) => (c.pct === null ? 0 : Math.abs(c.pct))));
-  const list = el("ol", "sock-list");
-  shown.forEach((c, i) => {
-    const best = i === 0 && !c.problem;
-    const mark = c.problem ? svg("warn", "icon sm warn", "Problem") : best ? svg("check", "icon sm ok", "Best socket") : el("span", "sock-n", String(i + 1));
-    const name = c.replacing ? `instead of ${c.replacing}` : "empty socket";
-    const bar = el("span", "sock-bar");
-    bar.setAttribute("aria-hidden", "true");
-    const share = c.pct === null ? 1 : max > 0 ? Math.abs(c.pct) / max : 0;
-    if (c.dir !== 0 && share > 0) {
-      const fill = el("span", `sock-fill ${dirClass(c.dir)}`);
-      fill.style.width = `${share * 50}%`;
-      fill.style[c.dir > 0 ? "left" : "right"] = "50%";
-      bar.append(fill);
+  const list = el("ul", "sock-list");
+  for (const c of shown) {
+    const name = c.replacing ? `instead of ${c.replacing}` : "in an empty socket";
+    const li = el("li", "sock", el("span", "sock-name", name), el("span", `num sock-delta ${dirClass(c.dir)}`, c.dir === 0 ? "±0%" : c.delta));
+    li.title = name;
+    if (c.problem) li.append(el("p", "sock-problem", svg("warn", "icon sm bad", "Problem"), el("span", "", c.problem)));
+    // A resistance the warning already names ("Cold resistance drops below the cap") isn't listed again.
+    const changes = (c.changes ?? []).filter((ch) => !(c.problem && / res$/.test(ch.label) && c.problem.startsWith(`${ch.label.replace(/ res$/, "")} resistance`)));
+    if (changes.length) {
+      const sub = el("p", "sock-changes");
+      changes.forEach((ch, i) => {
+        if (i) sub.append(el("span", "sep", "·"));
+        sub.append(el("span", "sock-change", `${ch.label} `, el("span", `num ${dirClass(ch.dir)}`, ch.delta)));
+      });
+      li.append(sub);
     }
-    const li = el("li", best ? "best" : c.problem ? "problem" : "", mark, el("span", "sock-name", name), bar, el("span", `num sock-delta ${dirClass(c.dir)}`, c.delta));
-    li.title = c.problem ? `${name}: ${c.problem}` : name;
     list.append(li);
-  });
+  }
   s.append(list);
-  const more = sk.choices.length - shown.length;
-  if (more) s.append(el("p", "line sock-more", `${more} more sockets, none better`));
+  const rest = sk.choices.slice(shown.length);
+  if (rest.length) {
+    const low = rest.reduce((a, c) => (deltaNumber(c.delta) < deltaNumber(a.delta) ? c : a));
+    s.append(el("p", "line sock-more", `${plural(rest.length, "more socket")}, none better (down to ${low.delta} ${sk.label})`));
+  }
   const guide = guideJewels(p);
   if (guide) s.append(el("p", "line sock-guide", el("span", "other-slot", "Guide"), guide));
   return s;
@@ -441,7 +454,8 @@ function renderResult(p) {
   if (p.item?.flags?.includes("Unidentified")) frame.append(el("p", "notice warn", svg("info", "icon sm"), "Unidentified: identify it to see all its stats."));
   frame.append(p.results.length ? guideSection(p) : guideNoteSection(p));
   if (p.pob) {
-    const c = characterSection(p.pob);
+    // A jewel's sockets list every change themselves (socketsSection), so no "Also changes".
+    const c = p.pob.state === "ready" && p.pob.sockets?.choices.length ? null : characterSection(p.pob);
     if (c) frame.append(c);
   }
   else if (p.showHint) frame.append(el("section", "sec col-char", el("p", "line dim", "Add your Path of Building character in PoEssential to see DPS and life changes too.")));
