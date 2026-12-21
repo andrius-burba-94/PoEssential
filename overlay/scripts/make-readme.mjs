@@ -58,11 +58,13 @@ const W = 796; // the README's picture width; GitHub's README column is a little
 // **bold** marks words drawn in bold.
 
 const HERO = {
-  tagline: "Your build guide, in game.",
-  about: "Path of Exile 1 and 2 · Windows and Linux · runs with Path of Building",
+  tagline: "Helps you follow your build guide while you play.",
+  // Three facts, in gold small caps with a diamond between them.
+  facts: ["Path of Exile 1 and 2", "Windows and Linux", "Free and open source"],
   // What it does, one chip each. The icons are drawn in hero().
   chips: ["Item check", "Passive tree", "Guide gap", "Loot filter"],
 };
+const heroAlt = `PoEssential. ${HERO.tagline} ${HERO.facts.join(" · ")}. ${HERO.chips.join(", ")}.`;
 
 const STEPS = [
   {
@@ -206,9 +208,13 @@ const DISCLAIMER = "This product isn't affiliated with or endorsed by Grinding G
 
 const r2 = (n) => Math.round(n * 100) / 100;
 
+// Full-height digits (lnum): Alegreya Sans draws its digits at letter height by default, so
+// "1" reads like a small "I". The app turns them on too (font-variant-numeric: lining-nums).
+const shape = (f, str) => f.layout(str, ["lnum"]);
+
 /** Width of `str` at `size` px, with `track` px added after each letter. */
 function measure(f, str, size, track = 0) {
-  const run = f.layout(str);
+  const run = shape(f, str);
   const units = run.positions.reduce((w, p) => w + p.xAdvance, 0);
   return (units * size) / f.unitsPerEm + track * Math.max(0, str.length - 1);
 }
@@ -220,7 +226,7 @@ let glyphs = new Map();
 
 /** Draws `str` with its baseline starting at (x, y). */
 function text(f, str, x, y, size, fill, { track = 0 } = {}) {
-  const run = f.layout(str);
+  const run = shape(f, str);
   const s = size / f.unitsPerEm;
   let pen = 0;
   let uses = "";
@@ -372,8 +378,20 @@ function hero() {
   const ww = measure(F.caps, word, wSize, 1.5);
   const tSize = 27;
   const tw = measure(F.bold, HERO.tagline, tSize);
-  const aSize = 17;
-  const aw = measure(F.regular, HERO.about, aSize);
+  // The facts: gold small caps (capitals stay full height), a small diamond between each two.
+  const fSize = 16.5;
+  const fTrack = 1.3;
+  const fGap = 30; // from one fact to the next; the diamond sits in the middle
+  const factWs = HERO.facts.map((s) => measure(F.caps, s, fSize, fTrack));
+  const factsW = factWs.reduce((a, b) => a + b, 0) + fGap * (factWs.length - 1);
+  let fx = cx - factsW / 2;
+  const facts = HERO.facts.flatMap((s, i) => {
+    const out = [text(F.caps, s, r2(fx), 216, fSize, "url(#gold)", { track: fTrack })];
+    fx += factWs[i];
+    if (i < HERO.facts.length - 1) out.push(diamond(fx + fGap / 2, 210.5, 3.4, C.chrome, ` fill-opacity=".85"`));
+    fx += fGap;
+    return out;
+  });
   // One icon per chip, drawn around (0, 0) in the same stroke as the in-game verdict marks.
   const icons = [
     // Item check: a magnifier.
@@ -420,10 +438,10 @@ function hero() {
       text(F.caps, "E", r2(cx - ww / 2 + measure(F.caps, "Po", wSize, 1.5) + 1.5), 136, wSize, "url(#gold)", { track: 1.5 }),
       text(F.caps, "ssential", r2(cx - ww / 2 + measure(F.caps, "PoE", wSize, 1.5) + 1.5), 136, wSize, C.text, { track: 1.5 }),
       text(F.bold, HERO.tagline, r2(cx - tw / 2), 184, tSize, C.text),
-      text(F.regular, HERO.about, r2(cx - aw / 2), 214, aSize, C.note),
+      ...facts,
       ...chips,
     ].join("\n"),
-    `PoEssential. ${HERO.tagline} ${HERO.about}. ${HERO.chips.join(", ")}.`,
+    heroAlt,
   );
 }
 
@@ -702,7 +720,7 @@ const CREDIT_SHOWN = 372;
 
 // Hero, buttons, the in-game panel.
 write("hero.svg", hero());
-center(img("hero.svg", W, `PoEssential. ${HERO.tagline} ${HERO.about}. ${HERO.chips.join(", ")}.`));
+center(img("hero.svg", W, heroAlt));
 buttons([
   ["button-download.svg", "Download for Windows", "download", true, DOWNLOAD],
   ["button-download-linux.svg", "Download for Linux", "download", true, DOWNLOAD_LINUX],

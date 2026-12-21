@@ -12,42 +12,52 @@ web
 
 Two primary groups, equally important:
 
-- **Guide followers**: Path of Exile 1 players following a build guide (pobb.in, poe.ninja,
-  Maxroll…) from leveling to endgame. Mid-map, they hover a drop or a trade item and need to know
-  whether it fits the guide's item for that slot.
+- **Guide followers**: Path of Exile 1 and 2 players following a build guide (pobb.in, poe.ninja,
+  Maxroll, Mobalytics…) from leveling to endgame. Mid-map, they hover a drop or a trade item and
+  need to know whether it fits the guide's item for that slot. Between maps, they want to know
+  what their character is still missing compared with the guide.
 - **Own-build players**: players with their own Path of Building build who mostly want to know what
   an item does to their character's DPS, life and EHP.
 
 Both use it **in game, mid-action**: PoE runs in Windowed Fullscreen, the overlay appears next to
-the cursor on a hotkey, and attention returns to the game within seconds.
+the cursor on a hotkey, and attention returns to the game within seconds. Outside the fight they
+use the main window to plan: the guide's gear, the passive tree, the guide gap, patch impact and
+the loot filter.
 
-The product is intended for a **public release later**: strangers will install it without help,
-so first-run setup, empty states and error messages must stand on their own.
+The product is **public**: strangers install it without help, so first-run setup, empty states and
+error messages must stand on their own.
 
 ## Product Purpose
 
-PoEssential answers "keep or skip?" for any PoE1 item in one keypress:
+PoEssential helps players follow a build guide in Path of Exile 1 and 2, with the numbers from Path
+of Building. Its core is "keep or skip?" for any item in one keypress:
 - how the item matches the guide's item for that slot (stats, values, tiers, open affixes, bench
   crafts), and
-- what equipping it would do to the player's own character, calculated by their installed Path
-  of Building.
+- what equipping it would do to the player's own character, calculated by Path of Building.
 
-Success is an **instant verdict**, readable in about one second, with details underneath for when
-the player wants them.
+Around that, the main window answers the planning questions: what the guide wants per slot (item
+targets, trade search), how the player's tree differs from the guide's (passive tree), why the
+character is weaker than the guide and what to fix first (guide gap), what a game update changed
+for the build (patch impact), and which drops to look out for (loot filter).
+
+Success for the item check is an **instant verdict**, readable in about one second, with details
+underneath for when the player wants them.
 
 ## Positioning
 
 - Combines guide matching (from any PoB guide, including multi-loadout leveling guides) with the
-  player's own PoB numbers in one in-game panel.
-- Runs the player's own installed Path of Building headless, so the numbers are PoB's.
+  player's own PoB numbers in one in-game panel, plus the planning tools around it.
+- Runs Path of Building headless (its own copy, kept up to date, or the player's own install), so
+  the numbers are PoB's.
 - Keeps characters in sync with their PoB build files.
 - Follows GGG's third-party rules: one action per key press, no memory reading.
 
 ## Operating Context
 
-Windows desktop, Path of Exile 1 in Windowed Fullscreen, Path of Building Community installed for
-character numbers. Also Linux (X11 or Wayland through Xwayland): the game under Steam's Proton, Path
-of Building as PoEssential's own copy (or the player's Flathub Flatpak). The workflow:
+Windows desktop, Path of Exile 1 or 2 in Windowed Fullscreen, Path of Building as PoEssential's own
+copy (or the player's install) for character numbers. Also Linux (X11 or Wayland through
+Xwayland): the game under Steam's Proton, Path of Building as PoEssential's own copy (or the
+player's Flathub Flatpak). The workflow:
 1. The player imports a guide (link or PoB code) and picks a loadout or sets.
 2. They pick a character (a saved PoB build, a PoB file, or a code).
 3. In game, they hover an item and press the hotkey (default Ctrl+D, user-set).
@@ -55,10 +65,11 @@ of Building as PoEssential's own copy (or the player's Flathub Flatpak). The wor
 
 Surfaces:
 - the in-game overlay panel (Guide Check + "Your character · if equipped"),
-- the Build & Guide settings window,
+- the main window: Home (the guide's gear, stage and character), Item targets, Passive tree,
+  Guide gap, Patch impact, Loot filter and Settings; the tree, guide gap and patch impact can also
+  open in windows of their own,
 - the tray menu,
-- the tour: five short videos with a few sentences each, shown at start until the player hides it,
-- planned: Quick Setup (first run) and the Item Targets editor.
+- the tour: five short videos with a few sentences each, shown at start until the player hides it.
 
 ## Capabilities and Constraints
 
@@ -70,8 +81,8 @@ Surfaces:
   layout must not jump.
 - **Terminology:** follows PoE (prefix/suffix, tier, implicit, crafted, Full DPS, EHP, spell
   suppression, loadout, item set).
-- **Not built yet:** account sign-in (GGG app registration is closed), Item Targets editor, Quick
-  Setup, installer.
+- **Not built yet:** account sign-in of its own (GGG app registration is closed). In Path of
+  Exile 2, characters come from Path of Building's account import instead.
 
 ## Brand Commitments
 

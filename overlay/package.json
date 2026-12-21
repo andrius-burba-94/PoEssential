@@ -1,7 +1,7 @@
 {
   "name": "@poe-build-checker/overlay",
   "version": "0.9.23",
-  "description": "In-game overlay for Path of Exile 1: hover an item, press the hotkey, see how it compares with your guide.",
+  "description": "Helps you follow a build guide in Path of Exile 1 and 2: item checks in game, passive tree, guide gap, patch impact and a loot filter for your build, with the numbers from Path of Building.",
   "license": "MIT",
   "private": true,
   "type": "module",

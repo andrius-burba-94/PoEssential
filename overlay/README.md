@@ -1,8 +1,9 @@
-# PoE Build Checker: overlay
+# PoEssential: the app
 
-Hover an item in Path of Exile 1 or 2, press **Ctrl+D**, and a PoE-styled panel shows how the item
-compares with your guide's item for that slot. It uses `../importer` for guides, stats and the
-matcher.
+The PoEssential desktop app for Path of Exile 1 and 2. In game, hover an item and press **Ctrl+D**:
+a PoE-styled panel shows how the item compares with your guide's item for that slot and what it
+does to your character. The main window holds the guide, item targets, passive tree, guide gap,
+patch impact and loot filter. It uses `../importer` for guides, stats and the matcher.
 
 ## Start it
 
