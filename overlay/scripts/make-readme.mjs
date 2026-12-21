@@ -58,7 +58,7 @@ const W = 796; // the README's picture width; GitHub's README column is a little
 // **bold** marks words drawn in bold.
 
 const HERO = {
-  tagline: "Your build guide, in game.",
+  tagline: "Helps you follow your build guide while you play.",
   about: "Path of Exile 1 and 2 · Windows and Linux · runs with Path of Building",
   // What it does, one chip each. The icons are drawn in hero().
   chips: ["Item check", "Passive tree", "Guide gap", "Loot filter"],

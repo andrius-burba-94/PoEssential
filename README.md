@@ -1,7 +1,7 @@
 <!-- Written by overlay/scripts/make-readme.mjs: change the words there and run it again. -->
 
 <p align="center">
-<img src="docs/readme/hero.svg" width="796" alt="PoEssential. Your build guide, in game. Path of Exile 1 and 2 · Windows and Linux · runs with Path of Building. Item check, Passive tree, Guide gap, Loot filter.">
+<img src="docs/readme/hero.svg" width="796" alt="PoEssential. Helps you follow your build guide while you play. Path of Exile 1 and 2 · Windows and Linux · runs with Path of Building. Item check, Passive tree, Guide gap, Loot filter.">
 </p>
 
 <p align="center">
