@@ -1,7 +1,7 @@
 {
   "name": "@poe-build-checker/importer",
   "version": "0.1.0",
-  "description": "Imports Path of Building (PoE1) builds from share codes, build-site links and XML, including multi-loadout builds.",
+  "description": "Imports Path of Building builds (Path of Exile 1 and 2) from share codes, build-site links and XML, including multi-loadout builds.",
   "license": "MIT",
   "type": "module",
   "main": "dist/index.js",

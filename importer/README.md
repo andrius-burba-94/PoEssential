@@ -1,6 +1,6 @@
 # PoE build importer
 
-Imports Path of Building builds (PoE1, and PoE2 after `setGame("poe2")`) for the build item checker:
+Imports Path of Building builds (PoE1, and PoE2 after `setGame("poe2")`) for PoEssential:
 - share codes, build-site links and `.xml` files
 - builds with several loadouts, using PoB's own rules
 - items, tree specs, gem groups, config sets and PoB's saved stats
