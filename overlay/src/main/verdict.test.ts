@@ -61,9 +61,28 @@ test("weak guide match can still be an upgrade for the character", () => {
   assert.equal(decideVerdict(guide("weak", { matched: 0 }), impact(-12), false).reason, "None of the guide's stats · costs 12% DPS");
 });
 
-test("res cap warnings are named in the verdict", () => {
-  const v = decideVerdict(guide("strong"), impact(0, 2, "Cold resistance drops below the cap: 76% → 67%."), false);
+const resDrop = (dpsPct: number, ehpPct: number, name: string, before: number, after: number): Impact => {
+  const imp = impact(dpsPct, ehpPct);
+  imp.warnings = [{ text: `${name} resistance drops below the cap: ${before}% → ${after}%.`, bad: true, res: { name, before, after } }];
+  return imp;
+};
+
+test("a big res drop below the cap is named in the verdict", () => {
+  const v = decideVerdict(guide("strong"), resDrop(0, 2, "Cold", 76, 64), false);
   assert.equal(v.reason, "Matches the guide · but cold res below cap");
+  assert.equal(decideVerdict(guide("usable", { matched: 3, total: 5 }), resDrop(4.8, 1.1, "Lightning", 75, 61), false).action, "skip");
+});
+
+test("a small res drop holds an upgrade at maybe and says which res", () => {
+  const v = decideVerdict(guide("usable", { matched: 3, total: 5 }), resDrop(4.8, 1.1, "Lightning", 75, 71), false);
+  assert.deepEqual([v.action, v.reason], ["maybe", "3 of 5 guide stats · +4.8% DPS, but lightning res drops to 71%"]);
+  assert.deepEqual(
+    [decideVerdict(guide("strong"), resDrop(0, 2, "Cold", 76, 67), false).action, decideVerdict(guide("strong"), resDrop(0, 2, "Cold", 76, 67), false).reason],
+    ["maybe", "Matches the guide · cold res drops to 67%"],
+  );
+  assert.equal(decideVerdict(undefined, resDrop(12, 0, "Fire", 75, 70), false).reason, "Upgrade for your character · +12% DPS, but fire res drops to 70%");
+  // The numbers still decide a clear loss.
+  assert.equal(decideVerdict(guide("usable"), resDrop(-15, 0, "Fire", 75, 70), false).action, "skip");
 });
 
 test("no guide: PoB alone decides; pending shows checking", () => {

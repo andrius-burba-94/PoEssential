@@ -296,30 +296,12 @@ function guideSection(p) {
     s.append(list);
   }
 
-  // Details for crafters, in one quiet block.
-  const more = el("div", "more");
+  // For crafters: room left for a bench craft, lined up with the stat rows.
   const a = best.affixes;
   if (a && (a.maxPrefixes || a.maxSuffixes)) {
-    const open = [a.openPrefixes ? plural(a.openPrefixes, "prefix") : "", a.openSuffixes ? plural(a.openSuffixes, "suffix") : ""].filter(Boolean).join(", ");
-    more.append(el("p", "line", el("span", "dim", "Open affixes: "), open || "none"));
+    const open = [a.openPrefixes ? plural(a.openPrefixes, "prefix") : "", a.openSuffixes ? plural(a.openSuffixes, "suffix") : ""].filter(Boolean).join(" · ");
+    s.append(el("div", "affixes", el("span", "affixes-label", "Open affixes"), el("span", `affixes-val${open ? "" : " none"}`, open || "None")));
   }
-  if (best.baseRolls?.length) {
-    const guideRolls = best.base !== "different" ? (t.guideItem?.baseRolls ?? []) : [];
-    const line = el("p", "line", el("span", "dim", "Base roll: "));
-    best.baseRolls.forEach((r, i) => {
-      if (i) line.append(", ");
-      line.append(`${r.label} `, rollSpan(r.pct, "How high the base defence rolled (0% worst, 100% best)"));
-      const g = guideRolls.find((x) => x.kind === r.kind);
-      if (g) line.append(el("span", "dim", " (guide "), rollSpan(g.pct), el("span", "dim", ")"));
-    });
-    more.append(line);
-  }
-  if (best.extras?.length) {
-    const line = el("p", "line clamp", el("span", "dim", "Also on it: "), best.extras.map((e) => e.text).join(" · "));
-    line.title = best.extras.map((e) => e.text).join("\n");
-    more.append(line);
-  }
-  if (more.childNodes.length) s.append(more);
   return s;
 }
 
