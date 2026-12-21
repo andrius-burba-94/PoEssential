@@ -60,7 +60,7 @@ const W = 796; // the README's picture width; GitHub's README column is a little
 const HERO = {
   tagline: "Helps you follow your build guide while you play.",
   // Three facts, in gold small caps with a diamond between them.
-  facts: ["Path of Exile 1 and 2", "Windows and Linux", "Powered by Path of Building"],
+  facts: ["Path of Exile 1 and 2", "Windows and Linux", "Free and open source"],
   // What it does, one chip each. The icons are drawn in hero().
   chips: ["Item check", "Passive tree", "Guide gap", "Loot filter"],
 };
