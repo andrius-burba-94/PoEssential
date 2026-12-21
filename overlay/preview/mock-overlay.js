@@ -1,4 +1,4 @@
-// Mock window.poeOverlay for the design preview: ?case=keep|rings|skip|unique|loading|nopob|jewels|message
+// Mock window.poeOverlay for the design preview: ?case=keep|rings|skip|unique|loading|nopob|jewels|jewel|message
 // The panel is drawn 470 px wide over a dim "game" backdrop, like in game.
 (() => {
   const q = new URLSearchParams(location.search);
@@ -58,6 +58,8 @@
     summary: "DPS −14.9%",
     metrics: { dpsLabel: "Full DPS", dpsPct: -14.9, ehpPct: -8.4, lifeDelta: 318 },
   };
+  const guideJewel = (slot, total) => ({ slot, matched: 0, total, base: "different", itemLevelOk: true, item: { itemLevel: 66 }, verdict: { level: "weak", label: "Weak" }, target: { source: "guide", baseTypes: ["Emerald"] }, rows: [{ status: "missing", requirement: req("Increased Magnitude of Poison you inflict", 12, "%") }, { status: "missing", requirement: req("Increased Damage with Bows", 12, "%") }], extras: [], affixes: { maxPrefixes: 2, maxSuffixes: 2, openPrefixes: 1, openSuffixes: 1 } });
+  const jewelImpact = (slot, replacing, delta, before, after, pct, label) => ({ slot, replacing, rows: [{ key: "FullDPS", label, before, after, delta, dir: pct > 0 ? 1 : -1 }], unchanged: [], resistances: [], warnings: [], summary: `${label} ${delta}`, metrics: { dpsLabel: label, dpsPct: pct, ehpPct: 0, lifeDelta: 0 } });
   const base = { kind: "result", loadout: "Early maps", guide: "Ice Shot Deadeye", hotkey: "Ctrl+D", showHint: true, requestId: 1 };
   const cases = {
     keep: {
@@ -125,17 +127,18 @@
     },
     // A tree jewel: the guide has 7 jewels and the character 7 allocated sockets, so it fits many slots.
     jewels: (() => {
-      const guideJewel = (slot, total) => ({ slot, matched: 0, total, base: "different", itemLevelOk: true, item: { itemLevel: 66 }, verdict: { level: "weak", label: "Weak" }, target: { source: "guide", baseTypes: ["Emerald"] }, rows: [{ status: "missing", requirement: req("Increased Magnitude of Poison you inflict", 12, "%") }, { status: "missing", requirement: req("Increased Damage with Bows", 12, "%") }], extras: [], affixes: { maxPrefixes: 2, maxSuffixes: 2, openPrefixes: 1, openSuffixes: 1 } });
-      const jewel = (slot, replacing, dps, sum) => ({ slot, replacing, rows: [{ key: "FullDPS", label: "Full DPS", before: "412.3k", after: "418.0k", delta: dps, dir: dps.startsWith("+") ? 1 : -1 }], unchanged: [], resistances: [], warnings: [], summary: sum, metrics: { dpsLabel: "Full DPS", dpsPct: parseFloat(dps.replace("−", "-")), ehpPct: 0, lifeDelta: 0 } });
+      // [slot, jewel in it now, DPS change, other changes, problem]
       const sockets = [
-        ["Jewel 61834", "Bramble Creed, Ruby", "+1.4%", "DPS +1.4%"],
-        ["Jewel 32763", "Blight Joy, Sapphire", "−2.6%", "DPS −2.6%"],
-        ["Jewel 26725", "Grim Eye, Emerald", "−3.1%", "DPS −3.1%"],
-        ["Jewel 7960", "Dread Spark, Ruby", "−0.8%", "DPS −0.8%"],
-        ["Jewel 50864", "Rune Bite, Sapphire", "−1.9%", "DPS −1.9%"],
-        ["Jewel 21984", "Vortex Gaze, Emerald", "−4.2%", "DPS −4.2%"],
-        ["Jewel 55190", undefined, "+3.9%", "DPS +3.9%"],
-      ].map((s) => jewel(...s));
+        ["Jewel 61834", "Bramble Creed, Ruby", "+1.4%", [["EHP", "−0.6%", -1]]],
+        ["Jewel 32763", "Blight Joy, Sapphire", "−2.6%", [["Mana", "−24", -1]]],
+        ["Jewel 26725", "Grim Eye, Emerald", "+0.4%", [["Life", "−40", -1], ["EHP", "−1.1%", -1], ["Cold res", "−7%", -1]], "Cold resistance drops below the cap: 75% → 68%."],
+        ["Jewel 7960", "Dread Spark, Ruby", "−0.8%", []],
+        ["Jewel 50864", "Rune Bite, Sapphire", "−1.9%", [["Life", "+12", 1]]],
+        ["Jewel 21984", "Vortex Gaze, Emerald", "−4.2%", []],
+        ["Jewel 55190", undefined, "+3.9%", [["Life", "+18", 1], ["EHP", "+0.3%", 1], ["Fire res", "+2%", 1]]],
+      ].map(([slot, replacing, delta, changes, problem]) => ({ slot, replacing, delta, dir: delta.startsWith("+") ? 1 : -1, changes: changes.map(([label, d, dir]) => ({ label, delta: d, dir })), ...(problem ? { problem } : {}) }));
+      // As rankSockets (impact.ts) sends them: no new problem first, then the most DPS.
+      const choices = [...sockets].sort((a, b) => Number(!!a.problem) - Number(!!b.problem) || parseFloat(b.delta.replace("−", "-")) - parseFloat(a.delta.replace("−", "-")));
       return {
         ...base,
         loadout: "Mapping",
@@ -144,16 +147,26 @@
         verdict: { action: "maybe", title: "Maybe", reason: "None of the guide's stats · +3.9% Full DPS in an empty socket", tone: "warn" },
         pob: {
           state: "ready", comparing: "character", mainSkill: "Tempest Flurry", dps: { mode: "full" }, character: "Monkuozas",
-          impact: sockets[6],
-          // As rankSockets (impact.ts) sends them: best first.
-          sockets: {
-            label: "Full DPS",
-            choices: [...sockets].sort((a, b) => b.metrics.dpsPct - a.metrics.dpsPct).map((s) => ({ slot: s.slot, replacing: s.replacing, delta: s.rows[0].delta, dir: s.rows[0].dir, pct: s.metrics.dpsPct })),
-          },
+          impact: jewelImpact("Jewel 55190", undefined, "+3.9%", "412.3k", "428.4k", 3.9, "Full DPS"),
+          sockets: { label: "Full DPS", choices },
           others: [],
         },
       };
     })(),
+    // The player's own case: one tree socket, holding Behemoth Dream.
+    jewel: {
+      ...base,
+      loadout: "Mapping",
+      item: { name: "Flaming Ruby of Rallying", baseType: "Ruby", rarity: "MAGIC", itemLevel: 66 },
+      results: [["Jewel 2491", 2], ["Jewel 3367", 2], ["Jewel 11184", 4], ["Jewel 13511", 2], ["Jewel 15438", 2], ["Jewel 17788", 2], ["Jewel 19598", 4]].map(([s, t]) => guideJewel(s, t)),
+      verdict: { action: "skip", title: "Skip", reason: "None of the guide's stats", tone: "bad" },
+      pob: {
+        state: "ready", comparing: "character", mainSkill: "Poisonburst Arrow", character: "ChayulaGoth",
+        impact: jewelImpact("Jewel 15438", "Behemoth Dream, Emerald", "−2.7%", "2,491", "2,423", -2.7, "DPS"),
+        sockets: { label: "DPS", choices: [{ slot: "Jewel 15438", replacing: "Behemoth Dream, Emerald", delta: "−2.7%", dir: -1, changes: [] }] },
+        others: [],
+      },
+    },
     message: { kind: "message", title: "No item copied", message: "Hover an item in game, then press the hotkey.", hotkey: "Ctrl+D" },
   };
   // A dim, busy "game" backdrop so contrast is judged the way it's seen.

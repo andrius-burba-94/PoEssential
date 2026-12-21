@@ -302,7 +302,14 @@ export function compareImpacts(a: Impact, b: Impact): number {
 /** PoB's passive tree jewel sockets are named by node id: "Jewel 61666". */
 export const isTreeSocket = (slot: string): boolean => /^Jewel \d+$/.test(slot);
 
-/** One passive tree socket in the "Which socket" ranking. */
+/** One stat a socket changes, short: { label: "Life", delta: "+12" }, { label: "Fire res", delta: "−7%" }. */
+export interface SocketChange {
+  label: string;
+  delta: string;
+  dir: 1 | -1;
+}
+
+/** One passive tree socket: what putting the jewel there does, against the jewel in it now. */
 export interface SocketChoice {
   slot: string;
   /** The jewel in the socket now; none for an empty socket. */
@@ -310,13 +317,13 @@ export interface SocketChoice {
   /** The headline DPS change, e.g. "+1.4%" ("0%" when it doesn't change). */
   delta: string;
   dir: 1 | -1 | 0;
-  /** DPS change in percent, for the bar; null when DPS goes from nothing to something. */
-  pct: number | null;
+  /** Everything else it changes, however small: life, EHP, resistances… (headline DPS not included). */
+  changes: SocketChange[];
   /** The first problem it causes (resistance below cap, requirements…), if any. */
   problem?: string;
 }
 
-/** A jewel in each passive tree socket, best first, as the "Which socket" ranking shows it. */
+/** A jewel in each passive tree socket, best first. */
 export function rankSockets(impacts: Impact[]): { label: string; best: Impact; choices: SocketChoice[] } | undefined {
   const ranked = [...impacts].sort(compareImpacts);
   const best = ranked[0];
@@ -324,12 +331,19 @@ export function rankSockets(impacts: Impact[]): { label: string; best: Impact; c
   const choices = ranked.map((i): SocketChoice => {
     const row = i.rows.find((r) => r.label === i.metrics.dpsLabel);
     const problem = i.warnings.find((w) => w.bad)?.text;
+    const changes: SocketChange[] = [
+      ...i.rows.filter((r) => r !== row && r.dir !== 0).map((r) => ({ label: r.label, delta: r.delta, dir: r.dir as 1 | -1 })),
+      ...i.resistances.map((r) => {
+        const d = r.after - r.before;
+        return { label: `${r.name} res`, delta: `${d > 0 ? "+" : "−"}${compact(Math.abs(d))}%`, dir: r.dir };
+      }),
+    ];
     return {
       slot: i.slot,
       ...(i.replacing ? { replacing: i.replacing } : {}),
       delta: row?.delta ?? "0%",
       dir: row?.dir ?? 0,
-      pct: row ? i.metrics.dpsPct : 0,
+      changes,
       ...(problem ? { problem } : {}),
     };
   });

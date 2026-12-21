@@ -60,7 +60,7 @@ export interface PobSection {
   impact?: Impact;
   /** A ring: what it does in the left ring (Ring 1) and in the right ring (Ring 2), in that order. `impact` is the better one. */
   pair?: [Impact, Impact];
-  /** A jewel that fits several passive tree sockets: each socket, best first (`impact` is the best when it's a tree socket). */
+  /** A jewel: each allocated passive tree socket, best first (`impact` is the best when it's a tree socket). */
   sockets?: { label: string; choices: SocketChoice[] };
   others?: { slot: string; summary: string }[];
   /** The build has no slot an item of this kind can go in (e.g. a buckler for a bow and quiver build). */
@@ -783,10 +783,11 @@ export class Character {
       // A ring can go in either hand, and each replaces a different ring: show both.
       const [left, right] = RING_PAIR.map((s) => cmp.results.find((r) => r.slot === s));
       const pair: [Impact, Impact] | undefined = left && right ? [impactOf(left), impactOf(right)] : undefined;
-      // A jewel can go in any allocated tree socket, each holding a different jewel: rank them all.
-      // The guide's own socket says nothing about the character's tree, so the best one leads.
+      // A jewel can go in any allocated tree socket, each holding a different jewel: list them all,
+      // one socket too, so the panel always names the jewel it's compared with. The guide's own
+      // socket says nothing about the character's tree, so the best one leads.
       const trees = cmp.results.filter((r) => isTreeSocket(r.slot));
-      const sockets = trees.length > 1 ? rankSockets(trees.map(impactOf)) : undefined;
+      const sockets = trees.length ? rankSockets(trees.map(impactOf)) : undefined;
       const impact = pair ? betterImpact(pair[0], pair[1]) : sockets && isTreeSocket(chosen.slot) ? sockets.best : impactOf(chosen);
       const others = cmp.results
         .filter((r) => r.slot !== impact.slot && !(pair && RING_PAIR.includes(r.slot)) && !(sockets && isTreeSocket(r.slot)))
