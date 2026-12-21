@@ -283,15 +283,57 @@ export function impactFor(base: PobStats, result: PobCompare["results"][number],
  * more DPS, then more EHP, then more life. A tie keeps the first.
  */
 export function betterImpact(a: Impact, b: Impact): Impact {
+  return compareImpacts(a, b) > 0 ? b : a;
+}
+
+/** Sort order for slots of the same item: negative when a is better (same rules as betterImpact). */
+export function compareImpacts(a: Impact, b: Impact): number {
   const bad = (i: Impact) => i.warnings.some((w) => w.bad);
-  if (bad(a) !== bad(b)) return bad(a) ? b : a;
+  if (bad(a) !== bad(b)) return bad(a) ? 1 : -1;
   // null: DPS from nothing to something.
   const dps = (i: Impact) => i.metrics.dpsPct ?? Infinity;
   const ehp = (i: Impact) => i.metrics.ehpPct ?? Infinity;
   const near = (x: number, y: number) => x === y || Math.abs(x - y) < 0.05;
-  if (!near(dps(a), dps(b))) return dps(b) > dps(a) ? b : a;
-  if (!near(ehp(a), ehp(b))) return ehp(b) > ehp(a) ? b : a;
-  return b.metrics.lifeDelta > a.metrics.lifeDelta ? b : a;
+  if (!near(dps(a), dps(b))) return dps(b) > dps(a) ? 1 : -1;
+  if (!near(ehp(a), ehp(b))) return ehp(b) > ehp(a) ? 1 : -1;
+  return Math.sign(b.metrics.lifeDelta - a.metrics.lifeDelta);
+}
+
+/** PoB's passive tree jewel sockets are named by node id: "Jewel 61666". */
+export const isTreeSocket = (slot: string): boolean => /^Jewel \d+$/.test(slot);
+
+/** One passive tree socket in the "Which socket" ranking. */
+export interface SocketChoice {
+  slot: string;
+  /** The jewel in the socket now; none for an empty socket. */
+  replacing?: string;
+  /** The headline DPS change, e.g. "+1.4%" ("0%" when it doesn't change). */
+  delta: string;
+  dir: 1 | -1 | 0;
+  /** DPS change in percent, for the bar; null when DPS goes from nothing to something. */
+  pct: number | null;
+  /** The first problem it causes (resistance below cap, requirements…), if any. */
+  problem?: string;
+}
+
+/** A jewel in each passive tree socket, best first, as the "Which socket" ranking shows it. */
+export function rankSockets(impacts: Impact[]): { label: string; best: Impact; choices: SocketChoice[] } | undefined {
+  const ranked = [...impacts].sort(compareImpacts);
+  const best = ranked[0];
+  if (!best) return undefined;
+  const choices = ranked.map((i): SocketChoice => {
+    const row = i.rows.find((r) => r.label === i.metrics.dpsLabel);
+    const problem = i.warnings.find((w) => w.bad)?.text;
+    return {
+      slot: i.slot,
+      ...(i.replacing ? { replacing: i.replacing } : {}),
+      delta: row?.delta ?? "0%",
+      dir: row?.dir ?? 0,
+      pct: row ? i.metrics.dpsPct : 0,
+      ...(problem ? { problem } : {}),
+    };
+  });
+  return { label: best.metrics.dpsLabel, best, choices };
 }
 
 /** Picks the slot to show: the guide check's slot if PoB has it, else the best DPS change. */
