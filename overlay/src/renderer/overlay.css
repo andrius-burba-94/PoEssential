@@ -181,6 +181,25 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .others .line { display: flex; gap: 8px; color: var(--note); }
 .other-slot { flex: none; min-width: 64px; color: var(--dim); }
 
+/* which socket: a jewel in each passive tree socket, best first, a bar each around zero */
+.sock-list { list-style: none; margin: 0; padding: 0; }
+.sock-list li { display: grid; grid-template-columns: 16px minmax(0, 1fr) 96px 54px; gap: 8px; align-items: center; padding: 4px 0; font-size: 13px; color: var(--text); }
+.sock-list li + li { border-top: 1px solid var(--line); }
+.sock-list li.best .sock-name { color: var(--ok); }
+.sock-n { color: var(--dim); font-size: 12px; text-align: center; }
+.sock-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sock-bar { position: relative; height: 6px; background: rgb(255 255 255 / 0.04); }
+.sock-bar::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: #5d564a; }
+.sock-fill { position: absolute; top: 0; bottom: 0; }
+.sock-fill.ok { background: var(--ok); }
+.sock-fill.bad { background: color-mix(in srgb, var(--bad) 80%, transparent); }
+.sock-delta { text-align: right; font-weight: 700; }
+.sock-delta.ok { color: var(--ok); }
+.sock-delta.bad { color: var(--bad); }
+.sock-delta.dim { color: var(--dim); font-weight: 400; }
+.sock-more { margin-top: 4px; color: var(--dim); }
+.sock-guide { display: flex; gap: 8px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--note); }
+
 /* loading placeholder: same height as typical results, so nothing jumps */
 .skeleton { padding: 2px 0; }
 .sk-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 12px; padding: 6px 0; }

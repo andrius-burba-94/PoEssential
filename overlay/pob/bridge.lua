@@ -372,14 +372,24 @@ function bridge.compare(itemText)
 	local activeSet = itemsTab.activeItemSet
 	local weaponSet = activeSet and (tonumber(activeSet.weaponSet) or (activeSet.useSecondWeaponSet and 2)) or 1
 	local results = {}
+	-- Passive tree jewel sockets ("Jewel 61666") count when their passive is allocated. PoB only
+	-- refreshes their inactive flag when its Items tab redraws, so refresh it as PoB's item
+	-- tooltip does, and ask the tree itself.
+	if type(itemsTab.UpdateSockets) == "function" then pcall(itemsTab.UpdateSockets, itemsTab) end
+	local alloc = build.spec and build.spec.allocNodes or {}
 	for slotName, slot in pairs(itemsTab.slots) do
-		-- Slots like Ring 3 or Graft 1 only exist for some builds; PoB hides them with shown().
-		local shown = true
-		if type(slot.shown) == "function" then
-			local okShown, v = pcall(slot.shown)
-			shown = (not okShown) or (v and true or false)
+		local active
+		if slot.nodeId then
+			active = alloc[slot.nodeId] ~= nil
+		else
+			-- Slots like Ring 3 or Graft 1 only exist for some builds; PoB hides them with shown().
+			active = not slot.inactive
+			if active and type(slot.shown) == "function" then
+				local okShown, v = pcall(slot.shown)
+				active = (not okShown) or (v and true or false)
+			end
 		end
-		local okSlot = shown and not slot.nodeId and not slot.inactive
+		local okSlot = active
 			and (not slot.weaponSet or slot.weaponSet == weaponSet)
 			and itemsTab:IsItemValidForSlot(item, slotName)
 		if okSlot then

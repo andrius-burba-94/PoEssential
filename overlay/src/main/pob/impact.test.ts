@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PobCompare } from "./engine.js";
-import { betterImpact, compact, headlineDps, impactFor, pickSlot } from "./impact.js";
+import { betterImpact, compact, headlineDps, impactFor, isTreeSocket, pickSlot, rankSockets } from "./impact.js";
 
 const base = {
   FullDPS: 0, CombinedDPS: 1_420_000, TotalDPS: 212_000, TotalDot: 1_210_000,
@@ -115,4 +115,29 @@ test("the better ring: no new problem first, then DPS, then EHP", () => {
   // Same DPS: more EHP wins; all the same: the left ring.
   assert.equal(betterImpact(at("Ring 1", {}), at("Ring 2", { TotalEHP: 42_000 })).slot, "Ring 2");
   assert.equal(betterImpact(at("Ring 1", {}), at("Ring 2", {})).slot, "Ring 1");
+});
+
+test("tree jewel sockets: named by node id, nothing else", () => {
+  assert.ok(isTreeSocket("Jewel 61834"));
+  assert.ok(!isTreeSocket("Ring 1 Jewel Socket 1"));
+  assert.ok(!isTreeSocket("Jewel"));
+});
+
+test("ranks a jewel's sockets best first, each with the jewel it replaces", () => {
+  const at = (slot: string, stats: Record<string, number>, replacing?: string) => impactFor(base, result(stats, { slot, replacing }));
+  const ranked = rankSockets([
+    at("Jewel 1", { CombinedDPS: 1_400_000 }, "Blight Joy, Sapphire"),
+    at("Jewel 2", { CombinedDPS: 1_500_000, FireResist: 60 }, "Grim Eye, Emerald"),
+    at("Jewel 3", { CombinedDPS: 1_460_000 }),
+    at("Jewel 4", {}, "Rune Bite, Sapphire"),
+  ])!;
+  assert.equal(ranked.label, "DPS");
+  // More DPS first; the socket that drops a resistance below the cap goes last, whatever its DPS.
+  assert.deepEqual(ranked.choices.map((c) => c.slot), ["Jewel 3", "Jewel 4", "Jewel 1", "Jewel 2"]);
+  assert.equal(ranked.best.slot, "Jewel 3");
+  assert.deepEqual(ranked.choices[0], { slot: "Jewel 3", delta: "+2.8%", dir: 1, pct: ranked.best.metrics.dpsPct });
+  assert.deepEqual(ranked.choices[1], { slot: "Jewel 4", replacing: "Rune Bite, Sapphire", delta: "0%", dir: 0, pct: 0 });
+  assert.equal(ranked.choices[2]?.dir, -1);
+  assert.match(ranked.choices[3]?.problem ?? "", /Fire resistance drops below the cap/);
+  assert.equal(rankSockets([]), undefined);
 });

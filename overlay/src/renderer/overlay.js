@@ -4,7 +4,7 @@
 //   3. the guide check: which wanted stats it has, with values,
 //   4. everything else Path of Building says, only when it changes something.
 // Item text comes from the game/clipboard, so everything is inserted with textContent.
-import { fmt, rarityClass, rollSpan, slotName, statLabel } from "./format.js";
+import { fmt, isTreeSocket, rarityClass, rollSpan, slotName, statLabel } from "./format.js";
 import { svg } from "./icons.js";
 import "./smooth-scroll.js";
 
@@ -105,7 +105,10 @@ function tilesCaption(pob) {
     if (samePair(pob.pair)) cap.append(el("span", "sep", "·"), "the same in either hand");
     return cap;
   }
-  cap.append(el("span", "sep", "·"), imp?.replacing ? `instead of ${imp.replacing}` : "in an empty slot");
+  const tree = imp && isTreeSocket(imp.slot);
+  cap.append(el("span", "sep", "·"), imp?.replacing ? `instead of ${imp.replacing}` : tree ? "in an empty socket" : "in an empty slot");
+  const n = pob.sockets?.choices.length;
+  if (tree && n > 1) cap.append(el("span", "sep", "·"), `best of ${n} sockets`);
   return cap;
 }
 
@@ -363,10 +366,62 @@ function characterSection(pob) {
   return s.childNodes.length > before ? s : null;
 }
 
+// ---- A jewel: every passive tree socket it could go in, best first
+/** The guide's other tree jewels in one line ("6 more guide jewels · 0 of 2–4 stats"), or null. */
+function guideJewels(p) {
+  const rest = (p.results?.slice(1) ?? []).filter((r) => isTreeSocket(r.slot));
+  if (rest.length < 2) return null;
+  const span = (xs) => (Math.min(...xs) === Math.max(...xs) ? `${xs[0]}` : `${Math.min(...xs)}–${Math.max(...xs)}`);
+  return `${rest.length} more guide jewels · ${span(rest.map((r) => r.matched))} of ${span(rest.map((r) => r.total))} stats`;
+}
+
+/** Shows every socket up to five, else the best four and a count. */
+const SOCKETS_SHOWN = 5;
+
+function socketsSection(p) {
+  const sk = p.pob?.state === "ready" ? p.pob.sockets : undefined;
+  if (!sk?.choices.length) return null;
+  const s = el("section", "sec sockets", el("h2", "sec-head", el("span", "sec-title", "Which socket"), el("span", "sec-meta", sk.label)));
+  const shown = sk.choices.length <= SOCKETS_SHOWN ? sk.choices : sk.choices.slice(0, SOCKETS_SHOWN - 1);
+  // Bars share one scale; DPS from nothing (pct null) fills its half.
+  const max = Math.max(0, ...shown.map((c) => (c.pct === null ? 0 : Math.abs(c.pct))));
+  const list = el("ol", "sock-list");
+  shown.forEach((c, i) => {
+    const best = i === 0 && !c.problem;
+    const mark = c.problem ? svg("warn", "icon sm warn", "Problem") : best ? svg("check", "icon sm ok", "Best socket") : el("span", "sock-n", String(i + 1));
+    const name = c.replacing ? `instead of ${c.replacing}` : "empty socket";
+    const bar = el("span", "sock-bar");
+    bar.setAttribute("aria-hidden", "true");
+    const share = c.pct === null ? 1 : max > 0 ? Math.abs(c.pct) / max : 0;
+    if (c.dir !== 0 && share > 0) {
+      const fill = el("span", `sock-fill ${dirClass(c.dir)}`);
+      fill.style.width = `${share * 50}%`;
+      fill.style[c.dir > 0 ? "left" : "right"] = "50%";
+      bar.append(fill);
+    }
+    const li = el("li", best ? "best" : c.problem ? "problem" : "", mark, el("span", "sock-name", name), bar, el("span", `num sock-delta ${dirClass(c.dir)}`, c.delta));
+    li.title = c.problem ? `${name}: ${c.problem}` : name;
+    list.append(li);
+  });
+  s.append(list);
+  const more = sk.choices.length - shown.length;
+  if (more) s.append(el("p", "line sock-more", `${more} more sockets, none better`));
+  const guide = guideJewels(p);
+  if (guide) s.append(el("p", "line sock-guide", el("span", "other-slot", "Guide"), guide));
+  return s;
+}
+
 // ---- Other slots the item also fits (guide and PoB together, one line each)
 function otherSlots(p) {
   const bySlot = new Map();
-  for (const r of p.results?.slice(1) ?? []) bySlot.set(r.slot, [r.target.unique ? r.verdict.label : `guide ${r.matched} of ${r.total}`]);
+  // Tree jewels: the guide's other jewels go on one line (in "Which socket" when it's shown).
+  const jewels = guideJewels(p);
+  const ranked = p.pob?.state === "ready" && p.pob.sockets?.choices.length;
+  for (const r of p.results?.slice(1) ?? []) {
+    if (jewels && isTreeSocket(r.slot)) continue;
+    bySlot.set(r.slot, [r.target.unique ? r.verdict.label : `guide ${r.matched} of ${r.total}`]);
+  }
+  if (jewels && !ranked) bySlot.set("Jewel 0", [jewels]);
   for (const o of p.pob?.others ?? []) bySlot.set(o.slot, [...(bySlot.get(o.slot) ?? []), o.summary]);
   if (!bySlot.size) return null;
   const s = el("section", "sec others", el("h2", "sec-head", el("span", "sec-title", "Also fits")));
@@ -390,6 +445,8 @@ function renderResult(p) {
     if (c) frame.append(c);
   }
   else if (p.showHint) frame.append(el("section", "sec col-char", el("p", "line dim", "Add your Path of Building character in PoEssential to see DPS and life changes too.")));
+  const sockets = socketsSection(p);
+  if (sockets) frame.append(sockets);
   const others = otherSlots(p);
   if (others) frame.append(others);
   if (p.showHint) frame.append(hint(p));

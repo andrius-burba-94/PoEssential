@@ -12,7 +12,7 @@ import { findPobInstall, PobEngine, type DpsFocus, type EngineStatus } from "./p
 import { rustyPobBuildsDir } from "./pob/flatpak.js";
 import { EngineManager, type ManagedState } from "./pob/engineManager.js";
 import { compareVersions } from "./pob/engineList.js";
-import { betterImpact, impactFor, pickSlot, type Impact } from "./pob/impact.js";
+import { betterImpact, impactFor, isTreeSocket, pickSlot, rankSockets, type Impact, type SocketChoice } from "./pob/impact.js";
 import { localFolder, type SettingsStore, type StoredCharacter } from "./store.js";
 
 /** Which Path of Building does the calculations: PoEssential's own copy, or the player's install. */
@@ -60,6 +60,8 @@ export interface PobSection {
   impact?: Impact;
   /** A ring: what it does in the left ring (Ring 1) and in the right ring (Ring 2), in that order. `impact` is the better one. */
   pair?: [Impact, Impact];
+  /** A jewel that fits several passive tree sockets: each socket, best first (`impact` is the best when it's a tree socket). */
+  sockets?: { label: string; choices: SocketChoice[] };
   others?: { slot: string; summary: string }[];
   /** The build has no slot an item of this kind can go in (e.g. a buckler for a bow and quiver build). */
   noSlot?: boolean;
@@ -781,11 +783,23 @@ export class Character {
       // A ring can go in either hand, and each replaces a different ring: show both.
       const [left, right] = RING_PAIR.map((s) => cmp.results.find((r) => r.slot === s));
       const pair: [Impact, Impact] | undefined = left && right ? [impactOf(left), impactOf(right)] : undefined;
-      const impact = pair ? betterImpact(pair[0], pair[1]) : impactOf(chosen);
+      // A jewel can go in any allocated tree socket, each holding a different jewel: rank them all.
+      // The guide's own socket says nothing about the character's tree, so the best one leads.
+      const trees = cmp.results.filter((r) => isTreeSocket(r.slot));
+      const sockets = trees.length > 1 ? rankSockets(trees.map(impactOf)) : undefined;
+      const impact = pair ? betterImpact(pair[0], pair[1]) : sockets && isTreeSocket(chosen.slot) ? sockets.best : impactOf(chosen);
       const others = cmp.results
-        .filter((r) => r.slot !== impact.slot && !(pair && RING_PAIR.includes(r.slot)))
+        .filter((r) => r.slot !== impact.slot && !(pair && RING_PAIR.includes(r.slot)) && !(sockets && isTreeSocket(r.slot)))
         .map((r) => ({ slot: r.slot, summary: impactFor(cmp.base, r).summary }));
-      return { ...who, ...skill, state: "ready", impact, ...(pair ? { pair } : {}), others };
+      return {
+        ...who,
+        ...skill,
+        state: "ready",
+        impact,
+        ...(pair ? { pair } : {}),
+        ...(sockets ? { sockets: { label: sockets.label, choices: sockets.choices } } : {}),
+        others,
+      };
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
       this.log("pob-compare-failed", raw);
