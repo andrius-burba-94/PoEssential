@@ -41,18 +41,21 @@
 </p>
 
 <p align="center">
-<img src="docs/home.png" width="796" alt="The main window: the guide's gear, flasks, charms, jewels and skill gems">
-<br><sub>The main window: the guide's gear, flasks, charms, jewels and skill gems</sub>
+<img src="docs/home.png" width="796" alt="Screenshot: the main window">
+<br>
+<img src="docs/readme/shot-the-main-window.svg" width="796" alt="The main window. The guide's gear, flasks, charms, jewels and skill gems.">
 </p>
 
 <p align="center">
-<img src="docs/item-targets.png" width="796" alt="Item targets: pick a slot and decide what counts as a good item there">
-<br><sub>Item targets: pick a slot and decide what counts as a good item there</sub>
+<img src="docs/item-targets.png" width="796" alt="Screenshot: item targets">
+<br>
+<img src="docs/readme/shot-item-targets.svg" width="796" alt="Item targets. Pick a slot and decide what counts as a good item there.">
 </p>
 
 <p align="center">
-<img src="docs/passive-tree.png" width="796" alt="The passive tree: click passives to try changes, and Path of Building shows what they do">
-<br><sub>The passive tree: click passives to try changes, and Path of Building shows what they do</sub>
+<img src="docs/passive-tree.png" width="796" alt="Screenshot: the passive tree">
+<br>
+<img src="docs/readme/shot-the-passive-tree.svg" width="796" alt="The passive tree. Click passives to try changes, and Path of Building shows what they do.">
 </p>
 
 <p align="center">
