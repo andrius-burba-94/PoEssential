@@ -37,21 +37,36 @@ export function statName(label: string): string {
 
 const fmt = (p: number) => `${Math.abs(p) >= 10 ? Math.abs(p).toFixed(0) : Math.abs(p).toFixed(1)}%`;
 
+/**
+ * A resistance this many points or more under where it was is a real problem; less than that is
+ * a gap the player can close with a craft or another piece, so it holds the call at Maybe.
+ */
+export const SMALL_RES_DROP = 10;
+
+const smallResDrop = (w: Impact["warnings"][number]) => !!w.res && w.res.before - w.res.after < SMALL_RES_DROP;
+
 function pobRead(impact?: Impact) {
   if (!impact) return undefined;
   const dps = impact.metrics.dpsPct ?? 0;
   const ehp = impact.metrics.ehpPct ?? 0;
-  const bad = impact.warnings.find((w) => w.bad);
-  const good = !bad && ((dps >= 3 && ehp > -3) || (Math.abs(dps) < 3 && ehp >= 3));
+  const bad = impact.warnings.find((w) => w.bad && !smallResDrop(w));
+  const caveats = bad ? [] : impact.warnings.filter((w) => w.bad && smallResDrop(w));
+  const caveat = caveats.length > 0;
+  // What the numbers alone say, before any small res gap.
+  const upgrade = !bad && ((dps >= 3 && ehp > -3) || (Math.abs(dps) < 3 && ehp >= 3));
+  const good = upgrade && !caveat;
   const worse = !!bad || dps <= -10 || ehp <= -10;
-  let reason: string;
+  let reason: string | undefined;
   if (bad) reason = shortWarning(bad.text);
   else if (dps <= -3) reason = `costs ${fmt(dps)} ${impact.metrics.dpsLabel}`;
   else if (dps >= 3) reason = `+${fmt(dps)} ${impact.metrics.dpsLabel}`;
   else if (ehp <= -3) reason = `costs ${fmt(ehp)} EHP`;
   else if (ehp >= 3) reason = `+${fmt(ehp)} EHP`;
-  else reason = "about the same for you";
-  return { good, worse, reason };
+  if (caveat) {
+    const res = caveats.map((w) => `${w.res!.name.toLowerCase()} res drops to ${Math.round(w.res!.after)}%`).join(", ");
+    reason = reason ? `${reason}, but ${res}` : res;
+  }
+  return { good, upgrade, caveat, worse, reason: reason ?? "about the same for you" };
 }
 
 function shortWarning(text: string): string {
@@ -94,32 +109,40 @@ function decide(guide: GuideFacts | undefined, impact: Impact | undefined, pobPe
     if (!pob) return pobPending ? { action: "pending", title: "Checking", reason: "Asking Path of Building…", tone: "dim" } : maybe("No guide or character to compare with");
     if (pob.good) return keep(and("Upgrade for your character", pob.reason));
     if (pob.worse) return skip(and("Worse for your character", pob.reason));
-    return maybe(and("Sidegrade", pob.reason));
+    if (pob.upgrade) return maybe(and("Upgrade for your character", pob.reason));
+    return maybe(and(pob.caveat ? "About the same for you" : "Sidegrade", pob.reason));
   }
 
   const w = wording(!!guide.custom);
+  // A small res gap is named in the reason and holds a Keep at Maybe.
+  const caveat = pob?.caveat ? pob.reason : undefined;
   if (guide.level === "unique") {
     const roll = guide.rollQuality !== undefined ? `rolls ${Math.round(guide.rollQuality * 100)}%` : undefined;
-    return pob?.worse ? maybe(and(w.unique, pob.reason)) : keep(and(w.unique, roll));
+    if (pob?.worse) return maybe(and(w.unique, pob.reason));
+    return caveat ? maybe(and(w.unique, caveat)) : keep(and(w.unique, roll));
   }
   if (guide.level === "other-item") {
-    return pob?.good ? keep(and(w.notItem + ", but better for you", pob.reason)) : skip(w.notItem);
+    if (pob?.good) return keep(and(w.notItem + ", but better for you", pob.reason));
+    return pob?.upgrade ? maybe(and(w.notItem + ", but better for you", pob.reason)) : skip(w.notItem);
   }
   if (guide.level === "strong") {
     if (pob?.worse) return maybe(and(w.matches, `but ${pob.reason}`));
+    if (caveat) return maybe(and(w.matches, caveat));
     return keep(and(w.matches, pob?.good ? pob.reason : undefined));
   }
   if (guide.level === "usable") {
+    const stats = `${guide.matched} of ${guide.total} ${w.stats}`;
     const firstCraft = guide.craftable[0];
     if (firstCraft) {
       const text = `Craft ${statName(firstCraft)} to match ${w.target}`;
-      return pob?.worse ? maybe(and(text, `but ${pob.reason}`)) : craft(text);
+      return pob?.worse ? maybe(and(text, `but ${pob.reason}`)) : craft(and(text, caveat));
     }
-    if (pob?.good) return keep(and(`${guide.matched} of ${guide.total} ${w.stats}`, pob.reason));
-    if (pob?.worse) return skip(and(`${guide.matched} of ${guide.total} ${w.stats}`, pob.reason));
-    return maybe(`${guide.matched} of ${guide.total} ${w.stats}`);
+    if (pob?.good) return keep(and(stats, pob.reason));
+    if (pob?.worse) return skip(and(stats, pob.reason));
+    return maybe(and(stats, caveat));
   }
   // weak
   if (pob?.good) return keep(and(`Weak ${w.match}, but better for you`, pob.reason));
+  if (pob?.upgrade) return maybe(and(`Weak ${w.match}, but better for you`, pob.reason));
   return skip(and(guide.matched === 0 ? w.none : `Only ${guide.matched} of ${guide.total} ${w.stats}`, pob?.worse ? pob.reason : undefined));
 }

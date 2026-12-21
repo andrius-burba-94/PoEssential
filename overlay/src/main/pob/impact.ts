@@ -30,6 +30,8 @@ export interface ImpactWarning {
   fix?: boolean;
   /** Neutral note (neither a problem nor a confirmation). */
   info?: boolean;
+  /** A resistance falling below its cap: which one, and where it ends up. */
+  res?: { name: string; before: number; after: number };
 }
 
 export interface Impact {
@@ -241,7 +243,7 @@ export function impactFor(base: PobStats, result: PobCompare["results"][number],
     const a = after[key] ?? 0;
     const overB = base[`${key}OverCap`] ?? 0;
     const capped = overB > 0 || (name !== "Chaos" && b >= 75);
-    if (capped && a < b) warnings.push({ text: `${name} resistance drops below the cap: ${b}% → ${compact(a)}%.`, bad: true });
+    if (capped && a < b) warnings.push({ text: `${name} resistance drops below the cap: ${b}% → ${compact(a)}%.`, bad: true, res: { name, before: b, after: a } });
   }
   const supB = base.EffectiveSpellSuppressionChance ?? 0;
   const supA = after.EffectiveSpellSuppressionChance ?? 0;

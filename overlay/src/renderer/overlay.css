@@ -147,8 +147,11 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .have.bad { color: var(--bad); }
 .need { color: var(--dim); font-size: 13px; }
 .near-ok { margin-left: 3px; }
-.more { margin-top: 6px; padding-top: 5px; border-top: 1px dashed #2f281d; }
-.more .line { color: var(--note); }
+/* Open affixes: same grid as a stat row (label under the row labels, value under their values). */
+.affixes { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: baseline; margin-top: 4px; padding: 6px 0 0 24px; border-top: 1px solid var(--line); font-size: 13px; }
+.affixes-label { color: var(--note); }
+.affixes-val { color: var(--text); white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+.affixes-val.none { color: var(--dim); }
 
 /* character: warnings first, then the other changes */
 .warnings { list-style: none; margin: 0 0 4px; padding: 0; }
