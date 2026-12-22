@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseItemText, type SlotTarget } from "@poe-build-checker/importer";
-import { gearName, itemStats, targetSummary } from "./guide.js";
+import { gearName, itemCard, itemStats, targetSummary } from "./guide.js";
 
 test("guide gear names: bases for rares, names for uniques, no PoB placeholder", () => {
   assert.equal(gearName({ name: "New Item", baseType: "Amethyst Ring", rarity: "RARE" }), "Amethyst Ring");
@@ -56,6 +56,44 @@ test("hover card: a rare's own stats with the guide's rolls, crafted mods includ
   );
   assert.deepEqual(itemStats(belt), { implicit: ["+30 to Strength"], explicit: ["+75 to maximum Life", "+25% to Fire Resistance"] });
   assert.equal(itemStats(parseItemText("Rarity: NORMAL\nIron Ring\nImplicits: 0")), undefined);
+});
+
+test("hover card: the item's own numbers, its mods with what's checked, and what isn't one line of it", async () => {
+  const { setGame, targetFromGuideItem } = await import("@poe-build-checker/importer");
+  setGame("poe2");
+  try {
+    const coat = parseItemText(
+      [
+        "Rarity: RARE", "Dusk Shelter", "Swiftstalker Coat", "Item Level: 80", "Quality: 20", "Sockets: S S", "Rune: Greater Iron Rune", "Rune: Greater Iron Rune", "Implicits: 2",
+        "{enchant}{rune}36% increased Armour, Evasion and Energy Shield", "30% reduced Slowing Potency of Debuffs on You",
+        "+28% to Cold Resistance", "+17% to Lightning Resistance", "+129 to maximum Life", "60% increased Evasion Rating", "46% increased Evasion Rating", "{crafted}+20 to Dexterity",
+      ].join("\n"),
+    );
+    const target = targetFromGuideItem("Body Armour", coat);
+    const card = itemCard(coat, target);
+    assert.equal(card.facts.itemLevel, 80);
+    assert.deepEqual(card.facts.defences, [{ kind: "evasion", label: "Evasion", value: [1310, 1310], base: [451, 451] }]);
+    assert.deepEqual(card.implicit, [{ text: "30% reduced Slowing Potency of Debuffs on You" }]);
+    assert.deepEqual(card.rune, [{ text: "36% increased Armour, Evasion and Energy Shield" }]);
+    // Prefixes, then suffixes, each in the guide's order.
+    assert.deepEqual(card.mods, [
+      { text: "+129 to maximum Life", want: "must", affix: "prefix" },
+      // Two affixes, one line, as in the game; the check asks for the first one's roll.
+      { text: "106% increased Evasion Rating", want: "must", need: "60%+", affix: "prefix" },
+      { text: "+28% to Cold Resistance", affix: "suffix" },
+      { text: "+17% to Lightning Resistance", affix: "suffix" },
+      { text: "+20 to Dexterity", mark: "crafted", want: "nice", affix: "suffix" },
+    ]);
+    assert.deepEqual(card.rest, [{ text: "Total Elemental Resistance", need: "45%+", want: "must" }]);
+    // The player's own numbers show next to the roll.
+    const edited = { ...target, stats: target.stats.map((s) => (s.name === "Maximum Life" ? { ...s, min: 90 } : s)) };
+    assert.equal(itemCard(coat, edited).mods[0]!.need, "90+");
+    // A unique isn't checked mod by mod.
+    const u = itemCard(parseItemText("Rarity: UNIQUE\nHeadhunter\nHeavy Belt\nImplicits: 0"), { slot: "Belt", source: "guide", unique: "Headhunter", stats: [], niceAtLeast: 0 });
+    assert.ok(u.mods.length > 2 && u.mods.every((m) => !m.want) && !u.rest.length);
+  } finally {
+    setGame("poe1");
+  }
 });
 
 test("hover card summary of a slot's targets", () => {
@@ -321,8 +359,8 @@ test("guide updates: Maxroll and Mobalytics guides are only checked by hand, and
       assert.equal((await guide.refetch(false, later)).status, "unavailable", input);
       const view = guide.settingsState("Ctrl+D", false).guide!.update;
       assert.deepEqual([view.available, view.manualOnly, view.site, view.page], [true, true, site, input]);
-      // Saved before PoEssential read Maxroll's uniques by id: the card says a check brings them in.
-      assert.equal(view.outdated, site === "Maxroll" ? "uniques such as Blackheart were missed before" : undefined, input);
+      // Saved before PoEssential read all of a Maxroll item: the card says a check brings it in.
+      assert.equal(view.outdated, site === "Maxroll" ? "quality, runes, anoints and crafted mods were missed before" : undefined, input);
     }
     assert.deepEqual(urls, [], "no automatic download");
 
@@ -330,7 +368,7 @@ test("guide updates: Maxroll and Mobalytics guides are only checked by hand, and
     assert.equal((await use("https://maxroll.gg/poe/pob/abc123", "Maxroll").refetch(true, later)).status, "updated");
     assert.deepEqual(urls, ["https://maxroll.gg/poe/api/pob/abc123"]);
     // Downloaded again by this version: read in full, and that's kept across restarts.
-    assert.equal(new SettingsStore(dir).get().guide?.reader, 1);
+    assert.equal(new SettingsStore(dir).get().guide?.reader, 2);
     assert.equal(new GuideState(new SettingsStore(dir), { fetch }).settingsState("Ctrl+D", false).guide!.update.outdated, undefined);
 
     // Other sites keep their automatic checks; their page opens too.

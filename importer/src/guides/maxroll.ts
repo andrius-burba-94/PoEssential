@@ -1,4 +1,6 @@
 import { BuildImportError } from "../errors.js";
+import { gameData } from "../stats/data.js";
+import { statTexts } from "../stats/statText.js";
 import { findClass, guideData } from "./data.js";
 import { splitWeaponSets, WEAPON_SETS, type GuideBuild, type GuideItem, type GuideSkill, type GuideVariant } from "./model.js";
 import { arr, embeddedJson, isObj, text, type Obj } from "./pageData.js";
@@ -27,12 +29,26 @@ const SLOTS: Record<string, string> = {
   Charm1: "Charm 1", Charm2: "Charm 2", Charm3: "Charm 3",
 };
 
+/** How many raw units make one shown unit: Maxroll gives the game's raw values (765 for "7.65%"). */
+const RAW_SCALES = [1, 100, 60, 10, 1000];
+
+/** The value as the text shows it: scaled and signed so that it's inside the mod's own range, else as given. */
+function shownValue(raw: number, a: number, b: number): number {
+  const [lo, hi] = [Math.min(a, b), Math.max(a, b)];
+  for (const scale of RAW_SCALES) {
+    // "(30-20)% reduced Slowing Potency" is stored as -30.
+    for (const v of [raw / scale, -raw / scale]) if (v >= lo - 0.005 && v <= hi + 0.005) return v;
+  }
+  return lo >= 0 ? Math.abs(raw) : raw;
+}
+
 /** "+(10-19) to maximum Life" with values [15] -> "+15 to maximum Life". */
 export function formatMod(template: string, values: number[]): string {
   let i = 0;
-  return template.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, (m) => {
-    const v = values[i++];
-    if (typeof v !== "number" || !Number.isFinite(v)) return m;
+  return template.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, (m, a: string, b: string) => {
+    const raw = values[i++];
+    if (typeof raw !== "number" || !Number.isFinite(raw)) return m;
+    const v = shownValue(raw, Number(a), Number(b));
     return String(Number.isInteger(v) ? v : Math.round(v * 100) / 100);
   });
 }
@@ -51,6 +67,47 @@ function modLines(section: unknown): string[] {
   return out;
 }
 
+/** An amulet's anointed notable, which Maxroll stores by its passive id. */
+function anointLines(section: unknown): string[] {
+  const granted = isObj(section) && isObj(section.GrantedPassive) ? section.GrantedPassive.mod_granted_passive_hash : undefined;
+  const name = guideData().anoints?.[String(granted)];
+  return name ? [`Allocates ${name}`] : [];
+}
+
+/**
+ * A unique's mods come from Path of Building's list, with their ranges. One the list doesn't have
+ * yet (newer than the approved Path of Building) keeps the mods the planner gives.
+ */
+function uniqueLines(name: string, mods: Obj): Pick<GuideItem, "implicits" | "explicits"> {
+  if (guideData().uniqueMods?.[name]) return { explicits: [] };
+  const implicits = modLines(mods.implicit);
+  return { ...(implicits.length ? { implicits } : {}), explicits: modLines(mods.explicit) };
+}
+
+/** The planner's own starting level for an item its author didn't set one for: no item drops that high. */
+const UNSET_ITEM_LEVEL = 100;
+
+/** What applies to any item, uniques too: item level, quality, sockets with their runes, corruption. */
+function itemExtras(raw: Obj, base: string | undefined): Partial<GuideItem> {
+  const names = guideData().baseIds;
+  const ilvl = typeof raw.ilvl === "number" ? Math.round(raw.ilvl) : 0;
+  const quality = typeof raw.quality === "number" ? Math.round(raw.quality) : 0;
+  const cls = base ? gameData().bases[base]?.c : undefined;
+  const sockets = arr(raw.sockets).slice(0, 10);
+  const runes = sockets.map((s) => names[text(s, 300) ?? ""]).filter((x): x is string => !!x);
+  const rune = isObj(raw.stats) && isObj(raw.stats.rune) ? raw.stats.rune : {};
+  const runeMods = statTexts(Object.fromEntries(Object.entries(rune).slice(0, 20).filter((e): e is [string, number] => typeof e[1] === "number")));
+  return {
+    ...(ilvl > 0 && ilvl < UNSET_ITEM_LEVEL ? { itemLevel: ilvl } : {}),
+    // Jewellery only has quality from a catalyst; the planner fills in 20 there as well.
+    ...(quality > 0 && quality <= 100 && !/^(Ring|Amulet|Belt|Quiver|Jewel)$/.test(cls ?? "Jewel") ? { quality } : {}),
+    ...(sockets.length ? { sockets: sockets.length } : {}),
+    ...(runes.length ? { runes } : {}),
+    ...(runeMods.length ? { runeMods } : {}),
+    ...(typeof raw.flags === "number" && raw.flags & 1 ? { corrupted: true } : {}),
+  };
+}
+
 function itemFrom(raw: Obj, slot: string): GuideItem | undefined {
   const d = guideData();
   const path = text(raw.base, 300);
@@ -62,13 +119,14 @@ function itemFrom(raw: Obj, slot: string): GuideItem | undefined {
   const name = text(raw.name, 200) ?? (rarity === "unique" && uniqueId && Object.hasOwn(d.uniqueIds ?? {}, uniqueId) ? d.uniqueIds![uniqueId] : undefined);
   if (rarity === "unique") {
     if (!name) return undefined;
-    return { slot, rarity: "UNIQUE", name, ...(base ? { base } : {}), explicits: [] };
+    const enchants = [...anointLines(mods.enchant), ...modLines(mods.enchant)];
+    return { slot, rarity: "UNIQUE", name, ...(base ? { base } : {}), ...(enchants.length ? { enchants } : {}), ...uniqueLines(name, mods), ...itemExtras(raw, base) };
   }
   if (!base) return undefined;
   const implicits = modLines(mods.implicit);
-  const enchants = modLines(mods.enchant);
-  const ilvl = typeof raw.ilvl === "number" ? Math.round(raw.ilvl) : undefined;
-  const sockets = arr(raw.sockets).length;
+  const enchants = [...anointLines(mods.enchant), ...modLines(mods.enchant)];
+  const crafted = modLines(mods.crafted);
+  const fractured = modLines(mods.fractured);
   return {
     slot,
     rarity: rarity === "magic" ? "MAGIC" : rarity === "normal" ? "NORMAL" : "RARE",
@@ -77,8 +135,9 @@ function itemFrom(raw: Obj, slot: string): GuideItem | undefined {
     ...(implicits.length ? { implicits } : {}),
     ...(enchants.length ? { enchants } : {}),
     explicits: modLines(mods.explicit),
-    ...(ilvl ? { itemLevel: ilvl } : {}),
-    ...(sockets ? { sockets } : {}),
+    ...(crafted.length ? { crafted } : {}),
+    ...(fractured.length ? { fractured } : {}),
+    ...itemExtras(raw, base),
   };
 }
 

@@ -1,5 +1,6 @@
 // Settings window. Text from builds (titles, item names) is inserted with textContent only.
-import { defenceLines, slotName, weaponSetOf } from "./format.js";
+import { slotName, weaponSetOf } from "./format.js";
+import { basePlate, describeCard, identity, modList, socketNote, wantMark } from "./item-card.js";
 import { brandMark } from "./brand.js";
 import { svg } from "./icons.js";
 import { infoTip, watchScroll } from "./ui.js";
@@ -963,11 +964,13 @@ function slotCell(name, area, glyph, size, s, label) {
   const frame = el("span", "gslot-frame");
   frame.append(svg(glyph, "gslot-glyph"));
   const text = el("span", "gslot-text");
-  text.append(el("span", "gslot-name", label ?? SHORT[name] ?? name));
+  // The same words on the slot, on its card and for screen readers.
+  const shown = label ?? SHORT[name] ?? slotName(name);
+  text.append(el("span", "gslot-name", shown));
   cell.append(frame, text);
   if (!s) {
     cell.classList.add("empty");
-    cell.setAttribute("aria-label", `${name}: empty`);
+    cell.setAttribute("aria-label", `${shown}: empty`);
     return cell;
   }
   const [item, base] = splitName(s);
@@ -977,7 +980,8 @@ function slotCell(name, area, glyph, size, s, label) {
   if (base) text.append(el("span", "gslot-base", base));
   if (s.target) text.append(el("span", "gslot-meta", targetWords(s.target)));
   if (s.target?.edited) cell.classList.add("edited");
-  cell.setAttribute("aria-label", `${name}: ${s.item}`);
+  cell.setAttribute("aria-label", `${shown}: ${s.item}`);
+  cell.setAttribute("aria-description", describeCard(s.card, s.rarity));
   if (!s.target) cell.title = s.item; // long magic names get cut; the full name on hover
   if (s.target) wireSlot(cell, s);
   return cell;
@@ -1042,7 +1046,6 @@ function wireSlot(cell, s) {
   cell.classList.add("has-card");
   cell.tabIndex = 0;
   cell.setAttribute("role", "button");
-  cell.setAttribute("aria-describedby", "gear-tip");
   const open = () => {
     tipSlot = s.slot;
     showSlotTip(cell, s);
@@ -1050,13 +1053,19 @@ function wireSlot(cell, s) {
   const close = () => {
     tipSlot = null;
     hideGearTip();
+    // The mouse passed over another slot: the one with keyboard focus gets its card back.
+    const focused = document.activeElement;
+    if (focused !== cell && focused?.classList.contains("has-card") && focused.matches(":focus-visible")) focused.dispatchEvent(new Event("focus"));
   };
+  // The card lets the mouse through to the slots under it; a card taller than the window scrolls from its slot.
+  cell.addEventListener("wheel", (e) => scrollGearTip(e.deltaY) && e.preventDefault(), { passive: false });
   cell.addEventListener("mouseenter", open);
   cell.addEventListener("focus", open);
   cell.addEventListener("mouseleave", close);
   cell.addEventListener("blur", close);
   cell.addEventListener("click", () => showView("targets", s.slot));
   cell.addEventListener("keydown", (e) => {
+    if ((e.key === "PageDown" || e.key === "PageUp") && scrollGearTip(e.key === "PageDown" ? 200 : -200)) return void e.preventDefault();
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       showView("targets", s.slot);
@@ -1278,17 +1287,30 @@ function hideGearTip() {
   if (tip) tip.hidden = true;
 }
 
+/** Scrolls the open card; false when it's closed or all of it shows. */
+function scrollGearTip(by) {
+  const tip = document.getElementById("gear-tip");
+  if (!tip || tip.hidden || tip.scrollHeight <= tip.clientHeight + 1) return false;
+  tip.scrollTop += by;
+  return true;
+}
+// Esc puts the card away without moving the mouse or the focus.
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") hideGearTip();
+});
+
 /** Shows the card next to an element: beside it when there's room, else below or above. */
 function placeTip(anchor, parts) {
   const tip = gearTip();
   tip.replaceChildren(...parts);
   tip.hidden = false;
+  tip.scrollTop = 0;
   const r = anchor.getBoundingClientRect();
   const w = tip.offsetWidth;
   const h = tip.offsetHeight;
   let left = r.right + 8;
   if (left + w > window.innerWidth - 8) left = r.left - 8 - w;
-  let top = Math.min(Math.max(8, r.top), window.innerHeight - h - 8);
+  let top = Math.max(8, Math.min(r.top, window.innerHeight - h - 8));
   if (left < 8) {
     left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
     top = r.bottom + 6 + h > window.innerHeight - 8 ? Math.max(8, r.top - 6 - h) : r.bottom + 6;
@@ -1299,29 +1321,60 @@ function placeTip(anchor, parts) {
 
 function showSlotTip(anchor, s) {
   const t = s.target;
-  const parts = [el("p", "tip-head", el("span", `name ${rarityClass(s.rarity)}`, s.item), el("span", "tip-slot", slotLabel(s.slot)))];
-  // What kind of base it is, for players who don't know the name: its own defences, a line each as
-  // in the game's tooltip (before quality and mods).
-  const defs = defenceLines(s.def);
-  if (defs.length) parts.push(el("div", "tip-defs", ...defs.map(([name, value]) => el("p", "tip-def", `${name}: `, el("span", "tip-def-value", value)))));
-  // The guide item's own stats, as the game lists them: implicits, a rule, then explicits.
-  if (s.stats) {
-    const block = (lines) => lines.map((x) => el("p", "tip-mod", x));
-    const { implicit, explicit } = s.stats;
-    parts.push(el("div", "tip-mods", ...block(implicit), ...(implicit.length && explicit.length ? [el("hr", "tip-mod-rule")] : []), ...block(explicit)));
+  const card = s.card;
+  const facts = card?.facts ?? {};
+  const [name, base] = splitName(s);
+  const about = [base, ...identity(facts, s.rarity)].filter(Boolean);
+  const head = el("header", "tip-top", el("p", `tip-name ${rarityClass(s.rarity)}`, name), el("p", "tip-about", about.join(" · "), facts.corrupted ? el("span", "bad", " · Corrupted") : null));
+  const parts = [head];
+  // Its own numbers, on a plate of their own; an item without any only says who can use it.
+  const plate = basePlate(facts);
+  if (plate) parts.push(plate);
+
+  const body = el("div", "tip-body");
+  const add = (node) => node && body.append(node);
+  if (card) {
+    add(modList("Implicit", card.implicit));
+    add(modList("Enchant", card.enchant));
+    const of = (affix) => card.mods.filter((l) => l.affix === affix);
+    const known = card.mods.some((l) => l.affix);
+    add(modList("Prefixes", of("prefix")));
+    add(modList("Suffixes", of("suffix")));
+    add(modList(known ? "Other mods" : "Mods", of(undefined)));
   }
-  if (t.unique) parts.push(el("p", "tip-line", "Wanted: ", el("strong", "", t.unique), " (unique)"));
-  if (t.bases?.length) parts.push(el("p", "tip-line", `Base${t.bases.length > 1 ? "s" : ""}: ${t.bases.join(", ")}`));
-  if (t.minItemLevel) parts.push(el("p", "tip-line", `Item level ${t.minItemLevel}+`));
-  const list = (title, items) => {
-    if (!items.length) return;
-    parts.push(el("p", "tip-sub", title));
-    parts.push(el("ul", "tip-list", ...items.map((x) => el("li", "", x))));
-  };
-  list("Must have", t.must);
-  list(t.niceAtLeast ? `Nice to have (at least ${t.niceAtLeast})` : "Nice to have", t.nice);
-  if (!t.unique && !t.must.length && !t.nice.length) parts.push(el("p", "tip-line dim", "Any item of this base counts."));
-  parts.push(el("p", "tip-foot", t.reference ? "The guide's targets, for reference: items are checked against your own list · click to edit your list" : `${t.edited ? "Your edited targets" : "From the guide"} · click to change them`));
+  // Checked, but not one line of the item: a resistance total, or a stat the player added.
+  if (card?.rest.length) {
+    add(
+      el(
+        "section",
+        "mods",
+        el("h3", "mods-label", "Also checked"),
+        el("ul", "mods-list", ...card.rest.map((r) => el("li", `mod wanted${r.need ? "" : " whole"}`, wantMark(r.want), r.need ? el("span", "mod-value asked", r.need) : null, el("span", "mod-text", r.text.replace(/#%?\s?/, ""))))),
+      ),
+    );
+  }
+  if (card) {
+    const sockets = socketNote(facts.sockets);
+    add(card.rune.length ? modList("Runes", card.rune, sockets) : sockets ? el("section", "mods", el("h3", "mods-label", facts.sockets.runes.length ? "Runes" : "Sockets", el("span", "mods-note", sockets))) : null);
+  }
+  if (body.childNodes.length) parts.push(body);
+
+  // What's checked, and what the marks mean.
+  const foot = el("footer", "tip-foot");
+  if (t) {
+    const wants = [...(card?.mods ?? []), ...(card?.rest ?? [])].map((l) => l.want);
+    const key = el("p", "tip-key");
+    if (t.unique) key.append(el("span", "tip-key-part", wantMark("must"), "Must be this unique"));
+    if (wants.includes("must")) key.append(el("span", "tip-key-part", wantMark("must"), "Must have"));
+    if (wants.includes("nice")) key.append(el("span", "tip-key-part", wantMark("nice"), t.niceAtLeast ? `Optional, at least ${t.niceAtLeast}` : "Optional"));
+    if (!key.childNodes.length) key.append("Any item of this base counts.");
+    foot.append(key);
+    const bases = t.bases?.filter((b) => b !== (base || name)) ?? [];
+    if (bases.length) foot.append(el("p", "", `${t.bases.length > bases.length ? "Also counts" : "Bases that count"}: ${bases.join(", ")}`));
+    if (t.minItemLevel) foot.append(el("p", "", `Item level ${t.minItemLevel} or higher`));
+    foot.append(el("p", "", t.reference ? "For reference: items are checked against your own list. Click to edit it." : t.edited ? "With your changes. Click to edit what's checked." : "From the guide. Click to edit what's checked."));
+    parts.push(foot);
+  }
   placeTip(anchor, parts);
 }
 

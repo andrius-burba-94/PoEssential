@@ -113,8 +113,9 @@ export function targetFromGuideItem(
     );
   }
   if (resLines.length > 0) {
-    // The item's total counts every line (implicits too), so the guide's total does as well.
-    const total = pseudoValue("pseudo.total_elemental_resistance", n.mods) ?? 0;
+    // The item's total counts every line (implicits too), so the guide's total does as well. Not its
+    // runes: the player sockets those later, so a drop with empty sockets isn't short of them.
+    const total = pseudoValue("pseudo.total_elemental_resistance", n.mods.filter((m) => m.source.section !== "rune")) ?? 0;
     stats.push(
       named({
         key: "pseudo.total_elemental_resistance",

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { encodeBuildCode, equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFile, setGame, guideFromBuildFiles, guideToPobXml, parseBuildXml, repairGuideXml } from "../src/index.js";
 import { attributePicks, formatMod, maxrollFromPlannerHtml, nodeList } from "../src/guides/maxroll.js";
-import { resolveAttributes } from "../src/guides/toPob.js";
+import { itemText, resolveAttributes } from "../src/guides/toPob.js";
 import { mobalyticsFromHtml } from "../src/guides/mobalytics.js";
 import { splitWeaponSets } from "../src/guides/model.js";
 import { embeddedJson } from "../src/guides/pageData.js";
@@ -72,7 +72,7 @@ describe("guide imports (PoE2)", () => {
       `<Item id="2">\nRarity: RARE\n&lt;b&gt;{Ancestral Tiara (Int Base)}\n&lt;b&gt;{Ancestral Tiara (Int Base)}\nItem Level: 82\nImplicits: 0\n&lt;b&gt;{&lt;m&gt;{Stat Priority}}\n-------------------\n&lt;s&gt;{1. # to maximum Life\n#% to Fire Resistance}\n</Item>`,
     );
     const xml = repairGuideXml(old);
-    expect(xml).toContain(`<Item id="2">\nRarity: RARE\nAncestral Tiara\nAncestral Tiara\nItem Level: 82\nImplicits: 0\n+1 to maximum Life\n+1% to Fire Resistance\n</Item>`);
+    expect(xml).toContain(`<Item id="2">\nRarity: RARE\nAncestral Tiara\nAncestral Tiara\nImplicits: 0\n+1 to maximum Life\n+1% to Fire Resistance\n</Item>`);
     expect(repairGuideXml(xml)).toBe(xml);
   });
 
@@ -90,7 +90,7 @@ describe("guide imports (PoE2)", () => {
     expect(xml).toContain('<Item id="3" poessentialUnique="1">');
     expect(xml).toContain('gemId="Metadata/Items/Gem/SkillGemIceShot" skillId="IceShotPlayer" nameSpec="Ice Shot"');
     // Ring implicits come from the base.
-    expect(xml).toMatch(/Gold Ring\nItem Level: 82\nImplicits: 1\n\(6-15\)% increased Rarity of Items found/);
+    expect(xml).toMatch(/Gold Ring\nImplicits: 1\n\(6-15\)% increased Rarity of Items found/);
   });
 
   it("imports Build Planner files as a guide whose loadouts are the files", async () => {
@@ -292,6 +292,10 @@ describe("guide imports (PoE2)", () => {
   it("formats Maxroll mod ids with their values", () => {
     expect(formatMod("+(10-19) to maximum Life", [15])).toBe("+15 to maximum Life");
     expect(formatMod("Adds (1-2) to (3-4) Fire Damage", [2, 4])).toBe("Adds 2 to 4 Fire Damage");
+    // The game's raw values: negative for "reduced", hundredths of a percent for leech.
+    expect(formatMod("(30-20)% reduced Slowing Potency of Debuffs on You", [-30])).toBe("30% reduced Slowing Potency of Debuffs on You");
+    expect(formatMod("Leeches (7-7.9)% of Physical Damage as Life", [765])).toBe("Leeches 7.65% of Physical Damage as Life");
+    expect(formatMod("(-17--13)% to Fire Resistance", [-15])).toBe("-15% to Fire Resistance");
   });
 
   it("reads a Maxroll planner page", () => {
@@ -317,6 +321,48 @@ describe("guide imports (PoE2)", () => {
     expect(v.items[0]).toMatchObject({ slot: "Ring 1", base: "Gold Ring", name: "Doom Loop", explicits: ["+55 to maximum Life"], itemLevel: 81 });
     expect(v.items[1]).toMatchObject({ slot: "Belt", rarity: "UNIQUE", name: "Headhunter" });
     expect(v.skills[0]!.gems[0]).toEqual({ ref: "Metadata/Items/Gems/SkillGemIceShot", level: 19 });
+  });
+
+  it("keeps what Maxroll says about an item: level, quality, runes, crafted mods, anoint, corruption", () => {
+    const { baseIds, modTexts, anoints } = guideData();
+    const path = (name: string) => Object.entries(baseIds).find(([, n]) => n === name)![0];
+    const mod = (re: RegExp) => Object.entries(modTexts).find(([, t]) => re.test(t))![0];
+    const evasion = mod(/^\(\d+-\d+\)% increased Evasion Rating$/);
+    const life = mod(/^\+\(\d+-\d+\) to maximum Life$/);
+    const [hash, notable] = Object.entries(anoints!)[0]!;
+    const none = { implicit: {}, enchant: {}, crafted: {}, fractured: {} };
+    const planner = {
+      class: "DexFour",
+      equipment: { variants: [{ name: "Maps", items: { BodyArmour: "1", Amulet: "2", Belt: "3", Ring: "4" } }] },
+      passives: { variants: [{ history: [guideData().passiveIds.evasion11] }] },
+      skills: { steps: [] },
+    };
+    const items = {
+      1: { base: path("Corsair Vest"), rarity: "rare", name: "Hate Shroud", ilvl: 47, quality: 10, flags: 1, sockets: [path("Lesser Body Rune"), path("Lesser Body Rune")], stats: { rune: { base_maximum_life: 60 } }, mods: { ...none, explicit: { [evasion]: { x: 51 } }, crafted: { [life]: { x: 26 } } } },
+      2: { base: path("Lapis Amulet"), rarity: "rare", name: "Dragon Torc", ilvl: 100, quality: 20, flags: 0, sockets: [], mods: { ...none, explicit: {}, enchant: { GrantedPassive: { mod_granted_passive_hash: Number(hash) } } } },
+      3: { base: path("Heavy Belt"), rarity: "unique", name: "Headhunter", ilvl: 80, flags: 0, sockets: [], mods: { ...none, explicit: { [life]: { x: 50 } } } },
+      4: { base: path("Iron Ring"), rarity: "unique", name: "Not In Any List", ilvl: 60, flags: 0, sockets: [], mods: { ...none, explicit: { [life]: { x: 50 } } } },
+    };
+    const ctx = { state: { loaderData: { "poe2-planner-by-id": { profile: { name: "x", data: JSON.stringify({ planner, items }) } } } } };
+    const g = maxrollFromPlannerHtml(`<script>window.__remixContext = ${JSON.stringify(ctx)};</script>`, "https://maxroll.gg/poe2/planner/abc");
+    const text = (slot: string) => itemText(g.variants[0]!.items.find((i) => i.slot === slot)!);
+    expect(text("Body Armour").split("\n")).toEqual([
+      "Rarity: RARE", "Hate Shroud", "Corsair Vest", "Item Level: 47", "Quality: 10", "Sockets: S S", "Rune: Lesser Body Rune", "Rune: Lesser Body Rune",
+      "Implicits: 1", "{enchant}{rune}+60 to maximum Life", "51% increased Evasion Rating", "{crafted}+26 to maximum Life", "Corrupted",
+    ]);
+    // 100 is the planner's unset level, and jewellery has no quality of its own.
+    expect(text("Amulet")).not.toMatch(/Item Level|Quality/);
+    expect(text("Amulet")).toContain(`{enchant}Allocates ${notable}`);
+    // Path of Building's list has Headhunter's mods; a unique it doesn't have keeps the planner's.
+    expect(text("Belt")).not.toContain("maximum Life");
+    expect(text("Ring 1")).toContain("+50 to maximum Life");
+  });
+
+  it("repairs saved Maxroll and Mobalytics items: reversed signs, made-up item levels", () => {
+    const saved = (site: string, body: string) => `<?xml version="1.0" encoding="UTF-8"?>\n<PathOfBuilding2>\n<Items>\n<Item id="1">\n${body}\n</Item>\n</Items>\n<Notes>x\nImported by PoEssential from ${site}.</Notes>\n</PathOfBuilding2>`;
+    const coat = "Rarity: RARE\nDusk Shelter\nSwiftstalker Coat\nItem Level: 82\nImplicits: 1\n-30% reduced Slowing Potency of Debuffs on You\n-15% to Fire Resistance";
+    expect(repairGuideXml(saved("Maxroll", coat))).toBe(saved("Maxroll", coat.replace("-30%", "30%")));
+    expect(repairGuideXml(saved("Mobalytics", coat))).toBe(saved("Mobalytics", coat.replace("Item Level: 82\n", "")));
   });
 
   it("names a Maxroll unique stored only by its game id (Blackheart)", () => {

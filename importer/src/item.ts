@@ -36,7 +36,7 @@ const KNOWN_SPECS = new Set([
   "Weapon Range", "Critical Strike Chance", "Physical Damage", "Elemental Damage", "Chaos Damage",
   "Chance to Block", "Block chance", "Item Class", "Rarity", "Map Tier", "Stack Size",
   // PoE2
-  "Requires", "Grants Skill", "Spirit", "Critical Hit Chance", "Reload Time", "Reservation", "Waystone Tier",
+  "Rune", "Requires", "Grants Skill", "Spirit", "Critical Hit Chance", "Reload Time", "Reservation", "Waystone Tier",
 ]);
 
 const FLAG_LINES: Record<string, keyof ParsedItem> = {
@@ -193,6 +193,9 @@ function applySpec(item: ParsedItem, name: string, val: string, setImplicits: (n
     case "Sockets":
       item.sockets = val.trim();
       break;
+    case "Rune":
+      if (val !== "None" && (item.runes?.length ?? 0) < 10) (item.runes ??= []).push(val.trim());
+      break;
     case "LevelReq":
     case "Level":
       item.requirements.level = num(val);
@@ -329,6 +332,10 @@ function parseModLine(rawLine: string, section: ModLine["section"], header: Part
         break;
       case "enchant":
         mod.section = "enchant";
+        break;
+      // PoB-PoE2 writes what the socketed runes give as "{enchant}{rune}…".
+      case "rune":
+        mod.section = "rune";
         break;
       case "":
         break;

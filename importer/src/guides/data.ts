@@ -22,6 +22,8 @@ export interface GuideData {
   modTexts: Record<string, string>;
   baseIds: Record<string, string>;
   implicits: Record<string, string[]>;
+  /** Notables an amulet can be anointed with: the tree's numeric id -> name. */
+  anoints?: Record<string, string>;
 }
 
 /** "Ruzhan's Trap" -> "ruzhans-trap", "Brutality I" -> "brutality-i": how Mobalytics names gems. */

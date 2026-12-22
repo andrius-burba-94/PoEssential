@@ -39,6 +39,7 @@ export {
 export { classesForSlot, EDITOR_SLOTS, editorSlots, POE2_EDITOR_SLOTS, slotCatalog, type CatalogStat, type SlotCatalog } from "./check/catalog.js";
 export { baseRolls, type BaseRoll } from "./stats/baseRoll.js";
 export { baseDefences, itemBaseDefences, type BaseDefences } from "./stats/baseDefences.js";
+export { itemFacts, type DamageType, type ItemFacts, type Span } from "./stats/itemFacts.js";
 export { FRIENDLY, statName, type StatName } from "./stats/names.js";
 export {
   effectiveTargets,
@@ -51,7 +52,7 @@ export {
   type TargetOptions,
   type TargetSet,
 } from "./check/targets.js";
-export { craftableAs, identifyAffix, summarizeAffixes, type AffixInfo, type AffixSummary } from "./stats/affixes.js";
+export { craftableAs, identifyAffix, statAffix, summarizeAffixes, textAffix, type AffixInfo, type AffixSummary } from "./stats/affixes.js";
 export { gameData, setGameDataDir, tradeStatTypes } from "./stats/data.js";
 export { gemArtPath, itemArtPath, knownArtPaths } from "./art.js";
 export { filterBaseList, type FilterBaseList } from "./filterBases.js";

@@ -14,8 +14,16 @@ export interface GuideItem {
   implicits?: string[];
   explicits: string[];
   enchants?: string[];
-  /** Augment sockets (PoE2 runes / soul cores). */
+  /** Explicit mods added by crafting (PoE2: essences), and fractured ones (they can't change). */
+  crafted?: string[];
+  fractured?: string[];
+  /** Augment sockets (PoE2 runes / soul cores), the augments in them, and what those give together. */
   sockets?: number;
+  runes?: string[];
+  runeMods?: string[];
+  quality?: number;
+  corrupted?: boolean;
+  /** Only when the guide says one. */
   itemLevel?: number;
   /** Character levels the guide uses this item for. */
   levelRange?: { min?: number; max?: number };

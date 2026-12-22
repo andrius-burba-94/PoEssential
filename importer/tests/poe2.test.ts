@@ -18,6 +18,8 @@ import {
   setGame,
   slotCatalog,
   slotsForItemClass,
+  statAffix,
+  textAffix,
 } from "../src/index.js";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -37,6 +39,20 @@ describe("Path of Exile 2", () => {
     expect(d.bases["Astral Plate"]).toBeUndefined();
     // No crafting bench in PoE2.
     expect(d.mods.some((m) => m.bc?.length)).toBe(false);
+  });
+
+  it("knows a stat's affix without a rolled line, for ordering what a guide asks for", () => {
+    const on = (base: string) => itemContext(parseItemText(`Rarity: RARE\nX\n${base}\nImplicits: 0`));
+    expect(statAffix(["base_maximum_life"], on("Amethyst Ring"))).toBe("prefix");
+    expect(statAffix(["base_fire_damage_resistance_%", "base_cold_damage_resistance_%"], on("Amethyst Ring"))).toBe("suffix");
+    // Accuracy reads the same on a weapon (local) and on gloves (global).
+    expect(textAffix("+227 to Accuracy Rating", on("Opulent Gloves"))).toBe("prefix");
+    expect(textAffix("+# to Accuracy Rating (Local)", on("Phantom Kris"))).toBe("prefix");
+    expect(textAffix("No such stat at all", on("Amethyst Ring"))).toBeUndefined();
+    // A stat the item lacks is placed too.
+    const ring = parseItemText("Rarity: RARE\nX\nAmethyst Ring\nImplicits: 0\n+22% to Fire Resistance");
+    const target = { slot: "Ring 1", source: "guide" as const, niceAtLeast: 0, stats: [{ key: "pseudo.total_elemental_resistance", label: "+#% total Elemental Resistance", min: 40, priority: "must" as const }, { key: "stat_3299347043", label: "+# to maximum Life", min: 50, priority: "must" as const }] };
+    expect(checkAgainstTargets(ring, { "Ring 1": target }).best!.rows.map((r) => [r.status, r.affix])).toEqual([["partial", "suffix"], ["missing", "prefix"]]);
   });
 
   it("parses an advanced copy with rune sockets, runes and desecrated mods", () => {

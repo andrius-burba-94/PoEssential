@@ -8,19 +8,24 @@ import {
   gemArtPath,
   itemArtPath,
   getLoadout,
+  identifyAffix,
   importBuild,
   importBuildFiles,
-  itemBaseDefences,
+  itemContext,
+  itemFacts,
   makeLoadout,
+  normalizeMod,
   parseBuildXml,
   repairGuideXml,
   resolveRanges,
   setsForLevel,
+  statAffix,
   targetSetFromLoadout,
+  textAffix,
   uniqueStatLines,
-  type BaseDefences,
   type CheckResult,
   type ImportOptions,
+  type ItemFacts,
   type Loadout,
   type ModLine,
   type ParsedItem,
@@ -41,7 +46,7 @@ export type OverlayPayload = (
   requestId?: number;
   pob?: PobSection;
   verdict?: Verdict;
-  item?: { name: string; baseType?: string; rarity: string; itemLevel?: number; quality?: number; sockets?: string; flags?: string[] };
+  item?: { name: string; baseType?: string; rarity: string; itemLevel?: number; quality?: number; sockets?: string; flags?: string[]; facts?: ItemFacts };
   /** Show the key hints (only for the first few uses). */
   showHint?: boolean;
   /** The item is for a slot the player is hunting (Guide gap): how many of the hunted stats it has. */
@@ -118,14 +123,17 @@ export function gearName(p: { name: string; baseType?: string; rarity: string })
  *    Guides from Mobalytics and Maxroll name a unique without its mods: PoE2 uniques then take
  *    them from Path of Building's unique list.
  *  - Rare and magic items: the guide's own rolls ("+72 to maximum Life"), crafted mods included.
+ * Enchants (an anoint, a corruption) and what socketed runes give come separately, when there are any.
  */
-export function itemStats(p: ParsedItem): { implicit: string[]; explicit: string[] } | undefined {
+export function itemStats(p: ParsedItem): { implicit: string[]; explicit: string[]; enchant?: string[]; rune?: string[] } | undefined {
   const unique = p.rarity === "UNIQUE" || p.rarity === "RELIC";
   const ranges = (s: string) => s.replace(/\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g, "($1–$2)").slice(0, 200);
   const text = (m: ModLine) => (unique ? ranges(m.text) : resolveRanges(m.text, m.range ?? 0.5).text.slice(0, 200));
   const mods = activeMods(p).filter((m) => m.text && !(unique && m.crafted));
   let implicit = mods.filter((m) => m.section === "implicit").map(text);
   let explicit = mods.filter((m) => m.section === "explicit").map(text);
+  const enchant = mods.filter((m) => m.section === "enchant").map(text).slice(0, 6);
+  const rune = mods.filter((m) => m.section === "rune").map(text).slice(0, 12);
   if (unique && !implicit.length && !explicit.length) {
     const known = uniqueStatLines(p.name);
     if (known) {
@@ -133,7 +141,92 @@ export function itemStats(p: ParsedItem): { implicit: string[]; explicit: string
       explicit = known.explicit.map(ranges);
     }
   }
-  return implicit.length || explicit.length ? { implicit: implicit.slice(0, 12), explicit: explicit.slice(0, 20) } : undefined;
+  return implicit.length || explicit.length || enchant.length || rune.length
+    ? { implicit: implicit.slice(0, 12), explicit: explicit.slice(0, 20), ...(enchant.length ? { enchant } : {}), ...(rune.length ? { rune } : {}) }
+    : undefined;
+}
+
+/** One line of the hover card's mod list, and whether items in this slot are checked for it. */
+export interface CardLine {
+  text: string;
+  mark?: "crafted" | "fractured" | "desecrated";
+  /** Not on uniques, and not on a mod the data doesn't know. */
+  affix?: "prefix" | "suffix";
+  want?: "must" | "nice";
+  /** The amount asked for, when it isn't the roll shown ("40%+"). */
+  need?: string;
+}
+
+/** The guide's item in a slot, for the hover card: what it is, its mods, and which of them are checked. */
+export interface ItemCard {
+  facts: ItemFacts;
+  implicit: CardLine[];
+  enchant: CardLine[];
+  /** Prefixes first, then suffixes, as players read an item. */
+  mods: CardLine[];
+  rune: CardLine[];
+  /** Wanted stats that aren't one line of the item: a resistance total, or what the player added. */
+  rest: { text: string; need?: string; want: "must" | "nice" }[];
+}
+
+/** What a stat has to be, in a few characters ("40%+", "20–40", "up to 5%"); undefined for "any amount". */
+function amount(r: SlotTarget["stats"][number]): string | undefined {
+  const unit = r.unit ?? "";
+  if (r.min !== undefined && r.max !== undefined) return `${r.min}–${r.max}${unit}`;
+  if (r.min !== undefined) return `${r.min}${unit}+`;
+  return r.max !== undefined ? `up to ${r.max}${unit}` : undefined;
+}
+
+export function itemCard(p: ParsedItem, target?: SlotTarget): ItemCard {
+  const stats = itemStats(p) ?? { implicit: [], explicit: [] };
+  const listed = p.mods.some((m) => m.section === "explicit");
+  const facts = itemFacts(p, listed ? [] : stats.explicit.map((x) => x.replace(/–/g, "-")));
+  const ctx = itemContext(p);
+  const plain = (list?: string[]): CardLine[] => (list ?? []).map((text) => ({ text }));
+
+  // The same stat from two affixes is one line, as the game shows it: 73% + 22% = "95% increased…".
+  const marks = new Map<string, CardLine["mark"]>();
+  for (const m of p.mods) {
+    const mark = m.crafted ? "crafted" : m.fractured ? "fractured" : m.desecrated ? "desecrated" : undefined;
+    if (mark && m.section === "explicit") marks.set(resolveRanges(m.text, m.range ?? 0.5).text.slice(0, 200), mark);
+  }
+  const mods: (CardLine & { key: string; value: number })[] = [];
+  const one = /^([+-]?)(\d+(?:\.\d+)?)(\D+)$/;
+  const unique = p.rarity === "UNIQUE" || p.rarity === "RELIC";
+  const lines = stats.explicit.map((text) => normalizeMod({ text, section: "explicit" }, ctx));
+  for (const [i, text] of stats.explicit.entries()) {
+    const n = lines[i]!;
+    const mark = marks.get(text);
+    const same = mods.find((x) => x.key === n.key && !x.mark && !mark);
+    const [a, b] = [same && one.exec(same.text), one.exec(text)];
+    if (same && a && b && a[1] === b[1] && a[3] === b[3]) {
+      const sum = Math.round((Number(a[2]) + Number(b[2])) * 100) / 100;
+      same.text = `${a[1]}${sum}${a[3]}`;
+      same.value += n.value;
+    } else {
+      const affix = unique ? undefined : (identifyAffix(n, lines, ctx).affix ?? statAffix(n.statIds, ctx) ?? textAffix(text, ctx));
+      mods.push({ text, key: n.key, value: n.value, ...(mark ? { mark } : {}), ...(affix ? { affix } : {}) });
+    }
+  }
+  // Mostly unknown (jewels, flasks): plain "Mods" says more than one sorted line and four others.
+  if (mods.filter((l) => !l.affix).length * 2 > mods.length) for (const l of mods) delete l.affix;
+  const rank = (l: CardLine) => (l.affix === "prefix" ? 0 : l.affix === "suffix" ? 1 : 2);
+  mods.sort((a, b) => rank(a) - rank(b));
+
+  const rest: ItemCard["rest"] = [];
+  for (const r of target?.unique ? [] : (target?.stats ?? [])) {
+    const line = mods.find((x) => x.key === r.key && !x.want);
+    const need = amount(r);
+    if (!line) {
+      rest.push({ text: r.name ?? r.label, want: r.priority, ...(need ? { need } : {}) });
+      continue;
+    }
+    line.want = r.priority;
+    // The guide's own targets are its rolls, rounded down: nothing to add to the line.
+    const asRolled = r.max === undefined && r.min !== undefined && r.min <= line.value && line.value - r.min < 1;
+    if (need && !asRolled) line.need = need;
+  }
+  return { facts, implicit: plain(stats.implicit), enchant: plain(stats.enchant), mods: mods.map(({ key: _k, value: _v, ...l }) => l), rune: plain(stats.rune), rest };
 }
 
 /** What items in a slot are checked against, for the hover card in Settings. */
@@ -152,11 +245,10 @@ export interface TargetSummary {
 export function targetSummary(t: SlotTarget, edited: boolean): TargetSummary {
   const line = (r: SlotTarget["stats"][number]) => {
     const name = r.name ?? r.label;
-    const unit = r.unit ?? "";
-    if (r.min !== undefined && r.max !== undefined) return `${name} ${r.min}–${r.max}${unit}`;
-    if (r.min !== undefined) return `${name} ${r.min}${unit}+`;
-    if (r.max !== undefined) return `${name} up to ${r.max}${unit}`;
-    return name;
+    const need = amount(r);
+    if (!need) return name;
+    // "Gain # Life per enemy killed": the amount goes where the sentence has it.
+    return /#%?/.test(name) ? name.replace(/#%?/, need) : `${name} ${need}`;
   };
   return {
     ...(t.baseTypes?.length ? { bases: t.baseTypes } : {}),
@@ -214,9 +306,10 @@ export function guidePage(g: StoredGuide | undefined): string | undefined {
  * new download (the site's data is read at import, and some fixes need parts the saved XML no
  * longer has). Guides read before it say so, so the player can check for updates.
  * maxroll.gg 1: uniques stored only by the game's id (Blackheart, Mageblood…), 0.9.12.
+ * maxroll.gg 2: quality, runes, crafted mods, anoints and corruption; leech and "reduced" values, 0.9.27.
  */
 const GUIDE_READER: Record<string, { version: number; missed: string }> = {
-  "maxroll.gg": { version: 1, missed: "uniques such as Blackheart were missed before" },
+  "maxroll.gg": { version: 2, missed: "quality, runes, anoints and crafted mods were missed before" },
 };
 
 function readerOf(input: string): { version: number; missed: string } | undefined {
@@ -304,7 +397,7 @@ export interface SettingsState {
     selection: Selection;
     current: { key: string; label: string; treeSpecIndex: number; itemSetId: number; skillSetId: number; configSetId: number };
     /** `art`: the item's picture path (see itemArt.ts), when the game data knows it. `def`: its base's own defences. */
-    slots: { slot: string; item: string; rarity: string; art?: string; def?: BaseDefences; stats?: { implicit: string[]; explicit: string[] }; target?: TargetSummary }[];
+    slots: { slot: string; item: string; rarity: string; art?: string; card?: ItemCard; target?: TargetSummary }[];
     /** The loadout's gem groups, drawn under the flasks in the gear view. */
     skills: SkillGroupView[];
     warnings: string[];
@@ -772,8 +865,7 @@ export class GuideState {
           item: item.parsed ? gearName(item.parsed) : "(unreadable)",
           rarity: item.parsed?.rarity ?? "?",
           ...(item.parsed && itemArtPath(item.parsed) ? { art: itemArtPath(item.parsed) } : {}),
-          ...(item.parsed && itemBaseDefences(item.parsed) ? { def: itemBaseDefences(item.parsed) } : {}),
-          ...(item.parsed && itemStats(item.parsed) ? { stats: itemStats(item.parsed) } : {}),
+          ...(item.parsed ? { card: itemCard(item.parsed, guideSet[slot]) } : {}),
           ...(guideSet[slot] ? { target: { ...targetSummary(guideSet[slot]!, slot in edits), ...(custom ? { reference: true } : {}) } } : {}),
         })),
         skills: skillGroups(b, l),

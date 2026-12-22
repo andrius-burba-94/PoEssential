@@ -13,18 +13,35 @@
   const target = (must, nice, extra = {}) => ({ must, nice, niceAtLeast: nice.length ? 1 : 0, edited: false, ...extra });
   const slots = poe2
     ? [
-        { slot: "Weapon 1", item: "Dualstring Bow", rarity: "RARE", target: target(["Physical Damage 120%+", "Added Cold Damage 20–40", "Attack Speed 10%+"], ["Projectile Skills +3"], { bases: ["Dualstring Bow"] }) },
+        {
+          slot: "Weapon 1",
+          item: "Dualstring Bow",
+          rarity: "RARE",
+          card: {
+            facts: {
+              type: "Bow", itemLevel: 78, quality: 20, requires: { level: 62, dex: 148 }, sockets: { count: 2, runes: ["Greater Iron Rune", "Greater Iron Rune"] },
+              weapon: { damage: [{ type: "physical", min: [104, 104], max: [193, 193] }, { type: "cold", min: [20, 20], max: [41, 41] }], dps: [225.5, 225.5], physicalDps: [187.1, 187.1], attacksPerSecond: [1.26, 1.26], crit: [5, 5], base: { min: 37, max: 69, attacksPerSecond: 1.15, crit: 5 } },
+            },
+            implicit: [],
+            mods: [{ text: "126% increased Physical Damage", want: "must", need: "120%+" }, { text: "Adds 20 to 41 Cold Damage", want: "must" }, { text: "10% increased Attack Speed", want: "must" }, { text: "+3 to Level of all Projectile Skills", want: "nice", mark: "crafted" }, { text: "Gain 26 Life per enemy killed" }],
+            rune: [{ text: "36% increased Physical Damage" }],
+          },
+          target: target(["Physical Damage 120%+", "Added Cold Damage 20–40", "Attack Speed 10%+"], ["Projectile Skills +3"], { bases: ["Dualstring Bow"] }),
+        },
         { slot: "Weapon 2", item: "Fletching Quiver", rarity: "MAGIC", target: target(["Projectile Speed 20%+"], []) },
         { slot: "Weapon 1 Swap", item: "Crone Knife", rarity: "RARE", target: target(["Critical Strike Chance 20%+"], ["Attack Speed 8%+"], { bases: ["Crone Knife"] }) },
         { slot: "Weapon 2 Swap", item: "Crone Knife", rarity: "NORMAL" },
-        { slot: "Helmet", item: "Feathered Tiara", rarity: "RARE", stats: { implicit: [], explicit: ["+38 to Spirit", "+84 to maximum Life", "+92 to maximum Energy Shield", "+34% to Cold Resistance", "+31% to Lightning Resistance"] }, target: target(["Maximum Life 80+"], ["Cold Resistance 30%+", "Lightning Resistance 30%+"]) },
+        { slot: "Helmet", item: "Feathered Tiara", rarity: "RARE", card: { facts: { type: "Helmet", itemLevel: 74, requires: { level: 45, int: 83 } }, implicit: [], mods: [{ text: "+38 to Spirit" }, { text: "+84 to maximum Life", want: "must", need: "80+" }, { text: "+92 to maximum Energy Shield" }, { text: "+34% to Cold Resistance", want: "nice", need: "30%+" }, { text: "+31% to Lightning Resistance", want: "nice", need: "30%+" }], rune: [] }, target: target(["Maximum Life 80+"], ["Cold Resistance 30%+", "Lightning Resistance 30%+"]) },
         {
           slot: "Body Armour",
           item: "The Covenant, Altar Robe",
           rarity: "UNIQUE",
-          stats: {
+          card: {
+            facts: { type: "Body Armour", itemLevel: 80, corrupted: true, requires: { level: 48, int: 110 }, sockets: { count: 2, runes: ["Greater Body Rune"] } },
             implicit: [],
-            explicit: ["Socketed Gems are Supported by Level 22 Blood Magic", "Socketed Gems gain Added Chaos Damage", "+(250–300) to maximum Energy Shield", "+(30–40) to Intelligence", "(8–10)% increased Skill Effect Duration"],
+            enchant: [{ text: "21% increased maximum Energy Shield" }],
+            rune: [{ text: "+40 to maximum Life" }],
+            mods: ["Socketed Gems are Supported by Level 22 Blood Magic", "Socketed Gems gain Added Chaos Damage", "+(250–300) to maximum Energy Shield", "+(30–40) to Intelligence", "(8–10)% increased Skill Effect Duration"].map((text) => ({ text })),
           },
           target: target([], [], { unique: "The Covenant" }),
         },
@@ -112,7 +129,18 @@
   const DEF = poe2
     ? { "Feathered Tiara": { es: [54, 54] }, "Altar Robe": { es: [95, 95] }, "Silk Robe": { es: [64, 64] }, "Keth Raiment": { es: [74, 74] }, "Gauze Wraps": { ev: [9, 9], es: [6, 6] } }
     : { "Lion Pelt": { ev: [380, 437] }, "Assassin's Garb": { ev: [737, 811] }, "Slink Gloves": { ev: [242, 278] }, "Two-Toned Boots": { ev: [126, 145], es: [26, 30] }, "Silk Robe": { es: [69, 80] } };
-  for (const s of slots) if (DEF[s.item.split(", ").pop()]) s.def = DEF[s.item.split(", ").pop()];
+  const DEF_NAME = { ar: ["armour", "Armour"], ev: ["evasion", "Evasion"], es: ["energyShield", "Energy Shield"] };
+  for (const s of slots) {
+    const def = DEF[s.item.split(", ").pop()];
+    // Items without a card of their own above: the wanted stats, as the item would list them.
+    s.card ??= { facts: {}, implicit: [], mods: [], rune: [], rest: [...(s.target?.must ?? []).map((x) => [x, "must"]), ...(s.target?.nice ?? []).map((x) => [x, "nice"])].map(([x, want]) => ({ text: x.replace(/ [\d–%+]+$/, ""), need: / ([\d–%+]+)$/.exec(x)?.[1], want })) };
+    s.card.rest ??= [];
+    if (s.rarity !== "UNIQUE") {
+      for (const l of s.card.mods) l.affix = /Attack Speed|Resistance|Spirit|Level of|per enemy killed/.test(l.text) ? "suffix" : "prefix";
+      s.card.mods.sort((a, b) => a.affix.localeCompare(b.affix));
+    }
+    if (def) s.card.facts.defences = Object.entries(def).map(([k, v]) => ({ kind: DEF_NAME[k][0], label: DEF_NAME[k][1], base: v, value: s.slot === "Body Armour" && poe2 ? [345, 395] : v }));
+  }
   // Gem pictures as art.json has them: the gem item's, or for a PoE2 gem whose item has only the
   // game's placeholder its skill icon (full Art/2DArt path).
   const GEM_ART = {

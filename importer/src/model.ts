@@ -36,6 +36,8 @@ export interface ParsedItem {
   quality?: number;
   /** Socket string as written, e.g. "R-G-B B" (PoE1) or "S S" (PoE2 augment sockets). */
   sockets?: string;
+  /** PoE2: the runes and soul cores in the sockets, when the text names them (PoB: "Rune: Greater Iron Rune"). */
+  runes?: string[];
   requirements: { level?: number; str?: number; dex?: number; int?: number };
   mods: ModLine[];
   corrupted: boolean;
