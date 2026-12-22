@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PobCompare } from "./engine.js";
-import { betterImpact, compact, headlineDps, impactFor, isTreeSocket, pickSlot, rankSockets } from "./impact.js";
+import { betterImpact, compact, headlineDps, impactFor, isTreeSocket, offHandNote, pickHands, pickSlot, rankSockets } from "./impact.js";
 
 const base = {
   FullDPS: 0, CombinedDPS: 1_420_000, TotalDPS: 212_000, TotalDot: 1_210_000,
@@ -153,4 +153,51 @@ test("a socket lists everything else it changes, however small", () => {
     { label: "Cold res", delta: "−5%", dir: -1 },
   ]);
   assert.match(c.problem ?? "", /Cold resistance drops below the cap/);
+});
+
+test("a weapon: both hands for two weapons, only the main hand next to a shield, focus or quiver", () => {
+  const hands = (main: string | undefined, off: string | undefined, itemType = "Dagger") => ({
+    itemType,
+    results: [
+      { ...result({}, { slot: "Weapon 2" }), ...(off ? { replacingType: off } : {}) },
+      { ...result({}, { slot: "Weapon 1" }), ...(main ? { replacingType: main } : {}) },
+    ],
+  });
+  const both = { main: true, off: true };
+  const mainOnly = { main: true, off: false };
+  const slots = (...args: Parameters<typeof pickHands>) => {
+    const h = pickHands(...args);
+    return [h.pair, ...h.results.map((r) => r.slot)];
+  };
+  const PAIR = [true, "Weapon 1", "Weapon 2"];
+  // The guide holds two weapons: both, whatever the character has in the off hand.
+  for (const off of ["Dagger", "Shield", undefined]) assert.deepEqual(slots(hands("Dagger", off), both, true), PAIR);
+  // The character holds two: both, whatever the guide has.
+  for (const guide of [mainOnly, undefined]) assert.deepEqual(slots(hands("One Handed Sword", "Claw"), guide, false), PAIR);
+  // A shield, focus or quiver stays where it is.
+  for (const off of ["Shield", "Buckler", "Focus", "Quiver"]) for (const guide of [mainOnly, undefined]) assert.deepEqual(slots(hands("Dagger", off), guide, true), [false, "Weapon 1"]);
+  // An empty off hand: tried when there's no guide to say otherwise.
+  assert.deepEqual(slots(hands("Dagger", undefined), mainOnly, true), [false, "Weapon 1"]);
+  assert.deepEqual(slots(hands("Dagger", undefined), undefined, true), PAIR);
+  // PoE2's sceptre goes next to the wand; in PoE1 it's a weapon like any other.
+  assert.deepEqual(slots(hands("Wand", "Sceptre", "Sceptre"), undefined, true), [false, "Weapon 2"]);
+  assert.deepEqual(slots(hands("Wand", "Sceptre", "Sceptre"), { main: false, off: true }, true), [false, "Weapon 2"]);
+  assert.deepEqual(slots(hands("Sceptre", "Sceptre", "Sceptre"), undefined, true), PAIR);
+  assert.deepEqual(slots(hands("One Handed Mace", "Sceptre", "Sceptre"), undefined, false), PAIR);
+});
+
+test("swap weapon sets pair up too, and other items are left alone", () => {
+  const at = (...slots: string[]) => ({ itemType: "Dagger", results: slots.map((slot) => ({ ...result({}, { slot }), replacingType: "Dagger" })) });
+  assert.deepEqual(pickHands(at("Weapon 2 Swap", "Weapon 1 Swap"), undefined, true).results.map((r) => r.slot), ["Weapon 1 Swap", "Weapon 2 Swap"]);
+  assert.equal(pickHands(at("Weapon 1 Set 3", "Weapon 2 Set 3"), undefined, true).pair, true);
+  assert.deepEqual([pickHands(at("Ring 1", "Ring 2")).pair, pickHands(at("Ring 1", "Ring 2")).results.length], [false, 2]);
+  assert.equal(pickHands(at("Weapon 1")).pair, false);
+});
+
+test("says why the off hand isn't compared when the main hand weapon doesn't allow it", () => {
+  const bow = { results: [result({}, { slot: "Weapon 1", replacing: "Splinterheart, Recurve Bow" })] };
+  assert.match(offHandNote(bow, { main: true, off: true })!.text, /main hand only: it can't go in the off hand next to Splinterheart, Recurve Bow\.$/);
+  assert.equal(offHandNote(bow, { main: true, off: false }), undefined);
+  assert.equal(offHandNote(bow), undefined);
+  assert.equal(offHandNote({ results: [...bow.results, result({}, { slot: "Weapon 2" })] }, { main: true, off: true }), undefined);
 });

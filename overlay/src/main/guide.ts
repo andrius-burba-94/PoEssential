@@ -13,6 +13,7 @@ import {
   importBuildFiles,
   itemContext,
   itemFacts,
+  mainWeaponSlot,
   makeLoadout,
   normalizeMod,
   parseBuildXml,
@@ -23,6 +24,7 @@ import {
   targetSetFromLoadout,
   textAffix,
   uniqueStatLines,
+  weaponSetOf,
   type CheckResult,
   type ImportOptions,
   type ItemFacts,
@@ -33,6 +35,7 @@ import {
   type SlotTarget,
 } from "@poe-build-checker/importer";
 import type { GuidePobTarget, PobSection } from "./character.js";
+import type { GuideHands } from "./pob/impact.js";
 import type { FilterSources } from "./lootFilter.js";
 import type { GuideFacts, Verdict } from "./verdict.js";
 import { DEFAULT_TIER_SLACK, type Selection, type SettingsStore, type StoredGuide } from "./store.js";
@@ -52,6 +55,14 @@ export type OverlayPayload = (
   /** The item is for a slot the player is hunting (Guide gap): how many of the hunted stats it has. */
   hunt?: { title: string; worth: string; matched: number; total: number };
 };
+
+/** The hands a weapon was checked for, in the weapon set it fits best; undefined when it's no weapon slot. */
+export function checkedHands(results: Pick<CheckResult, "slot">[]): GuideHands | undefined {
+  const set = results[0] && weaponSetOf(results[0].slot);
+  if (!set) return undefined;
+  const has = (hand: string) => results.some((r) => weaponSetOf(r.slot) === set && mainWeaponSlot(r.slot) === hand);
+  return { main: has("Weapon 1"), off: has("Weapon 2") };
+}
 
 /** The guide facts the combined verdict needs, from the best slot result. */
 export function guideFacts(r: CheckResult | undefined): GuideFacts | undefined {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseItemText, type SlotTarget } from "@poe-build-checker/importer";
-import { gearName, itemCard, itemStats, targetSummary } from "./guide.js";
+import { checkedHands, gearName, itemCard, itemStats, targetSummary } from "./guide.js";
 
 test("guide gear names: bases for rares, names for uniques, no PoB placeholder", () => {
   assert.equal(gearName({ name: "New Item", baseType: "Amethyst Ring", rarity: "RARE" }), "Amethyst Ring");
@@ -9,6 +9,14 @@ test("guide gear names: bases for rares, names for uniques, no PoB placeholder",
   assert.equal(gearName({ name: "Goldrim", baseType: "Leather Cap", rarity: "UNIQUE" }), "Goldrim, Leather Cap");
   assert.equal(gearName({ name: "Iron Ring", rarity: "NORMAL" }), "Iron Ring");
   assert.equal(gearName({ name: "New Item", rarity: "RARE" }), "Item");
+});
+
+test("which hands a weapon was checked for: the set it fits best", () => {
+  const at = (...slots: string[]) => checkedHands(slots.map((slot) => ({ slot })));
+  assert.deepEqual(at("Weapon 2", "Weapon 1"), { main: true, off: true });
+  assert.deepEqual(at("Weapon 1", "Weapon 1 Swap", "Weapon 2 Swap"), { main: true, off: false });
+  assert.deepEqual(at("Weapon 2 Set 3", "Weapon 1 Set 3", "Weapon 1"), { main: true, off: true });
+  assert.deepEqual([at("Ring 1", "Ring 2"), at()], [undefined, undefined]);
 });
 
 test("hover card: a unique's own stats with their ranges, for the guide's variant, without added lines", () => {

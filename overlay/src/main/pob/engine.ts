@@ -15,12 +15,16 @@ export interface PobCompare {
   ok: boolean;
   error?: string;
   item?: string;
+  /** PoB's item type, e.g. "Dagger", "One Handed Sword" (PoE1) or "One Hand Sword" (PoE2). */
+  itemType?: string;
   /** The skill PoB calculates DPS for, e.g. "Cyclone". */
   mainSkill?: string;
   base: PobStats;
   results: {
     slot: string;
     replacing?: string;
+    /** PoB's type of the item in the slot now; none for an empty slot. */
+    replacingType?: string;
     stats: PobStats;
     unmetRequirements: { attr: "Str" | "Dex" | "Int"; need: number; have: number; from?: string }[];
   }[];

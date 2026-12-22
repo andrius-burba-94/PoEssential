@@ -163,6 +163,11 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .line.hunt .icon { margin-top: 3px; flex: none; }
 .line.msg .icon { margin-top: 2px; }
 
+/* A guide with two weapons: one block per hand. */
+.hand + .hand { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line); }
+.hand-head { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; }
+.hand-name { font-weight: 700; font-size: 15px; color: var(--text); letter-spacing: 0.03em; }
+
 /* match pips: one diamond per wanted stat */
 .pips { display: inline-flex; gap: 3px; }
 .pip { width: 8px; height: 8px; transform: rotate(45deg); border: 1px solid #6b5a3a; background: transparent; }

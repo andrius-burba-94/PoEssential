@@ -3,10 +3,12 @@ import { parseItemText } from "../item.js";
 import type { Loadout, ParsedItem, PobBuild } from "../model.js";
 import { craftableAs, identifyAffix, statAffix, summarizeAffixes, textAffix, type AffixInfo, type AffixSummary } from "../stats/affixes.js";
 import { gameData, type GameData } from "../stats/data.js";
+import { mainWeaponSlot, weaponSetOf } from "../slots.js";
 import { SHIELDS, isOneHand, isTwoHand, normalizeItem, statDefByKey, type NormalizedItem, type NormalizedMod } from "../stats/normalize.js";
 import { PSEUDO_STATS, isPseudoKey, statValue } from "../stats/pseudo.js";
 import { baseRolls, type BaseRoll } from "../stats/baseRoll.js";
 import { PSEUDO_SHARE_PER_TIER, tierAllowance } from "../stats/tiers.js";
+import { isWeapon, weaponHands } from "./hands.js";
 import { effectiveTargets, named, targetSetFromLoadout, type SlotTarget, type StatRequirement, type TargetOptions } from "./targets.js";
 
 export type RowStatus = "match" | "partial" | "missing";
@@ -253,13 +255,36 @@ export function slotsForItemClass(itemClass: string | undefined, available: stri
   return [];
 }
 
+/** The class of weapon (or shield, focus…) a target asks for: the item's own if it's listed; undefined when one-handers and two-handers both do. */
+function wantedClass(itemClass: string, target: SlotTarget | undefined, data: GameData): string | undefined {
+  const bases = target?.baseTypes?.length ? target.baseTypes : target?.guideItem?.baseType ? [target.guideItem.baseType] : [];
+  const classes = [...new Set(bases.map((b) => data.bases[b]?.c))];
+  if (classes.includes(itemClass)) return itemClass;
+  const kinds = new Set(classes.map((c) => (isOneHand(c) ? "one" : isTwoHand(c) ? "two" : c)));
+  return kinds.size === 1 ? classes[0] : undefined;
+}
+
+/**
+ * The weapon slots to check a weapon against, set by set: both hands where the guide holds a weapon
+ * in each, else only the hand it belongs in (a dagger isn't checked against a shield's slot).
+ */
+function weaponSlots(itemClass: string, targets: Record<string, SlotTarget>, data: GameData): string[] {
+  const slots = [...MAIN_HAND_SLOTS, ...OFFHAND_SLOTS].filter((s) => targets[s]);
+  return slots.filter((slot) => {
+    const set = weaponSetOf(slot);
+    const inHand = (hand: string) => wantedClass(itemClass, targets[slots.find((s) => weaponSetOf(s) === set && mainWeaponSlot(s) === hand) ?? ""], data);
+    const main = inHand("Weapon 1");
+    const off = inHand("Weapon 2");
+    const hands = weaponHands(itemClass, { ...(main ? { main } : {}), ...(off ? { off } : {}) });
+    return mainWeaponSlot(slot) === "Weapon 1" ? hands.main : hands.off;
+  });
+}
+
 /** Whether a candidate's class can stand in for the guide item's class in a slot. */
 function compatible(candidateClass: string | undefined, guideBase: string | undefined, data: GameData): boolean {
   const guideClass = guideBase ? data.bases[guideBase]?.c : undefined;
   if (!candidateClass || !guideClass) return true;
   if (candidateClass === guideClass) return true;
-  if (isOneHand(candidateClass) && isOneHand(guideClass)) return true;
-  if (isTwoHand(candidateClass) && isTwoHand(guideClass)) return true;
   if (SHIELDS.includes(candidateClass) && SHIELDS.includes(guideClass)) return true;
   if (/Flask$/.test(candidateClass) && /Flask$/.test(guideClass)) return currentGame() !== "poe2" || (candidateClass === "UtilityFlask") === (guideClass === "UtilityFlask");
   return false;
@@ -281,10 +306,14 @@ export function checkAgainstTargets(
 ): SlotCheck {
   const item = typeof itemOrText === "string" ? parseItemText(itemOrText) : itemOrText;
   const n = normalizeItem(item, data);
-  const slots = slotsForItemClass(n.ctx.itemClass, Object.keys(targets)).filter((s) =>
-    compatible(n.ctx.itemClass, targets[s]!.guideItem?.baseType, data),
-  );
-  const results = slots.map((s) => checkItem(item, targets[s]!, data, options)).sort((a, b) => b.score - a.score);
+  const cls = n.ctx.itemClass;
+  const slots =
+    cls && isWeapon(cls)
+      ? weaponSlots(cls, targets, data)
+      : slotsForItemClass(cls, Object.keys(targets)).filter((s) => compatible(cls, targets[s]!.guideItem?.baseType, data));
+  // On a tie, a slot whose stats were compared says more than "not the guide's unique".
+  const otherItem = (r: CheckResult) => Number(r.verdict.level === "other-item");
+  const results = slots.map((s) => checkItem(item, targets[s]!, data, options)).sort((a, b) => b.score - a.score || otherItem(a) - otherItem(b));
   return { best: results[0], results, itemClass: n.ctx.itemClass };
 }
 

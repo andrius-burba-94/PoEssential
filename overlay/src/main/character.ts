@@ -12,7 +12,7 @@ import { findPobInstall, PobEngine, type DpsFocus, type EngineStatus } from "./p
 import { rustyPobBuildsDir } from "./pob/flatpak.js";
 import { EngineManager, type ManagedState } from "./pob/engineManager.js";
 import { compareVersions } from "./pob/engineList.js";
-import { betterImpact, impactFor, isTreeSocket, pickSlot, rankSockets, type Impact, type SocketChoice } from "./pob/impact.js";
+import { betterImpact, impactFor, isTreeSocket, offHandNote, pickHands, pickSlot, rankSockets, type GuideHands, type Impact, type SocketChoice } from "./pob/impact.js";
 import { localFolder, type SettingsStore, type StoredCharacter } from "./store.js";
 
 /** Which Path of Building does the calculations: PoEssential's own copy, or the player's install. */
@@ -58,7 +58,10 @@ export interface PobSection {
   dps?: { mode: "full" | "skill"; skill?: string; found?: boolean };
   character?: string;
   impact?: Impact;
-  /** A ring: what it does in the left ring (Ring 1) and in the right ring (Ring 2), in that order. `impact` is the better one. */
+  /**
+   * Something that goes in either hand, in each: a ring (Ring 1, then Ring 2), or a weapon for a
+   * build with two (main hand, then off hand). `impact` is the better one.
+   */
   pair?: [Impact, Impact];
   /** A jewel: each allocated passive tree socket, best first (`impact` is the best when it's a tree socket). */
   sockets?: { label: string; choices: SocketChoice[] };
@@ -756,8 +759,11 @@ export class Character {
     return { ...who, state: "loading", message: this.engineStatus.state === "ready" ? "Calculating with Path of Building…" : "Path of Building is starting…" };
   }
 
-  /** What equipping the item would do to the character (or the guide build), according to PoB. */
-  async compare(itemText: string, preferredSlot?: string): Promise<PobSection> {
+  /**
+   * What equipping the item would do to the character (or the guide build), according to PoB.
+   * `guideHands`: for a weapon, the hands the guide wants it checked for.
+   */
+  async compare(itemText: string, preferredSlot?: string, guideHands?: GuideHands): Promise<PobSection> {
     this.syncFromFile();
     await this.refreshAccount();
     const t = this.target();
@@ -777,20 +783,26 @@ export class Character {
         dps: { ...focus, ...(this.dpsInfo?.found !== undefined ? { found: this.dpsInfo.found } : {}) },
       };
       if (!cmp.ok) return { ...who, ...skill, state: "error", message: friendlyPobError(cmp.error ?? "") };
-      const chosen = pickSlot(cmp, preferredSlot);
+      // A weapon: both hands, or only the one it's for.
+      const hands = pickHands(cmp, guideHands);
+      const results = hands.results;
+      const chosen = pickSlot({ ...cmp, results }, preferredSlot);
       if (!chosen) return { ...who, ...skill, state: "error", message: noSlot, noSlot: true };
       const impactOf = (r: typeof chosen) => impactFor(cmp.base, r, this.socketInfo(t, itemText, r.slot));
-      // A ring can go in either hand, and each replaces a different ring: show both.
-      const [left, right] = RING_PAIR.map((s) => cmp.results.find((r) => r.slot === s));
+      // A ring can go in either hand, and each replaces a different ring: show both. So can a
+      // weapon, for a build that holds two.
+      const [left, right] = hands.pair ? results : RING_PAIR.map((s) => results.find((r) => r.slot === s));
       const pair: [Impact, Impact] | undefined = left && right ? [impactOf(left), impactOf(right)] : undefined;
       // A jewel can go in any allocated tree socket, each holding a different jewel: list them all,
       // one socket too, so the panel always names the jewel it's compared with. The guide's own
       // socket says nothing about the character's tree, so the best one leads.
-      const trees = cmp.results.filter((r) => isTreeSocket(r.slot));
+      const trees = results.filter((r) => isTreeSocket(r.slot));
       const sockets = trees.length ? rankSockets(trees.map(impactOf)) : undefined;
       const impact = pair ? betterImpact(pair[0], pair[1]) : sockets && isTreeSocket(chosen.slot) ? sockets.best : impactOf(chosen);
-      const others = cmp.results
-        .filter((r) => r.slot !== impact.slot && !(pair && RING_PAIR.includes(r.slot)) && !(sockets && isTreeSocket(r.slot)))
+      const note = offHandNote(cmp, guideHands);
+      if (note) impact.warnings.push(note);
+      const others = results
+        .filter((r) => r.slot !== impact.slot && !pair?.some((i) => i.slot === r.slot) && !(sockets && isTreeSocket(r.slot)))
         .map((r) => ({ slot: r.slot, summary: impactFor(cmp.base, r).summary }));
       return {
         ...who,
