@@ -6,6 +6,7 @@
 // Item text comes from the game/clipboard, so everything is inserted with textContent.
 import { fmt, isTreeSocket, rarityClass, rollSpan, slotName, statLabel } from "./format.js";
 import { svg } from "./icons.js";
+import { basePlate, identity } from "./item-card.js";
 import "./smooth-scroll.js";
 
 const root = document.getElementById("root");
@@ -23,8 +24,18 @@ const ROW = {
   missing: { icon: "cross", cls: "bad", label: "Missing" },
 };
 const RES_CLASS = { Fire: "fire", Cold: "cold", Lightning: "lightning", Chaos: "chaos" };
+/** A table cell that heads its column or row. */
+function th(scope, cls, ...children) {
+  const cell = el("th", cls, ...children);
+  cell.scope = scope;
+  return cell;
+}
+const signed = (n, unit) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${fmt(Math.abs(Math.round(n * 10) / 10))}${unit}`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : word.endsWith("x") ? "es" : "s"}`;
 const dirClass = (d) => (d > 0 ? "ok" : d < 0 ? "bad" : "dim");
+
+/** A slot by the name Home gives it: the weapons are hands. */
+const place = (slot) => ({ "Weapon 1": "Main hand", "Weapon 2": "Off hand" })[slot] ?? slotName(slot);
 
 // ---- Head: the item, the slot it was judged for, and its basic facts
 function head(p) {
@@ -34,14 +45,14 @@ function head(p) {
   const line = el("div", "head-line", svg("diamond", "icon sm chrome"));
   line.append(p.item ? el("span", `item-name ${rarityClass(p.item.rarity)}`, p.item.name) : el("span", "item-name", "Item"));
   // With your character, a ring is checked in both hands: name neither.
-  if (slot) line.append(el("span", "where", p.pob && /^Ring [12]$/.test(slot) ? "Ring" : slotName(slot)));
+  if (slot) line.append(el("span", "where", p.pob && /^Ring [12]$/.test(slot) ? "Ring" : place(slot)));
   h.append(line);
   const f = facts(p);
   if (f) h.append(f);
   return h;
 }
 
-/** Item level, quality, sockets and status (corrupted, influences…), small, under the name. */
+/** What it is (base, item level, quality) and its status (corrupted, influences…), under the name. */
 function facts(p) {
   const it = p.item;
   if (!it) return null;
@@ -51,9 +62,9 @@ function facts(p) {
     line.append(node);
   };
   if (it.baseType && it.baseType !== it.name) add(it.baseType);
-  if (it.itemLevel !== undefined) add(`ilvl ${it.itemLevel}`);
-  if (it.quality) add(`${it.quality}% quality`);
-  if (it.sockets) add(`sockets ${it.sockets}`);
+  for (const part of it.facts ? identity(it.facts, it.rarity) : [it.itemLevel !== undefined ? `Item level ${it.itemLevel}` : "", it.quality ? `${it.quality}% quality` : ""].filter(Boolean)) add(part);
+  // PoE1's colours and links ("R-G-B B"); PoE2's plain sockets are the runes' business.
+  if (it.sockets && !/^S( S)*$/.test(it.sockets)) add(`Sockets ${it.sockets}`);
   for (const f of it.flags ?? []) add(el("span", /Corrupted|Mirrored/.test(f) ? "bad" : /Unidentified/.test(f) ? "warn" : "note", f));
   return line.childNodes.length ? line : null;
 }
@@ -62,10 +73,9 @@ function facts(p) {
 function verdictBlock(p) {
   const v = p.verdict;
   const b = el("section", `verdict ${v.tone} is-${v.action}`);
-  b.setAttribute("aria-live", "polite");
   const top = el("div", "verdict-top", el("span", "verdict-mark", svg(v.action, `icon xl ${v.tone}`)), el("div", "verdict-words", el("div", "verdict-title", v.title), el("div", "verdict-reason", v.reason)));
   b.append(top);
-  const t = tiles(p.pob);
+  const t = tiles(p);
   if (t) b.append(t);
   return b;
 }
@@ -131,96 +141,98 @@ function pairTileKeys(pair) {
   return keys.sort((a, b) => rank(a) - rank(b)).slice(0, 3);
 }
 
-function pairTiles(pob) {
-  const pair = pob.pair;
-  const best = samePair(pair) ? -1 : pair.indexOf(pair.find((i) => i.slot === pob.impact?.slot));
-  const grid = el("div", "pair");
-  grid.append(el("span", "pair-corner"));
-  pair.forEach((imp, i) => {
-    const side = el("div", `pair-side${i === best ? " best" : ""}`, el("span", "pair-name", slotName(imp.slot), i === best ? svg("check", "icon sm ok", "the better ring") : null));
-    side.append(el("span", "pair-sub", imp.replacing ? `instead of ${imp.replacing}` : "empty now"));
-    grid.append(side);
-  });
-  const keys = pairTileKeys(pair);
-  if (!keys.length) {
-    grid.append(el("span", "pair-label", ""), el("div", "tile dim pair-none", el("span", "tile-value", "No change to DPS, life or defences")));
-    return el("div", "tiles-wrap", grid, tilesCaption(pob));
+/** Everything either ring changes, a line per stat: the headline numbers, resistances, then the rest. */
+function pairLines(pair) {
+  const top = pairTileKeys(pair);
+  const lines = [];
+  const add = (label, main, cells) => lines.push({ label, main, before: cells.find(Boolean).before, cells });
+  const addRow = (k) => {
+    const cells = pair.map((imp) => imp.rows.find((r) => r.key === k));
+    add(cells.find(Boolean).label, top.includes(k), cells);
+  };
+  top.forEach(addRow);
+  for (const name of Object.keys(RES_CLASS)) {
+    const cells = pair.map((imp) => {
+      const r = imp.resistances.find((x) => x.name === name);
+      return r && { dir: r.dir, before: `${r.before}%`, delta: signed(r.after - r.before, "%"), to: `to ${r.after}%` };
+    });
+    if (cells.some(Boolean)) add(el("span", `res-name ${RES_CLASS[name]}`, `${name} res`), false, cells);
   }
-  for (const k of keys) {
-    const rows = pair.map((imp) => imp.rows.find((r) => r.key === k));
-    grid.append(el("span", "pair-label", rows.find(Boolean).label));
-    for (const r of rows) {
-      if (!r) {
-        grid.append(el("div", "tile dim", el("span", "tile-value", "0"), el("span", "tile-sub", "no change")));
-        continue;
-      }
-      const t = el("div", `tile ${dirClass(r.dir)}`, el("span", "tile-value", svg(r.dir > 0 ? "up" : "below", "icon sm", r.dir > 0 ? "better" : "worse"), r.delta), el("span", "tile-sub", `${r.before} → ${r.after}`));
-      t.title = `${r.label}: ${r.before} → ${r.after} (${r.delta})`;
-      grid.append(t);
-    }
-  }
-  return el("div", "tiles-wrap", grid, tilesCaption(pob));
+  for (const k of new Set(pair.flatMap((imp) => imp.rows.map((r) => r.key)))) if (!top.includes(k)) addRow(k);
+  return lines;
 }
 
-/** "Also changes" for a ring: problems (saying which hand when only one has it), then a left | right table. */
-function pairChanges(pob) {
+/**
+ * Both hands in one ruled table: the stat, what it is before, then what each hand changes it by
+ * (always the change; a resistance also says where it ends up). The better hand is marked, but not
+ * on a Skip: neither is worth it then, and the verdict's reason says why for each.
+ */
+function pairTiles(p) {
+  const pob = p.pob;
   const pair = pob.pair;
-  const s = el("section", "sec col-char");
-  s.append(el("h2", "sec-head", el("span", "sec-title", "Also changes")));
-  const before = s.childNodes.length;
-  const shown = (w) => !(w.bad === false && !w.fix && !w.info && /requirements still met/.test(w.text));
+  const lines = pairLines(pair);
+  const best = p.verdict?.action === "skip" || samePair(pair) ? -1 : pair.indexOf(pair.find((i) => i.slot === pob.impact?.slot));
+  const side = (i) => (i === best ? " best" : "");
+  // How well it fits the guide's ring for each hand, when that differs (else the guide's list says it).
+  const fits = pair.map((imp) => p.results?.find((x) => x.slot === imp.slot)).map((r) => r && (r.target.unique ? r.verdict.label : `${r.matched} of ${r.total} guide stats`));
+  const heads = pair.map((imp, i) =>
+    th(
+      "col",
+      `pair-side${side(i)}`,
+      el("span", "pair-name", slotName(imp.slot), i === best ? svg("check", "icon sm ok", "the better ring") : null),
+      el("span", "pair-sub", imp.replacing ? `replaces ${imp.replacing.split(", ")[0]}` : "empty slot"),
+      fits[i] && fits[0] !== fits[1] ? el("span", "pair-sub", fits[i]) : null,
+    ),
+  );
+  const cell = (c, i) => el("td", `pair-val ${c ? dirClass(c.dir) : "none"}${side(i)}`, c ? c.delta : "–", c?.to ? el("span", "pair-to", c.to) : null);
+  const table = lines.length
+    ? el(
+        "table",
+        "ruled pair",
+        el("caption", "visually-hidden", "What each hand changes"),
+        el("thead", "", el("tr", "", el("td", "pair-label"), th("col", "pair-before", "Before"), ...heads)),
+        el("tbody", "", ...lines.map((l) => el("tr", l.main ? "main" : "", th("row", "pair-label", l.label), el("td", "pair-before", l.before), ...l.cells.map(cell)))),
+      )
+    : el("p", "tiles-none", "No change to DPS, life or defences in either hand");
+  const warnings = pairWarnings(pair);
+  return el("div", "tiles-wrap", table, warnings.length ? warningList(warnings) : null, tilesCaption(pob));
+}
+
+/** A ring's problems, saying which hand when only one has it. */
+function pairWarnings([left, right]) {
+  const has = (imp, w) => imp.warnings.some((x) => x.text === w.text);
   const warnings = [];
-  for (const w of pair[0].warnings.filter(shown)) warnings.push({ ...w, text: pair[1].warnings.some((x) => x.text === w.text) ? w.text : `${slotName(pair[0].slot)}: ${w.text}` });
-  for (const w of pair[1].warnings.filter(shown)) if (!pair[0].warnings.some((x) => x.text === w.text)) warnings.push({ ...w, text: `${slotName(pair[1].slot)}: ${w.text}` });
-  warnings.sort((a, b) => Number(b.bad) - Number(a.bad));
-  if (warnings.length) {
-    const list = el("ul", "warnings");
-    for (const w of warnings) {
-      const icon = w.bad ? svg("warn", "icon warn", "Problem") : w.fix ? svg("craft", "icon warn", "Craftable") : w.info ? svg("info", "icon dim") : svg("check", "icon ok");
-      list.append(el("li", w.bad ? "bad" : w.fix ? "fix" : "note", icon, el("span", "", w.text)));
-    }
-    s.append(list);
-  }
-
-  const tiled = new Set(pairTileKeys(pair));
-  const keys = [];
-  for (const imp of pair) for (const r of imp.rows) if (!tiled.has(r.key) && !keys.includes(r.key)) keys.push(r.key);
-  const res = [];
-  for (const imp of pair) for (const r of imp.resistances) if (!res.includes(r.name)) res.push(r.name);
-  if (keys.length || res.length) {
-    const body = el("tbody");
-    body.append(el("tr", "pair-cols", el("th", ""), ...pair.map((i) => el("td", "", slotName(i.slot)))));
-    const cell = (r) => {
-      if (!r) return el("td", "num delta dim", "—");
-      const td = el("td", `num delta ${dirClass(r.dir)}`, r.delta);
-      td.title = `${r.before} → ${r.after}`;
-      return td;
-    };
-    for (const k of keys) {
-      const rows = pair.map((imp) => imp.rows.find((r) => r.key === k));
-      body.append(el("tr", "", el("th", "", rows.find(Boolean).label), ...rows.map(cell)));
-    }
-    for (const name of res) {
-      const rows = pair.map((imp) => imp.resistances.find((r) => r.name === name));
-      const th = el("th", "", el("span", `res-name ${RES_CLASS[name] || ""}`, name), " resistance");
-      body.append(el("tr", "", th, ...rows.map((r) => (r ? cell({ ...r, delta: `${r.after}%`, before: `${r.before}%`, after: `${r.after}%` }) : cell()))));
-    }
-    s.append(el("table", "impact pair-table", body));
-  }
-  return s.childNodes.length > before ? s : null;
+  for (const w of left.warnings.filter(warningShown)) warnings.push({ ...w, text: has(right, w) ? w.text : `${slotName(left.slot)}: ${w.text}` });
+  for (const w of right.warnings.filter(warningShown)) if (!has(left, w)) warnings.push({ ...w, text: `${slotName(right.slot)}: ${w.text}` });
+  return warnings;
 }
 
-function tiles(pob) {
+/** Everything but the plain "all fine". */
+const warningShown = (w) => !(w.bad === false && !w.fix && !w.info && /requirements still met/.test(w.text));
+
+/** Problems first: they decide the call. */
+function warningList(warnings) {
+  const list = el("ul", "warnings");
+  for (const w of [...warnings].sort((a, b) => Number(b.bad) - Number(a.bad))) {
+    const icon = w.bad ? svg("warn", "icon warn", "Problem") : w.fix ? svg("craft", "icon warn", "Craftable") : w.info ? svg("info", "icon dim") : svg("check", "icon ok");
+    list.append(el("li", w.bad ? "bad" : w.fix ? "fix" : "note", icon, el("span", "", w.text)));
+  }
+  return list;
+}
+
+function tiles(p) {
+  const pob = p.pob;
   if (!pob) return null;
   if (pob.state === "loading") {
+    // The caption says what's happening; the empty tiles only hold the place of the numbers.
     const sk = el("div", "tiles n3");
-    sk.setAttribute("aria-label", pob.message || "Calculating with Path of Building");
+    sk.setAttribute("aria-hidden", "true");
     for (let i = 0; i < 3; i++) sk.append(el("div", "tile sk-tile", el("span", "sk sk-a"), el("span", "sk sk-b")));
     return el("div", "tiles-wrap", sk, tilesCaption(pob));
   }
   const imp = pob.impact;
   if (pob.state !== "ready" || !imp) return null;
-  if (pob.pair) return pairTiles(pob);
+  if (pob.pair) return pairTiles(p);
   const rows = tileRows(imp);
   const grid = rows.length
     ? el(
@@ -244,6 +256,44 @@ function matchPips(matched, total) {
   return box;
 }
 
+/** Prefixes, then suffixes, as players read an item; in the guide's order within each. */
+const rowRank = (r) => (r.affix === "prefix" ? 0 : r.affix === "suffix" ? 1 : 2);
+
+/** What a stat should be: "50", "20–40", "up to 5%", or "any" when any amount will do. */
+function wanted(req, unit) {
+  if (req.range) return `${fmt(req.range.min)}–${fmt(req.range.max)}${unit}`;
+  if (req.min !== undefined && req.max !== undefined) return `${fmt(req.min)}–${fmt(req.max)}${unit}`;
+  if (req.min !== undefined) return `${fmt(req.min)}${unit}`;
+  return req.max !== undefined ? `up to ${fmt(req.max)}${unit}` : "any";
+}
+
+/** One wanted stat: state | the stat (tier, roll…) | what's wanted | what the item has. A bench craft gets a line under it. */
+function guideRow(r) {
+  const k = ROW[r.status];
+  const req = r.requirement;
+  const { name, unit } = statLabel(req);
+  const label = el("span", "stat-name", name.replace(/#%?\s?/g, ""));
+  label.title = req.label;
+  const words = el("div", "stat", label);
+  if (r.tier && r.status !== "missing") words.append(el("span", "badge", `T${r.tier}`));
+  // Below the guide's roll, but within the tiers the player allows: why it's ticked all the same.
+  if (r.near) words.append(el("span", "stat-note", `within ${plural(r.near.tiers, "tier")}`));
+  if (req.priority === "nice" && !req.range) words.append(el("span", "stat-note", "optional"));
+  // Unique rolls: how close to the best roll, coloured.
+  if (r.rollQuality !== undefined) words.append(el("span", "stat-note", "roll ", rollSpan(r.rollQuality, "Roll quality (0% worst, 100% best)")));
+  const row = el("tr", r.status, el("td", "col-icon", svg(k.icon, `icon ${k.cls}`, k.label)), th("row", "col-stat", words), el("td", "col-ref", wanted(req, unit)), el("td", `col-num ${k.cls}`, r.value !== undefined ? `${fmt(r.value)}${unit}` : "none"));
+  if (r.near) row.title = `Below the guide's ${fmt(req.min)}${unit}, but within the tiers you allow${r.near.guideTier ? ` (the guide's roll is tier ${r.near.guideTier})` : ""}.`;
+  if (r.status !== "missing" || !r.craftable) return [row];
+  row.classList.add("has-more");
+  const more = el("td", "col-more", svg("craft", "icon sm"), `Bench craft: ${r.craftable}`);
+  more.colSpan = 4;
+  return [row, el("tr", "", more)];
+}
+
+/** A ruled list with the panel's one set of columns, so every section lines up with the next. */
+const ruledList = (name, ref, num, bodies) =>
+  el("table", "ruled list", el("caption", "visually-hidden", name), el("thead", "", el("tr", "", el("td", "col-icon"), th("col", "col-stat", "Stat"), th("col", "col-ref", ref), th("col", "col-num", num))), ...bodies);
+
 function guideSection(p) {
   const best = p.results[0];
   const s = el("section", "sec col-guide");
@@ -254,7 +304,7 @@ function guideSection(p) {
   s.append(el("h2", "sec-head", el("span", "sec-title", title), p.loadout && !custom && !p.noGuide ? el("span", "sec-sub", p.loadout) : null, el("span", "sec-meta", t.unique ? null : matchPips(best.matched, best.total), count)));
 
   const notes = [];
-  if (t.guideItem && (t.unique || best.verdict.level === "other-item")) {
+  if (t.guideItem && ((t.unique && !best.uniqueMatch) || best.verdict.level === "other-item")) {
     const g = t.guideItem;
     notes.push(el("p", "line", el("span", "dim", "Guide uses "), el("span", rarityClass(g.rarity), g.baseType && g.baseType !== g.name ? `${g.name}, ${g.baseType}` : g.name)));
   } else if (t.unique && custom) {
@@ -271,38 +321,13 @@ function guideSection(p) {
   s.append(...notes);
 
   if (best.rows.length) {
-    const list = el("ul", "rows");
-    for (const r of best.rows) {
-      const k = ROW[r.status];
-      const req = r.requirement;
-      const { name, unit } = statLabel(req);
-      const li = el("li", `row ${r.status}`);
-      li.append(svg(k.icon, `icon ${k.cls}`, k.label));
-      const label = el("span", "row-label", name);
-      label.title = req.label;
-      const mid = el("div", "row-main", label);
-      if (r.tier) mid.append(el("span", "badge", `T${r.tier}`));
-      if (req.priority === "nice" && !req.range) mid.append(el("span", "badge soft", "optional"));
-      // Unique rolls: how close to the best roll, coloured.
-      if (r.rollQuality !== undefined) mid.append(rollSpan(r.rollQuality, "Roll quality (0% worst, 100% best)"));
-      if (r.status === "missing" && r.craftable) mid.append(el("div", "row-sub", svg("craft", "icon sm"), `Bench craft: ${r.craftable}`));
-      li.append(mid);
-      // What it has, then what's wanted.
-      const want = req.range ? `${fmt(req.range.min)}–${fmt(req.range.max)}${unit}` : req.min !== undefined ? `${fmt(req.min)}${unit}+` : "";
-      const have = r.value !== undefined ? `${fmt(r.value)}${unit}` : "—";
-      const val = el("span", "row-val", el("span", `have ${k.cls}`, have), want ? el("span", "need", ` / ${want}`) : null);
-      // Below the guide's roll, but within the tiers the player allows.
-      if (r.near) {
-        li.title = `Below the guide's ${fmt(req.min)}${unit}, but within ${r.near.tiers} tier${r.near.tiers === 1 ? "" : "s"} of it${r.near.guideTier ? ` (the guide's roll is tier ${r.near.guideTier})` : ""}.`;
-        val.append(svg("check", "icon sm ok near-ok", "within the tiers you allow"));
-      }
-      li.append(val);
-      list.append(li);
-    }
-    s.append(list);
+    // A heavier line parts prefixes from suffixes.
+    const groups = [0, 1, 2].map((n) => best.rows.filter((r) => rowRank(r) === n)).filter((g) => g.length);
+    const ref = best.rows.every((r) => r.requirement.range) ? "Rolls" : custom ? "You want" : "Guide wants";
+    s.append(ruledList(title, ref, "Item", groups.map((g) => el("tbody", "", ...g.flatMap(guideRow)))));
   }
 
-  // For crafters: room left for a bench craft, lined up with the stat rows.
+  // For crafters: room left for a bench craft.
   const a = best.affixes;
   if (a && (a.maxPrefixes || a.maxSuffixes)) {
     const open = [a.openPrefixes ? plural(a.openPrefixes, "prefix") : "", a.openSuffixes ? plural(a.openSuffixes, "suffix") : ""].filter(Boolean).join(" · ");
@@ -330,41 +355,22 @@ function characterSection(pob) {
     s.append(el("p", `line msg ${cls}`, svg(pob.state === "error" ? "warn" : "info", `icon ${cls}`), el("span", "", pob.message || "Path of Building isn't available.")));
     return s;
   }
-  if (pob.pair) return pairChanges(pob);
+  if (pob.pair) return null; // all in the table of both hands
   s.append(el("h2", "sec-head", el("span", "sec-title", "Also changes")));
   const before = s.childNodes.length;
+  const warnings = imp.warnings.filter(warningShown);
+  if (warnings.length) s.append(warningList(warnings));
 
-  // Problems first: they decide the call.
-  const warnings = imp.warnings.filter((w) => !(w.bad === false && !w.fix && !w.info && /requirements still met/.test(w.text)));
-  warnings.sort((a, b) => Number(b.bad) - Number(a.bad));
-  if (warnings.length) {
-    const list = el("ul", "warnings");
-    for (const w of warnings) {
-      const icon = w.bad ? svg("warn", "icon warn", "Problem") : w.fix ? svg("craft", "icon warn", "Craftable") : w.info ? svg("info", "icon dim") : svg("check", "icon ok");
-      list.append(el("li", w.bad ? "bad" : w.fix ? "fix" : "note", icon, el("span", "", w.text)));
-    }
-    s.append(list);
-  }
-
+  // The rest, resistances included, in the guide list's columns.
   const shown = new Set(tileRows(imp));
-  const rest = imp.rows.filter((r) => !shown.has(r));
-  if (rest.length) {
-    const t = el("table", "impact");
-    const body = el("tbody");
-    for (const r of rest) body.append(el("tr", "", el("th", "", r.label), el("td", "num from", r.before === r.after ? r.after : `${r.before} → ${r.after}`), el("td", `num delta ${dirClass(r.dir)}`, r.delta)));
-    t.append(body);
-    s.append(t);
+  const changes = imp.rows.filter((r) => !shown.has(r)).map((r) => ({ delta: r.delta, dir: r.dir, label: r.label, from: r.before === r.after ? r.after : `${r.before} → ${r.after}` }));
+  for (const r of imp.resistances ?? []) {
+    // A warning that names it already has both numbers.
+    if (warnings.some((w) => w.text.startsWith(`${r.name} resistance`))) continue;
+    changes.push({ delta: signed(r.after - r.before, "%"), dir: r.dir, label: el("span", `res-name ${RES_CLASS[r.name] || ""}`, `${r.name} resistance`), from: `${r.before}% → ${r.after}%` });
   }
-  if (imp.resistances?.length) {
-    const chips = el("div", "chips");
-    for (const r of imp.resistances) {
-      const c = el("span", `chip ${RES_CLASS[r.name] || ""}`);
-      c.title = `${r.name} resistance ${r.before}% → ${r.after}%`;
-      c.append(el("span", "chip-name", r.name), el("span", "num", `${r.after}%`), svg(r.dir > 0 ? "up" : "below", `icon sm ${r.dir > 0 ? "ok" : "bad"}`, r.dir > 0 ? "up" : "down"));
-      chips.append(c);
-    }
-    s.append(chips);
-  }
+  if (changes.length)
+    s.append(ruledList("Also changes", "Before → after", "Change", [el("tbody", "", ...changes.map((c) => el("tr", "", el("td", "col-icon"), th("row", "col-stat", c.label), el("td", "col-ref", c.from), el("td", `col-num ${dirClass(c.dir)}`, c.delta))))]));
   // Nothing beyond the tiles: no section.
   return s.childNodes.length > before ? s : null;
 }
@@ -432,25 +438,30 @@ function otherSlots(p) {
   const ranked = p.pob?.state === "ready" && p.pob.sockets?.choices.length;
   for (const r of p.results?.slice(1) ?? []) {
     if (jewels && isTreeSocket(r.slot)) continue;
+    // Both rings are in the comparison already.
+    if (p.pob?.pair && /^Ring [12]$/.test(r.slot)) continue;
     bySlot.set(r.slot, [r.target.unique ? r.verdict.label : `guide ${r.matched} of ${r.total}`]);
   }
   if (jewels && !ranked) bySlot.set("Jewel 0", [jewels]);
   for (const o of p.pob?.others ?? []) bySlot.set(o.slot, [...(bySlot.get(o.slot) ?? []), o.summary]);
   if (!bySlot.size) return null;
   const s = el("section", "sec others", el("h2", "sec-head", el("span", "sec-title", "Also fits")));
-  for (const [slot, parts] of bySlot) s.append(el("p", "line", el("span", "other-slot", slotName(slot)), parts.filter(Boolean).join(" · ")));
+  for (const [slot, parts] of bySlot) s.append(el("p", "line", el("span", "other-slot", place(slot)), parts.filter(Boolean).join(" · ")));
   return s;
 }
 
 function hint(p) {
   const kbd = (k) => el("span", "kbd", k);
-  return el("footer", "hint", kbd("Esc"), " closes", el("span", "sep", "·"), kbd(p.hotkey), " on another item", el("span", "sep", "·"), "hover keeps it open");
+  return el("footer", "hint", kbd("Esc"), " closes", el("span", "sep", "·"), kbd(p.hotkey), " checks another item");
 }
 
 function renderResult(p) {
-  const frame = el("article", "frame panel");
+  const frame = el("article", `frame panel${p.pob?.pair ? " two-hands" : ""}`);
   frame.append(head(p));
   if (p.verdict) frame.append(verdictBlock(p));
+  // The item's own numbers. What it needs is in "Watch out", when the character can't meet it.
+  const plate = basePlate(p.item?.facts, { withNeeds: !p.pob?.impact });
+  if (plate) frame.append(plate);
   if (p.item?.flags?.includes("Unidentified")) frame.append(el("p", "notice warn", svg("info", "icon sm"), "Unidentified: identify it to see all its stats."));
   frame.append(p.results.length ? guideSection(p) : guideNoteSection(p));
   if (p.pob) {
@@ -483,9 +494,17 @@ function render() {
   const frame = current.kind === "result" ? renderResult(current) : renderMessage(current);
   frame.classList.toggle("wide", wide && current.kind === "result");
   root.replaceChildren(frame);
+  announce(current);
   // Measure right away: a hidden window gets no animation frames. scrollHeight is the full
   // height even when the window is shorter (the panel then scrolls, as a last resort).
   window.poeOverlay?.resize(frame.scrollHeight + 2);
+}
+
+/** The call in one sentence, in a live region that outlives the panel's redraws. */
+function announce(p) {
+  const box = document.getElementById("status");
+  const text = p.kind === "result" ? (p.verdict && p.verdict.action !== "pending" ? `${p.item?.name ?? "Item"}: ${p.verdict.title}. ${p.verdict.reason}` : "") : `${p.title}. ${p.message}`;
+  if (box && box.textContent !== text) box.textContent = text;
 }
 
 function show(payload) {

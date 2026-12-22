@@ -69,7 +69,7 @@ const resDrop = (dpsPct: number, ehpPct: number, name: string, before: number, a
 
 test("a big res drop below the cap is named in the verdict", () => {
   const v = decideVerdict(guide("strong"), resDrop(0, 2, "Cold", 76, 64), false);
-  assert.equal(v.reason, "Matches the guide · but cold res below cap");
+  assert.equal(v.reason, "Matches the guide · but cold res drops to 64%");
   assert.equal(decideVerdict(guide("usable", { matched: 3, total: 5 }), resDrop(4.8, 1.1, "Lightning", 75, 61), false).action, "skip");
 });
 
@@ -90,4 +90,15 @@ test("no guide: PoB alone decides; pending shows checking", () => {
   assert.equal(decideVerdict(undefined, impact(15), false).reason, "Upgrade for your character · +15% DPS");
   assert.equal(decideVerdict(undefined, impact(-1, 0.5), false).action, "maybe");
   assert.equal(decideVerdict(undefined, impact(0, 0, "Your DPS drops to 0: your main skill can't be used with this item."), false).reason, "Worse for your character · your skill can't use it");
+});
+
+test("a skipped ring says why for each hand", () => {
+  const left = impact(5.8, -12, "Not enough Strength: 43 of 46 (for War Banner).");
+  const right = impact(-29, -5.1);
+  const skip = decideVerdict(guide("weak", { matched: 0 }), right, false, [left, right]);
+  assert.deepEqual([skip.action, skip.reason], ["skip", "Left: not enough Strength · Right: costs 29% DPS"]);
+  assert.equal(decideVerdict(guide("weak", { matched: 0 }), right, false, [right, right]).reason, "Either hand: costs 29% DPS");
+  // One hand is fine: the guide's reason stands, and a ring worth keeping isn't touched.
+  assert.equal(decideVerdict(guide("weak"), impact(1.7, 2.8), false, [impact(-20, 0), impact(1.7, 2.8)]).reason, decideVerdict(guide("weak"), impact(1.7, 2.8), false).reason);
+  assert.equal(decideVerdict(guide("strong"), impact(12), false, [impact(-20), impact(12)]).action, "keep");
 });

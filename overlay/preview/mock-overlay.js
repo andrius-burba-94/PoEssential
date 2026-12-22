@@ -1,23 +1,23 @@
-// Mock window.poeOverlay for the design preview: ?case=keep|rings|skip|unique|loading|nopob|jewels|jewel|message
-// The panel is drawn 470 px wide over a dim "game" backdrop, like in game.
+// Mock window.poeOverlay for the design preview: ?case=keep|rings|ringskip|skip|weapon|unique|loading|nopob|jewels|jewel|message
+// The panel is drawn 480 px wide over a dim "game" backdrop, like in game.
 (() => {
   const q = new URLSearchParams(location.search);
   const which = q.get("case") || "keep";
   const req = (name, min, unit = "", priority = "must", extra = {}) => ({ label: `+# ${name}`, name, unit, min, priority, ...extra });
   const ring = {
     slot: "Ring 1",
-    matched: 3,
+    matched: 2,
     total: 4,
     base: "same",
     itemLevelOk: true,
     item: { itemLevel: 84 },
-    verdict: { level: "strong", label: "Strong" },
+    verdict: { level: "usable", label: "Usable" },
     target: { source: "guide", baseTypes: ["Sapphire Ring"] },
     rows: [
-      { status: "match", requirement: req("Maximum Life", 50), value: 68, tier: 2 },
-      { status: "match", requirement: req("Cold Resistance", 30, "%"), value: 41, tier: 3 },
-      { status: "partial", requirement: req("Lightning Resistance", 30, "%"), value: 24, tier: 5 },
-      { status: "missing", requirement: req("Mana", 50, "", "nice"), craftable: "+(55–60) to maximum Mana" },
+      { status: "match", affix: "prefix", requirement: req("Maximum Life", 50), value: 68, tier: 2 },
+      { status: "match", affix: "suffix", requirement: req("Cold Resistance", 30, "%"), value: 41, tier: 3 },
+      { status: "partial", affix: "suffix", requirement: req("Lightning Resistance", 30, "%"), value: 24, tier: 5 },
+      { status: "missing", affix: "prefix", requirement: req("Mana", 50, "", "nice"), craftable: "+(55–60) to maximum Mana" },
     ],
     extras: [{ text: "+18 to Dexterity" }, { text: "8% increased Rarity of Items found" }],
     affixes: { maxPrefixes: 3, maxSuffixes: 3, openPrefixes: 1, openSuffixes: 0 },
@@ -34,7 +34,6 @@
     ],
     unchanged: [],
     resistances: [
-      { name: "Cold", before: 75, after: 75, dir: 1 },
       { name: "Lightning", before: 68, after: 75, dir: 1 },
     ],
     warnings: [{ text: "All requirements still met.", bad: false }],
@@ -64,17 +63,17 @@
   const cases = {
     keep: {
       ...base,
-      item: { name: "Doom Loop", baseType: "Sapphire Ring", rarity: "RARE", itemLevel: 84, quality: 0 },
-      results: [ring, { ...ring, slot: "Ring 2", matched: 2 }],
-      verdict: { action: "keep", title: "Keep", reason: "Strong match for your ring · +5.8% Full DPS", tone: "ok" },
-      pob: { state: "ready", comparing: "character", mainSkill: "Ice Shot", dps: { mode: "full" }, character: "Exile", impact: impactGood, others: [{ slot: "Ring 2", summary: "DPS +3.2%, Life +68" }] },
+      item: { name: "Doom Torc", baseType: "Lapis Amulet", rarity: "RARE", itemLevel: 84, facts: { type: "Amulet", itemLevel: 84, requires: { level: 60 } } },
+      results: [{ ...ring, slot: "Amulet", target: { source: "guide", baseTypes: ["Lapis Amulet"] } }],
+      verdict: { action: "keep", title: "Keep", reason: "2 of 4 guide stats · +5.8% Full DPS", tone: "ok" },
+      pob: { state: "ready", comparing: "character", mainSkill: "Ice Shot", dps: { mode: "full" }, character: "Exile", impact: { ...impactGood, slot: "Amulet", replacing: "Lapis Amulet" }, others: [] },
     },
     // A ring, checked in both hands: the left ring replaces a life ring, the right one a resistance ring.
     rings: {
       ...base,
-      item: { name: "Doom Loop", baseType: "Sapphire Ring", rarity: "RARE", itemLevel: 84, quality: 0 },
-      results: [ring, { ...ring, slot: "Ring 2", matched: 2 }],
-      verdict: { action: "keep", title: "Keep", reason: "Strong match for your ring · +5.8% Full DPS", tone: "ok" },
+      item: { name: "Doom Loop", baseType: "Sapphire Ring", rarity: "RARE", itemLevel: 84, facts: { type: "Ring", itemLevel: 84, requires: { level: 60 } } },
+      results: [ring, { ...ring, slot: "Ring 2", matched: 1 }],
+      verdict: { action: "keep", title: "Keep", reason: "2 of 4 guide stats · +5.8% Full DPS", tone: "ok" },
       pob: {
         state: "ready", comparing: "character", mainSkill: "Ice Shot", dps: { mode: "full" }, character: "Exile",
         impact: impactGood,
@@ -89,7 +88,7 @@
               { key: "Life", label: "Life", before: "4,812", after: "4,880", delta: "+68", dir: 1 },
               { key: "TotalEHP", label: "EHP", before: "38.2k", after: "36.9k", delta: "−3.4%", dir: -1 },
             ],
-            resistances: [{ name: "Fire", before: 75, after: 64, dir: -1 }, { name: "Cold", before: 75, after: 75, dir: 1 }],
+            resistances: [{ name: "Fire", before: 75, after: 64, dir: -1 }],
             warnings: [{ text: "Fire resistance drops below the cap: 75% → 64%.", bad: true }],
             summary: "DPS +3.2%, Life +68",
             metrics: { dpsLabel: "Full DPS", dpsPct: 3.2, ehpPct: -3.4, lifeDelta: 68 },
@@ -98,32 +97,76 @@
         others: [],
       },
     },
+    // A ring that's worse in either hand, each for its own reason.
+    ringskip: {
+      ...base, loadout: "Early Maps",
+      item: { name: "Brood Nail", baseType: "Amethyst Ring", rarity: "RARE", itemLevel: 72, facts: { type: "Ring", itemLevel: 72, requires: { level: 40 } } },
+      results: ["Ring 1", "Ring 2"].map((slot) => ({ ...ring, slot, matched: 0, total: 5, base: "different", target: { source: "guide", baseTypes: ["Ruby Ring"] }, affixes: { maxPrefixes: 3, maxSuffixes: 3, openPrefixes: 1, openSuffixes: 1 }, rows: [
+        { status: "missing", affix: "prefix", requirement: req("Maximum Mana", 103) },
+        { status: "missing", affix: "prefix", requirement: req("Added Lightning damage to Attacks", 1) },
+        { status: "missing", affix: "prefix", requirement: req("Accuracy Rating", 13) },
+        { status: "missing", affix: "suffix", requirement: req("Strength", 29) },
+        { status: "partial", affix: "suffix", requirement: req("Total Elemental Resistance", 92, "%"), value: 22, tier: 5 },
+      ] })),
+      verdict: { action: "skip", title: "Skip", reason: "Left: not enough Strength · Right: costs 29% Full DPS", tone: "bad" },
+      pob: (() => {
+        const side = (slot, replacing, rows, resistances, warnings) => ({ slot, replacing, rows, unchanged: [], resistances, warnings, summary: "", metrics: { dpsLabel: "Full DPS", dpsPct: 0, ehpPct: 0, lifeDelta: 0 } });
+        const l = side("Ring 1", "Corpse Band, Ruby Ring", [{ key: "FullDPS", label: "Full DPS", before: "2,177", after: "2,303", delta: "+5.8%", dir: 1 }, { key: "Life", label: "Life", before: "1,682", after: "1,677", delta: "−5", dir: -1 }, { key: "TotalEHP", label: "EHP", before: "8,627", after: "7,592", delta: "−12%", dir: -1 }, { key: "Mana", label: "Mana", before: "798", after: "695", delta: "−103", dir: -1 }], [{ name: "Fire", before: 62, after: 58, dir: -1 }, { name: "Cold", before: 68, after: 34, dir: -1 }, { name: "Chaos", before: 45, after: 57, dir: 1 }], [{ text: "Not enough Strength: 43 of 46 (for War Banner).", bad: true }]);
+        const r = side("Ring 2", "Blight Grasp, Amethyst Ring", [{ key: "FullDPS", label: "Full DPS", before: "2,177", after: "1,546", delta: "−29%", dir: -1 }, { key: "Life", label: "Life", before: "1,682", after: "1,729", delta: "+47", dir: 1 }, { key: "TotalEHP", label: "EHP", before: "8,627", after: "8,187", delta: "−5.1%", dir: -1 }, { key: "Evasion", label: "Evasion", before: "5,047", after: "4,643", delta: "−404", dir: -1 }], [{ name: "Fire", before: 62, after: 53, dir: -1 }], []);
+        return { state: "ready", comparing: "guide", dps: { mode: "full" }, impact: r, pair: [l, r], others: [] };
+      })(),
+    },
     skip: {
       ...base,
-      item: { name: "Grim Shell", baseType: "Sacrificial Garb", rarity: "RARE", itemLevel: 79, sockets: "G-G-G-R", flags: ["Corrupted"] },
+      item: { name: "Grim Shell", baseType: "Sacrificial Garb", rarity: "RARE", itemLevel: 79, sockets: "G-G-G-R", flags: ["Corrupted"], facts: { type: "Body Armour", itemLevel: 79, corrupted: true, requires: { level: 68, dex: 107, int: 107 }, defences: [{ kind: "evasion", label: "Evasion", value: [641, 641], base: [320, 320] }, { kind: "energyShield", label: "Energy Shield", value: [214, 214], base: [98, 98] }] } },
       results: [{ ...ring, slot: "Body Armour", matched: 1, total: 3, verdict: { level: "weak", label: "Weak" }, rows: ring.rows.slice(0, 3).map((r, i) => (i ? { ...r, status: "missing", value: undefined } : r)), extras: [], affixes: undefined }],
-      verdict: { action: "skip", title: "Skip", reason: "fire res below cap", tone: "bad" },
+      verdict: { action: "skip", title: "Skip", reason: "Only 1 of 3 guide stats · fire res drops to 61%", tone: "bad" },
       pob: { state: "ready", comparing: "character", mainSkill: "Ice Shot", dps: { mode: "skill", skill: "Ice Shot", found: true }, impact: impactBad },
+    },
+    // A weapon with several problems at once, and no character: the item's own needs are shown.
+    weapon: {
+      ...base,
+      item: {
+        name: "Brimstone Hunger", baseType: "Phantom Kris", rarity: "RARE", itemLevel: 50,
+        facts: {
+          type: "Dagger", itemLevel: 50, requires: { level: 49, dex: 57, int: 40 }, sockets: { count: 1, runes: [] },
+          weapon: { damage: [{ type: "physical", min: [30, 30], max: [92, 92] }, { type: "cold", min: [2, 2], max: [3, 3] }], dps: [121.3, 121.3], physicalDps: [116.5, 116.5], attacksPerSecond: [1.91, 1.91], crit: [15, 15], range: 1.4, base: { min: 14, max: 43, attacksPerSecond: 1.75, crit: 15 } },
+        },
+      },
+      results: [
+        {
+          ...ring, slot: "Weapon 2", matched: 2, total: 6, target: { source: "guide", baseTypes: ["Phantom Kris"] },
+          rows: [
+            { status: "match", affix: "prefix", requirement: req("Increased Physical Damage", 73, "%"), value: 95, tier: 4 },
+            { status: "partial", affix: "suffix", requirement: req("Increased Attack Speed", 14, "%"), value: 9, tier: 6 },
+            { status: "match", affix: "prefix", requirement: req("Accuracy Rating", 40), value: 34, tier: 5, near: { tiers: 1, guideTier: 4 } },
+            { status: "missing", affix: "suffix", requirement: req("Intelligence", 24) },
+            { status: "missing", affix: "suffix", requirement: req("Gain # Life per enemy killed", 26) },
+            { status: "missing", affix: "prefix", requirement: req("Added Cold Damage", 8.5, "", "nice") },
+          ],
+        },
+      ],
+      verdict: { action: "maybe", title: "Maybe", reason: "2 of 6 guide stats", tone: "warn" },
     },
     unique: {
       ...base,
-      item: { name: "The Covenant", baseType: "Altar Robe", rarity: "UNIQUE", itemLevel: 82 },
+      item: { name: "The Covenant", baseType: "Altar Robe", rarity: "UNIQUE", itemLevel: 82, facts: { type: "Body Armour", itemLevel: 82, quality: 12, requires: { level: 68, int: 194 }, defences: [{ kind: "energyShield", label: "Energy Shield", value: [412, 412], base: [122, 122] }] } },
       results: [{ slot: "Body Armour", matched: 3, total: 3, uniqueMatch: true, base: "same", itemLevelOk: true, item: {}, verdict: { level: "unique", label: "Same unique" }, target: { source: "guide", unique: "The Covenant", guideItem: { name: "The Covenant", baseType: "Altar Robe", rarity: "UNIQUE" } }, rows: [{ status: "match", requirement: req("Spell Damage", 40, "%"), value: 52, rollQuality: 0.85 }, { status: "match", requirement: req("Energy Shield", 220), value: 241, rollQuality: 0.62 }], extras: [] }],
-      verdict: { action: "keep", title: "Keep", reason: "the guide's unique, good rolls", tone: "ok" },
+      verdict: { action: "keep", title: "Keep", reason: "Guide unique · rolls 74%", tone: "ok" },
       pob: { state: "ready", comparing: "character", mainSkill: "Ice Shot", impact: { ...impactGood, slot: "Body Armour", replacing: "Leather Coat", rows: impactGood.rows.slice(0, 2), resistances: [] } },
     },
     loading: {
       ...base,
-      item: { name: "Doom Loop", baseType: "Sapphire Ring", rarity: "RARE", itemLevel: 84 },
+      item: { name: "Doom Loop", baseType: "Sapphire Ring", rarity: "RARE", itemLevel: 84, facts: { type: "Ring", itemLevel: 84, requires: { level: 60 } } },
       results: [ring],
-      verdict: { action: "pending", title: "Checking…", reason: "Strong guide match · waiting for Path of Building", tone: "dim" },
+      verdict: { action: "pending", title: "Checking", reason: "2 of 4 guide stats", tone: "dim" },
       pob: { state: "loading", message: "Calculating with Path of Building…" },
     },
     nopob: {
       ...base,
-      item: { name: "Doom Loop", baseType: "Sapphire Ring", rarity: "RARE", itemLevel: 84 },
+      item: { name: "Doom Loop", baseType: "Sapphire Ring", rarity: "RARE", itemLevel: 84, facts: { type: "Ring", itemLevel: 84, requires: { level: 60 } } },
       results: [ring],
-      verdict: { action: "keep", title: "Keep", reason: "Strong match for your ring", tone: "ok" },
+      verdict: { action: "keep", title: "Keep", reason: "2 of 4 guide stats", tone: "ok" },
     },
     // A tree jewel: the guide has 7 jewels and the character 7 allocated sockets, so it fits many slots.
     jewels: (() => {
@@ -142,7 +185,7 @@
       return {
         ...base,
         loadout: "Mapping",
-        item: { name: "Flaming Ruby of Rallying", baseType: "Ruby", rarity: "MAGIC", itemLevel: 66 },
+        item: { name: "Flaming Ruby of Rallying", baseType: "Ruby", rarity: "MAGIC", itemLevel: 66, facts: { type: "Jewel", itemLevel: 66 } },
         results: [["Jewel 2491", 2], ["Jewel 3367", 2], ["Jewel 11184", 4], ["Jewel 13511", 2], ["Jewel 15438", 2], ["Jewel 17788", 2], ["Jewel 19598", 4]].map(([s, t]) => guideJewel(s, t)),
         verdict: { action: "maybe", title: "Maybe", reason: "None of the guide's stats · +3.9% Full DPS in an empty socket", tone: "warn" },
         pob: {
@@ -157,7 +200,7 @@
     jewel: {
       ...base,
       loadout: "Mapping",
-      item: { name: "Flaming Ruby of Rallying", baseType: "Ruby", rarity: "MAGIC", itemLevel: 66 },
+      item: { name: "Flaming Ruby of Rallying", baseType: "Ruby", rarity: "MAGIC", itemLevel: 66, facts: { type: "Jewel", itemLevel: 66 } },
       results: [["Jewel 2491", 2], ["Jewel 3367", 2], ["Jewel 11184", 4], ["Jewel 13511", 2], ["Jewel 15438", 2], ["Jewel 17788", 2], ["Jewel 19598", 4]].map(([s, t]) => guideJewel(s, t)),
       verdict: { action: "skip", title: "Skip", reason: "None of the guide's stats", tone: "bad" },
       pob: {
@@ -174,7 +217,7 @@
   html.style.background = "radial-gradient(ellipse at 30% 20%, #4a4436, #1d1a14 60%), #1d1a14";
   window.addEventListener("DOMContentLoaded", () => {
     const r = document.getElementById("root");
-    r.style.width = "470px";
+    r.style.width = "480px";
     r.style.margin = "24px";
     r.style.height = "auto";
     document.body.style.overflow = "auto";

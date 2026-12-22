@@ -1,0 +1,50 @@
+/* An item's own numbers and its mods (item-card.js), shared by Home's hover card and the hotkey
+   panel. The plate is ivory on a tint and never blue: blue is kept for rolled numbers, so a base
+   defence can't be mistaken for a mod, in colour or without it. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.plate-base { padding: 9px 16px 10px; background: #241c12; border-top: 1px solid #6b5a3a; border-bottom: 1px solid #6b5a3a; }
+.plate-base p { margin: 0; }
+.figs { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); column-gap: 7px; list-style: none; margin: 0; padding: 0; }
+.figs.inline { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.fig { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; line-height: 1.3; }
+.figs.inline .fig { display: flex; gap: 7px; }
+.fig-value { font-size: 23px; font-weight: 700; color: #fff6e2; font-variant-numeric: lining-nums tabular-nums; }
+.fig-name { font-size: 17px; font-weight: 500; color: var(--text); }
+.figs.inline .fig-name { font-size: 16px; color: var(--note); }
+.fig-name.attr-str { color: var(--str); }
+.fig-name.attr-dex { color: var(--dex); }
+.fig-name.attr-int { color: var(--int); }
+.fig-base { justify-self: start; margin-left: 5px; padding-left: 12px; border-left: 1px solid #6b5a3a; font-size: 15px; line-height: 1.1; color: var(--note); font-variant-numeric: lining-nums tabular-nums; }
+.plate-line { display: flex; flex-wrap: wrap; gap: 0 18px; font-size: 15px; line-height: 1.45; color: var(--note); }
+.figs + .plate-line { margin-top: 3px; }
+.plate-line strong { color: var(--text); font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+
+/* Mods: mark | number | words. */
+.mods { margin-top: 10px; }
+.mods-label { margin: 0 0 1px; font-family: var(--display); font-weight: 700; font-size: 15px; line-height: 1.35; letter-spacing: 0.03em; color: var(--chrome); }
+.mods-note { margin-left: 8px; font-family: var(--body); font-weight: 400; font-size: 14px; letter-spacing: 0; color: var(--note); }
+.mods-list { list-style: none; margin: 0; padding: 0; }
+.mod { display: grid; grid-template-columns: 12px minmax(62px, max-content) minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; font-size: 16px; line-height: 1.4; color: var(--note); }
+.mod > .want { grid-column: 1; }
+.mod-value { grid-column: 2; text-align: right; font-weight: 700; color: #a9a9ff; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.mod-text { grid-column: 3; min-width: 0; overflow-wrap: anywhere; }
+.mod-text strong { color: #a9a9ff; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+.mod.wanted { color: var(--text); }
+.mod-mark { font-size: 14px; color: var(--chrome); }
+/* A threshold is not a roll: gold, like the marks. */
+.mod-value.asked { color: var(--chrome); }
+.mod-need { grid-column: 4; font-size: 14px; color: var(--chrome); white-space: nowrap; }
+
+/* Filled: must have. Hollow: optional. The shape says it, not only the colour. */
+.want { display: inline-block; width: 8px; height: 8px; margin: 0 2px; align-self: center; justify-self: center; transform: rotate(45deg); border: 1.5px solid var(--chrome); }
+.want.must { background: var(--chrome); }
+/* A short window: the same card, set tighter. */
+@media (max-height: 700px) {
+  .gear-tip .mod { font-size: 15px; line-height: 1.3; }
+  .gear-tip .mods { margin-top: 4px; }
+  .gear-tip .mods-label { font-size: 14px; line-height: 1.25; }
+  .gear-tip .tip-foot { margin-top: 8px; padding: 5px 16px 7px; }
+  .gear-tip .fig-value { font-size: 21px; }
+}
+@media (forced-colors: active) { .want.must { background: CanvasText; } .want { border-color: CanvasText; } }

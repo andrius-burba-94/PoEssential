@@ -1,7 +1,7 @@
 import { currentGame } from "../game.js";
 import { parseItemText } from "../item.js";
 import type { Loadout, ParsedItem, PobBuild } from "../model.js";
-import { craftableAs, identifyAffix, summarizeAffixes, type AffixInfo, type AffixSummary } from "../stats/affixes.js";
+import { craftableAs, identifyAffix, statAffix, summarizeAffixes, textAffix, type AffixInfo, type AffixSummary } from "../stats/affixes.js";
 import { gameData, type GameData } from "../stats/data.js";
 import { SHIELDS, isOneHand, isTwoHand, normalizeItem, statDefByKey, type NormalizedItem, type NormalizedMod } from "../stats/normalize.js";
 import { PSEUDO_STATS, isPseudoKey, statValue } from "../stats/pseudo.js";
@@ -17,6 +17,7 @@ export interface CheckRow {
   value?: number;
   tier?: number;
   tierCount?: number;
+  /** The rolled line's, or for a stat it lacks what the stat is on this kind of item. */
   affix?: "prefix" | "suffix";
   /** For a missing stat: the bench can add it, as this affix type. */
   craftable?: "prefix" | "suffix";
@@ -175,10 +176,12 @@ function evaluate(
   );
   for (const l of lines) used.add(l);
 
+  const usual = () => statAffix(pseudo ? Object.keys(pseudo.parts) : (statDefByKey(req.key, data)?.ids ?? []), n.ctx, data) ?? (pseudo ? undefined : textAffix(req.label, n.ctx, data));
   if (value === undefined) {
+    const affix = usual();
     const def = pseudo || !craftHints ? undefined : statDefByKey(req.key, data);
     const craftable = def ? craftableAs(def.ids, n.ctx, data) : undefined;
-    return { requirement: req, status: "missing", ...(craftable ? { craftable } : {}) };
+    return { requirement: req, status: "missing", ...(affix ? { affix } : {}), ...(craftable ? { craftable } : {}) };
   }
 
   let status: RowStatus = "match";
@@ -208,7 +211,8 @@ function evaluate(
     row.tier = info.tier;
     if (info.tierCount) row.tierCount = info.tierCount;
   }
-  if (info?.affix) row.affix = info.affix;
+  const affix = info?.affix ?? usual();
+  if (affix) row.affix = affix;
   if (req.range) {
     const span = req.range.max - req.range.min;
     row.rollQuality = span === 0 ? 1 : Math.min(1, Math.max(0, (value - req.range.min) / span));

@@ -57,7 +57,7 @@ function pobRead(impact?: Impact) {
   const good = upgrade && !caveat;
   const worse = !!bad || dps <= -10 || ehp <= -10;
   let reason: string | undefined;
-  if (bad) reason = shortWarning(bad.text);
+  if (bad) reason = shortWarning(bad);
   else if (dps <= -3) reason = `costs ${fmt(dps)} ${impact.metrics.dpsLabel}`;
   else if (dps >= 3) reason = `+${fmt(dps)} ${impact.metrics.dpsLabel}`;
   else if (ehp <= -3) reason = `costs ${fmt(ehp)} EHP`;
@@ -69,25 +69,39 @@ function pobRead(impact?: Impact) {
   return { good, upgrade, caveat, worse, reason: reason ?? "about the same for you" };
 }
 
-function shortWarning(text: string): string {
+function shortWarning({ text, res: drop }: Impact["warnings"][number]): string {
+  if (drop) return `${drop.name.toLowerCase()} res drops to ${Math.round(drop.after)}%`;
   if (/drops to 0/.test(text)) return "your skill can't use it";
   const res = /^(\w+) resistance drops below the cap/.exec(text);
   if (res) return `${res[1]!.toLowerCase()} res below cap`;
   if (/^Corrupted: its sockets/.test(text)) return "corrupted, too few links";
   if (/can't have sockets|can have at most/.test(text)) return "can't hold your gem links";
-  if (/^Not enough (\w+)/.test(text)) return `not enough ${/^Not enough (\w+)/.exec(text)![1]!.toLowerCase()}`;
+  if (/^Not enough (\w+)/.test(text)) return `not enough ${/^Not enough (\w+)/.exec(text)![1]!}`;
   if (/Suppression/.test(text)) return "suppression below 100%";
   if (/Not enough Spirit/.test(text)) return "not enough Spirit";
   return "check the warnings";
 }
 
-export function decideVerdict(guide: GuideFacts | undefined, impact: Impact | undefined, pobPending: boolean): Verdict {
-  const v = decide(guide, impact, pobPending);
+/** `pair`: a ring's two hands, left then right (`impact` is the better one). */
+export function decideVerdict(guide: GuideFacts | undefined, impact: Impact | undefined, pobPending: boolean, pair?: [Impact, Impact]): Verdict {
+  const decided = decide(guide, impact, pobPending);
+  const hands = decided.action === "skip" ? handReasons(pair) : undefined;
+  const v = hands ? { ...decided, reason: hands } : decided;
   // A fixable shortfall (more links) doesn't change the call, but the player should know.
   const fix = impact?.warnings.find((w) => w.fix);
   const n = fix ? /Needs (\d+) linked/.exec(fix.text)?.[1] : undefined;
   if (n && v.action !== "skip" && v.action !== "pending") return { ...v, reason: `${v.reason} · needs a ${n}-link` };
   return v;
+}
+
+/**
+ * Why a ring is skipped, hand by hand, when both hands are worse off: one reason alone would read as
+ * the whole ring's while the other hand's column shows something else.
+ */
+function handReasons(pair: [Impact, Impact] | undefined): string | undefined {
+  const [left, right] = pair?.map(pobRead) ?? [];
+  if (!left?.worse || !right?.worse) return undefined;
+  return left.reason === right.reason ? `Either hand: ${left.reason}` : `Left: ${left.reason} · Right: ${right.reason}`;
 }
 
 /** Guide wording vs. the player's own list. */

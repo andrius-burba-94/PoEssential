@@ -1,4 +1,4 @@
-import { gameData, type GameData, type ModDef } from "./data.js";
+import { gameData, skeletonKey, type GameData, type ModDef } from "./data.js";
 import type { ItemContext, NormalizedMod } from "./normalize.js";
 
 export interface AffixInfo {
@@ -75,13 +75,40 @@ export function identifyAffix(
   );
   if (hybrid) return { affix: toAffix(hybrid.a), hybrid: true, modId: hybrid.id };
 
-  const essence = candidates.find((m) => m.e && fits(m, parts));
+  // No essence or bone works on a jewel: its own mods aren't all in the data, so nothing is guessed.
+  const essence = ctx.category === "Jewel" ? undefined : candidates.find((m) => m.e && fits(m, parts));
   if (essence) return { affix: toAffix(essence.a), modId: essence.id };
 
   // Last resort: every candidate agrees on the affix type.
   const types = new Set(candidates.filter((m) => !m.c).map((m) => m.a));
   if (types.size === 1) return { affix: toAffix([...types][0]!) };
   return {};
+}
+
+/**
+ * Whether a stat is a prefix or a suffix on this kind of item, for stats known without a rolled
+ * line (one a guide asks for and the item lacks, a total). The affix most of its mods are here;
+ * undefined for a stat that can't roll on it.
+ */
+export function statAffix(statIds: string[], ctx: ItemContext, data: GameData = gameData()): "prefix" | "suffix" | undefined {
+  let votes = 0;
+  const seen = new Set<ModDef>();
+  // "Adds # to #" is one stat with two ids; a total has the ids of all its parts.
+  for (const id of statIds) {
+    for (const m of data.modsByStat.get(id) ?? []) {
+      if (m.c || (m.e && ctx.category === "Jewel") || seen.has(m) || (!m.e && spawnWeight(m, ctx.tags) <= 0)) continue;
+      seen.add(m);
+      // A mod of its own says more than being half of a hybrid one.
+      votes += (m.a === "p" ? 1 : -1) * (m.st.length === 1 ? 4 : 1) * (m.e ? 0.1 : 1);
+    }
+  }
+  return votes > 0 ? "prefix" : votes < 0 ? "suffix" : undefined;
+}
+
+/** The same for a mod's text, or a stat's template: every stat that reads like it (local and global accuracy…). */
+export function textAffix(text: string, ctx: ItemContext, data: GameData = gameData()): "prefix" | "suffix" | undefined {
+  const plain = text.replace(/ \((Local|Global)\)$/, "").replace(/^([+-]?)#/, "$11").replace(/#/g, "1");
+  return statAffix([...new Set((data.bySkeleton.get(skeletonKey(plain)) ?? []).flatMap((c) => c.stat.ids))], ctx, data);
 }
 
 export interface AffixSummary {

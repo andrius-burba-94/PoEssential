@@ -35,17 +35,31 @@ export function itemText(item: GuideItem): string {
   const lines = [`Rarity: ${item.rarity}`, name];
   if (item.rarity !== "NORMAL" && item.rarity !== "MAGIC") lines.push(base);
   else lines[1] = base;
-  lines.push(`Item Level: ${item.itemLevel ?? 82}`);
+  // Only what the guide says: the hover card shows it, so a made-up level would mislead.
+  if (item.itemLevel) lines.push(`Item Level: ${item.itemLevel}`);
+  if (item.quality) lines.push(`Quality: ${item.quality}`);
   if (item.sockets) lines.push(`Sockets: ${Array.from({ length: Math.min(item.sockets, 6) }, () => "S").join(" ")}`);
+  for (const r of (item.runes ?? []).slice(0, 6)) lines.push(`Rune: ${line(r, 100)}`);
+  // As Path of Building writes them: runes, then enchants, then the implicits, all counted as implicits.
+  const enchants = [...(item.runeMods ?? []).map((m) => `{enchant}{rune}${modLine(m)}`), ...(item.enchants ?? []).map((e) => `{enchant}${modLine(e)}`)];
+  const corrupted = item.corrupted ? ["Corrupted"] : [];
   if (unique) {
-    // Mods come from PoB's unique list (see the bridge); none here.
-    lines.push("Implicits: 0");
+    // Mods come from PoB's unique list (see the bridge); only one it doesn't have brings its own.
+    const own = (item.implicits ?? []).map((m) => modLine(m));
+    lines.push(`Implicits: ${enchants.length + own.length}`, ...enchants, ...own, ...item.explicits.map((m) => modLine(m)), ...corrupted);
     return lines.join("\n");
   }
-  const enchants = (item.enchants ?? []).map((e) => `{enchant}${modLine(e)}`);
   // Guides usually list explicit mods only: the base's own implicits come from game data.
   const implicits = (item.implicits ?? (Object.hasOwn(d.implicits, base) ? d.implicits[base] : undefined) ?? []).map((m) => modLine(m));
-  lines.push(`Implicits: ${enchants.length + implicits.length}`, ...enchants, ...implicits, ...item.explicits.map((m) => modLine(m)));
+  lines.push(
+    `Implicits: ${enchants.length + implicits.length}`,
+    ...enchants,
+    ...implicits,
+    ...(item.fractured ?? []).map((m) => `{fractured}${modLine(m)}`),
+    ...item.explicits.map((m) => modLine(m)),
+    ...(item.crafted ?? []).map((m) => `{crafted}${modLine(m)}`),
+    ...corrupted,
+  );
   return lines.join("\n");
 }
 
@@ -220,18 +234,23 @@ export function repairGuideXml(xml: string): string {
     if (!label || !isGemSlug(label)) return whole;
     return `<Skill ${attrs.replace(`label="${label}"`, `label="${findGem(label) ? esc(findGem(label)!.name) : nameOf(label)}"`)}>`;
   });
-  if (!notes.includes("Imported by PoEssential from Build Planner file")) return skills;
+  const itemsOnly = (edit: (body: string) => string) => (s: string) => s.replace(/(<Item id="\d+"[^<>]*>)([^<]*)<\/Item>/g, (_m, head: string, body: string) => `${head}${edit(body)}</Item>`);
+  // Before 0.9.27 Maxroll's "(30-20)% reduced" went in as "-30% reduced", which means the opposite.
+  if (notes.includes("Imported by PoEssential from Maxroll")) return itemsOnly((b) => b.replace(/^-(\d+(?:\.\d+)?% (?:reduced|less) )/gm, "$1"))(skills);
+  // Mobalytics and Build Planner files don't say item levels: 82 was made up.
+  const levels = itemsOnly((b) => b.replace(/^Item Level: 82\n/m, ""))(skills);
+  if (!notes.includes("Imported by PoEssential from Build Planner file")) return levels;
   // Before 0.9.5 Build Planner notes went into items as written (markup, headings, "(Dex/Int
   // Base)", stats without values), which stops PoB loading the build: make such items again.
   // Item bodies are XML-escaped, so a body never holds "<": [^<]* keeps this linear (a lazy
   // [\s\S]*? was quadratic on many unclosed <Item> tags, security audit 2026-12-19).
-  return skills.replace(/<Item id="(\d+)">\n([^<]*)\n<\/Item>/g, (whole, id: string, body: string) => {
+  return levels.replace(/<Item id="(\d+)">\n([^<]*)\n<\/Item>/g, (whole, id: string, body: string) => {
     const lines = unesc(body).split("\n");
-    // Rarity, name, [base], Item Level, Implicits: n, the implicits, then the note's mods.
+    // Rarity, name, [base], Implicits: n, the implicits, then the note's mods.
     const at = lines.findIndex((l) => l.startsWith("Implicits: "));
     const mods = lines.slice(at + 1 + Number(lines[at]?.slice("Implicits: ".length)));
     if (at < 2 || !lines.slice(1).some((l) => /[<>{}#]/.test(l))) return whole;
-    const note = itemNote([lines[at - 2]!, ...mods].join("\n"));
+    const note = itemNote([lines[at - 1]!, ...mods].join("\n"));
     if (!note) return whole;
     return `<Item id="${id}">\n${esc(itemText({ slot: "", rarity: note.explicits.length ? "RARE" : "NORMAL", base: note.base, explicits: note.explicits }))}\n</Item>`;
   });

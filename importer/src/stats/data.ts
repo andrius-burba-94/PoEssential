@@ -48,6 +48,8 @@ export interface BaseDef {
   w?: [number, number, number, number];
   /** Shields: chance to block, in %. */
   bl?: number;
+  /** Melee weapons: range, in 1/10 m. */
+  g?: number;
   /** The implicits' text, as the game shows it (ranges as "(20-30)"). */
   i?: string[];
 }

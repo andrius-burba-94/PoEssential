@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Character } from "./character.js";
 import { Diagnostics } from "./diag.js";
 import { decideHover, initialHover } from "./hover.js";
-import { parseItemText, setGame as setImporterGame, setGameDataDir, slotCatalog } from "@poe-build-checker/importer";
+import { itemFacts, parseItemText, setGame as setImporterGame, setGameDataDir, slotCatalog } from "@poe-build-checker/importer";
 import { game, gameAtLaunch, GAMES, isGameId, setGame, setTourHidden, tourHidden, writeGameChoice, type GameId } from "./game.js";
 import { paths } from "./paths.js";
 import { answerUpdate, applyInstallerChoices, checkForUpdatesNow, HIDDEN_ARG, installUpdate, migrateSourceSettings, pendingUpdate, setAutoUpdates, setStartup, shellState, startUpdates } from "./appShell.js";
@@ -48,7 +48,7 @@ const WINDOW_CHROME = {
   titleBarStyle: "hidden" as const,
   titleBarOverlay: { color: "#00000000", symbolColor: "#c9ab6c", height: 40 },
 };
-const OVERLAY_WIDTH = 460;
+const OVERLAY_WIDTH = 480;
 /** Key hints show in the overlay footer for the first few uses only. */
 const HINT_SHOWS = 8;
 
@@ -425,7 +425,7 @@ let placed: { x: number; y: number; width: number } | null = null;
 let wide = false;
 let shownRequestId: number | undefined;
 /** Two-column width, and the narrowest screen worth widening on. */
-const WIDE_WIDTH = 900;
+const WIDE_WIDTH = 940;
 const MIN_WIDE_AREA = 700;
 /** Self-tests can pretend the screen is shorter, to see the two-column layout. */
 const AREA_CAP = Number(arg("--panel-max-height")) || undefined;
@@ -725,7 +725,7 @@ function showItemCheck(text: string, guidePayload: OverlayPayload, at?: { x: num
     if (payload.kind === "result" && payload.noGuide && pob && pob.state !== "loading" && pob.state !== "ready") {
       return { action: "maybe", title: "Unknown", reason: pob.message ?? "Path of Building couldn't check it", tone: "dim" };
     }
-    return decideVerdict(facts, pob?.impact, pob?.state === "loading");
+    return decideVerdict(facts, pob?.impact, pob?.state === "loading", pob?.pair);
   };
   let item: OverlayPayload["item"];
   try {
@@ -746,6 +746,7 @@ function showItemCheck(text: string, guidePayload: OverlayPayload, at?: { x: num
       ...(p.quality ? { quality: p.quality } : {}),
       ...(p.sockets ? { sockets: p.sockets } : {}),
       ...(flags.length ? { flags } : {}),
+      facts: itemFacts(p),
     };
   } catch {
     item = undefined;

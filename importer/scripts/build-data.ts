@@ -109,6 +109,7 @@ interface OutBase {
   d?: number;
   w?: [number, number, number, number];
   bl?: number;
+  g?: number;
   i?: string[];
 }
 
@@ -131,7 +132,7 @@ function weaponNumbers(props: Record<string, unknown> | undefined): [number, num
 
 /**
  * bases.json: every released base with its class, tags, requirements, drop level, defences,
- * weapon numbers, block chance and the text of its implicits (those the game shows).
+ * weapon numbers and range, block chance and the text of its implicits (those the game shows).
  */
 function buildBases(bases: Record<string, RawBase>, knownClass: (id: string) => boolean, mods: Record<string, RawMod> | undefined): Record<string, OutBase> {
   const outBases: Record<string, OutBase> = {};
@@ -143,6 +144,7 @@ function buildBases(bases: Record<string, RawBase>, knownClass: (id: string) => 
     const p = defenceRanges(b.properties);
     const w = weaponNumbers(b.properties);
     const block = b.properties?.block;
+    const range = b.properties?.range;
     // Hidden implicits (a weapon's built-in damage type, a granted skill) have no text.
     const implicits = (b.implicits ?? []).flatMap((id) => (mods?.[id]?.text ? stripMarkup(mods[id]!.text!).split("\n") : [])).filter((l) => l.trim());
     outBases[b.name] = {
@@ -153,6 +155,8 @@ function buildBases(bases: Record<string, RawBase>, knownClass: (id: string) => 
       ...(typeof b.drop_level === "number" && b.drop_level > 0 ? { d: b.drop_level } : {}),
       ...(w ? { w } : {}),
       ...(typeof block === "number" && block > 0 ? { bl: block } : {}),
+      // Melee weapons only: the exports give ranged weapons 120 or so, which no tooltip shows.
+      ...(w && typeof range === "number" && range > 0 && range < 60 ? { g: range } : {}),
       ...(implicits.length ? { i: implicits } : {}),
     };
   }

@@ -72,6 +72,10 @@ const TREE_EXPORT = `https://raw.githubusercontent.com/${TREE_REPO}/${TREE_TAG}/
 interface ExportNode {
   id?: string;
   skill?: number;
+  name?: string;
+  isNotable?: boolean;
+  /** The distilled emotions that anoint it. */
+  recipe?: string[];
   ascendancyId?: string;
   isGenericAttribute?: boolean;
 }
@@ -89,11 +93,13 @@ for (const c of treeExport.classes ?? []) {
 }
 const passiveIds: Record<string, number> = {};
 const ascendancyNodes: Record<string, string> = {};
+const anoints: Record<string, string> = {};
 for (const n of Object.values(treeExport.nodes)) {
   if (typeof n.skill !== "number") continue;
   if (n.id) passiveIds[n.id] = n.skill;
   if (n.ascendancyId) ascendancyNodes[String(n.skill)] = n.ascendancyId;
   if (n.isGenericAttribute) attributeNodes.push(n.skill);
+  if (n.isNotable && n.name && n.recipe?.length) anoints[String(n.skill)] = n.name;
 }
 
 // ---- Path of Building (PoE2): classes, gems, uniques.
@@ -212,6 +218,7 @@ const out = {
   modTexts,
   baseIds,
   implicits,
+  anoints,
 };
 const text = JSON.stringify(out);
 writeFileSync(join(OUT, "guide-data.json"), text);
