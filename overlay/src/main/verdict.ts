@@ -82,7 +82,7 @@ function shortWarning({ text, res: drop }: Impact["warnings"][number]): string {
   return "check the warnings";
 }
 
-/** `pair`: a ring's two hands, left then right (`impact` is the better one). */
+/** `pair`: a ring's two hands, left then right, or a weapon's, main then off (`impact` is the better one). */
 export function decideVerdict(guide: GuideFacts | undefined, impact: Impact | undefined, pobPending: boolean, pair?: [Impact, Impact]): Verdict {
   const decided = decide(guide, impact, pobPending);
   const hands = decided.action === "skip" ? handReasons(pair) : undefined;
@@ -95,13 +95,14 @@ export function decideVerdict(guide: GuideFacts | undefined, impact: Impact | un
 }
 
 /**
- * Why a ring is skipped, hand by hand, when both hands are worse off: one reason alone would read as
- * the whole ring's while the other hand's column shows something else.
+ * Why a ring or weapon is skipped, hand by hand, when both hands are worse off: one reason alone would read as
+ * the whole item's while the other hand's column shows something else.
  */
 function handReasons(pair: [Impact, Impact] | undefined): string | undefined {
   const [left, right] = pair?.map(pobRead) ?? [];
   if (!left?.worse || !right?.worse) return undefined;
-  return left.reason === right.reason ? `Either hand: ${left.reason}` : `Left: ${left.reason} · Right: ${right.reason}`;
+  const [first, second] = /^Weapon/.test(pair![0].slot) ? ["Main hand", "Off hand"] : ["Left", "Right"];
+  return left.reason === right.reason ? `Either hand: ${left.reason}` : `${first}: ${left.reason} · ${second}: ${right.reason}`;
 }
 
 /** Guide wording vs. the player's own list. */

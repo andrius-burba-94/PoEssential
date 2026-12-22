@@ -415,12 +415,14 @@ function bridge.compare(itemText)
 				-- base ("Gold Ring, Gold Ring"): show the base type instead.
 				replacing = current and ((current.name and not current.name:find("^New Item") and current.title ~= current.baseName and current.name)
 					or current.baseName or (current.base and current.base.name) or current.name) or nil,
+				-- PoB's item type ("Dagger", "Shield"…): whether a hand holds a weapon or something else.
+				replacingType = current and current.type or nil,
 				stats = pick(output),
 				unmetRequirements = req,
 			})
 		end
 	end
-	return encode({ ok = true, item = item.name, mainSkill = mainSkillName(), base = pick(base), results = results })
+	return encode({ ok = true, item = item.name, itemType = item.type, mainSkill = mainSkillName(), base = pick(base), results = results })
 end
 
 -- ---- Passive tree (the Passive tree view runs these in its own PoB process) ----

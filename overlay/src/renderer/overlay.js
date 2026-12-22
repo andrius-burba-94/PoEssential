@@ -4,7 +4,7 @@
 //   3. the guide check: which wanted stats it has, with values,
 //   4. everything else Path of Building says, only when it changes something.
 // Item text comes from the game/clipboard, so everything is inserted with textContent.
-import { fmt, isTreeSocket, rarityClass, rollSpan, slotName, statLabel } from "./format.js";
+import { fmt, isTreeSocket, rarityClass, rollSpan, slotName, statLabel, weaponSetOf } from "./format.js";
 import { svg } from "./icons.js";
 import { basePlate, identity } from "./item-card.js";
 import "./smooth-scroll.js";
@@ -35,7 +35,20 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : word.endsWith("x") ? "
 const dirClass = (d) => (d > 0 ? "ok" : d < 0 ? "bad" : "dim");
 
 /** A slot by the name Home gives it: the weapons are hands. */
-const place = (slot) => ({ "Weapon 1": "Main hand", "Weapon 2": "Off hand" })[slot] ?? slotName(slot);
+function place(slot) {
+  const hand = /^Weapon ([12])/.exec(slot)?.[1];
+  if (!hand) return slotName(slot);
+  const set = weaponSetOf(slot);
+  return `${hand === "1" ? "Main hand" : "Off hand"}${set > 1 ? ` (set ${set})` : ""}`;
+}
+
+/** The guide's two weapon hands when the item was checked for both (main, then off), else null. */
+function guideHands(p) {
+  const best = p.results?.[0];
+  if (!best || !/^Weapon [12]/.test(best.slot)) return null;
+  const set = p.results.filter((r) => /^Weapon [12]/.test(r.slot) && weaponSetOf(r.slot) === weaponSetOf(best.slot));
+  return set.length === 2 ? set.sort((a, b) => a.slot.localeCompare(b.slot)) : null;
+}
 
 // ---- Head: the item, the slot it was judged for, and its basic facts
 function head(p) {
@@ -44,8 +57,9 @@ function head(p) {
   const slot = best?.slot ?? p.pob?.impact?.slot;
   const line = el("div", "head-line", svg("diamond", "icon sm chrome"));
   line.append(p.item ? el("span", `item-name ${rarityClass(p.item.rarity)}`, p.item.name) : el("span", "item-name", "Item"));
-  // With your character, a ring is checked in both hands: name neither.
-  if (slot) line.append(el("span", "where", p.pob && /^Ring [12]$/.test(slot) ? "Ring" : place(slot)));
+  // Checked in both hands (a ring with your character, a weapon for a build with two): name neither.
+  const either = p.pob && /^Ring [12]$/.test(slot) ? "Ring" : /^Weapon/.test(slot) && (p.pob?.pair || guideHands(p)) ? "Weapon" : "";
+  if (slot) line.append(el("span", "where", either || place(slot)));
   h.append(line);
   const f = facts(p);
   if (f) h.append(f);
@@ -125,7 +139,7 @@ function tilesCaption(pob) {
   return cap;
 }
 
-// ---- A ring: the left ring on the left, the right ring on the right
+// ---- Two hands: the left ring and the right ring, or the main hand and the off hand
 /** Both sides change exactly the same (e.g. both ring slots empty). */
 function samePair([a, b]) {
   const key = (i) => JSON.stringify([i.rows.map((r) => [r.key, r.after]), i.resistances, i.warnings.map((w) => w.text)]);
@@ -141,7 +155,7 @@ function pairTileKeys(pair) {
   return keys.sort((a, b) => rank(a) - rank(b)).slice(0, 3);
 }
 
-/** Everything either ring changes, a line per stat: the headline numbers, resistances, then the rest. */
+/** Everything either hand changes, a line per stat: the headline numbers, resistances, then the rest. */
 function pairLines(pair) {
   const top = pairTileKeys(pair);
   const lines = [];
@@ -173,13 +187,13 @@ function pairTiles(p) {
   const lines = pairLines(pair);
   const best = p.verdict?.action === "skip" || samePair(pair) ? -1 : pair.indexOf(pair.find((i) => i.slot === pob.impact?.slot));
   const side = (i) => (i === best ? " best" : "");
-  // How well it fits the guide's ring for each hand, when that differs (else the guide's list says it).
+  // How well it fits the guide's item for each hand, when that differs (else the guide's list says it).
   const fits = pair.map((imp) => p.results?.find((x) => x.slot === imp.slot)).map((r) => r && (r.target.unique ? r.verdict.label : `${r.matched} of ${r.total} guide stats`));
   const heads = pair.map((imp, i) =>
     th(
       "col",
       `pair-side${side(i)}`,
-      el("span", "pair-name", slotName(imp.slot), i === best ? svg("check", "icon sm ok", "the better ring") : null),
+      el("span", "pair-name", place(imp.slot), i === best ? svg("check", "icon sm ok", "the better hand") : null),
       el("span", "pair-sub", imp.replacing ? `replaces ${imp.replacing.split(", ")[0]}` : "empty slot"),
       fits[i] && fits[0] !== fits[1] ? el("span", "pair-sub", fits[i]) : null,
     ),
@@ -198,12 +212,12 @@ function pairTiles(p) {
   return el("div", "tiles-wrap", table, warnings.length ? warningList(warnings) : null, tilesCaption(pob));
 }
 
-/** A ring's problems, saying which hand when only one has it. */
+/** The problems, saying which hand when only one has it. */
 function pairWarnings([left, right]) {
   const has = (imp, w) => imp.warnings.some((x) => x.text === w.text);
   const warnings = [];
-  for (const w of left.warnings.filter(warningShown)) warnings.push({ ...w, text: has(right, w) ? w.text : `${slotName(left.slot)}: ${w.text}` });
-  for (const w of right.warnings.filter(warningShown)) if (!has(left, w)) warnings.push({ ...w, text: `${slotName(right.slot)}: ${w.text}` });
+  for (const w of left.warnings.filter(warningShown)) warnings.push({ ...w, text: has(right, w) ? w.text : `${place(left.slot)}: ${w.text}` });
+  for (const w of right.warnings.filter(warningShown)) if (!has(left, w)) warnings.push({ ...w, text: `${place(right.slot)}: ${w.text}` });
   return warnings;
 }
 
@@ -294,38 +308,60 @@ function guideRow(r) {
 const ruledList = (name, ref, num, bodies) =>
   el("table", "ruled list", el("caption", "visually-hidden", name), el("thead", "", el("tr", "", el("td", "col-icon"), th("col", "col-stat", "Stat"), th("col", "col-ref", ref), th("col", "col-num", num))), ...bodies);
 
+/** "2 of 6 stats" with its pips, or whether it's the unique; `where` is added to the words. */
+function matchCount(r, where = "") {
+  if (r.target.unique) return [`${r.uniqueMatch ? "same unique" : "different item"}${where}`];
+  return [matchPips(r.matched, r.total), `${r.matched} of ${r.total} stats${where}`];
+}
+
+/** What the guide has in the slot, when the item isn't that. */
+function guideItemLine(t) {
+  const g = t.guideItem;
+  return el("p", "line", el("span", "dim", "Guide uses "), el("span", rarityClass(g.rarity), g.baseType && g.baseType !== g.name ? `${g.name}, ${g.baseType}` : g.name));
+}
+
+/** One slot's comparison: what the guide has there, then each wanted stat. */
+function guideMatch(r, title, custom) {
+  const t = r.target;
+  const out = [];
+  if (t.guideItem && ((t.unique && !r.uniqueMatch) || r.verdict.level === "other-item")) out.push(guideItemLine(t));
+  else if (t.unique && custom) out.push(el("p", "line", el("span", "dim", "Wanted: "), el("span", "unique", t.unique)));
+  if (r.base === "different" && t.baseTypes?.length) out.push(el("p", "line note", `Different base from ${custom ? "your" : "the guide's"} ${t.baseTypes.join(" / ")}.`));
+  if (!r.itemLevelOk && t.minItemLevel) out.push(el("p", "line warn", `Item level ${r.item.itemLevel ?? "?"}: ${t.minItemLevel}+ wanted.`));
+  if (r.rows.length) {
+    // A heavier line parts prefixes from suffixes.
+    const groups = [0, 1, 2].map((n) => r.rows.filter((x) => rowRank(x) === n)).filter((g) => g.length);
+    const ref = r.rows.every((x) => x.requirement.range) ? "Rolls" : custom ? "You want" : "Guide wants";
+    out.push(ruledList(title, ref, "Item", groups.map((g) => el("tbody", "", ...g.flatMap(guideRow)))));
+  }
+  return out;
+}
+
+/** The same check in both hands: the guide holds two alike. */
+const sameMatch = ([a, b]) => {
+  const key = (r) => JSON.stringify([r.target.unique, r.target.baseTypes, r.rows, r.base, r.itemLevelOk]);
+  return key(a) === key(b);
+};
+
 function guideSection(p) {
   const best = p.results[0];
   const s = el("section", "sec col-guide");
-  const t = best.target;
-  const custom = t.source === "custom";
-  const count = t.unique ? (best.uniqueMatch ? "same unique" : "different item") : `${best.matched} of ${best.total} stats`;
+  const custom = best.target.source === "custom";
   const title = custom ? "Your targets" : "Guide";
-  s.append(el("h2", "sec-head", el("span", "sec-title", title), p.loadout && !custom && !p.noGuide ? el("span", "sec-sub", p.loadout) : null, el("span", "sec-meta", t.unique ? null : matchPips(best.matched, best.total), count)));
+  const hands = guideHands(p);
+  const each = hands && !sameMatch(hands) ? hands : null;
+  const meta = each ? null : el("span", "sec-meta", ...matchCount(best, hands ? " in either hand" : ""));
+  s.append(el("h2", "sec-head", el("span", "sec-title", title), p.loadout && !custom && !p.noGuide ? el("span", "sec-sub", p.loadout) : null, meta));
 
-  const notes = [];
-  if (t.guideItem && ((t.unique && !best.uniqueMatch) || best.verdict.level === "other-item")) {
-    const g = t.guideItem;
-    notes.push(el("p", "line", el("span", "dim", "Guide uses "), el("span", rarityClass(g.rarity), g.baseType && g.baseType !== g.name ? `${g.name}, ${g.baseType}` : g.name)));
-  } else if (t.unique && custom) {
-    notes.push(el("p", "line", el("span", "dim", "Wanted: "), el("span", "unique", t.unique)));
-  }
   // A slot the player is hunting (Guide gap): this item has what their own lacks.
   if (p.hunt) {
     const h = p.hunt;
     const text = h.matched >= h.total ? `Closes a gap you're tracking (${h.title}, ${h.worth})` : `Has ${h.matched} of ${h.total} mods you're tracking (${h.title}, ${h.worth})`;
-    notes.push(el("p", "line hunt", svg("check", "icon sm ok"), text));
+    s.append(el("p", "line hunt", svg("check", "icon sm ok"), text));
   }
-  if (best.base === "different" && t.baseTypes?.length) notes.push(el("p", "line note", `Different base from ${custom ? "your" : "the guide's"} ${t.baseTypes.join(" / ")}.`));
-  if (!best.itemLevelOk && t.minItemLevel) notes.push(el("p", "line warn", `Item level ${best.item.itemLevel ?? "?"}: ${t.minItemLevel}+ wanted.`));
-  s.append(...notes);
-
-  if (best.rows.length) {
-    // A heavier line parts prefixes from suffixes.
-    const groups = [0, 1, 2].map((n) => best.rows.filter((r) => rowRank(r) === n)).filter((g) => g.length);
-    const ref = best.rows.every((r) => r.requirement.range) ? "Rolls" : custom ? "You want" : "Guide wants";
-    s.append(ruledList(title, ref, "Item", groups.map((g) => el("tbody", "", ...g.flatMap(guideRow)))));
-  }
+  // A guide with two weapons wants something else in each hand: the item against both.
+  if (each) for (const r of each) s.append(el("div", "hand", el("h3", "hand-head", el("span", "hand-name", place(r.slot)), el("span", "sec-meta", ...matchCount(r))), ...guideMatch(r, `${title}, ${place(r.slot).toLowerCase()}`, custom)));
+  else s.append(...guideMatch(best, title, custom));
 
   // For crafters: room left for a bench craft.
   const a = best.affixes;
@@ -433,13 +469,14 @@ function socketsSection(p) {
 // ---- Other slots the item also fits (guide and PoB together, one line each)
 function otherSlots(p) {
   const bySlot = new Map();
+  const hands = guideHands(p);
   // Tree jewels: the guide's other jewels go on one line (in "Which socket" when it's shown).
   const jewels = guideJewels(p);
   const ranked = p.pob?.state === "ready" && p.pob.sockets?.choices.length;
   for (const r of p.results?.slice(1) ?? []) {
     if (jewels && isTreeSocket(r.slot)) continue;
-    // Both rings are in the comparison already.
-    if (p.pob?.pair && /^Ring [12]$/.test(r.slot)) continue;
+    // Both hands are in the comparison already.
+    if (hands?.includes(r) || p.pob?.pair?.some((i) => i.slot === r.slot)) continue;
     bySlot.set(r.slot, [r.target.unique ? r.verdict.label : `guide ${r.matched} of ${r.total}`]);
   }
   if (jewels && !ranked) bySlot.set("Jewel 0", [jewels]);

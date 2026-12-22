@@ -201,8 +201,15 @@ One broken item marks only that item as unparsed; the rest of the import still s
 
 **8. Slot mapping for the overlay.**
 - Rings check against all ring slots and show the best.
-- One-handed weapons check against Weapon 1 and Weapon 2 (dual wield), and against the swap
-  set when it's in use.
+- Weapons check against both hands of a weapon set when the guide holds a weapon in each, and
+  otherwise against the main hand only (`check/hands.ts`, the same rules as PoB's
+  `IsItemValidForSlot`):
+  - PoE1: any two one-handers, but a wand only with a wand.
+  - PoE2: claws, daggers, flails and one-hand axes, maces and swords. Wands and spears are main
+    hand only; a sceptre goes in the off hand next to a wand. Two-handed axes, maces and swords
+    go in both hands when the guide does it (Giant's Blood).
+- Against the character, a weapon is also compared in both hands when the character holds two
+  (`pickHands` in `overlay/src/main/pob/impact.ts`).
 - Two-handed weapons check against Weapon 1, which empties the off hand.
 - Flasks check against the best of slots 1–5.
 - Jewels and abyss jewels check against the guide's jewel list. Don't run a PoB calculation

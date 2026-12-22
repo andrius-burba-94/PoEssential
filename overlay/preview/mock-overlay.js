@@ -1,4 +1,4 @@
-// Mock window.poeOverlay for the design preview: ?case=keep|rings|ringskip|skip|weapon|unique|loading|nopob|jewels|jewel|message
+// Mock window.poeOverlay for the design preview: ?case=keep|rings|ringskip|skip|weapon|daggers|daggerbow|twins|unique|loading|nopob|jewels|jewel|message
 // The panel is drawn 480 px wide over a dim "game" backdrop, like in game.
 (() => {
   const q = new URLSearchParams(location.search);
@@ -148,6 +148,24 @@
       ],
       verdict: { action: "maybe", title: "Maybe", reason: "2 of 6 guide stats", tone: "warn" },
     },
+    // A dagger for a guide with two: Winter's Bite in the main hand, a rare in the off hand.
+    ...(() => {
+      const item = { name: "Dusk Impaler", baseType: "Cinquedea", rarity: "RARE", itemLevel: 70, facts: { type: "Dagger", itemLevel: 70, requires: { level: 61, dex: 69, int: 49 } } };
+      const affixes = { maxPrefixes: 3, maxSuffixes: 3, openPrefixes: 1, openSuffixes: 1 };
+      const off = { ...ring, slot: "Weapon 2", matched: 0, total: 1, base: "different", verdict: { level: "weak", label: "Weak" }, target: { source: "guide", baseTypes: ["Phantom Kris"], guideItem: { name: "Phantom Kris", baseType: "Phantom Kris", rarity: "RARE" } }, rows: [{ status: "missing", affix: "suffix", requirement: req("Increased Attack Speed", 14, "%") }], affixes };
+      const main = { ...ring, slot: "Weapon 1", matched: 0, total: 0, base: "any", uniqueMatch: false, verdict: { level: "other-item", label: "Not the guide's item" }, target: { source: "guide", unique: "Winter's Bite", guideItem: { name: "Winter's Bite", baseType: "Glass Shank", rarity: "UNIQUE" } }, rows: [], affixes };
+      const side = (slot, replacing, dps, dir, extra = {}) => ({ slot, replacing, rows: [{ key: "CombinedDPS", label: "DPS", before: "2,534", after: dps[0], delta: dps[1], dir }], unchanged: [], resistances: [], warnings: [], summary: `DPS ${dps[1]}`, metrics: { dpsLabel: "DPS", dpsPct: 0, ehpPct: 0, lifeDelta: 0 }, ...extra });
+      const l = side("Weapon 1", "Winter's Bite, Glass Shank", ["1,723", "−32%"], -1);
+      const r = side("Weapon 2", "Loath Barb, Phantom Kris", ["2,701", "+6.6%"], 1);
+      const pob = { state: "ready", comparing: "character", mainSkill: "Whirling Assault", dps: { mode: "skill", skill: "Whirling Assault", found: true } };
+      const bow = side("Weapon 1", "Splinterheart, Recurve Bow", ["0", "−100%"], -1, { warnings: [{ text: "Your DPS drops to 0: your main skill can't be used with this item (it may need a different weapon type).", bad: true }, { text: "Compared in your main hand only: it can't go in the off hand next to Splinterheart, Recurve Bow.", bad: false, info: true }] });
+      return {
+        daggers: { ...base, item, results: [off, main], verdict: { action: "keep", title: "Keep", reason: "Weak guide match, but better for you · +6.6% DPS", tone: "ok" }, pob: { ...pob, impact: r, pair: [l, r], others: [] } },
+        daggerbow: { ...base, item, results: [off, main], verdict: { action: "skip", title: "Skip", reason: "None of the guide's stats · your skill can't use it", tone: "bad" }, pob: { ...pob, mainSkill: "Poisonburst Arrow", impact: bow, others: [] } },
+        // The guide holds two alike, and no character: said once for both hands.
+        twins: { ...base, item, results: [{ ...off, slot: "Weapon 1" }, off], verdict: { action: "skip", title: "Skip", reason: "None of the guide's stats", tone: "bad" } },
+      };
+    })(),
     unique: {
       ...base,
       item: { name: "The Covenant", baseType: "Altar Robe", rarity: "UNIQUE", itemLevel: 82, facts: { type: "Body Armour", itemLevel: 82, quality: 12, requires: { level: 68, int: 194 }, defences: [{ kind: "energyShield", label: "Energy Shield", value: [412, 412], base: [122, 122] }] } },

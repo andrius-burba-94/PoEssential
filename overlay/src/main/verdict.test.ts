@@ -102,3 +102,10 @@ test("a skipped ring says why for each hand", () => {
   assert.equal(decideVerdict(guide("weak"), impact(1.7, 2.8), false, [impact(-20, 0), impact(1.7, 2.8)]).reason, decideVerdict(guide("weak"), impact(1.7, 2.8), false).reason);
   assert.equal(decideVerdict(guide("strong"), impact(12), false, [impact(-20), impact(12)]).action, "keep");
 });
+
+test("a skipped weapon names the main hand and the off hand", () => {
+  const at = (slot: string, dps: number) => ({ ...impact(dps), slot });
+  const main = at("Weapon 1", -40);
+  const off = at("Weapon 2", -12);
+  assert.equal(decideVerdict(guide("weak", { matched: 0 }), off, false, [main, off]).reason, "Main hand: costs 40% DPS · Off hand: costs 12% DPS");
+});

@@ -22,7 +22,7 @@ import { noticeFile, PatchNotice } from "./patch/notice.js";
 import { runEngineCheck } from "./engineCheck.js";
 import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
-import { GuideState, guideFacts, type OverlayPayload } from "./guide.js";
+import { checkedHands, GuideState, guideFacts, type OverlayPayload } from "./guide.js";
 import { DEFAULT_TRADE_STATUS, SettingsStore, validLeague, validSelection, validTradeStatus } from "./store.js";
 import { effectiveLeague, TradeLeagues } from "./tradeLeagues.js";
 import { ART_HOSTS, ART_SCHEME, ART_SOURCES, ItemArt, PASSIVE_ART_HOSTS, PASSIVE_ART_SOURCES } from "./itemArt.js";
@@ -765,7 +765,7 @@ function showItemCheck(text: string, guidePayload: OverlayPayload, at?: { x: num
   if (payload.kind !== "result" || !initial || initial.state === "none" || initial.state === "error") return Promise.resolve();
   const preferred = payload.results[0]?.slot;
   const started = Date.now();
-  return character.compare(text, preferred).then((pob) => {
+  return character.compare(text, preferred, checkedHands(payload.results)).then((pob) => {
     diag.log("pob-compare", { ms: Date.now() - started, state: pob.state, slot: pob.impact?.slot, summary: pob.impact?.summary, message: pob.message });
     if (requestId !== overlaySeq || !overlay || overlay.isDestroyed()) return;
     overlay.webContents.send("overlay:update", { requestId, pob, verdict: verdictFor(pob) });

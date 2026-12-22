@@ -299,6 +299,41 @@ export function compareImpacts(a: Impact, b: Impact): number {
   return Math.sign(b.metrics.lifeDelta - a.metrics.lifeDelta);
 }
 
+/** The hands of one weapon set the guide wants this item checked for. */
+export interface GuideHands {
+  main: boolean;
+  off: boolean;
+}
+
+const HAND = /^Weapon ([12])(?: Swap| Set 3)?$/;
+const NOT_A_WEAPON = /Shield|Buckler|Focus|Quiver/;
+
+/**
+ * The hands to compare a weapon in, of those PoB says it fits. Both when the guide wants it in
+ * either, or when the character holds a weapon in each; next to a shield, focus or quiver only the
+ * main hand. `guide` is undefined when the guide has no weapon slot for it (or there's no guide).
+ */
+export function pickHands(cmp: Pick<PobCompare, "itemType" | "results">, guide?: GuideHands, poe2 = !game().poe1Mechanics): { results: PobCompare["results"]; pair: boolean } {
+  const [main, off] = ["1", "2"].map((n) => cmp.results.find((r) => HAND.exec(r.slot)?.[1] === n));
+  if (!main || !off) return { results: cmp.results, pair: false };
+  const only = (r: typeof main) => ({ results: [r], pair: false });
+  const both = { results: [main, off], pair: true };
+  if (guide?.main && guide.off) return both;
+  if (guide?.off) return only(off);
+  // PoE2's sceptre is held next to a wand (or another main hand weapon), not instead of it.
+  if (!guide && poe2 && cmp.itemType === "Sceptre" && main.replacingType && main.replacingType !== "Sceptre") return only(off);
+  if (off.replacingType) return NOT_A_WEAPON.test(off.replacingType) ? only(main) : both;
+  // An empty off hand: worth trying, unless the guide leaves it empty or puts something else there.
+  return guide ? only(main) : both;
+}
+
+/** The guide wants it in the off hand too, but the character's main hand weapon doesn't allow it (a bow, a two-hander, a wand). */
+export function offHandNote(cmp: Pick<PobCompare, "results">, guide?: GuideHands): ImpactWarning | undefined {
+  const main = cmp.results.find((r) => HAND.exec(r.slot)?.[1] === "1");
+  if (!guide?.off || !main?.replacing || cmp.results.some((r) => HAND.exec(r.slot)?.[1] === "2")) return undefined;
+  return { text: `Compared in your main hand only: it can't go in the off hand next to ${main.replacing}.`, bad: false, info: true };
+}
+
 /** PoB's passive tree jewel sockets are named by node id: "Jewel 61666". */
 export const isTreeSocket = (slot: string): boolean => /^Jewel \d+$/.test(slot);
 
