@@ -14,6 +14,7 @@ import {
   gameColourName,
   highlightColour,
   cleanLooks,
+  fileState,
   filterFileName,
   DEFENCES,
   defenceOf,
@@ -369,6 +370,24 @@ test("filter text: each kind's own look", () => {
   assert.ok(similar.includes("SetBorderColor 255 0 0 255") && similar.includes("PlayEffect Red Temp") && similar.includes("MinimapIcon 2 Red Triangle"));
   // Every line is one the game's filters know.
   for (const line of text.split("\r\n").filter((l) => l.startsWith("\t"))) assert.match(line, /^\t(Rarity|BaseType|AreaLevel|ItemLevel|Corrupted|Mirrored|SetFontSize|SetTextColor|SetBorderColor|SetBackgroundColor|PlayEffect|MinimapIcon|PlayAlertSound) /);
+});
+
+test("filter file: out of date as soon as something that goes in it changes", () => {
+  const now = { file: "C:/f/PoEssential.filter", print: "a" };
+  assert.equal(fileState({ exists: false }, now), "none");
+  assert.equal(fileState({ file: now.file, exists: false, print: "a" }, now), "none", "deleted in the folder");
+  assert.equal(fileState({ file: now.file, exists: true, print: "a" }, now), "current");
+  assert.equal(fileState({ file: now.file, exists: true, print: "b" }, now), "changed");
+  assert.equal(fileState({ file: "C:/f/Other.filter", exists: true, print: "a" }, now), "changed", "another name or folder");
+  assert.equal(fileState({ file: now.file, exists: true }, now), "unknown", "made before the fingerprint");
+});
+
+test("a damaged base name never reaches the filter, not even through a unique", () => {
+  const list = filterBaseList()!;
+  for (const base of ["Greater", "Rune", "10021", "AbyssalPlain"]) {
+    const plan = planFilter({ bases: [], uniques: [{ name: "Headhunter", base }] }, bases, 1, list);
+    assert.deepEqual([plan.uniques, plan.unknown], [[], [base]]);
+  }
 });
 
 test("filter file names: what Windows and the game can take", () => {

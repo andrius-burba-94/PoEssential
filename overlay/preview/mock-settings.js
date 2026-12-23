@@ -269,9 +269,9 @@
     (filterLogic ??= (async () => {
       const dir = poe2 ? "generated-poe2" : "generated";
       const json = async (file) => (await fetch(`/game-data/${dir}/${file}.json`)).json();
-      const [lf, { bases }, list, { classes }] = await Promise.all([import("/app-logic/lootFilter.js"), json("bases"), json("filter-bases"), json("item-classes")]);
+      const [lf, ex, { bases }, list, { classes }] = await Promise.all([import("/app-logic/lootFilter.js"), import("/app-logic/filterExamples.js"), json("bases"), json("filter-bases"), json("item-classes")]);
       const valid = { gear: new Set(list.gear), all: new Set([...list.gear, ...list.other]) };
-      return { lf, bases, valid, catalogue: lf.baseCatalogue(bases, (c) => classes[c]?.n ?? c, valid) };
+      return { lf, ex, bases, valid, catalogue: lf.baseCatalogue(bases, (c) => classes[c]?.n ?? c, valid) };
     })());
   // The mock gear as the app's sources: uniques with their bases, and the other gear's bases.
   const filterSources = () => {
@@ -295,7 +295,24 @@
   const filterSource = () =>
     [filterOptions.fromGuide && guide ? `the guide's "${guide.current.label}" gear (${guide.title})` : "", filterOptions.fromCharacter && !nochar ? `your character (${character.active.label})` : ""].filter(Boolean).join(" + ") || "nothing selected";
   const filterRun = { folderOk: !q.has("nofolder") };
-  const BASE_SAMPLES = {"aura":[{"name":"Chaos Orb","size":45,"text":[203,176,255,255],"border":[203,176,255,255],"bg":[32,19,50,255],"beam":"Yellow"},{"name":"Exalted Orb","size":45,"text":[154,222,210,255],"border":[154,222,210,255],"bg":[20,20,0,255],"beam":"White"}],"cobalt":[{"name":"Chaos Orb","size":45,"text":[255,255,255,255],"border":[255,255,255,255],"bg":[130,30,190,255],"beam":"Yellow"},{"name":"Exalted Orb","size":45,"text":[255,255,255,255],"border":[255,255,255,255],"bg":[130,30,190,255],"beam":"White"}],"darkmode":[{"name":"Chaos Orb","size":45,"text":[245,105,90,255],"border":[245,105,90,255],"beam":"Yellow"},{"name":"Exalted Orb","size":45,"text":[245,139,87,255],"border":[245,139,87,255],"beam":"White"}],"default":[{"name":"Chaos Orb","size":42,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[245,105,90,255],"beam":"Yellow"},{"name":"Exalted Orb","size":42,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[245,139,87,255],"beam":"White"}],"mythic":[{"name":"Chaos Orb","size":45,"text":[163,53,238,255],"border":[163,53,238,255],"beam":"Purple"},{"name":"Exalted Orb","size":45,"text":[0,112,221,255],"border":[0,112,221,255],"beam":"Blue"}],"nebula":[{"name":"Chaos Orb","size":42,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[72,182,255,255],"beam":"Yellow"},{"name":"Exalted Orb","size":42,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[148,228,255,255],"beam":"White"}],"sunprism":[{"name":"Chaos Orb","size":40,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[255,122,26,224],"beam":"Yellow"},{"name":"Exalted Orb","size":40,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[255,176,32,224],"beam":"White"}],"vaal":[{"name":"Chaos Orb","size":45,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[190,30,30,255],"beam":"Yellow"},{"name":"Exalted Orb","size":45,"text":[0,0,0,255],"border":[0,0,0,255],"bg":[180,76,58,255],"beam":"White"}],"zen":[{"name":"Chaos Orb","size":35,"text":[220,170,100,255],"border":[220,170,100,255],"beam":"Yellow"},{"name":"Exalted Orb","size":35,"text":[220,170,100,255],"beam":"White"}]};
+  // The main filter's own text: an included one from the app's resources, or a small made-up file of the player's.
+  const OWN_FILTER = 'Show\n\tBaseType == "Divine Orb" "Exalted Orb" "Chaos Orb"\n\tSetFontSize 45\n\tSetTextColor 255 255 255\n\tSetBorderColor 255 0 120\n\tSetBackgroundColor 90 0 50\n\tPlayEffect Pink\nHide\n\tClass "Flasks" "Bows" "Wands"\n\tRarity Normal Magic\nHide\n\tBaseType "Scroll" "Transmutation" "Alteration"\nShow';
+  const filterFiles = new Map();
+  const filterFile = async (name) => {
+    const url = `/app-filters/${poe2 ? "filters-poe2" : "filters"}/${name}`;
+    if (!filterFiles.has(url)) filterFiles.set(url, fetch(url).then((r) => (r.ok ? r.text() : undefined)));
+    return filterFiles.get(url);
+  };
+  const mainFilter = async (L) => {
+    const b = L.lf.BUNDLED_FILTERS[poe2 ? "poe2" : "poe1"].find((x) => x.id === filterOptions.base);
+    if (!b) return OWN_FILTER;
+    const [text, style] = await Promise.all([filterFile(b.file), poe2 ? filterFile(`styles/${filterOptions.style}.json`) : undefined]);
+    return L.lf.bundledFilterText(b, filterOptions.style, (f) => (f === b.file ? text : style));
+  };
+  /** Our own part of the file, as LootFilters.readMain has it: what makes the file out of date. */
+  const oursNow = (L) =>
+    L.lf.renderFilter(filterPlan(L), { source: "", generatedAt: "", tiers: { below: filterOptions.tiersBelow, above: filterOptions.tiersAbove }, colour: filterOptions.colour, looks: filterOptions.looks, endgameAreaLevel: poe2 ? 65 : 68, plain: filterOptions.plain, levellingHide: filterOptions.levellingHide });
+  const printNow = (L) => [oursNow(L), filterOptions.base, filterOptions.style, filterOptions.fileName].join("|");
   const filterMock = async () => {
     const L = await loadFilterLogic();
     return {
@@ -307,7 +324,7 @@
       mapsAreaLevel: poe2 ? 65 : 68,
       bundled: (poe2 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3]).map((n) => ({ id: `neversink-${n}`, label: `NeverSink's filter: ${strictness[n]}` })),
       styles: filterStyles,
-      files: filterRun.folderOk ? ["My FilterBlade.filter"] : [],
+      files: filterRun.folderOk ? ["My FilterBlade.filter", "NeverSink's filter - 3-STRICT (Cobalt) my own changes for the new league, version 12.filter"] : [],
       folderLooksRight: filterRun.folderOk,
       folder: filterRun.folderOk ? `C:/Users/you/Documents/My Games/Path of Exile${poe2 ? " 2" : ""}` : "C:/Users/you/Documents/My Games/Path of Exile Old",
       plan: filterPlan(L),
@@ -320,8 +337,9 @@
         return { planDefences, levellingHidden };
       })(),
       sourceLabel: filterSource(),
-      // Chaos Orb and Exalted Orb as NeverSink's Semi-strict shows them, per style (filterStyles.ts styleSamples).
-      baseSamples: filterOptions.base.startsWith("neversink") ? (BASE_SAMPLES[filterOptions.style] ?? BASE_SAMPLES.default) : [],
+      // ?noexamples=1: a main filter that can't be read.
+      ...(q.has("noexamples") ? {} : { examples: L.ex.filterExamples(poe2 ? "poe2" : "poe1", await mainFilter(L), oursNow(L), L.bases) }),
+      file: !filterRun.lastAt ? "none" : filterRun.print === printNow(L) ? "current" : "changed",
       ...(filterRun.lastAt ? { lastAt: filterRun.lastAt } : {}),
       ...(filterRun.message ? { message: filterRun.message } : {}),
     };
@@ -522,17 +540,19 @@
       clearFilterPicks: async () => {
         filterOptions.extra = [];
         filterOptions.skipped = [];
+        filterRun.message = undefined;
         return filterMock();
       },
       // Mirrors LootFilters.write's messages (lootFilterFiles.ts).
       writeFilter: async () => {
-        const p = filterPlan(await loadFilterLogic());
-        const file = `${filterOptions.fileName}.filter`;
+        const L = await loadFilterLogic();
+        const p = filterPlan(L);
         if (!filterRun.folderOk) filterRun.message = { text: `That folder doesn't exist. Pick ${state.game.name}'s folder (Documents\\My Games\\${state.game.filterFolder}).`, tone: "bad" };
-        else if (!p.exact.length && !p.uniques.length) filterRun.message = { text: "Nothing to highlight yet: import a guide or add a character, and pick what to use.", tone: "bad" };
+        else if (!p.exact.length && !p.uniques.length) filterRun.message = { text: "Import a guide, add a character or pick a base first.", tone: "bad" };
         else {
+          filterRun.message = { text: filterRun.lastAt ? "The filter is updated." : "The filter is saved.", tone: "ok" };
           filterRun.lastAt = new Date().toISOString();
-          filterRun.message = { text: `Saved ${file}. In game: Options > Game > Item Filter > ${filterOptions.fileName} (press Reload after making it again).${poe2 ? " Make it again after your base filter changes too: it holds a copy of it." : ""}`, tone: "ok" };
+          filterRun.print = printNow(L);
         }
         return filterMock();
       },

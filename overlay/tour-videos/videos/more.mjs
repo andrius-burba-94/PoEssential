@@ -61,12 +61,11 @@ export const more = {
     await page.goto(`settings.html?game=${game}&${HOTKEY_PARAM}#filter`);
     await page.wait(1200);
     await page.shot("filter");
-    // Similar bases: three tiers of higher-level bases (the −/+ buttons are picked apart).
-    const tiers = `js:[...document.querySelectorAll("#filter-root .fb-tiers .seg-btn")].find((b) => b.textContent.trim() === "+3")`;
-    await page.rect("tiers", tiers);
+    // A stricter main filter: the right half shows what it hides now.
+    await page.rect("strict", "#filter-base");
     await page.rect("create", "#filter-root .fb-create");
     await page.rect("filterRoot", "#filter-root");
-    await page.click(tiers, 700);
+    await page.fill("#filter-base", game === "poe2" ? "neversink-4" : "neversink-3", 700);
     await page.shot("filterWide");
     await page.click("#filter-root .fb-create", 900);
     await page.shot("filterDone");
@@ -94,7 +93,7 @@ export const more = {
     d.look(swap, { x: 0, y: 70, w: 1320, h: 660 }, 0);
     d.move(swap, { x: 760, y: 520 }, 0);
     d.caption(7.5, "Highlight your build's drops", 3.1);
-    d.move(7.5, at(r.tiers, 0.5, 0.55), 0.9);
+    d.move(7.5, at(r.strict, 0.5, 0.55), 0.9);
     d.click(8.45);
     d.cut(8.55, m.img.filterWide, { fade: 0.14 });
     d.move(9.6, at(r.create, 0.5, 0.55), 0.9);

@@ -86,6 +86,8 @@ export interface Settings {
     levellingHide?: LevellingHide;
     lastFile?: string;
     lastAt?: string;
+    /** A fingerprint of what that file does, to tell when it's out of date (lootFilterFiles.ts). */
+    lastPrint?: string;
   };
   /** When the installer's choices file that was last applied was written (see applyInstallerChoices). */
   installerChoicesAt?: number;
@@ -288,6 +290,7 @@ export function validateSettings(raw: unknown): Settings {
     if (lastFile) lf.lastFile = lastFile;
     const lastAt = str(l.lastAt, 40);
     if (lastAt) lf.lastAt = lastAt;
+    if (typeof l.lastPrint === "string" && /^[0-9a-f]{64}$/.test(l.lastPrint)) lf.lastPrint = l.lastPrint;
     s.lootFilter = lf;
   }
   if (typeof r.installerChoicesAt === "number" && Number.isFinite(r.installerChoicesAt)) s.installerChoicesAt = r.installerChoicesAt;

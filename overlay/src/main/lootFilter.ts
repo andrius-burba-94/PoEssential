@@ -128,6 +128,18 @@ export function filterStyle(game: "poe1" | "poe2", saved?: string): string {
   return FILTER_STYLES[game].some((s) => s.id === saved) ? saved! : "default";
 }
 
+/**
+ * The filter file against what would be written now: not there, out of date, up to date, or
+ * "unknown" (made by a version that didn't keep a fingerprint).
+ */
+export type FileState = "none" | "changed" | "current" | "unknown";
+export function fileState(saved: { file?: string; exists: boolean; print?: string }, now: { file: string; print: string }): FileState {
+  if (!saved.file || !saved.exists) return "none";
+  if (saved.file !== now.file) return "changed";
+  if (!saved.print) return "unknown";
+  return saved.print === now.print ? "current" : "changed";
+}
+
 /** NeverSink's strictness number for a bundled filter (0 Soft ... 6 Uber plus strict). */
 export function strictnessLevel(b: BundledFilter): number {
   return Number(b.id.slice("neversink-".length));
@@ -743,7 +755,7 @@ export function renderFilter(plan: FilterPlan, o: RenderOptions): string {
       hideBlock(`Hidden while levelling: normal and magic armour pieces, defences ${d.label} (area level below ${maps})`, ["Rarity Normal Magic", `AreaLevel < ${maps}`, `BaseArmour ${ar}`, `BaseEvasion ${ev}`, `BaseEnergyShield ${es}`]);
     }
   if (o.importFile) lines.push("# The rest of the filter", `Import "${o.importFile.replace(/"/g, "")}"`, "");
-  // PoE2: the base filter is copied in whole (Import isn't reliable there).
+  // PoE2: the main filter is copied in whole, so there is one file to pick in the game.
   if (o.inline) lines.push(`# The rest of the filter: ${o.inline.name.replace(/[\r\n]/g, " ")}`, o.inline.text.replace(/^\uFEFF/, ""));
   return lines.join("\r\n");
 }

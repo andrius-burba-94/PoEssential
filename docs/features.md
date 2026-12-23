@@ -81,16 +81,18 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   apart, with the release notes. When an update changes your numbers, PoEssential says so once,
   after you leave the game: a desktop notification, and the summary on the Patch impact button
   until you open it.
-- **Loot filter.** Highlights your build's bases and uniques on top of the filter you already
-  use, the weapons of every weapon set included. A preview shows how your drops will look on the
-  ground before you create it. Pick extra bases from a list sorted by item level, choose how
-  each kind of drop looks (colours, label size, beam, minimap icon, sound) and name the file.
+- **Loot filter.** Makes your build's bases and uniques stand out on top of the filter you already
+  use, the weapons of every weapon set included. One half of the page shows how your build's items
+  will look when they drop; the other shows what your main filter does with about 15 common drops:
+  how they look and which ones it hides, in the campaign and in maps. Add or leave out bases,
+  choose how each kind of drop looks (colours, label size, beam, minimap icon, sound) and name the
+  file. The page says when your filter file is out of date.
 - **Less clutter while levelling.** White (normal) and blue (magic) items on your build's bases
-  are useful while you level, and later only as something to craft on. Under **Normal and magic
-  build bases**, choose when they light up: **Levelling and crafting**, **Crafting only** or
+  are useful while you level, and later only as something to craft on. Under **More options**,
+  choose when they light up: **Levelling and crafting**, **Crafting only** or
   **Always**. Crafting bases light up from item level 82, the level that makes them worth
-  crafting on. Rare and unique items on your bases always show. With **Crafting only** you can
-  also **Hide while levelling**: tick the bases, or the armour types (say, every evasion
+  crafting on. Rare and unique items on your bases still stand out (corrupted and mirrored rares follow
+  your main filter). With **Crafting only** you can also hide white and blue items while levelling: tick the bases, or the armour types (say, every evasion
   helmet, gloves and boots), that you don't want to see in the campaign. They're hidden even if
   your usual filter would show them, and nothing is hidden once you reach maps.
 - **Ready for Path of Exile 2 1.0.** The 1.0 passive tree and the new Duelist and Shadow
