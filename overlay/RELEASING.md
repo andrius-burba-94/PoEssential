@@ -131,7 +131,7 @@ before (the defaults), or the old copy stays where it was. Its Options page is s
 ## The managed Path of Building engine
 
 PoEssential runs Path of Building Community's own calculation code. By default it keeps its own
-copy in `%APPDATA%\PoEssential\pob-engine\<version>\` (about 76 MB), instead of relying on the
+copy in `%APPDATA%\PoEssential\pob-engine\<version>\` (about 70 MB for PoE1, 55 MB for PoE2), instead of relying on the
 player's PoB install:
 
 - **What's downloaded:** the files listed in PoB's `manifest.xml` for a release tag, from PoB's

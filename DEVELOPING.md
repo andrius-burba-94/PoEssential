@@ -54,7 +54,7 @@ Run `PoEssential-Setup-<version>.exe`. The wizard asks whether to install for yo
 admin prompt) or for everyone, where to install, whether PoEssential starts with Windows
 (quietly, in the tray) and whether to add a desktop shortcut, then offers to start it. The
 uninstaller asks whether to remove your settings too. Path of Building doesn't need to be installed:
-PoEssential downloads its own copy on first start (about 76 MB, from PoB's official GitHub
+PoEssential downloads its own copy on first start (about 70 MB for PoE1 and 55 MB for PoE2, from PoB's official GitHub
 releases) and keeps it up to date. See [overlay/RELEASING.md](overlay/RELEASING.md) for how
 installers and PoB updates are built and published.
 
