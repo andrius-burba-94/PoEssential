@@ -4,17 +4,17 @@ import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { setGame as setImporterGame } from "@poe-build-checker/importer";
 import type { SettingsStore } from "./store.js";
 
 // The service finds the app's folders through Electron: a stand-in that points at the source tree.
-const overlay = new URL("../../", import.meta.url);
+// Its code is fixed text; the folder reaches it as data, never as part of the code.
+process.env.POESS_TEST_APP_DIR = fileURLToPath(new URL("../../", import.meta.url));
+const ELECTRON_STUB = 'export const app = { isPackaged: false, getAppPath: () => process.env.POESS_TEST_APP_DIR, getPath: () => "." };';
 registerHooks({
   resolve: (s, c, next) => (s === "electron" ? { url: "stub:electron", shortCircuit: true } : next(s, c)),
-  load: (u, c, next) =>
-    u === "stub:electron"
-      ? { format: "module", shortCircuit: true, source: `import { fileURLToPath } from "node:url"; export const app = { isPackaged: false, getAppPath: () => fileURLToPath(${JSON.stringify(overlay.href)}), getPath: () => "." };` }
-      : next(u, c),
+  load: (u, c, next) => (u === "stub:electron" ? { format: "module", shortCircuit: true, source: ELECTRON_STUB } : next(u, c)),
 });
 const { setGame } = await import("./game.js");
 const { LootFilters } = await import("./lootFilterFiles.js");
