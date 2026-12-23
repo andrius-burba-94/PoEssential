@@ -1,24 +1,25 @@
-/* Loot filter tab, "preview first" (filter.js): a ground scene of the build's drops is the hero,
-   folding down to a strip over the base picker; the settings and the look of each kind of drop
-   sit in one compact side panel. Loads after settings.css. */
+/* Loot filter tab, two halves (filter.js): the build's items on the left, everything else on the
+   right, the file below. The halves and the bar have fixed places: whatever is picked or opened, a
+   panel scrolls inside or a popover opens over it, and nothing on the page moves. Loads after settings.css. */
 
 /* --hl: the highlight colour ("r g b"), set by filter.js. Each drop sets its own --beam (the game colour of its beam). */
 .filter-view { --hl: 0 220 220; --beam: 0 220 220; max-width: none; margin: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
 #filter-root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.filter-view [hidden] { display: none !important; }
 
-.fb-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 390px; grid-template-rows: minmax(0, 1fr); gap: var(--gap); transition: grid-template-columns 0.2s ease; }
-.fb-hero, .fb-side { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.fb-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: var(--gap); }
+.fb-own, .fb-rest { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.fb-save { grid-column: 1 / -1; }
 
 /* plate heads, as the mock-up kit draws them */
-.filter-view .plate-head { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 14px; background: linear-gradient(180deg, rgb(201 171 108 / 0.09), rgb(201 171 108 / 0.01)); border-bottom: 1px solid #3a2f20; }
+.filter-view .plate-head { display: flex; align-items: center; gap: 10px; flex: none; height: 42px; padding: 0 14px; background: linear-gradient(180deg, rgb(201 171 108 / 0.09), rgb(201 171 108 / 0.01)); border-bottom: 1px solid #3a2f20; }
 .filter-view .plate-head h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-family: var(--display); font-weight: 700; font-size: 17px; color: var(--chrome); letter-spacing: 0.03em; white-space: nowrap; }
 .filter-view .plate-head h2::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); background: var(--frame-hi); }
-.filter-view .plate-body { padding: 14px; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
 
-/* tabs inside the page: Preview / Pick bases, Filter / Look, and the kinds of drop */
+/* pressed choices: the examples' area, white and blue items, the kinds of drop */
 .filter-view .seg-btn[aria-selected="true"], .filter-view .seg-btn[aria-pressed="true"] { background: linear-gradient(180deg, #3d2f1b, #241b10); border-color: #a88d4a; color: #f6e7c1; box-shadow: inset 0 1px 0 rgb(255 225 170 / 0.12); }
-.fb-hero .fb-tabs { margin-left: 4px; }
-.fb-hero .fb-tabs .seg-btn { height: 26px; padding: 0 11px; }
+.fb-area { margin-left: auto; flex: none; }
+.fb-area .seg-btn { height: 26px; }
 
 /* small buttons */
 .filter-view .btn.sm { height: 28px; padding: 0 10px; font-size: 14px; }
@@ -30,10 +31,9 @@
 .fb-count b.unique { color: var(--unique); }
 .fb-skipped { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--note); cursor: help; }
 .fb-skipped .icon { color: var(--warn); }
-.fb-see-wrap { position: relative; }
 .fb-see .fb-chev { transform: rotate(90deg); transition: transform 0.2s ease; }
 .fb-see[aria-expanded="true"] .fb-chev { transform: rotate(-90deg); }
-.fb-all { position: absolute; z-index: 50; right: 0; top: calc(100% + 8px); width: min(520px, calc(100vw - 48px)); background: #100d0a; border: 1px solid var(--frame); box-shadow: 0 0 0 1px #000, 0 18px 40px rgb(0 0 0 / 0.75); }
+.fb-all { position: absolute; z-index: 50; right: 12px; top: 50px; width: min(520px, calc(100% - 24px)); background: #100d0a; border: 1px solid var(--frame); box-shadow: 0 0 0 1px #000, 0 18px 40px rgb(0 0 0 / 0.75); }
 .fb-all[hidden] { display: none; }
 .fb-all-body { max-height: min(430px, calc(100vh - 260px)); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .fb-from { margin: 0; font-size: 13.5px; color: var(--note); }
@@ -50,71 +50,78 @@
 .fb-none { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 13.5px; color: var(--note); }
 .fb-none .icon { color: var(--warn); margin-top: 2px; }
 
+.fb-done { margin-left: auto; }
+
 /* ---- the ground: build items drawn the way the game draws the filter's blocks */
 .ground { position: relative; overflow: hidden; min-height: 0; border: 1px solid #2b251c; box-shadow: inset 0 0 50px rgb(0 0 0 / 0.85); container-type: size; text-align: center;
   background: radial-gradient(ellipse 45% 40% at 28% 62%, rgb(86 70 46 / 0.32), transparent 70%), radial-gradient(ellipse 38% 30% at 74% 34%, rgb(64 56 42 / 0.38), transparent 70%), radial-gradient(ellipse 30% 22% at 60% 85%, rgb(40 48 40 / 0.35), transparent 70%), repeating-linear-gradient(28deg, rgb(255 240 210 / 0.018) 0 2px, transparent 2px 11px), linear-gradient(180deg, #16130e, #0c0a07); }
-.fb-ground { flex: 1; margin: 12px 12px 8px; }
-.drop { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 3px; transform: translateX(-50%); margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: help; }
+/* The scene takes the room the settings leave, and folds to one row of drops when that is little. */
+.fb-ground { flex: 1 1 0; min-height: 92px; margin: 12px 12px 0; padding: 6px 8px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: space-evenly; align-items: end; gap: 4px 8px; }
+.drop, .fb-exd { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
 /* A drop of ours is a button: it opens the look of its kind. */
-button.drop { cursor: pointer; }
-button.drop:hover .gl { box-shadow: 0 2px 10px rgb(0 0 0 / 0.7), 0 0 0 2px rgb(255 240 200 / 0.28); }
-button.drop:focus-visible { outline: 2px solid var(--select-line); outline-offset: 4px; }
+.drop { margin: 0; padding: 2px 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.drop:hover .gl { box-shadow: 0 2px 10px rgb(0 0 0 / 0.7), 0 0 0 2px rgb(255 240 200 / 0.28); }
+.drop:focus-visible { outline: 2px solid var(--select-line); outline-offset: 2px; }
 /* Size, colours, border and background come from the kind's look (filter.js sets them on the label). */
-.gl { display: inline-flex; align-items: center; height: 1.75em; padding: 0 0.6em; font-size: 15px; font-weight: 500; white-space: nowrap; color: var(--rare); border: 2px solid rgb(var(--hl)); background: #000; box-shadow: 0 2px 10px rgb(0 0 0 / 0.7); }
-.gl.gone { height: 22px; padding: 0 9px; font-size: 13.5px; border: 1px dashed #5a4c35; background: transparent; color: var(--dim); box-shadow: none; text-decoration: line-through; }
-.fb-ground .gl { zoom: 1.18; }
+.gl { display: block; flex: none; max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; padding: 0 0.6em; font-size: 15px; font-weight: 500; white-space: nowrap; color: var(--rare); border: 2px solid rgb(var(--hl)); background: #000; box-shadow: 0 2px 10px rgb(0 0 0 / 0.7); }
+.gl.gone { padding: 0 9px; font-size: 14px; border: 1px dashed #6b5a3a; background: transparent; color: #a39b8b; box-shadow: none; text-decoration: line-through; }
+.fb-ground .gl { zoom: 1.12; }
 /* Beams and map icons only take the game's own colours (--beam), never a custom one. */
-.beam { width: 4px; height: var(--bh, 64px); border-radius: 2px; background: linear-gradient(to top, rgb(var(--beam)), rgb(var(--beam) / 0.3) 60%, transparent); box-shadow: 0 0 12px 3px rgb(var(--beam) / 0.28); }
-.beam.temp { opacity: 0.75; }
-.cap { font-size: 12.5px; line-height: 1.2; color: var(--note); white-space: nowrap; text-shadow: 0 1px 2px #000; }
-.minimap { position: absolute; right: 16px; top: 14px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
-.minimap svg { width: 92px; height: 92px; display: block; }
-.mm-disc { fill: #0a0f0e; stroke: #6b5a3a; stroke-width: 2; }
-.mm-path { fill: none; stroke: #24302c; stroke-linecap: round; }
-.mm-i { stroke: #000; stroke-width: 2; }
-.mm-me { fill: var(--chrome); }
-.fb-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; color: var(--note); font-size: 14.5px; }
-.fb-empty p { margin: 0; }
-.fb-empty .icon { color: var(--chrome); }
-.fb-empty-h { font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--text); }
-/* A short scene lines the drops up in a row instead; minor ones step out. */
-@container (max-height: 280px) {
-  .fb-ground .gl { zoom: 1; }
-  .drop { position: static; transform: none; display: inline-flex; vertical-align: bottom; margin: max(10px, calc(50cqh - 46px)) 12px 0; }
-  .beam { height: 30px; }
-  .drop.minor { display: none; }
-  .minimap { position: static; display: inline-flex; vertical-align: bottom; margin: 0 12px; }
-  .minimap svg { width: 62px; height: 62px; }
-}
-@container (max-height: 150px) {
-  .cap, .beam, .minimap { display: none; }
-  .drop { margin-top: max(6px, calc(50cqh - 15px)); }
-}
-
-/* ---- key under the scene */
-.fb-legend { display: flex; align-items: center; gap: 16px; padding: 0 14px 10px; font-size: 13.5px; color: var(--note); min-width: 0; white-space: nowrap; }
-.fb-keys { display: inline-flex; align-items: center; gap: 16px; }
-.fb-key { display: inline-flex; align-items: center; gap: 6px; }
+.beam { flex: none; width: 4px; height: clamp(14px, 13cqh, 58px); border-radius: 2px; background: linear-gradient(to top, rgb(var(--beam)), rgb(var(--beam) / 0.3) 60%, transparent); box-shadow: 0 0 12px 3px rgb(var(--beam) / 0.28); }
+.beam.short { height: clamp(9px, 7cqh, 32px); opacity: 0.8; }
+.beam.none { visibility: hidden; height: 0; }
+.cap { display: block; max-width: 100%; font-size: 13px; line-height: 1.25; color: var(--note); text-shadow: 0 1px 2px #000; text-wrap: balance; }
 .fb-shape { stroke: none; }
-.fb-hint { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+.cap .fb-shape { width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; }
+.fb-empty { grid-column: 1 / -1; align-self: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; color: var(--note); font-size: 14.5px; }
+.fb-empty p { margin: 0; }
+.fb-empty-h { font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--text); }
+@container (max-height: 215px) { .fb-ground .beam { display: none; } .fb-ground .gl { zoom: 1; } }
+/* Room for one row only: the first drop of each kind, still with a word under it. */
+@container (max-height: 138px) { .drop.minor { display: none; } .drop .cap { font-size: 12.5px; } }
 
-/* ---- the base picker: the scene folds down to a strip of labels, the list takes the rest */
-.fb-hero.picking .fb-ground { flex: none; height: 84px; margin-bottom: 10px; }
-.fb-hero.picking .fb-legend { display: none; }
-.fb-picker { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 12px 10px; }
-.fb-picker[hidden] { display: none; }
+/* ---- left, below the drops: settings or looks, scrolling inside when they need more than there is */
+.fb-own-body { flex: 0 1 auto; min-height: 0; padding: 12px 6px 12px 14px; }
+.fb-pane-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.fb-own[data-mode="bases"] .fb-ground { flex: none; height: 92px; }
+.fb-from-row, .fb-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fb-label { margin: 0; font-size: 14.5px; font-weight: 500; line-height: 1.3; color: var(--text); }
+label.fb-label { cursor: pointer; }
+.fb-note { margin: 0; font-size: 14px; line-height: 1.4; color: var(--note); }
+.fb-two, .fb-base { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
+.fb-base { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+.fb-base.one { grid-template-columns: minmax(0, 1fr); }
+/* A list never sets its panel's width: long names are cut with an ellipsis. */
+.filter-view select { width: 100%; min-width: 0; }
+
+/* More options: a line that says what is set. It opens over the drops at one size, whatever is picked in it. */
+.fb-more { display: flex; align-items: center; gap: 8px; width: 100%; height: 38px; padding: 0 12px; border: 1px solid #3a2f20; background: rgb(0 0 0 / 0.22); color: var(--chrome); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.fb-more:hover { color: #f1d9a2; border-color: var(--frame); }
+.fb-more[aria-expanded="true"] { border-color: var(--frame-hi); background: var(--select); }
+.fb-more .fb-chev { flex: none; transform: rotate(-90deg); transition: transform 0.2s ease; }
+.fb-more[aria-expanded="true"] .fb-chev { transform: rotate(90deg); }
+.fb-more-t { flex: none; font-weight: 500; }
+.fb-more-now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--note); }
+.fb-more-pop { position: absolute; z-index: 40; left: 12px; right: 12px; bottom: 58px; height: min(288px, calc(100% - 108px)); padding: 12px 6px 12px 14px; display: flex; flex-direction: column; gap: 12px; background: #100d0a; border: 1px solid var(--frame); box-shadow: 0 0 0 1px #000, 0 -14px 30px rgb(0 0 0 / 0.6); }
+.fb-more-pop > * { flex: none; }
+/* The scroll fade would let the page behind show through it: a line of shade says there is more instead. */
+.fb-more-pop.scroll-panel { -webkit-mask-image: none; mask-image: none; }
+.fb-more-pop.more-below { box-shadow: 0 0 0 1px #000, 0 -14px 30px rgb(0 0 0 / 0.6), inset 0 -16px 14px -12px rgb(201 171 108 / 0.28); }
+
+/* ---- the base list: the drops fold to one row over it, the list takes the rest */
+.fb-picker { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 10px 12px; }
 .fb-p-bar { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; }
-.fb-p-bar select { height: 32px; width: 178px; min-width: 0; flex: 0 1 auto; }
-.fb-p-bar select[hidden] { display: none; }
+.filter-view .fb-p-bar select { height: 32px; width: 168px; flex: 0 1 auto; }
 .fb-p-search { position: relative; flex: 1; min-width: 120px; display: flex; }
 .fb-p-search .icon { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--dim); pointer-events: none; }
 .fb-p-search input { width: 100%; height: 32px; padding-left: 30px; }
 .fb-p-clear { flex: none; height: 26px; padding: 0 4px; font-size: 14px; white-space: nowrap; }
-.fb-p-clear[hidden] { display: none; }
-.fb-p-head, .fb-b { display: grid; grid-template-columns: 18px minmax(170px, 1.9fr) 78px minmax(150px, 1.5fr) minmax(96px, 0.9fr); align-items: center; column-gap: 12px; padding: 0 16px 0 8px; }
+.fb-p-head, .fb-b { display: grid; grid-template-columns: 18px minmax(150px, 1.7fr) 74px minmax(120px, 1.3fr) minmax(88px, 0.8fr); align-items: center; column-gap: 10px; padding: 0 16px 0 8px; }
 .fb-p-head { min-height: 26px; font-family: var(--display); font-weight: 500; font-size: 13px; letter-spacing: 0.05em; color: var(--note); border-bottom: 1px solid #3a2f20; }
+.fb-p-lv { white-space: nowrap; }
 .fb-p-lv, .fb-b-lv { text-align: right; font-variant-numeric: lining-nums tabular-nums; }
 .fb-p-list { flex: 1; min-height: 0; border-bottom: 1px solid #2b251c; background: rgb(0 0 0 / 0.22); }
+.fb-p-head { padding-right: 24px; }
 .fb-b { min-height: 30px; font-size: 14.5px; color: var(--note); border-bottom: 1px solid #1c1711; cursor: pointer; }
 .fb-b:hover { background: rgb(201 171 108 / 0.07); }
 .fb-b:has(input:focus-visible) { outline: 2px solid var(--select-line); outline-offset: -2px; }
@@ -137,11 +144,12 @@ button.drop:focus-visible { outline: 2px solid var(--select-line); outline-offse
 .fb-b-st i.attr-int { color: var(--int); }
 .fb-b-st .imp { color: var(--magic); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fb-b-rq { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fb-p-note { margin: 7px 0 0; font-size: 13.5px; line-height: 1.35; color: var(--note); }
+/* Two lines, always: what is said here changes, the list above it doesn't move. */
+.fb-p-note { flex: none; height: 38px; margin: 7px 0 0; overflow: hidden; font-size: 14px; line-height: 19px; color: var(--note); }
+.filter-view .fb-undo { height: 19px; padding: 0 2px; font-size: 14px; vertical-align: baseline; }
 
 /* ---- hover card for a base: level, requirements, stats, implicits */
 .fb-card { position: fixed; z-index: 80; width: 290px; padding: 10px 12px; background: linear-gradient(180deg, #17130e, #0c0a08); border: 1px solid var(--frame); box-shadow: 0 0 0 1px #000, 0 12px 28px rgb(0 0 0 / 0.65); font-size: 14px; line-height: 1.4; color: var(--note); pointer-events: none; }
-.fb-card[hidden] { display: none; }
 .fb-card p { margin: 0; }
 .fb-card-h { display: flex; align-items: baseline; gap: 10px; padding-bottom: 6px; margin-bottom: 6px !important; border-bottom: 1px solid #3a3023; }
 .fb-card-h strong { font-family: var(--display); font-weight: 700; font-size: 16px; color: var(--text); }
@@ -156,20 +164,14 @@ button.drop:focus-visible { outline: 2px solid var(--select-line); outline-offse
 .fb-card-state.off { color: var(--dim); }
 
 /* ---- settings */
-/* Settings taller than the window scroll inside the frame; the Create bar stays pinned at its foot. */
-.fb-side-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .fb-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
-.fb-field[hidden] { display: none; }
 .fb-field-k { display: flex; align-items: center; gap: 8px; min-height: 20px; }
-.fb-eyebrow { margin: 0; font-family: var(--display); font-weight: 500; font-size: 13.5px; letter-spacing: 0.05em; color: var(--note); }
-label.fb-eyebrow { cursor: pointer; }
 .fb-picks { display: flex; flex-wrap: wrap; gap: 6px; }
 /* What a choice does, under its control. */
-.fb-field-note { margin: 0; font-size: 13.5px; line-height: 1.4; color: var(--note); }
+.fb-field-note { margin: 0; font-size: 14px; line-height: 1.4; color: var(--note); }
 .fb-field-note:empty { display: none; }
 /* A setting that belongs to the one above it (Hide while levelling under Crafting only). */
 .fb-subfield { margin-top: 6px; padding-left: 12px; border-left: 1px solid var(--line-2); }
-.fb-subfield[hidden], .fb-hide-picks[hidden] { display: none; }
 .fb-hide-picks { display: flex; flex-direction: column; gap: 10px; }
 .fb-hide-group { display: flex; flex-direction: column; gap: 6px; }
 .fb-hide-group-h { font-size: 13px; color: var(--dim); }
@@ -184,25 +186,16 @@ label.fb-eyebrow { cursor: pointer; }
 .fb-pick input { width: 15px; height: 15px; margin: 0; accent-color: var(--chrome); cursor: pointer; }
 .fb-pick:has(input:checked) { border-color: var(--select-line); background: var(--select); color: var(--text); }
 .fb-pick:has(input:focus-visible) { outline: 2px solid var(--select-line); outline-offset: 1px; }
-.fb-pane { display: contents; }
-.fb-pane[hidden] { display: none; }
-.fb-side-tabs .seg-btn { font-family: var(--display); letter-spacing: 0.04em; }
-.fb-tiers .seg-btn { padding: 0 4px; min-width: 0; font-variant-numeric: lining-nums tabular-nums; }
-/* The tiers between Off and the picked one are covered too: a fainter fill. */
-.fb-tiers .seg-btn.in { background: rgb(201 171 108 / 0.13); border-color: #5c4c2d; color: var(--text); }
-.fb-tiers-now { margin-left: auto; font-size: 13px; color: var(--dim); white-space: nowrap; }
 .fb-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .fb-name input { flex: 1; min-width: 0; }
 .fb-ext { flex: none; font-size: 14px; color: var(--dim); }
 .fb-hex { font-size: 14px; color: var(--note); letter-spacing: 0.04em; white-space: nowrap; }
 .fb-hex.auto { letter-spacing: 0; color: var(--dim); }
 .fb-reset { height: 26px; padding: 0 4px; font-size: 14px; }
-.fb-reset[hidden] { display: none; }
 
 /* ---- Look: what a filter can set on a label, per kind of drop */
 .fb-look { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .fb-master .has-tip { margin-left: auto; }
-.fb-look[hidden] { display: none; }
 .fb-kinds .seg-btn { padding: 0 4px; min-width: 0; }
 .fb-rows { display: flex; flex-direction: column; gap: 4px; }
 .fb-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; column-gap: 8px; min-height: 28px; }
@@ -220,137 +213,118 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
 .filter-view input[type="range"]:focus-visible { outline: 2px solid var(--select-line); outline-offset: 2px; }
 .fb-row-v select + input[type="range"] { flex: 0 1 98px; }
 .fb-num { flex: none; min-width: 22px; text-align: right; font-size: 14px; color: var(--text); font-variant-numeric: lining-nums tabular-nums; }
-.fb-look-foot { display: flex; min-height: 22px; }
+.fb-look-foot { display: flex; min-height: 30px; }
 .fb-look-reset { flex: none; margin-left: auto; height: 22px; padding: 0 4px; font-size: 14px; }
-.fb-look-reset[hidden] { display: none; }
-.fb-base { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 10px; }
-.fb-base.one { grid-template-columns: minmax(0, 1fr); }
-.fb-base select { width: 100%; min-width: 0; }
 .fb-tip-wide .tip { width: 330px; max-width: calc(100vw - 48px); }
 
-.fb-folder { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13.5px; color: var(--note); }
-.fb-folder-icon { display: inline-flex; color: var(--dim); }
-.fb-folder-btns { display: inline-flex; align-items: center; gap: 14px; margin-left: auto; }
-.fb-folder .btn.ghost { height: 24px; padding: 0 2px; font-size: 14px; }
-/* Folder not found: a warning box, icon and words, the fix one click away. */
-.fb-folder.bad { padding: 8px 10px; border: 1px solid rgb(236 123 98 / 0.55); background: rgb(236 123 98 / 0.07); color: var(--text); }
-.fb-folder.bad .fb-folder-icon { color: var(--bad); }
-.fb-folder.bad strong { font-weight: 500; }
+/* ---- right: the main filter's examples. The box keeps its size; what it shows and what it hides
+   each have a part of it, both always in sight, and scroll there when they need more. */
+.fb-ex { flex: 1 1 0; min-height: 92px; margin: 12px 12px 0; display: flex; flex-direction: column; border: 1px solid #2b251c; background: #100d09; box-shadow: inset 0 0 40px rgb(0 0 0 / 0.6); }
+.fb-ex-shows, .fb-ex-hides { padding: 8px 2px 8px 14px; }
+.fb-ex-shows { flex: 1 1 0; min-height: 0; }
+.fb-ex-hides { flex: 0 0 auto; max-height: 46%; border-top: 1px solid #4b3e2a; background: rgb(0 0 0 / 0.35); }
+.fb-ex-h { display: flex; gap: 0.35em; margin: 0 0 6px; font-size: 15px; font-weight: 700; line-height: 1.3; color: var(--text); white-space: nowrap; }
+.fb-ex-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fb-ex-list { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 14px; margin: 0; padding: 0; list-style: none; }
+.fb-exd { max-width: 100%; gap: 2px; }
+.fb-ex .beam { height: 11px; }
+.fb-ex .beam.short { height: 7px; }
+.fb-ex .beam.none { height: 0; }
+.fb-ex-none { display: flex; align-items: center; gap: 10px; max-width: 46ch; margin: auto; padding: 16px; font-size: 15px; color: var(--note); }
+.fb-rest-body { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+/* Two lines, always: its words change with the filter, the lists above it don't move. */
+.fb-rest-note { height: 40px; line-height: 20px; overflow: hidden; }
 
-.fb-go { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 14px; border-top: 1px solid #2b251c; position: sticky; bottom: 0; z-index: 1; background: rgb(11 10 8); box-shadow: 0 -10px 12px -10px rgb(0 0 0 / 0.9); }
-/* Covers the panel's bottom padding under the pinned bar, so scrolled settings don't show through it. */
-.fb-go::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 16px; background: rgb(11 10 8); }
-.fb-create { width: 100%; height: 44px; padding: 0 24px; font-size: 18px; }
-.fb-go-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
-.fb-status { display: flex; align-items: flex-start; gap: 7px; margin: 0; padding-top: 4px; font-size: 13.5px; line-height: 1.35; color: var(--note); min-width: 0; }
-.fb-status > .icon { margin-top: 2px; }
-.fb-status .fb-more { margin-top: -1px; }
-.fb-status.ok > .icon { color: var(--ok); }
-.fb-status.bad > .icon { color: var(--bad); }
+/* ---- below: the file */
+.fb-save { position: relative; display: flex; align-items: center; gap: 12px 24px; padding: 10px 14px; min-width: 0; }
+.fb-save-say { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.fb-status-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.fb-status { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; line-height: 1.35; color: var(--note); min-width: 0; }
+.fb-status.ok { color: var(--ok); }
+.fb-status.warn { color: var(--warn); }
 .fb-status.bad { color: var(--text); }
-.fb-how-wrap { flex: none; }
-.fb-how { height: 26px; padding: 0 2px; font-size: 14px; }
-.fb-how-wrap .tip { width: 300px; }
+.fb-status.bad > .icon { color: var(--bad); }
+.fb-find { flex: none; }
+.fb-in-game strong { color: var(--text); font-weight: 500; }
+.fb-save-do { flex: none; width: min(330px, 42%); display: flex; flex-direction: column; gap: 4px; }
+.fb-create { width: 100%; height: 40px; padding: 0 20px; font-size: 18px; }
+.fb-file { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.fb-file-now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--note); }
+.filter-view .fb-file-btn { flex: none; height: 24px; padding: 0 2px; font-size: 14px; }
+.fb-file-pop { position: absolute; z-index: 50; right: 0; bottom: calc(100% + 52px); width: min(420px, calc(100vw - 48px)); padding: 14px; display: flex; flex-direction: column; gap: 14px; background: #100d0a; border: 1px solid var(--frame); box-shadow: 0 0 0 1px #000, 0 18px 40px rgb(0 0 0 / 0.75); }
+.fb-folder-text { overflow-wrap: anywhere; }
+.fb-folder-btns { display: flex; gap: 8px; }
 
-/* ---- responsive: big screens get a wider panel and a bigger scene */
+/* ---- responsive: both halves stay side by side down to the smallest window (760 x 560) */
 @media (min-width: 1800px) {
-  .fb-grid { grid-template-columns: minmax(0, 1fr) 440px; }
-  .fb-ground .gl { zoom: 1.3; }
-  .minimap svg { width: 120px; height: 120px; }
+  .fb-ground .gl { zoom: 1.35; }
+  .fb-ex .gl { zoom: 1.3; }
+  .fb-ex-list { gap: 16px 24px; }
+  .fb-ex .beam { height: 22px; }
+  .fb-ex .beam.short { height: 13px; }
 }
 @media (max-width: 1180px) {
-  .fb-grid { grid-template-columns: minmax(0, 1fr) 340px; }
   .fb-count { display: none; }
+  .fb-see-wrap { margin-left: auto; }
   .fb-ground .gl { zoom: 1; }
-  .fb-pick { padding: 0 9px; font-size: 14px; }
-  .fb-tiers .seg-btn { font-size: 13.5px; }
-  .fb-hint { display: none; }
+  .fb-pick { padding: 0 10px; font-size: 14px; }
   .fb-row { grid-template-columns: 92px minmax(0, 1fr); }
-  .fb-p-head, .fb-b { grid-template-columns: 18px minmax(150px, 1.4fr) 70px minmax(120px, 1.3fr) minmax(84px, 0.8fr); column-gap: 10px; }
+  .fb-p-head, .fb-b { grid-template-columns: 18px minmax(0, 1.6fr) 66px minmax(0, 1fr); }
+  .fb-p-head > :last-child, .fb-b-rq { display: none; }
 }
-/* Small or short windows: the scene becomes a strip on top (key labels only) and the settings sit below
-   in two columns, Create on its own row at the bottom. The settings take the height they need and
-   the strip what's left; past that (Hide while levelling's lists) they scroll, Create still pinned.
-   Tooltips open in the top layer, so the scroll never clips them. */
-@media (max-width: 900px), (max-height: 740px) {
-  .fb-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(100px, 1fr) minmax(0, auto); }
-  .fb-legend { display: none; }
-  .fb-side > .plate-head { display: none; }
-  .fb-side .fb-side-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; gap: 10px 16px; padding: 10px 12px; }
-  .fb-side-tabs, .fb-go, .fb-look { grid-column: 1 / -1; }
-  .fb-side-tabs { order: -1; }
-  /* three rows of two: sources and tiers, normal and magic bases and the base filter, name and folder */
-  .fb-pane > .fb-field:has(.fb-name) { order: 1; }
-  .fb-folder { order: 1; align-self: end; min-height: 32px; }
-  /* Look: two columns of rows under the highlight colour and the kinds */
-  .fb-look { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; align-items: end; }
-  .fb-rows, .fb-look-foot { grid-column: 1 / -1; }
-  .fb-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 16px; }
-  .fb-look-foot { min-height: 0; }
-  .fb-hero.picking .fb-ground { height: 48px; margin-bottom: 8px; }
-  /* Picking bases needs the room: the settings step aside (Create stays) until Preview is picked again. */
-  .fb-grid:has(.fb-hero.picking) .fb-side-tabs, .fb-grid:has(.fb-hero.picking) .fb-pane { display: none; }
-  .fb-grid:has(.fb-hero.picking) .fb-go { border-top: 0; padding-top: 0; }
-  .fb-p-note { display: none; }
-  .fb-p-bar select { width: 150px; }
-  .fb-b { min-height: 28px; }
-  .fb-go { order: 3; }
-  .fb-go { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; margin-top: 0; padding-top: 8px; }
-  .fb-create { width: auto; height: 36px; font-size: 16px; }
-  .fb-go-row { display: contents; }
-  .fb-status { padding-top: 0; }
+@media (max-width: 900px) {
+  .filter-view .plate-head { padding: 0 10px; }
+  .filter-view .plate-head h2 { font-size: 16px; gap: 7px; }
+  .fb-area .seg-btn { padding: 0 7px; font-size: 13.5px; }
+  .fb-own-body { padding: 8px 2px 10px 10px; }
+  .fb-rest-body { padding: 8px 10px; }
+  .fb-save-say { min-height: 66px; }
+  .fb-ground, .fb-ex { margin: 8px 8px 0; }
+  .fb-ex-shows, .fb-ex-hides { padding: 6px 2px 6px 10px; }
+  .fb-ex-list { gap: 5px 10px; }
+  .fb-more-pop { left: 8px; right: 8px; bottom: 54px; padding: 10px 2px 10px 10px; }
+  .fb-two { grid-template-columns: minmax(0, 1fr); }
+  .fb-ex .beam { display: none; }
+  .fb-p-head, .fb-b { grid-template-columns: 18px minmax(0, 1fr) 76px; }
+  .fb-p-head > :nth-child(4), .fb-b-st, .fb-b-c { display: none; }
+  .fb-p-bar { flex-wrap: wrap; }
+  .filter-view .fb-p-bar select { width: auto; flex: 1 1 96px; }
+  .fb-p-search { flex: 1 1 130px; }
+  .fb-p-note { height: 57px; }
+  .fb-plain .seg-btn { padding: 0 4px; font-size: 13px; }
 }
-/* Shorter windows: the settings tighten step by step, and drop their title bar (the fields say what they are). */
-@media (max-height: 900px) {
-  .fb-side .fb-side-body { row-gap: 12px; }
-  .fb-field { gap: 5px; }
+@media (max-height: 740px) {
+  .fb-save { padding: 6px 12px; }
+  .fb-create { height: 34px; font-size: 16px; }
+  .fb-pick { height: 32px; }
+  .fb-pane-main { gap: 8px; }
+  .filter-view .fb-rest select { height: 32px; }
+  /* Small lists: a short fade, or it dims a whole row. */
+  .fb-ex .scroll-panel.more-below { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent); }
 }
-@media (max-height: 860px) {
-  .fb-side .fb-side-body { row-gap: 10px; }
-  .fb-field { gap: 4px; }
-  .fb-create { height: 40px; }
-  .fb-go { padding-top: 10px; }
+/* Low windows: the base list needs the room the drops take. */
+@media (max-height: 660px) {
+  .fb-own[data-mode="bases"] .fb-ground { display: none; }
+  .fb-picker { margin: 8px 10px 6px; }
+  .fb-p-note { margin-top: 5px; }
 }
-@media (max-height: 830px) {
-  .fb-side > .plate-head { display: none; }
-}
-@media (max-height: 800px) {
-  .fb-side .fb-side-body { row-gap: 8px; padding: 10px 12px; }
-  .fb-pick { height: 30px; }
-  .seg.fb-tiers .seg-btn, .seg.fb-plain .seg-btn { height: 28px; }
-  .fb-ground { margin: 8px; }
-}
-@media (max-height: 760px) {
-  .fb-base select, .fb-name input { height: 34px; }
-  .fb-create { height: 36px; font-size: 16px; }
-  .fb-go { padding-top: 6px; }
-}
-/* Short and narrow: tighter controls so everything still fits without scrolling. */
-@media (max-height: 640px) {
-  .fb-side .fb-side-body { gap: 8px 16px; padding: 8px 12px; }
-  .fb-field { gap: 4px; }
-  .fb-pick { height: 30px; }
-  .seg.fb-tiers .seg-btn, .seg.fb-plain .seg-btn, .seg.fb-side-tabs .seg-btn { height: 26px; }
-  .fb-base select, .fb-name input { height: 32px; }
-  .fb-go { padding-top: 6px; }
-  .fb-go .fb-create { height: 34px; }
-}
-/* The smallest windows (down to 760×560): the page's title steps out (the menu above names the page)
-   and the strip thins, so Create stays in view. */
+/* The smallest windows: the page's title steps out (the menu above names the page). */
 @media (max-height: 600px) {
   .filter-view .page-head { display: none; }
-  .fb-side .fb-side-body { row-gap: 6px; padding: 6px 12px; }
-  .fb-hero .fb-ground, .fb-hero.picking .fb-ground { margin: 4px 8px; }
+  .filter-view .plate-head { height: 36px; }
+  .fb-area .seg-btn { height: 22px; }
+  .fb-all { top: 42px; }
+  .fb-all-body { max-height: 250px; }
+  .fb-ex { margin-top: 6px; }
+  .fb-rest-body { gap: 5px; padding: 6px 10px; }
+  .fb-rest-note { height: 36px; line-height: 18px; font-size: 13.5px; }
+  .fb-field { gap: 4px; }
 }
-@media (max-height: 540px) {
-  .fb-grid { grid-template-rows: minmax(80px, 1fr) auto; }
-  .fb-hero .fb-ground, .fb-hero.picking .fb-ground { margin: 3px 8px; }
-  .fb-ground .gl { zoom: 0.85; }
-  .fb-side .fb-side-body { row-gap: 4px; padding: 5px 12px; }
-  .fb-field { gap: 2px; }
-  .fb-go { padding-top: 4px; }
-  .fb-go .fb-create { height: 30px; }
+/* Windows' high contrast: a pressed choice needs an edge, and the drops are nothing without their colours. */
+@media (forced-colors: active) {
+  .filter-view .seg-btn:is([aria-pressed="true"], [aria-selected="true"]) { border-color: Highlight; }
+  .gl, .beam, .fb-shape { forced-color-adjust: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fb-grid, .fb-see .fb-chev { transition: none; }
+  .fb-more .fb-chev, .fb-see .fb-chev { transition: none; }
 }

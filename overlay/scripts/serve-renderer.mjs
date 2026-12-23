@@ -11,10 +11,12 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const roots = { "/preview/": resolve(here, "../preview"), "/": resolve(here, "../src/renderer") };
 /**
  * The loot filter's own logic and base data, so the preview plans and styles a filter exactly as
- * the app does (preview/mock-settings.js): the compiled, Electron-free lootFilter.js (run
+ * the app does (preview/mock-settings.js): the compiled, Electron-free filter modules (run
  * `npm run build` first) and the importer's base lists. Only these files are served.
  */
-const LOGIC = { "lootFilter.js": resolve(here, "../dist/main/lootFilter.js"), "filterStyles.js": resolve(here, "../dist/main/filterStyles.js") };
+const LOGIC = Object.fromEntries(["lootFilter.js", "filterStyles.js", "filterReader.js", "filterExamples.js"].map((f) => [f, resolve(here, "../dist/main", f)]));
+/** The included filters, for the examples of what they show and hide. */
+const FILTERS = /^filters(-poe2)?\/(NeverSink-\d-[A-Z-]+\.filter|styles\/[a-z]+\.json)$/;
 const GAME_DATA = /^(generated|generated-poe2)\/(bases|filter-bases|item-classes)\.json$/;
 async function sendFile(file, res) {
   try {
@@ -23,7 +25,7 @@ async function sendFile(file, res) {
     res.writeHead(404).end("not found");
   }
 }
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json", ".mp4": "video/mp4", ".jpg": "image/jpeg" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json", ".filter": "text/plain; charset=utf-8", ".mp4": "video/mp4", ".jpg": "image/jpeg" };
 const MOCKS = {
   "settings.html": ["mock-tree.js", "mock-reports.js", "mock-settings.js"],
   "gap.html": ["mock-reports.js"],
@@ -74,6 +76,7 @@ const server = createServer(async (req, res) => {
   if (path.startsWith("/passive-art/")) return passiveArt(path.slice(13), res);
   if (path.startsWith("/app-logic/")) return LOGIC[path.slice(11)] ? sendFile(LOGIC[path.slice(11)], res) : void res.writeHead(404).end("not found");
   if (path.startsWith("/game-data/")) return GAME_DATA.test(path.slice(11)) ? sendFile(resolve(here, "../../importer/data", path.slice(11)), res) : void res.writeHead(404).end("not found");
+  if (path.startsWith("/app-filters/")) return FILTERS.test(path.slice(13)) ? sendFile(resolve(here, "../resources", path.slice(13)), res) : void res.writeHead(404).end("not found");
   const prefix = path.startsWith("/preview/") ? "/preview/" : "/";
   const root = roots[prefix];
   const file = normalize(join(root, path.slice(prefix.length) || "settings.html"));

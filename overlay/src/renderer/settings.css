@@ -11,7 +11,7 @@
 
 html, body { height: 100%; }
 body { overflow: hidden; }
-.app { height: 100vh; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.app { height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
 
 /* ---- App bar: brand, sections, game, settings ---- */
 .appbar {

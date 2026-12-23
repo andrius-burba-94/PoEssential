@@ -1402,6 +1402,8 @@ let lastTargetsKey = null;
 function render(state) {
   // A new guide, loadout or character while the tree is open: show the new builds.
   if (currentView === "tree") void treeView.activate();
+  // The same on the Loot filter page: another guide stage can put its file out of date.
+  if (currentView === "filter") void filterView.refresh();
   artOn = !!(state.itemArt?.available && state.itemArt?.enabled);
   renderStart(state);
   if (firstRender) {

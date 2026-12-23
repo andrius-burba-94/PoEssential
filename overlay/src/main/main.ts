@@ -1323,6 +1323,20 @@ async function selfTest(): Promise<void> {
     return { titleBottom, buttonsTop: Math.min(...buttons.map((b) => b.top)), clear: buttons.every((b) => b.top >= titleBottom) };
   })()`, true);
   log.push({ reportHead });
+  // The loot filter: the page as it opens, and a file really written (only with --filter-folder: a scratch one).
+  settings!.webContents.send("settings:view", "filter");
+  await new Promise((r) => setTimeout(r, 900));
+  const fOut = join(shots, "settings-filter.png");
+  writeFileSync(fOut, (await settings!.webContents.capturePage()).toPNG());
+  const filterPage = await settings!.webContents.executeJavaScript(`(async () => {
+    const $ = (s) => document.querySelector(s);
+    const size = () => [".fb-own", ".fb-rest", ".fb-save"].map((s) => { const r = $(s).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(","); }).join(" ");
+    const before = size();
+    const said = [$(".fb-status").textContent];
+    if (${arg("--filter-folder") ? "true" : "false"}) { $(".fb-create").click(); await new Promise((r) => setTimeout(r, 600)); said.push($(".fb-status").textContent); }
+    return { shows: document.querySelectorAll(".fb-ex-shows li").length, hides: document.querySelectorAll(".fb-ex-hides li").length, said, sameSize: before === size() };
+  })()`, true);
+  log.push({ shot: fOut, filterPage, filterFile: lootFilters.state().file });
   // The other views: the slot editor and the start screen.
   for (const view of ["targets", "start"] as const) {
     settings!.webContents.send("settings:view", view);

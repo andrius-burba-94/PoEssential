@@ -28,8 +28,9 @@ DPS, life and EHP.
   hand or switches some off; each kind of drop (build uniques, build bases, similar bases) can
   have its own text, border and background colours, label size, beam, minimap icon and drop
   sound; and the filter file can be named. Build
-  items always show, even where the base filter's strictness would hide them. PoE2 has no reliable `Import`, so there the file holds a copy of the
-  base filter (make it again after the base filter changes).
+  items stand out even where the main filter's strictness would hide them. On PoE2 the file holds a copy of the
+  main filter (make it again after the main filter changes: the page says so). The examples of what
+  the main filter shows and hides come from its own text (`filterReader.ts`, `filterExamples.ts`).
 - **Path of Exile 1 and 2:** pick the game when PoEssential starts (or tick "Don't ask again"),
   and switch any time from the tray icon or Settings. Each game has its own game data, Path of
   Building (Community for PoE1, the PoE2 edition for PoE2), guides, characters and settings.

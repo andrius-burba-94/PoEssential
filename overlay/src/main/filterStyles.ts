@@ -120,7 +120,7 @@ export function makeStyleTable(files: readonly string[]): StyleTable {
   };
 }
 
-/** How one drop looks in a filter: label size and colours (r, g, b, a), and its beam colour if any. */
+/** How one drop looks in a filter: label size and colours (r, g, b, a), and its beam if any. */
 export interface SampleLook {
   name: string;
   size?: number;
@@ -128,6 +128,8 @@ export interface SampleLook {
   border?: number[];
   bg?: number[];
   beam?: string;
+  /** The beam only shows as the item drops. */
+  shortBeam?: boolean;
 }
 
 const rgbaOf = (parts: string[]): number[] | undefined => {
@@ -145,28 +147,12 @@ export function readLook(name: string, looks: readonly string[]): SampleLook {
     else if (cmd === "SetTextColor") out.text = rgbaOf(rest);
     else if (cmd === "SetBorderColor") out.border = rgbaOf(rest);
     else if (cmd === "SetBackgroundColor") out.bg = rgbaOf(rest);
-    else if (cmd === "PlayEffect" && rest[0] && rest[0] !== "None") out.beam = rest[0];
-  }
-  return out;
-}
-
-/**
- * How a few common drops (e.g. "Divine Orb") look with a base filter, in a colour style: the
- * first block that shows the base by name, with the style's look for it (the filter's own look
- * when there's no table). Lets the settings show what a style changes. Names not found are left out.
- */
-export function styleSamples(filterText: string, table: StyleTable | undefined, level: number, names: readonly string[]): SampleLook[] {
-  const lines = filterText.replace(/^﻿/, "").split(/\r?\n/);
-  const blocks = filterBlocks(lines);
-  const out: SampleLook[] = [];
-  for (const name of names) {
-    const quoted = `"${name}"`;
-    const k = blocks.findIndex(([h, end]) => blockKind(lines[h]!) === "Show" && !lines[h]!.startsWith("#") && lines.slice(h + 1, end).some((l) => /^\s*BaseType\b/.test(l) && l.includes(quoted)));
-    if (k < 0) continue;
-    const [h, end] = blocks[k]!;
-    const st = table?.blocks[k];
-    const looks = st && st.tag === blockTag(lines[h]!) ? (st.by?.[String(level)] ?? st).looks : lines.slice(h + 1, end).map(bareLine).filter(isLookLine);
-    out.push(readLook(name, looks));
+    else if (cmd === "PlayEffect") {
+      delete out.beam;
+      delete out.shortBeam;
+      if (rest[0] && rest[0] !== "None") out.beam = rest[0];
+      if (out.beam && rest[1] === "Temp") out.shortBeam = true;
+    }
   }
   return out;
 }

@@ -3,7 +3,8 @@ import { at, HOTKEY_PARAM, lit } from "../kit.mjs";
 
 /** A button by its text, inside `root`. Both go into the page's script through lit(), which quotes them safely. */
 const button = (root, text) => `js:[...document.querySelectorAll(${lit(`${root} button`)})].find((b) => b.textContent.trim() === ${lit(text)})`;
-const tier = `js:[...document.querySelectorAll("#filter-root .fb-tiers .seg-btn")].find((b) => b.textContent.trim() === "+3")`;
+const MORE = "#filter-root .fb-more > summary";
+const LOOK = "Change how they look";
 
 export const filter = {
   id: "filter",
@@ -15,12 +16,16 @@ export const filter = {
     await page.wait(1500);
     await page.shot("start");
     await page.rect("ground", "#filter-root .fb-ground");
-    await page.rect("tiers", tier);
+    await page.rect("more", MORE);
     await page.rect("create", "#filter-root .fb-create");
-    await page.rect("customize", button("#filter-root", "Customize"));
-    await page.click(tier, 900);
+    await page.rect("customize", button("#filter-root", LOOK));
+    await page.click(MORE, 700);
+    await page.shot("open");
+    await page.rect("stronger", "#filter-stronger");
+    await page.fill("#filter-stronger", "3", 900);
     await page.shot("wide");
-    await page.click(button("#filter-root", "Customize"), 900);
+    await page.click(MORE, 500);
+    await page.click(button("#filter-root", LOOK), 900);
     await page.shot("look");
     await page.click("#filter-root .fb-create", 900);
     await page.shot("done");
@@ -35,10 +40,13 @@ export const filter = {
     d.move(1.2, at(r.ground, 0.35, 0.4), 1.4);
 
     d.look(4.0, { x: 0, y: 70, w: 1320, h: 660 }, 1.0);
-    d.move(4.3, at(r.tiers, 0.5, 0.55), 0.9);
-    d.click(5.3);
-    d.cut(5.4, m.img.wide, { fade: 0.14 });
-    d.caption(5.6, "Add similar bases", 2.8);
+    d.move(4.2, at(r.more, 0.2, 0.55), 0.7);
+    d.click(4.95);
+    d.cut(5.05, m.img.open, { fade: 0.14 });
+    d.move(5.3, at(r.stronger, 0.5, 0.55), 0.7);
+    d.click(6.05);
+    d.cut(6.15, m.img.wide, { fade: 0.14 });
+    d.caption(5.4, "Add similar bases", 2.6);
 
     d.move(8.0, at(r.customize, 0.5, 0.55), 0.8);
     d.click(8.85);

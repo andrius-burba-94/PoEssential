@@ -1,6 +1,7 @@
-// Loot filter tab, "preview first": a ground scene shows how the build's items will drop in game
-// (drawn from the looks lootFilter.ts resolves, so it matches the file), with a base picker that
-// folds the scene down to a strip; the settings and the look of each kind of drop sit in one side panel.
+// Loot filter tab, two halves: on the left the build's items (what stands out, and how), on the right
+// everything else (what the main filter does with it), and below them the file. The build's drops are
+// drawn from the looks lootFilter.ts resolves, the others from the main filter's own text
+// (filterExamples.ts), so both match the file. The panels keep their size whatever is picked or opened.
 import { el, infoTip, watchScroll } from "./ui.js";
 import { svg } from "./icons.js";
 
@@ -37,13 +38,13 @@ function shape(name, cls = "icon sm fb-shape") {
   return s;
 }
 
-/** The three kinds of drop the filter styles: [id, tab label, what one of them is called]. */
+/** The three kinds of drop the filter styles: [id, tab label]. */
 const KINDS = [
-  ["unique", "Build uniques", "Build unique"],
-  ["base", "Build bases", "Build base"],
-  ["similar", "Similar bases", "Similar base"],
+  ["unique", "Build uniques"],
+  ["base", "Build bases"],
+  ["similar", "Similar bases"],
 ];
-const kindName = (id) => KINDS.find((k) => k[0] === id)?.[2] ?? id;
+const kindName = (id) => (KINDS.find((k) => k[0] === id)?.[1] ?? id).toLowerCase();
 /** Armour's defence types, by the base's tag. */
 const DEFENCES = [
   ["str_armour", "Armour"],
@@ -64,49 +65,15 @@ const defenceName = (label) => label.split(" + ").flatMap((w, i) => (i ? [" + ",
 /** Names in a list ("A, B and C"), each in its colour. */
 const defenceList = (labels) => labels.flatMap((l, i) => [...(i ? [i === labels.length - 1 ? " and " : ", "] : []), ...defenceName(l)]);
 
-/** Where the minimap's icons sit, per kind. */
-const MAP_AT = { unique: [30, 28], base: [70, 42], similar: [40, 68] };
-/** A small minimap: a few corridors, the player's arrow and one icon per kind of build drop that has one. */
-function minimap(kinds, looks) {
-  const s = document.createElementNS(NS, "svg");
-  s.setAttribute("viewBox", "0 0 100 100");
-  s.setAttribute("aria-hidden", "true");
-  const add = (tag, attrs) => {
-    const e = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-    s.append(e);
-    return e;
-  };
-  add("circle", { cx: 50, cy: 50, r: 47, class: "mm-disc" });
-  add("path", { d: "M12 62C28 44 46 70 88 42", class: "mm-path", "stroke-width": 12 });
-  add("path", { d: "M30 16 58 40 52 86", class: "mm-path", "stroke-width": 9 });
-  for (const k of kinds) {
-    const l = looks[k];
-    if (l.icon === "none") continue;
-    const [x, y] = MAP_AT[k];
-    const scale = [0.64, 0.5, 0.38][l.iconSize] ?? 0.5;
-    add("path", { d: SHAPES[l.icon], class: "mm-i", fill: `rgb(${l.hueRgb.join(" ")})`, transform: `translate(${x - 12 * scale} ${y - 12 * scale}) scale(${scale})` });
-  }
-  add("path", { d: "M52 48l4 9-4-2-4 2z", class: "mm-me" });
-  return s;
-}
-
-/** Where the scene's drops lie (percent of the ground) and how tall their beams are (percent of its height). */
-const SPOTS = {
-  unq1: { left: 20, top: 5, beam: 24 },
-  rare2: { left: 47, top: 12, beam: 15 },
-  unq2: { left: 70, top: 30, beam: 18 },
-  rare1: { left: 30, top: 45, beam: 13 },
-  sim: { left: 50, top: 78, beam: 11 },
-  nrm: { left: 80, top: 74 },
-  junk: { left: 13, top: 82 },
-  // The base filter's own drops (Chaos Orb, Exalted Orb), in the chosen Style.
-  base1: { left: 86, top: 8, beam: 14 },
-  base2: { left: 12, top: 30, beam: 10 },
-};
 const rgbaCss = (c) => (c ? `rgb(${c[0]} ${c[1]} ${c[2]} / ${((c[3] ?? 255) / 255).toFixed(2)})` : undefined);
-/** A junk base for the "hidden by the base filter" drop, per game (one the build doesn't use). */
-const JUNK = { poe1: ["Rusted Sword", "Crude Bow", "Driftwood Wand"], poe2: ["Crude Bow", "Rusted Cuirass", "Withered Wand"] };
+/** The game's own text colours, for what a filter leaves alone. */
+const RARITY_TEXT = { Normal: "#c8c8c8", Magic: "#8888ff", Rare: "#ffff77", Unique: "#af6025" };
+/** 45 is the game's biggest label: the page draws it at about 16.5px. */
+const labelSize = (size) => `${(size * 0.366).toFixed(2)}px`;
+/** NeverSink's strictness without the "NeverSink's filter: " in front. */
+const strictnessName = (label) => label.replace(/^NeverSink's filter: /, "");
+/** A long file name, short enough that a list doesn't grow past its panel. */
+const shortName = (name, most = 44) => (name.length > most ? `${name.slice(0, most - 1)}…` : name);
 
 /** What a look adds to a label, in words: "a beam, a star map icon and a drop sound". */
 function traits(l) {
@@ -159,6 +126,16 @@ export function mountFilter(root, api, game) {
   /** A look control that is being dragged: it reads as the player's own before it is saved. */
   let dragging;
   const pick = { cls: "", def: "", q: "" };
+  /** What the left half shows under the drops: the settings, the base list or the looks. */
+  let mode = "main";
+  /** The last state drawn, to tell whether a refresh has anything new. */
+  let drawn = "";
+  /** What the last change of main filter hid or showed among the examples, per area. */
+  let moved = {};
+  /** Where the examples on the right drop. */
+  let area = "maps";
+  /** The base that was just switched off with the similar ones it brought, for the note and its Undo. */
+  let leftOut;
 
   const tabs = (label, items, onPick) => {
     const seg = el("div", "seg small fb-tabs");
@@ -196,10 +173,37 @@ export function mountFilter(root, api, game) {
     };
   };
 
-  // ---- hero: what drops will look like, or the base picker under a strip of it
+  /** Text in a live region, only when it differs: a screen reader reads it again each time it is set. */
+  const say = (node, text) => {
+    if (node.textContent !== text) node.textContent = text;
+  };
+  const button = (cls, ...content) => {
+    const b = el("button", cls, ...content);
+    b.type = "button";
+    return b;
+  };
+  const opt = (value, label, title) => {
+    const x = el("option", "", label);
+    x.value = value;
+    if (title && title !== label) x.title = title;
+    return x;
+  };
+  const select = (id, label) => {
+    const s = el("select");
+    s.id = id;
+    if (label) s.setAttribute("aria-label", label);
+    return s;
+  };
+  /** A setting: its name (a label for its control when `forId` is given), a tip if it needs one, and the control. */
+  const field = (name, forId, tip, ...body) => {
+    const l = el(forId ? "label" : "span", "fb-label", name);
+    if (forId) l.htmlFor = forId;
+    return { label: l, node: el("div", "fb-field", el("div", "fb-field-k", l, tip), ...body) };
+  };
+
+  // ---- left: the build's items
   const counts = el("div", "fb-counts");
-  const seeAllBtn = el("button", "btn sm fb-see", "See all", svg("chevron", "icon sm fb-chev"));
-  seeAllBtn.type = "button";
+  const seeAllBtn = button("btn sm fb-see", "See all", svg("chevron", "icon sm fb-chev"));
   seeAllBtn.setAttribute("aria-expanded", "false");
   seeAllBtn.setAttribute("aria-controls", "fb-all");
   seeAllBtn.setAttribute("aria-haspopup", "dialog");
@@ -208,29 +212,11 @@ export function mountFilter(root, api, game) {
   allPop.id = "fb-all";
   allPop.hidden = true;
   allPop.setAttribute("role", "dialog");
-  allPop.setAttribute("aria-label", "Everything the filter highlights");
+  allPop.setAttribute("aria-label", "Everything that stands out");
   const seeAll = el("div", "fb-see-wrap", seeAllBtn, allPop);
+  const doneBtn = button("btn sm fb-done", svg("check", "icon sm"), "Done");
   const ground = el("div", "ground fb-ground");
   ground.setAttribute("role", "group");
-  const heroH = el("h2", "", "Your drops in game");
-  heroH.id = "fb-hero-h";
-  const legendKeys = el("span", "fb-keys");
-  const plainNote = el("p");
-  const legend = el(
-    "footer",
-    "fb-legend",
-    legendKeys,
-    el("span", "dim", "map icons"),
-    el("span", "dim fb-hint", "Click a drop to change how it looks."),
-    infoTip(
-      "About uniques and drop sounds",
-      [
-        el("p", "", "Filters can't tell uniques apart by name, so ", el("strong", "", "other uniques on the same bases"), " light up too."),
-        plainNote,
-      ],
-      { side: "right", up: true, cls: "fb-uq" },
-    ),
-  );
 
   // The base picker: every base a filter can name, by item level.
   const pClass = el("select");
@@ -243,33 +229,25 @@ export function mountFilter(root, api, game) {
   pSearch.type = "text";
   pSearch.id = "fb-p-search";
   pSearch.placeholder = "Search every base…";
+  pSearch.autocomplete = "off";
   pSearch.setAttribute("aria-label", "Search every base by name");
   pSearch.spellcheck = false;
-  const pClear = el("button", "btn ghost fb-p-clear", "Undo my picks");
+  const pClear = el("button", "btn ghost fb-p-clear", "Clear all my picks");
   pClear.type = "button";
   const pList = el("div", "fb-p-list scroll-panel");
   pList.setAttribute("role", "list");
   const pNote = el("p", "fb-p-note");
+  pNote.setAttribute("aria-live", "polite");
   const picker = el(
     "div",
     "fb-picker",
     el("div", "fb-p-bar", pClass, pDef, el("span", "fb-p-search", svg("search", "icon sm"), pSearch), pClear),
-    el("div", "fb-p-head", el("span"), el("span", "", "Base"), el("span", "fb-p-lv", "Item level"), el("span", "", "Base stats"), el("span", "", "Needs")),
+    el("div", "fb-p-head", el("span"), el("span", "", "Base"), el("span", "fb-p-lv", "Drops from"), el("span", "", "Base stats"), el("span", "", "Needs")),
     pList,
     pNote,
   );
   picker.hidden = true;
-  const heroTabs = tabs("What the left side shows", [["scene", "Preview"], ["bases", "Pick bases"]], (id) => showHero(id));
-  const hero = el("section", "plate fb-hero", el("header", "plate-head", heroH, heroTabs.seg, counts, seeAll), ground, legend, picker);
-  hero.setAttribute("aria-labelledby", "fb-hero-h");
 
-  // ---- side panel: the filter's settings, and the look of each kind of drop
-  const field = (key, ...body) => el("div", "fb-field", el("div", "fb-field-k", ...key), ...body);
-  const eyebrow = (text, forId) => {
-    const l = el(forId ? "label" : "span", "fb-eyebrow", text);
-    if (forId) l.htmlFor = forId;
-    return l;
-  };
   const check = (id, text) => {
     const i = el("input");
     i.type = "checkbox";
@@ -279,72 +257,44 @@ export function mountFilter(root, api, game) {
   const fromGuide = check("filter-guide", "The guide's gear");
   const fromChar = check("filter-char", "My character's gear");
   const sourceNow = el("strong");
-  const fromField = field(
-    [
-      el("span", "fb-eyebrow", "Highlight items from"),
-      infoTip("About where the items come from", [
-        el("p", "", el("strong", "", "The guide's gear"), " is the gear for the guide stage picked in the ", el("strong", "", "Guide"), " menu at the top. ", el("strong", "", "My character's gear"), " is what your character wears now."),
-        el("p", "", "A ", el("strong", "", "base"), " is an item type, like Silk Robe or Iron Ring. Add or remove single bases under ", el("strong", "", "Pick bases"), "."),
-        el("p", "", "Now: ", sourceNow, "."),
-      ], { side: "right" }),
-    ],
-    el("div", "fb-picks", fromGuide.label, fromChar.label),
+  const fromLabel = el("span", "fb-label", "Take them from");
+  fromLabel.id = "fb-from-l";
+  const picks = el("div", "fb-picks", fromGuide.label, fromChar.label);
+  picks.setAttribute("role", "group");
+  picks.setAttribute("aria-labelledby", "fb-from-l");
+  const fromRow = el(
+    "div",
+    "fb-from-row",
+    fromLabel,
+    infoTip("About where the items come from", [
+      el("p", "", el("strong", "", "The guide's gear"), " is the gear for the guide stage picked in the ", el("strong", "", "Guide"), " menu at the top. ", el("strong", "", "My character's gear"), " is what your character wears now."),
+      el("p", "", "Now: ", sourceNow, "."),
+    ]),
+    picks,
+  );
+  const basesBtn = button("btn sm", svg("search", "icon sm"), "Add or remove bases");
+  const lookBtn = button("btn sm", "Change how they look");
+
+  // Similar bases: weaker and stronger ones are picked apart.
+  const weaker = select("filter-weaker");
+  const stronger = select("filter-stronger");
+  const similarTip = el("span");
+  const similarRow = el(
+    "div",
+    "fb-two",
+    field(
+      "Weaker bases of the same kind",
+      "filter-weaker",
+      infoTip("About similar bases", [
+        el("p", "", el("strong", "", "These light up too, as similar bases. "), "Weaker ones drop earlier in the game, stronger ones later."),
+        el("p", "", similarTip),
+      ]),
+      weaker,
+    ).node,
+    field("Stronger bases of the same kind", "filter-stronger", undefined, stronger).node,
   );
 
-  // Similar bases: lower-level tiers and higher-level tiers are picked apart, one of each.
-  const tiersLabel = el("span", "fb-eyebrow", "Also highlight similar bases");
-  tiersLabel.id = "fb-tiers-l";
-  const tiersTipText = el("span");
-  const tiers = el("div", "seg fill small fb-tiers");
-  tiers.setAttribute("role", "group");
-  tiers.setAttribute("aria-labelledby", "fb-tiers-l");
-  const tiersNow = el("span", "fb-tiers-now");
-  let tierBtns = [];
-  function buildTiers(max) {
-    if (tierBtns.length === 2 * max + 1) return;
-    const btn = (text, label, side, n) => {
-      const b = el("button", "seg-btn", text);
-      b.type = "button";
-      b.setAttribute("aria-label", label);
-      b.title = label;
-      b.dataset.side = side;
-      b.dataset.n = String(n);
-      b.addEventListener("click", () => {
-        const o = state.options;
-        if (side === "off") return void setFilter({ tiersBelow: 0, tiersAbove: 0 });
-        // Clicking the one that's on switches that side off.
-        if (side === "below") return void setFilter({ tiersBelow: o.tiersBelow === n ? 0 : n });
-        return void setFilter({ tiersAbove: o.tiersAbove === n ? 0 : n });
-      });
-      return b;
-    };
-    const steps = Array.from({ length: max }, (_, i) => i + 1);
-    tierBtns = [
-      ...steps.toReversed().map((n) => btn(`−${n}`, `Also the ${n === 1 ? "next weaker base" : `${n} next weaker bases`} (they drop earlier)`, "below", n)),
-      btn("Off", "Only your build's own bases", "off", 0),
-      ...steps.map((n) => btn(`+${n}`, `Also the ${n === 1 ? "next stronger base" : `${n} next stronger bases`} (they drop later)`, "above", n)),
-    ];
-    tiers.replaceChildren(...tierBtns);
-  }
-  const tiersField = field(
-    [
-      tiersLabel,
-      infoTip(
-        "About similar bases",
-        [
-          el("p", "", el("strong", "", "The same kind of item as your build's, one step weaker or stronger. "), "−1 also lights up the next weaker base (it drops earlier in the game), +1 the next stronger one (it drops later). You can pick one side or both."),
-          el("p", "", tiersTipText),
-        ],
-        { side: "right" },
-      ),
-      tiersNow,
-    ],
-    tiers,
-  );
-
-  // Normal and magic items on the build's own bases: while levelling and as crafting bases, as crafting bases only, or always.
-  const plainLabel = el("span", "fb-eyebrow", "Normal and magic build bases");
-  plainLabel.id = "fb-plain-l";
+  // White and blue items on the build's own bases: while levelling and as crafting bases, as crafting bases only, or always.
   const plainTipText = el("span");
   const plainSeg = el("div", "seg fill small fb-plain");
   plainSeg.setAttribute("role", "group");
@@ -364,33 +314,26 @@ export function mountFilter(root, api, game) {
   // What the picked choice does, in plain words (read out when it changes).
   const plainNow = el("p", "fb-field-note");
   plainNow.setAttribute("aria-live", "polite");
-  const plainField = field(
-    [
-      plainLabel,
-      infoTip(
-        "About normal and magic build bases",
-        [
-          el("p", "", el("strong", "", "Normal items drop with white names, magic items with blue ones. "), "This setting is only for those. Rare (yellow) items on your build's bases always light up."),
-          el("p", "", plainTipText),
-          el("p", "", el("strong", "", "Item level 82 or higher"), " is what makes a base worth crafting on, so that's when white and blue ones light up in maps."),
-          el("p", "", "Similar bases follow the same choice. With Always, they still only light up while levelling and from item level 82."),
-        ],
-        { side: "right" },
-      ),
-    ],
+  const plainFieldParts = field(
+    "White and blue items on your bases",
+    undefined,
+    infoTip("About white and blue items on your bases", [
+      el("p", "", el("strong", "", "Normal items have white names, magic items blue ones. "), "Rare items on your bases light up whatever you choose here, unless they are corrupted or mirrored: those follow your main filter."),
+      el("p", "", plainTipText),
+      el("p", "", el("strong", "", "Item level 82 or higher"), " is what makes a base worth crafting on, so that's when white and blue ones light up in maps."),
+    ]),
     plainSeg,
     plainNow,
   );
-  plainField.classList.add("fb-plain-field");
+  plainFieldParts.label.id = "fb-plain-l";
+  const plainField = plainFieldParts.node;
 
   // With Crafting only: which normal and magic bases lose their levelling highlight.
-  const hideLabel = el("span", "fb-eyebrow", "Hide while levelling");
-  hideLabel.id = "fb-hide-l";
   const hideSeg = el("div", "seg fill small fb-hide-by");
   hideSeg.setAttribute("role", "group");
   hideSeg.setAttribute("aria-labelledby", "fb-hide-l");
   const hideBtns = [
-    ["none", "None"],
+    ["none", "Nothing"],
     ["names", "By base"],
     ["defence", "By armour type"],
   ].map(([id, text]) => {
@@ -404,23 +347,20 @@ export function mountFilter(root, api, game) {
   const hidePicks = el("div", "fb-hide-picks");
   const hideNow = el("p", "fb-field-note");
   hideNow.setAttribute("aria-live", "polite");
-  const hideField = field(
-    [
-      hideLabel,
-      infoTip(
-        "About hiding bases while levelling",
-        [
-          el("p", "", el("strong", "", "Hides white and blue items while you level"), " (the campaign, before maps), even ones your base filter would show. Rare and unique items always show, and nothing is hidden in maps."),
-          el("p", "", el("strong", "", "By base"), " hides the bases you tick. ", el("strong", "", "By armour type"), " hides every helmet, body armour, pair of gloves or boots, shield and focus with the defences you tick, whatever its base. Weapons and jewellery have no armour type: hide those By base."),
-          el("p", "", "Each defence goes with an attribute and is coloured to match: ", attrWord("Armour"), " with ", attrWord("Strength"), ", ", attrWord("Evasion"), " with ", attrWord("Dexterity"), ", ", attrWord("Energy Shield"), " with ", attrWord("Intelligence"), "."),
-        ],
-        { side: "right" },
-      ),
-    ],
+  const hideParts = field(
+    "Hide white and blue items while levelling",
+    undefined,
+    infoTip("About hiding items while levelling", [
+      el("p", "", el("strong", "", "Hides white and blue items during the campaign"), ", even ones your main filter would show. It never hides rare or unique items, and it does nothing in maps. It only works with Crafting only."),
+      el("p", "", el("strong", "", "By base"), " hides the bases you tick. ", el("strong", "", "By armour type"), " hides all armour with the defences you tick, not only your bases, and pieces with extra sockets or quality too. Weapons and jewellery have no armour type: hide those By base."),
+      el("p", "", "Each defence is coloured like its attribute: ", attrWord("Armour"), " with ", attrWord("Strength"), ", ", attrWord("Evasion"), " with ", attrWord("Dexterity"), ", ", attrWord("Energy Shield"), " with ", attrWord("Intelligence"), "."),
+    ]),
     hideSeg,
     hidePicks,
     hideNow,
   );
+  hideParts.label.id = "fb-hide-l";
+  const hideField = hideParts.node;
   hideField.classList.add("fb-subfield");
   // It only matters with Crafting only, so it sits inside that setting.
   plainField.append(hideField);
@@ -489,7 +429,7 @@ export function mountFilter(root, api, game) {
     const typeLabels = s.defences.filter((d) => h.defences.includes(d.id)).map((d) => d.label);
     hideNow.replaceChildren(
       ...(h.by === "none"
-        ? ["Nothing is hidden: while levelling, your base filter decides what shows."]
+        ? ["This hides nothing extra. Your main filter decides what shows while levelling."]
         : h.by === "names"
           ? [h.names.length ? `${h.names.length === 1 ? "1 base is" : `${h.names.length} bases are`} hidden while levelling, white and blue only.` : "Nothing hidden yet: tick the bases to hide while levelling."]
           : !typeLabels.length
@@ -502,61 +442,17 @@ export function mountFilter(root, api, game) {
     );
   }
 
-  const base = el("select");
-  base.id = "filter-base";
-  const style = el("select");
-  style.id = "filter-style";
-  const baseField = field(
-    [
-      eyebrow("Base filter", "filter-base"),
-      infoTip(
-        "What is a base filter",
-        [
-          el("p", "", el("strong", "", "Your build's items are only a small part of what drops. "), "The base filter decides everything else: how currency, gems and other items look, and which low-value drops are hidden. PoEssential's rules come first, so your build's items always show, even where the base filter would hide them."),
-          el("p", "", "NeverSink's filter is the one most players use, and it comes with PoEssential (MIT licence). ", el("strong", "", "Stricter hides more"), ": Semi-strict is a good start."),
-        ],
-        { side: "right", cls: "fb-tip-wide" },
-      ),
-    ],
-    base,
-  );
-  const styleField = field(
-    [eyebrow("Style", "filter-style"), infoTip("About colour styles", [el("p", "", el("strong", "", "How everything that isn't your build's looks"), ": currency, other gear and so on. These are NeverSink's own colour styles, the same ones the FilterBlade website offers."), el("p", "", "The Chaos Orb and Exalted Orb in the preview show the style. Your build's own drops keep the colours under Customize.")], { side: "right" })],
-    style,
-  );
-  const baseRow = el("div", "fb-base", baseField, styleField);
-
-  const fileName = el("input");
-  fileName.type = "text";
-  fileName.id = "filter-name";
-  fileName.maxLength = 60;
-  fileName.spellcheck = false;
-  fileName.autocomplete = "off";
-  const nameField = field(
-    [
-      eyebrow("Filter name", "filter-name"),
-      infoTip("About the filter's name", "The file's name, and what the game lists it as under Options › Game › Item Filter. A filter PoEssential made earlier under another name stays in the folder: delete it there if you don't want it.", { side: "right" }),
-    ],
-    el("div", "fb-name", fileName, el("span", "fb-ext", ".filter")),
-  );
-
-  const folderText = el("span", "fb-folder-text");
-  const folderTipText = el("span");
-  const locate = el("button", "btn ghost fb-locate", "Change folder");
-  locate.type = "button";
-  const folderIcon = el("span", "fb-folder-icon");
-  const openFolder = el("button", "btn ghost fb-open", "Open folder");
-  openFolder.type = "button";
-  const folder = el(
-    "div",
-    "fb-folder",
-    folderIcon,
-    folderText,
-    infoTip("About the filter folder", [el("p", "", folderTipText), el("p", "", "Filters you follow on the Path of Exile website aren't files on your computer, so they can't be used here. Download yours from FilterBlade into this folder, or use NeverSink's.")], { side: "right", up: true }),
-    el("span", "fb-folder-btns", openFolder, locate),
-  );
-  const paneFilter = el("div", "fb-pane", fromField, tiersField, plainField, baseRow, nameField, folder);
-  paneFilter.id = "fb-pane-filter";
+  const moreNow = el("span", "fb-more-now");
+  // Opens over the panel, at a fixed size: nothing under it moves, and neither do the choices in it.
+  const moreBtn = button("fb-more", svg("chevron", "icon sm fb-chev"), el("span", "fb-more-t", "More options"), moreNow);
+  moreBtn.setAttribute("aria-expanded", "false");
+  moreBtn.setAttribute("aria-controls", "fb-more-pop");
+  const morePop = el("div", "fb-more-pop scroll-panel", similarRow, plainField);
+  morePop.id = "fb-more-pop";
+  morePop.hidden = true;
+  morePop.setAttribute("role", "group");
+  morePop.setAttribute("aria-label", "More options");
+  const paneMain = el("div", "fb-pane-main", fromRow, el("div", "fb-links", basesBtn, lookBtn), moreBtn);
 
   // The look of a kind of drop: everything a filter can set on a label.
   const row = (key, ...body) => el("div", "fb-row", key, el("div", "fb-row-v", ...body));
@@ -595,24 +491,12 @@ export function mountFilter(root, api, game) {
     i.step = String(step);
     return i;
   };
-  const select = (id, label) => {
-    const s = el("select");
-    s.id = id;
-    if (label) s.setAttribute("aria-label", label);
-    return s;
-  };
-  const opt = (value, label) => {
-    const x = el("option", "", label);
-    x.value = value;
-    return x;
-  };
-
   const master = colourPick("filter-colour", "", "Reset the highlight colour to cyan");
   const colourField = row(
-    rowKey("Highlight", "filter-colour"),
+    rowKey("Colour for all", "filter-colour"),
     ...master.nodes,
     infoTip(
-      "About the highlight colour",
+      "About the colour for all",
       [
         el("p", "", el("strong", "", "The border colour of every item PoEssential highlights"), ", with a dark tint of it behind the name. Each kind of drop below can have its own colours instead."),
         el("p", "", "Beams and minimap icons only come in the game's own eleven colours. Left on Match the border, they take the one nearest the border colour."),
@@ -624,6 +508,7 @@ export function mountFilter(root, api, game) {
   colourField.classList.add("fb-master");
   const kindTabs = tabs("Which drops to style", KINDS.map(([id, label]) => [id, label]), (id) => showKind(id));
   kindTabs.seg.classList.add("fill", "fb-kinds");
+  for (const b of kindTabs.btns) b.setAttribute("aria-controls", "fb-look-rows");
   const lText = colourPick("fb-l-text", "Rarity colour", "Back to the rarity's own text colour");
   const lBorder = colourPick("fb-l-border", "Highlight colour", "Back to the highlight colour");
   const lBg = colourPick("fb-l-bg", "Dark tint", "Back to a dark tint of the border");
@@ -673,36 +558,101 @@ export function mountFilter(root, api, game) {
     row(rowKey("Map icon", "fb-l-icon"), lIcon, lIconSize),
     row(rowKey("Drop sound", "fb-l-sound"), lSound, lVolume),
   );
+  lookRows.id = "fb-look-rows";
+  lookRows.setAttribute("role", "tabpanel");
+  lookRows.setAttribute("aria-label", "How this kind of drop looks");
   lHue.title = "The game colour of the beam and the minimap icon";
-  const paneLook = el("div", "fb-pane fb-look", colourField, kindTabs.seg, lookRows, el("div", "fb-look-foot", lReset));
+  const paneLook = el("div", "fb-look", colourField, kindTabs.seg, lookRows, el("div", "fb-look-foot", lReset));
   paneLook.id = "fb-pane-look";
-  paneLook.hidden = true;
 
-  const create = el("button", "btn primary fb-create", "Create loot filter");
-  create.type = "button";
+  const ownH = el("h2", "", "Your build's items");
+  ownH.id = "fb-own-h";
+  const ownBody = el("div", "fb-own-body scroll-panel", paneMain, paneLook);
+  const own = el("section", "plate fb-own", el("header", "plate-head", ownH, counts, seeAll, doneBtn), ground, ownBody, morePop, picker);
+  own.setAttribute("aria-labelledby", "fb-own-h");
+
+  // ---- right: everything else, as the main filter has it
+  const areaTabs = el("div", "seg small fb-area");
+  areaTabs.setAttribute("role", "group");
+  areaTabs.setAttribute("aria-label", "Where the examples drop");
+  const areaBtns = [["campaign", "In the campaign"], ["maps", "In maps"]].map(([id, text]) => {
+    const b = button("seg-btn", text);
+    b.addEventListener("click", () => {
+      area = id;
+      renderExamples(state);
+    });
+    b.dataset.area = id;
+    b.title = id === "maps" ? "Examples in an area of level 75" : "Examples in an area of level 20";
+    return b;
+  });
+  areaTabs.append(...areaBtns);
+  // Both lists are always in sight: each has its own part of the box and scrolls there.
+  const exShows = el("div", "fb-ex-shows scroll-panel");
+  const exHides = el("div", "fb-ex-hides scroll-panel");
+  const exNone = el("p", "fb-ex-none");
+  const examples = el("div", "fb-ex", exShows, exHides, exNone);
+  examples.setAttribute("role", "group");
+  const base = select("filter-base");
+  const style = select("filter-style");
+  const baseField = field(
+    "Main filter and strictness",
+    "filter-base",
+    infoTip(
+      "About the main filter",
+      [
+        el("p", "", el("strong", "", "Your build is only a small part of what drops. "), "The main filter decides how everything else looks and what is hidden. Build uniques, and rares on your bases, light up even where it would hide them. Corrupted and mirrored rares follow the main filter."),
+        el("p", "", "The examples are common drops, gear with the same item level as the area. Quality, sockets and a higher item level can make a drop show that is hidden here."),
+        el("p", "", "NeverSink's filter comes with PoEssential (MIT licence). ", el("strong", "", "Stricter versions hide more"), ", and Semi-strict is a good start."),
+        el("p", "", "Your own filters are in this list too, if they are files in the game's folder. Filters you follow on the Path of Exile website aren't: download yours from FilterBlade into that folder."),
+      ],
+      { cls: "fb-tip-wide" },
+    ),
+    base,
+  ).node;
+  const styleField = field("Style", "filter-style", infoTip("About colour styles", "NeverSink's own colour styles, the same ones the FilterBlade website offers. Your build's items keep their own look.", { side: "right" }), style).node;
+  const baseRow = el("div", "fb-base", baseField, styleField);
+  const restNote = el("p", "fb-note fb-rest-note");
+  restNote.setAttribute("aria-live", "polite");
+  const restH = el("h2", "", "Everything else");
+  restH.id = "fb-rest-h";
+  const rest = el("section", "plate fb-rest", el("header", "plate-head", restH, areaTabs), examples, el("div", "fb-rest-body", baseRow, restNote));
+  rest.setAttribute("aria-labelledby", "fb-rest-h");
+
+  // ---- below: the file
   const status = el("p", "fb-status");
   status.setAttribute("role", "status");
-  const howTo = el("button", "btn ghost fb-how", "How to turn it on");
-  howTo.type = "button";
+  const findBtn = button("btn sm fb-find", "Choose folder");
   const howName = el("strong");
-  const howTip = el(
-    "span",
-    "has-tip fb-how-wrap",
-    howTo,
-    el("span", "tip right up", "In game: ", howName, ". After you change your build, create it again here and press ", el("strong", "", "Reload"), " next to the filter list."),
-  );
-  howTip.lastChild.setAttribute("role", "tooltip");
-  howTip.lastChild.id = "fb-how-tip";
-  howTo.setAttribute("aria-describedby", "fb-how-tip");
-  const go = el("div", "fb-go", create, el("div", "fb-go-row", status, howTip));
-
-  const sideH = el("h2", "", "Settings");
-  sideH.id = "fb-side-h";
-  const sideTabs = tabs("Settings", [["filter", "Filter"], ["look", "Customize"]], (id) => showSide(id));
-  sideTabs.seg.classList.add("fill", "fb-side-tabs");
-  const sideBody = el("div", "plate-body fb-side-body", sideTabs.seg, paneFilter, paneLook, go);
-  const side = el("section", "plate fb-side", el("header", "plate-head", sideH), sideBody);
-  side.setAttribute("aria-labelledby", "fb-side-h");
+  const inGame = el("p", "fb-note fb-in-game", "In the game, open ", el("strong", "", "Options › Game › Item Filter"), ", choose ", howName, " and press ", el("strong", "", "Reload"), ".");
+  const create = button("btn primary fb-create", "Create loot filter");
+  const fileName = el("input");
+  fileName.type = "text";
+  fileName.id = "filter-name";
+  fileName.maxLength = 60;
+  fileName.spellcheck = false;
+  fileName.autocomplete = "off";
+  const nameField = field(
+    "File name",
+    "filter-name",
+    infoTip("About the file name", "The game lists the filter under this name. A filter PoEssential made earlier under another name stays in the folder: delete it there if you don't want it.", { side: "right", up: true }),
+    el("div", "fb-name", fileName, el("span", "fb-ext", ".filter")),
+  ).node;
+  const folderText = el("p", "fb-note fb-folder-text");
+  const locate = button("btn sm fb-locate", "Change folder");
+  const openFolder = button("btn sm fb-open", "Open folder");
+  const filePop = el("div", "fb-file-pop", nameField, el("div", "fb-field", el("span", "fb-label", "Folder"), folderText, el("div", "fb-folder-btns", openFolder, locate)));
+  filePop.id = "fb-file-pop";
+  filePop.hidden = true;
+  filePop.setAttribute("role", "dialog");
+  filePop.setAttribute("aria-label", "File name and folder");
+  const fileNow = el("span", "fb-file-now");
+  const fileBtn = button("btn ghost fb-file-btn", "Change name or folder");
+  fileBtn.setAttribute("aria-expanded", "false");
+  fileBtn.setAttribute("aria-controls", "fb-file-pop");
+  fileBtn.setAttribute("aria-haspopup", "dialog");
+  const fileWrap = el("div", "fb-file", fileNow, fileBtn, filePop);
+  const save = el("section", "plate fb-save", el("div", "fb-save-say", el("div", "fb-status-row", status, findBtn), inGame), el("div", "fb-save-do", create, fileWrap));
+  save.setAttribute("aria-label", "The filter file");
 
   // One hover card for every base name on the page: its level, what it needs and its stats.
   const card = el("div", "fb-card");
@@ -711,36 +661,43 @@ export function mountFilter(root, api, game) {
   card.id = "fb-card";
 
   root.classList.add("fb-root");
-  root.replaceChildren(el("div", "fb-grid", hero, side), card);
+  root.replaceChildren(el("div", "fb-grid", own, rest, save), card);
 
-  // ---- which part shows
-  function showHero(id) {
-    const picking = id === "bases";
-    heroTabs.show(id);
-    hero.classList.toggle("picking", picking);
-    picker.hidden = !picking;
-    if (picking) renderPicker(true);
-  }
-  function showSide(id) {
-    sideTabs.show(id);
-    paneFilter.hidden = id !== "filter";
-    paneLook.hidden = id !== "look";
-    side.classList.toggle("looking", id === "look");
+  // ---- which part of the left half shows: its settings, the base list or the looks
+  /** `back`: whether focus goes to the button that opened it, when it closes. */
+  function show(next, back) {
+    const was = mode;
+    mode = next;
+    own.dataset.mode = next;
+    paneMain.hidden = next !== "main";
+    paneLook.hidden = next !== "look";
+    ownBody.hidden = next === "bases";
+    picker.hidden = next !== "bases";
+    counts.hidden = seeAll.hidden = next !== "main";
+    doneBtn.hidden = next === "main";
+    ownH.textContent = { main: "Your build's items", bases: "Add or remove bases", look: "How your build's items look" }[next];
+    if (next !== "main") {
+      closeAll();
+      closeMore();
+    }
+    leftOut = undefined;
+    ownBody.scrollTop = 0;
+    if (next === "bases") renderPicker(true);
+    if (back && was !== "main" && next === "main") (was === "bases" ? basesBtn : lookBtn).focus();
   }
   function showKind(id) {
     kind = id;
     kindTabs.show(id);
     if (state) renderLook();
   }
-  heroTabs.show("scene");
-  sideTabs.show("filter");
   kindTabs.show(kind);
+  show("main");
+  for (const panel of [ownBody, morePop, exShows, exHides]) watchScroll(panel);
 
   // ---- the looks: the scene and the controls follow a picker while it is dragged; saved when it closes
   function applyLooks(looks) {
     looksNow = looks;
     renderLook();
-    renderLegend();
     renderScene(state);
   }
   function renderLook() {
@@ -769,15 +726,6 @@ export function mountFilter(root, api, game) {
     lVolume.disabled = !l.sound;
     lReset.hidden = !Object.keys(own).length;
   }
-  function renderLegend() {
-    legendKeys.replaceChildren(
-      ...KINDS.filter(([id]) => looksNow[id].icon !== "none").map(([id, , one]) => {
-        const s = shape(looksNow[id].icon);
-        s.style.fill = `rgb(${looksNow[id].hueRgb.join(" ")})`;
-        return el("span", "fb-key", s, one);
-      }),
-    );
-  }
   function showMaster(value) {
     const h = validHex(value);
     master.show(h, false);
@@ -794,107 +742,170 @@ export function mountFilter(root, api, game) {
 
   // ---- render from main's state
   function render(s) {
+    noteMoves(state, s);
     state = s;
+    drawn = JSON.stringify(s);
     previewSeq++;
     dragging = undefined;
     const o = s.options;
-    const p = s.plan;
     const g = game();
     fromGuide.input.checked = o.fromGuide;
     fromChar.input.checked = o.fromCharacter;
     sourceNow.textContent = s.sourceLabel;
-    buildTiers(s.maxTiers);
-    for (const b of tierBtns) {
-      const n = Number(b.dataset.n);
-      const picked = b.dataset.side === "off" ? !o.tiersBelow && !o.tiersAbove : (b.dataset.side === "below" ? o.tiersBelow : o.tiersAbove) === n;
-      b.setAttribute("aria-pressed", String(picked));
-      // The steps between Off and the picked one are covered too.
-      b.classList.toggle("in", b.dataset.side !== "off" && n < (b.dataset.side === "below" ? o.tiersBelow : o.tiersAbove));
+    for (const [sel, value] of [[weaker, o.tiersBelow], [stronger, o.tiersAbove]]) {
+      if (sel.options.length !== s.maxTiers + 1) sel.replaceChildren(...Array.from({ length: s.maxTiers + 1 }, (_, i) => opt(String(i), i > 1 ? `The next ${i}` : i ? "The next one" : "None")));
+      sel.value = String(value);
     }
-    tiersNow.textContent = !o.tiersBelow && !o.tiersAbove ? "" : [o.tiersBelow && `${o.tiersBelow} weaker`, o.tiersAbove && `${o.tiersAbove} stronger`].filter(Boolean).join(", ");
     // The example matches the game: PoE2's bases, PoE1's.
-    tiersTipText.textContent =
+    similarTip.textContent =
       g.id === "poe2"
-        ? "For example, with a Silk Robe in your build, −1 adds Bone Raiment and +1 adds Keth Raiment. Runeforged bases only go with Runeforged ones. Rings, amulets and belts have no similar bases: only the exact one lights up."
-        : "For example, with a Vaal Regalia in your build, −1 adds Widowsilk Robe. Rings, amulets and belts have no similar bases: only the exact one lights up.";
+        ? "For example, with a Silk Robe in your build, the next weaker one is Bone Raiment and the next stronger one Keth Raiment. Runeforged bases only go with Runeforged ones. Rings, amulets and belts have no similar bases."
+        : "For example, with a Vaal Regalia in your build, the next weaker one is Widowsilk Robe. Rings, amulets and belts have no similar bases.";
     for (const b of plainBtns) b.setAttribute("aria-pressed", String(b.dataset.plain === o.plain));
-    plainNow.textContent = {
-      levelling: `White and blue items on your bases light up while levelling (areas below level ${s.mapsAreaLevel}), and in maps from item level 82.`,
-      crafting: "White and blue items on your bases light up only in maps, from item level 82. While levelling, your base filter decides, unless you hide them below.",
-      always: "White and blue items on your bases light up everywhere, whatever their item level.",
-    }[o.plain] ?? "";
+    say(plainNow, {
+      levelling: `They light up while levelling (areas below level ${s.mapsAreaLevel}), and in maps from item level 82.`,
+      crafting: "They light up only in maps, from item level 82. While levelling, your main filter decides, unless you hide them below.",
+      always: "Your build's bases light up everywhere. Similar bases only while levelling and from item level 82.",
+    }[o.plain] ?? "");
     renderHide(s);
     plainTipText.replaceChildren(
       el("strong", "", "Levelling and crafting"),
       `: while levelling (the campaign, areas below level ${s.mapsAreaLevel}), and in maps from item level 82. `,
       el("strong", "", "Crafting only"),
-      ": only in maps, from item level 82. While levelling, your base filter decides, as for any other drop. ",
+      ": only in maps, from item level 82. ",
       el("strong", "", "Always"),
-      ": everywhere, whatever their item level.",
+      ": everywhere, for your build's own bases.",
     );
-    plainNote.textContent =
-      o.plain === "always"
-        ? "White and blue items on your bases show everywhere, with a smaller label and no beam or sound."
-        : o.plain === "crafting"
-          ? "White and blue items on your bases show in maps from item level 82, with a smaller label and no beam or sound. While levelling, your base filter decides. Change this under Filter."
-          : "White and blue items on your bases show while levelling, and in maps from item level 82, with a smaller label and no beam or sound. Change this under Filter.";
+    const steps = [o.tiersBelow && `${o.tiersBelow} weaker`, o.tiersAbove && `${o.tiersAbove} stronger`].filter(Boolean).join(" and ");
+    moreNow.textContent = `${steps ? `Similar bases: ${steps}` : "No similar bases"} · White and blue: ${{ levelling: "levelling and crafting", crafting: "crafting only", always: "always" }[o.plain] ?? ""}`;
     showMaster(o.colour);
 
-    // Base filter: NeverSink's (included) and the player's own filters in the game's folder.
-    const included = el("optgroup", "", ...s.bundled.map((b) => opt(b.id, `NeverSink · ${b.label.replace(/^NeverSink's filter: /, "")}`)));
+    // Main filter: NeverSink's (included) and the player's own filters in the game's folder.
+    const included = el("optgroup", "", ...s.bundled.map((b) => opt(b.id, `NeverSink · ${strictnessName(b.label)}`)));
     included.label = "Included: NeverSink's filter";
     const groups = [included];
     if (s.files.length) {
-      const own = el("optgroup", "", ...s.files.map((f) => opt(f, f.replace(/\.filter$/i, ""))));
-      own.label = "Your filters";
-      groups.push(own);
+      const mine = el("optgroup", "", ...s.files.map((f) => opt(f, shortName(f.replace(/\.filter$/i, "")), f)));
+      mine.label = "Your filters";
+      groups.push(mine);
     }
-    base.replaceChildren(...groups);
-    if (![...base.options].some((x) => x.value === o.base)) base.append(opt(o.base, `${o.base} (not found)`));
+    if (![...groups.flatMap((x) => [...x.children])].some((x) => x.value === o.base)) groups.push(opt(o.base, `${shortName(o.base)} (not found)`, o.base));
+    // Only a changed list is drawn again: an open one would close.
+    const listed = groups.map((x) => x.outerHTML).join("");
+    if (base.dataset.listed !== listed) {
+      base.replaceChildren(...groups);
+      base.dataset.listed = listed;
+    }
     base.value = o.base;
     // Colour style: only for the included filters, and only where the game bundles more than one.
     const styled = s.styles.length > 1 && s.bundled.some((b) => b.id === o.base);
     styleField.hidden = !styled;
     baseRow.classList.toggle("one", !styled);
-    style.replaceChildren(...s.styles.map((x) => opt(x.id, x.label)));
+    if (style.options.length !== s.styles.length) style.replaceChildren(...s.styles.map((x) => opt(x.id, x.label)));
     style.value = o.style;
+
     if (document.activeElement !== fileName) fileName.value = o.fileName;
-    howName.textContent = `Options › Game › Item Filter › ${o.fileName}`;
-
-    // Folder: quiet when it's right, a clear warning when it isn't.
-    const where = `My Games › ${g.filterFolder}`;
-    folder.classList.toggle("bad", !s.folderLooksRight);
-    folderIcon.replaceChildren(svg(s.folderLooksRight ? "folder" : "warn", "icon sm"));
-    folderText.replaceChildren(...(s.folderLooksRight ? ["Own filters from ", el("span", "note", where)] : [el("strong", "", "Game folder not found")]));
-    folderTipText.textContent = s.folderLooksRight
-      ? `Filters in ${s.folder} appear in the base filter list, and ${s.outputFile} is saved there.`
-      : `${g.name}'s folder wasn't found at ${s.folder}. Pick it (${g.folderHint ?? `Documents › My Games › ${g.filterFolder}`}).`;
-    locate.classList.toggle("ghost", s.folderLooksRight);
-    locate.classList.toggle("sm", !s.folderLooksRight);
-
-    // Create, and what happened last.
-    const nothing = !p.exact.length && !p.uniques.length;
-    create.disabled = nothing;
-    if (s.message) {
-      status.className = `fb-status ${s.message.tone}`;
-      // Success: the first sentence ("Saved PoEssential.filter.") shows, the rest (how to turn it
-      // on, which the How-to tip also says) sits in a tooltip. Errors show in full.
-      const text = s.message.text;
-      const cut = s.message.tone === "ok" ? text.indexOf(". In game") : -1;
-      status.replaceChildren(
-        svg(s.message.tone === "ok" ? "check" : "warn", "icon sm"),
-        el("span", "", cut > 0 ? text.slice(0, cut + 1) : text),
-        ...(cut > 0 ? [infoTip("More about the saved filter", text.slice(cut + 2), { side: "right", up: true, cls: "fb-more" })] : []),
-      );
-    } else {
-      status.className = "fb-status";
-      status.replaceChildren(s.lastAt ? `Last created ${new Date(s.lastAt).toLocaleString()}` : "Not created yet");
-    }
-
+    howName.textContent = shortName(o.fileName, 32);
+    fileNow.textContent = `Saves as ${shortName(s.outputFile, 32)}`;
+    fileNow.title = s.outputFile;
+    folderText.textContent = s.folder;
+    renderStatus(s);
     renderCounts(s);
     renderList(s);
     applyLooks(s.looks);
-    if (!picker.hidden) renderPicker();
+    renderExamples(s);
+    if (mode === "bases") renderPicker();
+  }
+
+  /** The line above the button: what to do first, what just happened, or whether the file is up to date. */
+  function renderStatus(s) {
+    const nothing = !s.plan.exact.length && !s.plan.uniques.length;
+    const when = s.lastAt ? new Date(s.lastAt).toLocaleDateString(undefined, { dateStyle: "medium" }) : "";
+    const g = game();
+    create.disabled = nothing;
+    create.textContent = s.file === "none" ? "Create loot filter" : "Update loot filter";
+    // The steps for the game only make sense for a file that is there and has everything in it.
+    inGame.hidden = s.file === "none" || s.file === "changed" || s.message?.tone === "bad" || !s.folderLooksRight;
+    const [tone, icon, text] =
+      s.message?.tone === "bad" ? ["bad", "warn", s.message.text]
+      : s.file === "current" && !s.folderLooksRight ? ["warn", "warn", `The filter is saved, but this doesn't look like ${g.name}'s folder, so the game may not list it.`]
+      : s.file === "current" ? ["ok", "check", s.message?.text ?? `The filter file is up to date. Saved on ${when}.`]
+      : !s.folderLooksRight ? ["bad", "warn", `${g.name}'s settings folder wasn't found. Start the game once, or choose the folder yourself.`]
+      : nothing ? ["", "maybe", "Import a guide, add a character or pick a base first."]
+      : s.file === "none" ? ["", "", "There is no filter file yet."]
+      : s.file === "changed" ? ["warn", "warn", "You have changes that are not in the filter file yet."]
+      : ["", "", `The filter file was saved on ${when}.`];
+    findBtn.hidden = s.folderLooksRight;
+    if (status.textContent === text && status.dataset.tone === tone) return;
+    status.dataset.tone = tone;
+    status.className = `fb-status ${tone}`;
+    status.replaceChildren(...(icon ? [svg(icon, "icon sm")] : []), el("span", "", text));
+  }
+
+  /** Another main filter: which examples it hides or shows that the last one didn't, for the note under them. */
+  function noteMoves(before, s) {
+    const same = before && before.options.base === s.options.base;
+    if (same) return;
+    moved = {};
+    if (!before?.examples || !s.examples) return;
+    const label = (d) => (/^(White|Blue|Rare) /.test(d.cap) ? `${d.name} (${d.cap.toLowerCase()})` : d.name);
+    const list = (names) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", "));
+    for (const id of ["campaign", "maps"]) {
+      const was = before.examples[id].hides.map(label);
+      const is = s.examples[id].hides.map(label);
+      const gone = is.filter((n) => !was.includes(n));
+      const back = was.filter((n) => !is.includes(n));
+      moved[id] = gone.length ? `Now also hidden: ${list(gone)}.` : back.length ? `Shown again: ${list(back)}.` : "The same examples are hidden as before.";
+    }
+  }
+
+  // ---- right half: what the main filter does with a few common drops
+  function renderExamples(s) {
+    for (const b of areaBtns) b.setAttribute("aria-pressed", String(b.dataset.area === area));
+    const o = s.options;
+    const bundled = s.bundled.find((b) => b.id === o.base);
+    const name = bundled ? `NeverSink · ${strictnessName(bundled.label)}` : o.base.replace(/\.filter$/i, "");
+    const e = s.examples?.[area];
+    const heading = (verb) => {
+      const n = el("span", "fb-ex-name", name);
+      n.title = name;
+      return el("h3", "fb-ex-h", n, el("span", "", verb));
+    };
+    const cap = (d) => el("span", "cap", d.cap);
+    const none = !e || (!e.shows.length && !e.hides.length);
+    exNone.hidden = !none;
+    exShows.hidden = exHides.hidden = none;
+    if (none) {
+      exNone.replaceChildren(svg("maybe", "icon"), el("span", "", e ? "This filter uses something PoEssential can't read, so there are no examples of what it shows and hides. It still works in the game." : "PoEssential can't read this filter, so there are no examples. Pick another main filter below."));
+    } else {
+      const all = e.shows.length + e.hides.length;
+      const shown = e.shows.map((d) => {
+        const l = d.look;
+        const label = el("span", "gl", d.name);
+        label.style.fontSize = labelSize(l.size ?? 32);
+        label.style.color = rgbaCss(l.text) ?? RARITY_TEXT[d.rarity];
+        label.style.borderColor = rgbaCss(l.border) ?? "transparent";
+        label.style.background = l.bg ? `linear-gradient(${rgbaCss(l.bg)}, ${rgbaCss(l.bg)}), #000` : "rgb(0 0 0 / 0.94)";
+        const hue = l.beam ? s.palette.colours.find((c) => c[0] === l.beam) : undefined;
+        const beam = el("span", `beam${hue ? "" : " none"}${l.shortBeam ? " short" : ""}`);
+        if (hue) beam.style.setProperty("--beam", hue.slice(1).join(" "));
+        return el("li", "fb-exd", beam, label, cap(d));
+      });
+      const gone = e.hides.map((d) => el("li", "fb-exd", el("span", "gl gone", d.name), cap(d)));
+      exShows.replaceChildren(heading(`shows ${shown.length} of these ${all} drops`), el("ul", "fb-ex-list", ...shown));
+      exHides.replaceChildren(heading(gone.length ? `hides ${gone.length}` : "hides none of them"), ...(gone.length ? [el("ul", "fb-ex-list", ...gone)] : []));
+    }
+    examples.setAttribute("aria-label", `What ${name} does with common drops ${area === "maps" ? "in maps" : "in the campaign"}`);
+    say(
+      restNote,
+      moved[area] && !none
+        ? moved[area]
+        : [
+            "This filter decides everything that isn't your build's.",
+            bundled ? "Stricter versions hide more." : "Your own file isn't changed.",
+            e?.unsure && !none ? `${e.unsure} more examples can't be read from it.` : "",
+          ].filter(Boolean).join(" "),
+    );
   }
 
   function renderCounts(s) {
@@ -904,7 +915,7 @@ export function mountFilter(root, api, game) {
     if (p.unknown.length) {
       const sk = el("span", "fb-skipped", svg("warn", "icon sm"), `${p.unknown.length} skipped`);
       sk.tabIndex = 0;
-      const tip = el("span", "tip right", "Not real base types, so a filter can't use them: ", el("strong", "", p.unknown.join(", ")), ".");
+      const tip = el("span", "tip", "Not real base types, so a filter can't use them: ", el("strong", "", p.unknown.join(", ")), ".");
       tip.setAttribute("role", "tooltip");
       tip.id = "fb-skipped-tip";
       sk.setAttribute("aria-describedby", tip.id);
@@ -933,13 +944,13 @@ export function mountFilter(root, api, game) {
       return li;
     };
     const lv = (name) => (byName.has(name) ? el("span", "fb-lv", String(levelOf(name))) : undefined);
-    const group = (title, items, empty) => [el("p", "fb-eyebrow", `${title} · ${items.length}`), items.length ? el("ul", "fb-chips", ...items) : el("p", "fb-none", empty)];
+    const group = (title, items, empty) => [el("p", "fb-label", `${title} · ${items.length}`), items.length ? el("ul", "fb-chips", ...items) : el("p", "fb-none", empty)];
     const picked = new Set(p.picked);
     allBody.replaceChildren(
-      el("p", "fb-from", `From ${s.sourceLabel}. Bases are in item level order: hover one for its stats.`),
+      el("p", "fb-from", `From ${s.sourceLabel}. Bases that drop early come first. Hover one for its stats.`),
       ...group("Build uniques", p.uniques.map((u) => chip("u", u.base, u.name, " ", el("span", "dim", u.base))), "None."),
       ...group("Build bases", [...p.exact].sort(byLevel).map((n) => chip(`b${picked.has(n) ? " mine" : ""}`, n, lv(n), n)), "None: import a guide, add a character or pick bases."),
-      ...group("Similar bases", [...p.similar].sort(byLevel).map((n) => chip("s", n, lv(n), n)), o.tiersBelow || o.tiersAbove ? "None for these bases." : "Off."),
+      ...group("Similar bases", [...p.similar].sort(byLevel).map((n) => chip("s", n, lv(n), n)), o.tiersBelow || o.tiersAbove ? "None for these bases." : "None: pick how many under More options."),
       ...(p.unknown.length ? [el("p", "fb-none", svg("warn", "icon sm"), `Not real base types, left out: ${p.unknown.join(", ")}.`)] : []),
       ...(p.uniques.length ? [el("p", "fb-none", "Filters can't tell uniques apart by name, so other uniques on the same bases light up too.")] : []),
     );
@@ -953,8 +964,8 @@ export function mountFilter(root, api, game) {
     if (sets.similar.has(name)) return "similar";
     return sets.skipped.has(name) ? "off" : "";
   }
-  const STATE_TAG = { build: "build", mine: "picked", similar: "similar", off: "off" };
-  const STATE_SAYS = { build: "Your build uses it", mine: "Picked by you", similar: "Similar to a build base", off: "Switched off by you" };
+  const STATE_TAG = { build: "build", mine: "picked", similar: "similar", off: "left out" };
+  const STATE_SAYS = { build: "Your build uses it", mine: "Picked by you", similar: "Similar to a build base", off: "You left this out: your main filter decides how it looks" };
   const planSets = () => ({ exact: new Set(state.plan.exact), similar: new Set(state.plan.similar), picked: new Set(state.plan.picked), skipped: new Set(state.plan.skipped) });
 
   function renderPicker(first) {
@@ -971,7 +982,7 @@ export function mountFilter(root, api, game) {
       g.label = name;
       return g;
     });
-    pClass.replaceChildren(...(shown ? [opt("__on", `Highlighted now (${p.exact.length + p.similar.length})`)] : []), ...groups);
+    pClass.replaceChildren(...(shown ? [opt("__on", `Standing out now (${p.exact.length + p.similar.length})`)] : []), ...groups);
     pClass.value = pick.cls;
     const cls = catalogue.classes.find((c) => c.id === pick.cls);
     const inClass = catalogue.rows.filter((b) => b.gear && b.c === pick.cls);
@@ -1000,6 +1011,7 @@ export function mountFilter(root, api, game) {
         box.type = "checkbox";
         box.checked = st === "build" || st === "mine" || st === "similar";
         box.setAttribute("aria-describedby", "fb-card");
+        box.setAttribute("aria-label", st ? `${b.n}, ${STATE_TAG[st]}` : b.n);
         const stats = baseStats(b).filter(([k]) => k !== "Attacks per second" && k !== "Critical chance");
         const line = el(
           "label",
@@ -1021,104 +1033,92 @@ export function mountFilter(root, api, game) {
     else pList.scrollTop = top;
     if (focused) [...pList.querySelectorAll("[data-base]")].find((x) => x.dataset.base === focused)?.querySelector("input")?.focus({ preventScroll: true });
     watchScroll(pList);
+    if (leftOut) {
+      const undo = button("btn ghost fb-undo", "Undo");
+      const back = leftOut.name;
+      undo.addEventListener("click", async () => {
+        leftOut = undefined;
+        render(await api.setFilterBase(back, true));
+        pSearch.focus();
+      });
+      const n = leftOut.also;
+      pNote.replaceChildren(`${leftOut.name} is left out${n ? `, and so ${n === 1 ? "is 1 similar base" : `are ${n} similar bases`} it brought` : ""}. Your main filter decides how ${n ? "they look" : "it looks"} now. `, undo);
+      return;
+    }
     const more = rows.length > MOST ? ` Showing the first ${MOST} of ${rows.length}: narrow the search.` : "";
-    pNote.textContent = !rows.length
+    say(pNote, !rows.length
       ? q
         ? "No base has that in its name."
         : "No bases here."
-      : `${rows.length} base${rows.length === 1 ? "" : "s"}, lowest item level first. Tick one to highlight it like your build's own; untick one to leave it out.${more}`;
+      : `${rows.length} base${rows.length === 1 ? "" : "s"}, the ones that drop early first. Tick one to make it stand out; untick one to leave it to your main filter.${more}`);
   }
 
   /** Draws a sample of the plan on the ground, each drop the way the filter's blocks show it. */
   function renderScene(s) {
     const p = s.plan;
-    const g = game();
     const L = looksNow;
     const drops = [];
-    const add = (spot, of, name, cap, rule, opts = {}) => drops.push({ spot, of, name, cap, rule, ...opts });
+    const add = (of, name, cap, rule, opts = {}) => drops.push({ of, name, cap, rule, ...opts });
     const uBases = [...new Map(p.uniques.map((u) => [u.base, u])).values()];
-    const first = (list) => [...list].sort(byLevel);
-    const exact = first(p.exact);
-    const similar = first(p.similar);
-    if (uBases[0]) add("unq1", "unique", uBases[0].base, "Build unique", `${uBases[0].name} (${uBases[0].base}): ${traits(L.unique)}.`);
-    if (exact[0]) add("rare1", "base", exact[0], "Build base", `A rare ${exact[0]}: ${traits(L.base)}.`);
-    if (similar[0]) add("sim", "similar", similar[0], "Similar base", `A rare ${similar[0]}: ${traits(L.similar)}.`);
-    // The rest only shows when there's room (see filter.css: .minor steps out of short scenes).
-    if (uBases[1]) add("unq2", "unique", uBases[1].base, "Build unique", `${uBases[1].name} (${uBases[1].base}): ${traits(L.unique)}.`, { minor: true });
-    if (exact[1]) add("rare2", "base", exact[1], "Build base", `A rare ${exact[1]}: ${traits(L.base)}.`, { minor: true });
+    const exact = [...p.exact].sort(byLevel);
+    const similar = [...p.similar].sort(byLevel);
+    const picked = new Set(p.picked);
+    const own = (n) => (picked.has(n) ? "picked base" : "build base");
+    const unique = (u, minor) => u && add("unique", u.base, "Any unique on this base", `${u.name} (${u.base}): ${traits(L.unique)}. A filter can't tell uniques on the same base apart.`, { minor });
+    const rare = (n, minor) => n && add("base", n, `Rare, ${own(n)}`, `A rare ${n}: ${traits(L.base)}.`, { minor });
+    unique(uBases[0]);
+    rare(exact[0]);
+    if (similar[0]) add("similar", similar[0], "Rare, similar base", `A rare ${similar[0]}: ${traits(L.similar)}.`);
+    // The rest steps out when there is only room for one row (see filter.css: .minor).
+    unique(uBases[1], true);
+    rare(exact[1], true);
     const plain = exact[2] ?? exact[0];
-    if (plain) add("nrm", "base", plain, "Build base, white or blue", `A white or blue ${plain}: ${({ always: "shows everywhere", crafting: "shows in maps from item level 82; while levelling, your base filter decides" })[state.options.plain] ?? "shows while levelling, and in maps from item level 82"}.`, { minor: true, plain: true });
-    const used = new Set([...p.exact, ...p.similar, ...p.uniques.map((u) => u.base)]);
-    const junk = (JUNK[g.id] ?? JUNK.poe1).find((n) => !used.has(n));
-    if (drops.length && junk) add("junk", "", junk, "Junk: hidden by base filter", "Low-value drops are up to your base filter. At the strictness you picked, this one is hidden.", { minor: true });
-    // Everything else follows the base filter and its Style: two common drops show that look.
-    const styled = s.styles.length > 1 && s.bundled.some((b) => b.id === s.options.base);
-    const styleName = styled ? s.styles.find((x) => x.id === s.options.style)?.label : undefined;
-    if (drops.length) {
-      for (const [i, b] of (s.baseSamples ?? []).entries()) {
-        add(`base${i + 1}`, "", b.name, styleName ? `Base filter · ${styleName}` : "Base filter", `${b.name}, as the base filter shows it${styleName ? ` in the ${styleName} style` : ""}. Your build's own drops keep the looks you set under Customize.`, { minor: i > 0, sample: b });
-      }
-    }
+    const when = { always: "anywhere", crafting: "from item level 82" }[s.options.plain] ?? "while levelling or from item level 82";
+    if (plain) add("base", plain, `White or blue, ${when}`, `A white or blue ${plain} lights up ${when}, with a smaller label and no beam or sound.`, { minor: true, plain: true });
 
     if (!drops.length) {
       const neither = !s.options.fromGuide && !s.options.fromCharacter;
-      ground.setAttribute("aria-label", "Nothing to highlight yet");
+      ground.setAttribute("aria-label", "Nothing stands out yet");
       ground.replaceChildren(
         el(
           "div",
           "fb-empty",
-          svg("maybe", "icon lg"),
-          el("p", "fb-empty-h", "Nothing to highlight yet"),
-          el("p", "", neither ? "Tick The guide's gear or My character's gear, or pick bases yourself." : "Import a guide or add a character in the bar above, or pick bases yourself."),
+          el("p", "fb-empty-h", "Nothing stands out yet"),
+          el("p", "", neither ? "Tick The guide's gear or My character's gear below, or add bases yourself." : "Import a guide or add a character in the bar above, or add bases yourself."),
         ),
       );
       return;
     }
-    const kinds = KINDS.map(([id]) => id).filter((id) => drops.some((d) => d.of === id));
-    ground.setAttribute("aria-label", `Preview of the ground: ${drops.map((d) => `${d.name}, ${d.cap.toLowerCase()}`).join("; ")}; and the minimap icons.`);
+    ground.setAttribute("aria-label", "How your build's items look when they drop");
+    // Pressing a drop draws it again: the one in focus keeps it.
+    const at = [...ground.children].indexOf(document.activeElement);
     ground.replaceChildren(
       ...drops.map((d) => {
-        const spot = SPOTS[d.spot];
-        const look = d.of ? (d.plain ? L[d.of].plain : L[d.of]) : undefined;
-        const label = el("span", `gl${d.of || d.sample ? "" : " gone"}`, d.name);
-        if (d.sample) {
-          const b = d.sample;
-          label.style.fontSize = `${((b.size ?? 32) * 0.366).toFixed(2)}px`;
-          label.style.color = rgbaCss(b.text) ?? "#d8d4cc";
-          label.style.borderColor = rgbaCss(b.border) ?? "transparent";
-          label.style.background = b.bg ? `linear-gradient(${rgbaCss(b.bg)}, ${rgbaCss(b.bg)}), #000` : "rgb(0 0 0 / 0.72)";
-        }
-        if (look) {
-          // 45 is the game's biggest label: the scene draws it at about 16.5px.
-          label.style.fontSize = `${(look.size * 0.366).toFixed(2)}px`;
-          // Normal and magic items keep the game's own text colour unless the player picked one.
-          label.style.color = look.text ?? "#d8d4cc";
-          label.style.borderColor = rgba(look.border, look.borderAlpha);
-          label.style.background = look.bg ? `linear-gradient(${rgba(look.bg, look.bgAlpha)}, ${rgba(look.bg, look.bgAlpha)}), #000` : "rgb(0 0 0 / 0.72)";
-        }
-        const sampleBeam = d.sample?.beam ? state.palette.colours.find((c) => c[0] === d.sample.beam) : undefined;
-        const beam = look && !d.plain && look.beam !== "off" ? el("span", `beam${look.beam === "temp" ? " temp" : ""}`) : sampleBeam ? el("span", "beam") : undefined;
-        // A drop is a button: it opens that kind's look. Junk isn't ours to style.
-        const node = el(d.of ? "button" : "div", `drop${d.minor ? " minor" : ""}`, beam, label, el("span", "cap", d.cap));
-        if (d.of) {
-          node.type = "button";
-          node.setAttribute("aria-label", `${d.rule} Change how ${kindName(d.of).toLowerCase()}s look.`);
-          node.addEventListener("click", () => {
-            showSide("look");
-            showKind(d.of);
-          });
-        }
-        node.style.left = `${spot.left}%`;
-        node.style.top = `${spot.top}%`;
-        if (beam) {
-          node.style.setProperty("--beam", (look ? look.hueRgb : sampleBeam.slice(1)).join(" "));
-          node.style.setProperty("--bh", `${spot.beam ?? 12}cqh`);
-        }
+        const look = d.plain ? L[d.of].plain : L[d.of];
+        const label = el("span", "gl", d.name);
+        label.style.fontSize = labelSize(look.size);
+        // Normal and magic items keep the game's own text colour unless the player picked one.
+        label.style.color = look.text ?? "#d8d4cc";
+        label.style.borderColor = rgba(look.border, look.borderAlpha);
+        label.style.background = look.bg ? `linear-gradient(${rgba(look.bg, look.bgAlpha)}, ${rgba(look.bg, look.bgAlpha)}), #000` : "rgb(0 0 0 / 0.72)";
+        const hasBeam = !d.plain && look.beam !== "off";
+        const beam = el("span", `beam${hasBeam ? "" : " none"}${look.beam === "temp" ? " short" : ""}`);
+        if (hasBeam) beam.style.setProperty("--beam", look.hueRgb.join(" "));
+        const icon = (d.plain ? (look.icon ?? L[d.of].icon) : look.icon) ?? "none";
+        const mark = icon === "none" ? undefined : shape(icon);
+        if (mark) mark.style.fill = `rgb(${L[d.of].hueRgb.join(" ")})`;
+        const node = button(`drop${d.minor ? " minor" : ""}`, beam, label, el("span", "cap", mark, d.cap));
+        node.setAttribute("aria-label", `${d.rule} Change how ${kindName(d.of)} look.`);
         node.title = d.rule;
+        node.addEventListener("click", () => {
+          show("look");
+          showKind(d.of);
+          kindTabs.btns.find((b) => b.dataset.id === d.of)?.focus();
+        });
         return node;
       }),
-      el("div", "minimap", minimap(kinds, L), el("span", "cap", "Minimap")),
     );
+    if (at >= 0) ground.children[at]?.focus();
   }
 
   // ---- the hover card: a base's level, what it needs, its stats and implicits
@@ -1134,7 +1134,7 @@ export function mountFilter(root, api, game) {
       el("p", "fb-card-h", el("strong", "", name), b ? el("span", "", catalogue.names[b.c] ?? b.c) : undefined),
       ...(b
         ? [
-            el("p", "fb-card-lv", "Drops from item level ", el("b", "", String(b.lv || 1))),
+            el("p", "fb-card-lv", "Drops in areas from level ", el("b", "", String(b.lv || 1))),
             needs ? el("p", "fb-card-rq", "Requires ", ...needs) : undefined,
             stats.length ? el("dl", "fb-card-st", ...stats.flatMap(([k, v]) => [el("dt", "", attrWord(k)), el("dd", "", v)])) : undefined,
             ...(b.i ?? []).map((line) => el("p", "fb-card-imp", line)),
@@ -1181,32 +1181,55 @@ export function mountFilter(root, api, game) {
   root.addEventListener("focusout", hideCard);
   for (const panel of [allBody, pList]) panel.addEventListener("scroll", hideCard, { passive: true });
 
-  // ---- "See all": a popover with every name, closed by Esc, a click outside or the button
-  function openAll() {
-    allPop.hidden = false;
-    seeAllBtn.setAttribute("aria-expanded", "true");
-    watchScroll(allBody);
-  }
-  function closeAll(focus) {
-    if (allPop.hidden) return;
-    allPop.hidden = true;
-    hideCard();
-    seeAllBtn.setAttribute("aria-expanded", "false");
-    if (focus) seeAllBtn.focus();
-  }
-  seeAllBtn.addEventListener("click", () => (allPop.hidden ? openAll() : closeAll()));
-  seeAll.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !allPop.hidden) {
-      e.stopPropagation();
-      closeAll(true);
+  /** An open info tip takes the first Esc. */
+  const tipOpen = () => !!root.querySelector(".tip:popover-open");
+
+  // ---- the popovers ("See all", More options, the file's name and folder): over the page, never growing it.
+  // Esc, a click outside, tabbing on or their button closes them.
+  const popover = (btn, pop, opened) => {
+    const inside = (t) => t instanceof Node && (btn.contains(t) || pop.contains(t));
+    const close = (focus) => {
+      if (pop.hidden) return;
+      pop.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      hideCard();
+      if (focus) btn.focus();
+    };
+    btn.addEventListener("click", () => {
+      if (!pop.hidden) return close();
+      pop.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+      opened?.();
+    });
+    for (const part of [btn, pop]) {
+      part.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape" || pop.hidden || tipOpen()) return;
+        e.stopPropagation();
+        close(true);
+      });
+      part.addEventListener("focusout", (e) => {
+        if (e.relatedTarget && !inside(e.relatedTarget)) close();
+      });
     }
+    document.addEventListener("pointerdown", (e) => {
+      if (!inside(e.target)) close();
+    });
+    return close;
+  };
+  const closeAll = popover(seeAllBtn, allPop, () => watchScroll(allBody));
+  const closeMore = popover(moreBtn, morePop, () => {
+    morePop.scrollTop = 0;
   });
-  document.addEventListener("pointerdown", (e) => {
-    if (!seeAll.contains(e.target)) closeAll();
-  });
+  popover(fileBtn, filePop, () => fileName.focus());
 
   // ---- controls
   const setFilter = async (patch) => render(await api.setFilterOptions(patch));
+  /** A Reset button goes away once pressed: focus moves to what it reset. */
+  const resetTo = async (node, patch) => {
+    await setFilter(patch);
+    node()?.focus();
+  };
+  const kindTab = () => kindTabs.btns.find((b) => b.dataset.id === kind);
   const lookPatch = (set) => ({ look: { kind, set } });
   /** A control that is dragged (a colour, a slider): the scene follows, and it is saved when let go. */
   const dragged = (input, key, patch) => {
@@ -1218,10 +1241,10 @@ export function mountFilter(root, api, game) {
   };
   dragged(master.input, "colour", () => ({ colour: master.input.value }));
   master.input.addEventListener("input", () => showMaster(master.input.value));
-  master.reset.addEventListener("click", () => void setFilter({ colour: DEFAULT_COLOUR }));
+  master.reset.addEventListener("click", () => void resetTo(() => master.input, { colour: DEFAULT_COLOUR }));
   for (const [ctl, key] of [[lText, "text"], [lBorder, "border"], [lBg, "bg"]]) {
     dragged(ctl.input, key, () => lookPatch({ [key]: ctl.input.value }));
-    ctl.reset.addEventListener("click", () => void setFilter(lookPatch({ [key]: null, ...(key === "bg" ? { bgAlpha: null } : {}) })));
+    ctl.reset.addEventListener("click", () => void resetTo(() => ctl.input, lookPatch({ [key]: null, ...(key === "bg" ? { bgAlpha: null } : {}) })));
   }
   dragged(lBgAlpha, "bgAlpha", () => lookPatch({ bgAlpha: Number(lBgAlpha.value) }));
   dragged(lSize, "size", () => lookPatch({ size: Number(lSize.value) }));
@@ -1231,10 +1254,12 @@ export function mountFilter(root, api, game) {
   lIcon.addEventListener("change", () => void setFilter(lookPatch({ icon: lIcon.value })));
   lIconSize.addEventListener("change", () => void setFilter(lookPatch({ iconSize: Number(lIconSize.value) })));
   lSound.addEventListener("change", () => void setFilter(lookPatch({ sound: Number(lSound.value) })));
-  lReset.addEventListener("click", () => void setFilter({ look: { kind, reset: true } }));
+  lReset.addEventListener("click", () => void resetTo(kindTab, { look: { kind, reset: true } }));
 
   fromGuide.input.addEventListener("change", () => void setFilter({ fromGuide: fromGuide.input.checked }));
   fromChar.input.addEventListener("change", () => void setFilter({ fromCharacter: fromChar.input.checked }));
+  weaker.addEventListener("change", () => void setFilter({ tiersBelow: Number(weaker.value) }));
+  stronger.addEventListener("change", () => void setFilter({ tiersAbove: Number(stronger.value) }));
   base.addEventListener("change", () => void setFilter({ base: base.value }));
   style.addEventListener("change", () => void setFilter({ style: style.value }));
   // The name is saved when the field is left or Enter is pressed; an empty one goes back to PoEssential.
@@ -1242,33 +1267,62 @@ export function mountFilter(root, api, game) {
     await setFilter({ fileName: fileName.value.trim() });
     fileName.value = state.options.fileName;
   });
-  fileName.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") fileName.blur();
-  });
   pClass.addEventListener("change", () => {
+    leftOut = undefined;
     pick.cls = pClass.value;
     pick.def = "";
     renderPicker(true);
   });
   pDef.addEventListener("change", () => {
+    leftOut = undefined;
     pick.def = pDef.value;
     renderPicker(true);
   });
   pSearch.addEventListener("input", () => {
+    leftOut = undefined;
     pick.q = pSearch.value;
     renderPicker(true);
   });
   pList.addEventListener("change", async (e) => {
     const line = e.target.closest?.("[data-base]");
-    if (line) render(await api.setFilterBase(line.dataset.base, e.target.checked));
+    if (!line) return;
+    const name = line.dataset.base;
+    const on = e.target.checked;
+    const before = state.plan.similar;
+    const next = await api.setFilterBase(name, on);
+    // Leaving out a build base takes the similar bases it brought with it: said, not silent.
+    const gone = before.filter((n) => n !== name && !next.plan.similar.includes(n) && !next.plan.exact.includes(n)).length;
+    leftOut = on ? undefined : { name, also: gone };
+    render(next);
   });
-  pClear.addEventListener("click", async () => render(await api.clearFilterPicks()));
+  pClear.addEventListener("click", async () => {
+    leftOut = undefined;
+    render(await api.clearFilterPicks());
+    pSearch.focus();
+  });
+  basesBtn.addEventListener("click", () => {
+    show("bases");
+    pSearch.focus();
+  });
+  lookBtn.addEventListener("click", () => {
+    show("look");
+    kindTab()?.focus();
+  });
+  doneBtn.addEventListener("click", () => show("main", true));
+  own.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && mode !== "main" && !tipOpen()) show("main", true);
+  });
   create.addEventListener("click", async () => {
     create.disabled = true;
     render(await api.writeFilter());
+    create.focus();
   });
   openFolder.addEventListener("click", async () => render(await api.openFilterFolder()));
-  locate.addEventListener("click", async () => render(await api.locateFilterFolder()));
+  async function findFolder() {
+    render(await api.locateFilterFolder());
+  }
+  locate.addEventListener("click", findFolder);
+  findBtn.addEventListener("click", findFolder);
 
   async function activate() {
     const id = game().id;
@@ -1280,5 +1334,12 @@ export function mountFilter(root, api, game) {
     }
     render(await api.filterState());
   }
-  return { activate };
+  /** Something else in the app changed: draw again only if it matters here, and never under a drag. */
+  async function refresh() {
+    if (dragging) return;
+    if (!state || catalogueGame !== game().id) return activate();
+    const s = await api.filterState();
+    if (!dragging && JSON.stringify(s) !== drawn) render(s);
+  }
+  return { activate, refresh };
 }

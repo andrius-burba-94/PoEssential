@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { filterBaseList, gameData } from "@poe-build-checker/importer";
@@ -10,6 +11,7 @@ import {
   DEFAULT_FILTER_NAME,
   FILTER_MARKER,
   FILTER_STYLES,
+  fileState,
   filterFileName,
   filterStyle,
   GAME_COLOUR_TABLE,
@@ -32,6 +34,7 @@ import {
   tiersOf,
   type BaseCatalogue,
   type BundledFilter,
+  type FileState,
   type FilterPlan,
   type FilterSources,
   type LookKind,
@@ -42,7 +45,8 @@ import {
   type ResolvedLook,
   strictnessLevel,
 } from "./lootFilter.js";
-import { styleSamples, type SampleLook, type StyleTable } from "./filterStyles.js";
+import { filterExamples, type FilterExamples } from "./filterExamples.js";
+import { filterVersion } from "./filterReader.js";
 import { game } from "./game.js";
 import { myGamesHint } from "./gameFolders.js";
 import { paths } from "./paths.js";
@@ -50,12 +54,12 @@ import { localFolder, type SettingsStore } from "./store.js";
 
 /** The most bases the player can switch on, or off, by hand. */
 const MAX_PICKS = 400;
-/** The base filter the preview samples read (bundled ones are about 0.5 MB, big custom ones a few MB). */
-const MAX_SAMPLE_FILTER_BYTES = 16 * 1024 * 1024;
+/** The biggest main filter the examples read (bundled ones are about 0.5 MB, big custom ones a few MB). */
+const MAX_READ_FILTER_BYTES = 8 * 1024 * 1024;
 const COPY_MARKER = "# Copied by PoEssential";
 
 /** NeverSink's filters bundled with the app (MIT, see NeverSink-LICENSE.txt in resources/filters and resources/filters-poe2). */
-const BUNDLED_VERSION = { poe1: "NeverSink's filter 8.21.2", poe2: "NeverSink's filter for PoE2 1.0.0a (FilterBlade build 2026.347)" } as const;
+const BUNDLED_NAME = { poe1: "NeverSink's filter", poe2: "NeverSink's filter for PoE2" } as const;
 /** Area level where maps start: from here the base filters hide more, and our levelling blocks stop. */
 const MAPS_AREA_LEVEL = { poe1: 68, poe2: 65 } as const;
 
@@ -115,12 +119,11 @@ export interface LootFilterState {
   lastFile?: string;
   lastAt?: string;
   message?: { text: string; tone: "ok" | "bad" };
-  /** A few common drops (Chaos Orb, Exalted Orb) as the base filter shows them, in the chosen style. */
-  baseSamples: SampleLook[];
+  /** What the main filter does with a few common drops; undefined when its file can't be read. */
+  examples?: FilterExamples;
+  /** Whether the filter file matches what would be written now. */
+  file: FileState;
 }
-
-/** The drops shown to give an idea of a base filter's look (filterStyles.ts styleSamples). */
-const SAMPLE_DROPS = ["Chaos Orb", "Exalted Orb"];
 
 /** The game's own folder: Documents\My Games\Path of Exile (or "Path of Exile 2"); on Linux, inside its Proton prefix. */
 function defaultFolder(): string {
@@ -150,6 +153,15 @@ function ours(file: string): boolean {
   return !existsSync(file) || written(file);
 }
 
+/** Windows doesn't tell C:\\ from c:\\, so a folder picked again in other letters is the same one. */
+const samePath = (p: string) => (process.platform === "win32" ? p.toLowerCase() : p);
+
+/** A filter file's text; some editors save UTF-16. */
+function readFilter(file: string): string {
+  const raw = readFileSync(file);
+  return raw[0] === 0xff && raw[1] === 0xfe ? raw.toString("utf16le") : raw.toString("utf8");
+}
+
 function writeAtomic(file: string, text: string): void {
   const tmp = `${file}.tmp`;
   writeFileSync(tmp, text, "utf8");
@@ -160,8 +172,8 @@ export class LootFilters {
   private message?: LootFilterState["message"];
   /** The base catalogue of one game: it only changes with the game. */
   private catalogue?: { game: string; data: BaseCatalogue };
-  /** The base filter's sample drops, for the last base, style and file version asked about. */
-  private samples?: { key: string; looks: SampleLook[] };
+  /** The main filter's examples and the would-be file's fingerprint, for the last settings asked about. */
+  private read?: { key: string; examples?: FilterExamples; print: string };
 
   constructor(
     private readonly store: SettingsStore,
@@ -345,6 +357,9 @@ export class LootFilters {
     }
     const { plan, label } = this.plan();
     const s = this.store.get().lootFilter ?? {};
+    const now = this.readMain(o, folder, plan);
+    const out = join(folder, this.outputFile());
+    const file = fileState({ ...(s.lastFile ? { file: samePath(s.lastFile) } : {}), exists: !!s.lastFile && existsSync(s.lastFile), ...(s.lastPrint ? { print: s.lastPrint } : {}) }, { file: samePath(out), print: now.print });
     return {
       folder,
       folderLooksRight: existsSync(join(folder, CONFIG_FILE())),
@@ -368,39 +383,71 @@ export class LootFilters {
       ...(s.lastFile ? { lastFile: s.lastFile } : {}),
       ...(s.lastAt ? { lastAt: s.lastAt } : {}),
       ...(this.message ? { message: this.message } : {}),
-      baseSamples: this.baseSamples(o, folder),
+      ...(now.examples ? { examples: now.examples } : {}),
+      file,
     };
   }
 
-  /** How the base filter (bundled, in its style, or the player's own file) shows a few common drops. */
-  private baseSamples(o: LootFilterOptions, folder: string): SampleLook[] {
-    const bundled = BUNDLED_FILTERS[game().id].find((b) => b.id === o.base);
-    const file = bundled ? join(paths.filtersDir(), bundled.file) : join(folder, basename(o.base));
-    let mtime: number;
-    try {
-      const st = statSync(file);
-      // Only a preview: a file far bigger than any real filter isn't read at every refresh.
-      if (!st.isFile() || st.size > MAX_SAMPLE_FILTER_BYTES) return [];
-      mtime = st.mtimeMs;
-    } catch {
-      return [];
-    }
-    const key = `${file}|${mtime}|${bundled ? o.style : ""}`;
-    if (this.samples?.key === key) return this.samples.looks;
-    let looks: SampleLook[] = [];
-    try {
-      const text = readFileSync(file, "utf8");
-      const tableFile = join(paths.filtersDir(), "styles", `${o.style}.json`);
-      const table = bundled && existsSync(tableFile) ? (JSON.parse(readFileSync(tableFile, "utf8")) as StyleTable) : undefined;
-      looks = styleSamples(text, table, bundled ? strictnessLevel(bundled) : 0, SAMPLE_DROPS);
-    } catch {
-      looks = [];
-    }
-    this.samples = { key, looks };
-    return looks;
+  /** Our own part of the filter. `when` and `source` only go in its comments. */
+  private ours(plan: FilterPlan, o: LootFilterOptions, rest: { source: string; when: string; importFile?: string; inline?: { name: string; text: string } }): string {
+    return renderFilter(plan, {
+      source: rest.source,
+      ...(rest.inline ? { inline: rest.inline } : rest.importFile ? { importFile: rest.importFile } : {}),
+      generatedAt: rest.when,
+      tiers: { below: o.tiersBelow, above: o.tiersAbove },
+      colour: o.colour,
+      looks: o.looks,
+      endgameAreaLevel: MAPS_AREA_LEVEL[game().id],
+      plain: o.plain,
+      levellingHide: o.levellingHide,
+    });
   }
 
-  /** Writes the filter (and the bundled base filter, if that's the base). */
+  /** The included filter `b` in the chosen style. */
+  private bundledText(b: BundledFilter, style: string): string {
+    return bundledFilterText(b, style, (file) => {
+      const path = join(paths.filtersDir(), file);
+      return existsSync(path) ? readFileSync(path, "utf8") : undefined;
+    });
+  }
+
+  /**
+   * Reads the main filter (included, in its style, or the player's own file): what it does with a
+   * few common drops, and a fingerprint of the file that would be written now. Read again only
+   * when the settings or the file change.
+   */
+  private readMain(o: LootFilterOptions, folder: string, plan: FilterPlan): { examples?: FilterExamples; print: string } {
+    const bundled = BUNDLED_FILTERS[game().id].find((b) => b.id === o.base);
+    const file = bundled ? join(paths.filtersDir(), bundled.file) : join(folder, basename(o.base));
+    const ours = this.ours(plan, o, { source: "", when: "" });
+    let stamp = "missing";
+    let readable = false;
+    try {
+      const st = statSync(file);
+      stamp = `${st.size}|${st.mtimeMs}`;
+      readable = st.isFile() && st.size <= MAX_READ_FILTER_BYTES;
+    } catch {
+      // Not there any more: no examples, and the file can't be up to date.
+    }
+    // PoE1's file imports the main filter by name (the player's own, or our copy of an included one): without it, ours is broken.
+    const imported = game().id === "poe2" ? "" : existsSync(join(folder, bundled ? bundled.copyAs : basename(o.base))) ? "there" : "missing";
+    const key = [game().id, file, stamp, bundled ? o.style : "", imported, ours].join("\n");
+    if (this.read?.key === key) return this.read;
+    let text: string | undefined;
+    try {
+      if (readable) text = bundled ? this.bundledText(bundled, o.style) : readFilter(file);
+    } catch {
+      text = undefined;
+    }
+    // The player's own filter on PoE1 is imported by name: its text isn't part of our file.
+    const copied = bundled || game().id === "poe2" ? (text ?? stamp) : "";
+    const print = createHash("sha256").update([ours, o.base, imported, copied].join("\0")).digest("hex");
+    const examples = text === undefined ? undefined : filterExamples(game().id, text, ours, gameData().bases);
+    this.read = { key, print, ...(examples ? { examples } : {}) };
+    return this.read;
+  }
+
+  /** Writes the filter (and the included main filter, if that's the one picked). */
   write(): void {
     const o = this.options();
     const folder = this.folder();
@@ -409,48 +456,46 @@ export class LootFilters {
     };
     if (!existsSync(folder)) return fail(`That folder doesn't exist. Pick ${game().name}'s folder (${myGamesHint(game())}).`);
     const { plan, label } = this.plan();
-    if (!plan.exact.length && !plan.uniques.length) return fail("Nothing to highlight yet: import a guide or add a character, and pick what to use.");
+    if (!plan.exact.length && !plan.uniques.length) return fail("Import a guide, add a character or pick a base first.");
 
     let importFile: string;
     const bundled = BUNDLED_FILTERS[game().id].find((b) => b.id === o.base);
     // PoE2: one self-contained file (our blocks + a copy of the base filter), no Import.
     const inlineBase = game().id === "poe2";
     let inline: { name: string; text: string } | undefined;
-    // The bundled file in the chosen style, and how the copy names it ("Semi-strict, Sunprism style").
+    // How the copy is named inside the file ("Semi-strict, Sunprism style").
     const styleLabel = FILTER_STYLES[game().id].find((st) => st.id === o.style)?.label ?? "Default";
-    const bundledText = (b: BundledFilter) =>
-      bundledFilterText(b, o.style, (file) => {
-        const path = join(paths.filtersDir(), file);
-        return existsSync(path) ? readFileSync(path, "utf8") : undefined;
-      });
-    const kind = (label: string) => `${label.replace(/^NeverSink's filter: /, "")}${o.style === "default" ? "" : `, ${styleLabel} style`}`;
+    const named = (b: BundledFilter, text: string) => {
+      const version = filterVersion(text);
+      return `${BUNDLED_NAME[game().id]}${version ? ` ${version}` : ""} (${b.label.replace(/^NeverSink's filter: /, "")}${o.style === "default" ? "" : `, ${styleLabel} style`}, MIT licence, (c) NeverSink)`;
+    };
     try {
       if (bundled && inlineBase) {
         importFile = bundled.copyAs;
-        inline = { name: `${BUNDLED_VERSION.poe2} (${kind(bundled.label)}, MIT licence, (c) NeverSink)`, text: bundledText(bundled) };
+        const text = this.bundledText(bundled, o.style);
+        inline = { name: named(bundled, text), text };
       } else if (bundled) {
         const target = join(folder, bundled.copyAs);
         if (!ours(target)) return fail(`"${bundled.copyAs}" already exists and wasn't made by PoEssential, so it was left alone.`);
-        const text = bundledText(bundled);
-        writeAtomic(target, `${COPY_MARKER} from ${BUNDLED_VERSION.poe1} (${kind(bundled.label)}, MIT licence, (c) NeverSink). Don't edit: it's replaced.\r\n${text}`);
+        const text = this.bundledText(bundled, o.style);
+        writeAtomic(target, `${COPY_MARKER} from ${named(bundled, text)}. Don't edit: it's replaced.\r\n${text}`);
         importFile = bundled.copyAs;
       } else {
         const name = basename(o.base);
-        if (!name.toLowerCase().endsWith(".filter") || !existsSync(join(folder, name))) return fail("The base filter isn't in that folder any more. Pick another.");
+        if (!name.toLowerCase().endsWith(".filter") || !existsSync(join(folder, name))) return fail("Your main filter isn't in that folder any more. Pick another.");
         importFile = name;
-        if (inlineBase) inline = { name, text: readFileSync(join(folder, name), "utf8") };
+        if (inlineBase) inline = { name, text: readFilter(join(folder, name)) };
       }
       const outputFile = this.outputFile();
       const out = join(folder, outputFile);
       if (!ours(out)) return fail(`"${outputFile}" already exists and wasn't made by PoEssential, so it was left alone. Give the filter another name.`);
       const at = new Date();
-      writeAtomic(
-        out,
-        renderFilter(plan, { source: label, ...(inline ? { inline } : { importFile }), generatedAt: at.toLocaleString(), tiers: { below: o.tiersBelow, above: o.tiersAbove }, colour: o.colour, looks: o.looks, endgameAreaLevel: MAPS_AREA_LEVEL[game().id], plain: o.plain, levellingHide: o.levellingHide }),
-      );
-      this.store.update({ lootFilter: { ...(this.store.get().lootFilter ?? {}), lastFile: out, lastAt: at.toISOString() } });
-      const again = inline ? " Make it again after your base filter changes too: it holds a copy of it." : "";
-      this.message = { text: `Saved ${outputFile}. In game: Options > Game > Item Filter > ${o.fileName} (press Reload after making it again).${again}`, tone: "ok" };
+      const saved = this.store.get().lootFilter ?? {};
+      const again = !!saved.lastFile && existsSync(saved.lastFile);
+      writeAtomic(out, this.ours(plan, o, { source: label, when: at.toLocaleString(), ...(inline ? { inline } : { importFile }) }));
+      const { print } = this.readMain(o, folder, plan);
+      this.store.update({ lootFilter: { ...saved, lastFile: out, lastAt: at.toISOString(), lastPrint: print } });
+      this.message = { text: again ? "The filter is updated." : "The filter is saved.", tone: "ok" };
     } catch (err) {
       fail(`Couldn't write the filter: ${err instanceof Error ? err.message : String(err)}`);
     }
