@@ -1,6 +1,7 @@
 // The tour: a few screens, each a short video and a couple of sentences. It opens with the main
 // window once per start (after the game is picked) until "Don't show this at start" is ticked,
-// and from Settings > How it works.
+// and from Settings > How it works. One screen can also open by itself (openOne), as the answer to
+// "How to add my character?".
 import { svg } from "./icons.js";
 import { el } from "./ui.js";
 
@@ -104,7 +105,7 @@ const STEPS = [
 
 /**
  * Wires up the tour dialog. `context()` returns { game: { id, pob }, hotkey, hidden }; `onHide(hidden)`
- * runs when "Don't show this at start" is ticked or cleared. Returns { open(step) }.
+ * runs when "Don't show this at start" is ticked or cleared. Returns { open(step), openOne(video) }.
  */
 export function mountTour({ context, onHide }) {
   const dialog = $("tour");
@@ -112,6 +113,8 @@ export function mountTour({ context, onHide }) {
   const stepsList = $("tour-steps");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   let at = 0;
+  /** One screen by itself: no steps, no way on, nothing about the next start. */
+  let solo = false;
   let ctx = context();
 
   $("tour-close").append(svg("remove", "icon"));
@@ -151,9 +154,9 @@ export function mountTour({ context, onHide }) {
     }
     $("tour-title").textContent = step.title;
     $("tour-text").replaceChildren(...step.text(ctx));
-    $("tour-back").hidden = at === 0;
-    $("tour-skip").hidden = last;
-    $("tour-next").textContent = last ? "Get started" : "Next";
+    $("tour-back").hidden = solo || at === 0;
+    $("tour-skip").hidden = solo || last;
+    $("tour-next").textContent = solo ? "Got it" : last ? "Get started" : "Next";
     const file = `tour/${ctx.game.id === "poe2" ? "poe2" : "poe1"}/${step.video}`;
     $("tour-progress").style.transform = "scaleX(0)";
     $("tour-media").classList.remove("failed");
@@ -185,13 +188,20 @@ export function mountTour({ context, onHide }) {
   $("tour-expand").addEventListener("click", () => void video.requestFullscreen().catch(() => undefined));
 
   $("tour-back").addEventListener("click", () => show(at - 1));
-  $("tour-next").addEventListener("click", () => (at === STEPS.length - 1 ? dialog.close() : show(at + 1)));
+  $("tour-next").addEventListener("click", () => (solo || at === STEPS.length - 1 ? dialog.close() : show(at + 1)));
   $("tour-skip").addEventListener("click", () => dialog.close());
   $("tour-close").addEventListener("click", () => dialog.close());
   dialog.addEventListener("keydown", (e) => {
-    if (e.target instanceof HTMLVideoElement && document.fullscreenElement) return;
+    if (solo || (e.target instanceof HTMLVideoElement && document.fullscreenElement)) return;
     if (e.key === "ArrowRight" && at < STEPS.length - 1) show(at + 1);
     else if (e.key === "ArrowLeft" && at > 0) show(at - 1);
+  });
+  // By itself it closes like the app's other dialogs, with a click outside. The tour doesn't: a stray
+  // click at start would lose it.
+  dialog.addEventListener("click", (e) => {
+    if (!solo || e.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
   });
   dialog.addEventListener("close", () => {
     video.pause();
@@ -200,13 +210,20 @@ export function mountTour({ context, onHide }) {
   });
   $("tour-hide").addEventListener("change", () => onHide($("tour-hide").checked));
 
+  function openAt(step, alone) {
+    solo = alone;
+    ctx = context();
+    stepsList.hidden = $("tour-hide-row").hidden = solo;
+    $("tour-close").setAttribute("aria-label", solo ? "Close" : "Close the tour");
+    $("tour-hide").checked = !!ctx.hidden;
+    if (!dialog.open) dialog.showModal();
+    show(step, false);
+    $("tour-next").focus();
+  }
+
   return {
-    open(step = 0) {
-      ctx = context();
-      $("tour-hide").checked = !!ctx.hidden;
-      if (!dialog.open) dialog.showModal();
-      show(step, false);
-      $("tour-next").focus();
-    },
+    open: (step = 0) => openAt(step, false),
+    /** Opens the screen with this video by itself. */
+    openOne: (video) => openAt(STEPS.findIndex((s) => s.video === video), true),
   };
 }

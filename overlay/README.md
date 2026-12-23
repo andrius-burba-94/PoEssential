@@ -118,9 +118,10 @@ Files:
 - **The tour** (`src/renderer/tour.js`, `tour.css`): five screens, each a short video and a few
   sentences. It opens with the main window once per start until **Don't show this at start**
   is ticked in it (one choice for both games, kept in `game.json`), and any time from
-  Settings › How it works › **Watch the tour**. The videos are in `src/renderer/tour/<game>/`
-  and are made by [`tour-videos/`](tour-videos/README.md) from the real windows, with
-  HyperFrames. Full screen is the one permission the main window may ask for.
+  Settings › How it works › **Watch the tour**. Its character screen also opens by itself, from
+  **How to add my character?** on the start screen and in the character menu. The videos are in
+  `src/renderer/tour/<game>/` and are made by [`tour-videos/`](tour-videos/README.md) from the
+  real windows, with HyperFrames. Full screen is the one permission the main window may ask for.
 - **Self-test.** It sends no keys and doesn't touch your saved settings. It imports a guide,
   checks the items, saves screenshots of the overlay and the settings window, then exits.
   `--test-display <name or number>` opens its windows on that monitor (e.g. `P2425DE`), so a run
