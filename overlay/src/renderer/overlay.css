@@ -157,6 +157,8 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .sec-sub { min-width: 0; font-size: 14px; color: var(--note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sec-meta { margin-left: auto; display: flex; align-items: center; gap: 7px; flex: none; max-width: 60%; font-size: 15px; color: var(--note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .line { margin: 3px 0 0; font-size: 15px; line-height: 1.4; color: var(--text); }
+/* A problem keeps its amber: .line sets its own colour after theme.css's .warn. */
+.line.warn { color: var(--warn); }
 .line.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .line.msg { display: flex; gap: 8px; align-items: flex-start; }
 .line.hunt { display: flex; gap: 6px; align-items: flex-start; color: #f3dfae; }

@@ -115,7 +115,8 @@ function closeMenus(returnFocus) {
 const closeOnPointer = (e) => e?.detail > 0 && closeMenus(false);
 for (const [name, [b]] of Object.entries(MENUS)) $(b).addEventListener("click", () => (openMenu === name ? closeMenus(false) : showMenu(name)));
 document.addEventListener("pointerdown", (e) => {
-  if (openMenu && !e.target.closest?.(".pop-wrap")) closeMenus(false);
+  // A dialog opened from a menu (the character video) leaves it open behind, to carry on there.
+  if (openMenu && !e.target.closest?.(".pop-wrap") && !document.querySelector("dialog[open]")) closeMenus(false);
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && openMenu && !document.querySelector("dialog[open]")) {
@@ -306,6 +307,8 @@ $("tour-open").addEventListener("click", () => {
   settingsDialog.close();
   tour.open();
 });
+// "How to add my character?": the tour's character video by itself.
+for (const id of ["start-char-how", "char-how"]) $(id).addEventListener("click", () => tour.openOne("pob"));
 document.addEventListener("view:setup", () => showView("setup"));
 
 async function finishStart(view, message) {

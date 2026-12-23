@@ -111,7 +111,10 @@
           </div>
         </div>
         <div class="block add-section">
-          <span class="sub-title">Add a character</span>
+          <div class="add-head">
+            <span class="sub-title">Add a character</span>
+            <button id="char-how" class="btn ghost how-link" type="button" aria-haspopup="dialog"><span data-icon="play"></span>How to add my character?</button>
+          </div>
           <!-- PoE2: the character Path of Building last imported from the player's account -->
           <div id="char-account" class="add-src" hidden>
             <span class="add-k">Your last import in Path of Building<span id="char-account-tip"></span></span>
@@ -182,6 +185,7 @@
             <button id="start-char-go" class="btn primary" type="button">Add</button>
           </div>
           <button id="start-char-open" class="btn ghost start-link" type="button">Open a PoB file instead</button>
+          <button id="start-char-how" class="btn ghost start-link how-link" type="button" aria-haspopup="dialog"><span data-icon="play"></span>How to add my character?</button>
           <p id="start-char-status" class="status" role="status"></p>
         </article>
         <article class="start-card plate">
@@ -554,7 +558,8 @@
   </div>
 </dialog>
 
-<!-- The tour: opens at start until hidden, and from Settings > How it works (tour.js) -->
+<!-- The tour: opens at start until hidden, and from Settings > How it works (tour.js). "How to add
+     my character?" opens its character step here by itself. -->
 <dialog id="tour" class="tour plate" aria-labelledby="tour-title">
   <button id="tour-close" class="btn square tour-close" type="button" aria-label="Close the tour" title="Close (Esc)"></button>
   <ol id="tour-steps" class="tour-steps" aria-label="Tour steps"></ol>
@@ -574,7 +579,7 @@
     <button id="tour-skip" class="btn ghost" type="button">Skip the tour</button>
     <button id="tour-back" class="btn" type="button">Back</button>
     <button id="tour-next" class="btn primary" type="button">Next</button>
-    <label class="check tour-hide" title="The tour stays in Settings › How it works"><input id="tour-hide" type="checkbox"><span>Don't show this at start</span></label>
+    <label id="tour-hide-row" class="check tour-hide" title="The tour stays in Settings › How it works"><input id="tour-hide" type="checkbox"><span>Don't show this at start</span></label>
   </div>
 </dialog>
 

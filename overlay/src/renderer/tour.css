@@ -57,6 +57,7 @@
 
 /* ---- The steps: a line of five segments, filled up to the one on screen ---- */
 .tour-steps { grid-area: steps; margin: 0; padding: var(--pad) var(--pad) 0; list-style: none; display: flex; align-items: center; gap: 6px; }
+.tour-steps[hidden], .tour-hide[hidden] { display: none; }
 .tour-steps li { flex: 1; }
 .tour-step { display: grid; place-items: center; width: 100%; height: 18px; padding: 0; background: transparent; border: 0; cursor: pointer; }
 .tour-step:focus-visible { outline: 2px solid var(--select-line); outline-offset: 0; }
