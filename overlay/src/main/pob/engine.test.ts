@@ -45,6 +45,10 @@ test("only what headless calculations need is downloaded", () => {
   assert.equal(f("TreeData/3_29/tree.lua", "tree"), false); // fetched when a build needs it
   assert.equal(f("TreeData/3_19/Assets.lua", "tree"), true); // PoB reads it at start
   assert.equal(f("TreeData/3_30/skills-3.jpg", "tree"), false);
+  // The PoE2 edition's pictures: textures, in the tree folders and among the skills.
+  assert.equal(f("TreeData/3_30/skills_128_128_BC1.dds.zst", "tree"), false);
+  assert.equal(f("Data/Skills/gem-icons_108_108_RGBA.dds.zst"), false);
+  assert.equal(f("zstd.dll", "runtime"), true);
   assert.equal(f("Data/TimelessJewelData/LethalPride.zip"), false);
   assert.equal(f("Data/TimelessJewelData/GloriousVanity.zip.part0"), false);
   assert.equal(f("Data/TimelessJewelData/LegionTradeIds.lua"), true);

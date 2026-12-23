@@ -104,7 +104,9 @@ export function treesInBuild(xml: string, versions: string[]): string[] {
   return [...used].filter((v) => versions.includes(v));
 }
 
-const SKIP_EXT = /\.(png|jpe?g|webp|tga|tgf|gif|bmp|ico|exe|ttf|otf)$/i;
+// .dds.zst: the PoE2 edition's textures (389 MB in 0.27.0). Without a window, PoB only checks
+// whether they exist, to log the missing ones.
+const SKIP_EXT = /\.(png|jpe?g|webp|tga|tgf|gif|bmp|ico|exe|ttf|otf|dds\.zst)$/i;
 /** GUI and network libraries: headless calculations don't use them (the bridge also blocks the network modules). */
 const GUI_DLLS = new Set([
   "SimpleGraphic.dll", "glfw3.dll", "libEGL.dll", "libGLESv2.dll", "d3dcompiler_47.dll", "libwebpdecoder.dll",
