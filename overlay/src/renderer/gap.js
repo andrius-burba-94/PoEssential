@@ -2,6 +2,7 @@
 // hasn't, ranked by what it's worth, with Path of Building's numbers. Mounted in its own window
 // (gap-window.js) or in the main window's report dialog (settings.js). Text only, no HTML strings.
 import { artTile, el, infoTip, watchScroll } from "./ui.js";
+import { gemText, refreshGemCard } from "./gem-hover.js";
 import { svg } from "./icons.js";
 import { rarityClass, slotName } from "./format.js";
 import { DEFAULT_TRADE_STATUS, leagueField, statusSelect } from "./trade.js";
@@ -110,6 +111,13 @@ export function mountGap(root, api, opts = {}) {
   let tradeLeague = null;
   let shown;
 
+  /** A line's words with its gems' names showing their cards. `at`: where on the page (unique). */
+  const named = (text, line, at, opts) => gemText(text, line.gems, { ask: api.gemCards, at: `gap:${at}`, ...opts });
+  /** In the ranked list: after a short rest, above or below the name, so the side panel stays readable. */
+  const IN_LIST = { focusable: false, wait: 250, stack: true };
+  /** In the side panel: over the list, clear of the panel. */
+  const inPanel = () => root.querySelector(".report-detail");
+
   const metricOf = (line) => (tab === "damage" ? line.delta.dpsPct : line.delta.ehpPct);
   const metricName = () => (tab === "damage" ? "damage" : "EHP");
 
@@ -142,7 +150,7 @@ export function mountGap(root, api, opts = {}) {
       ? el("div", "rh-lead",
           picture(top, "art-tile lg"),
           el("div", null,
-            el("h2", "rh-title", `${words(top).title} first`),
+            el("h2", "rh-title", ...named(`${words(top).title} first`, top, "hero", { stack: true })),
             el("p", "rh-sub", "On its own it's worth ", change(`${pct(fromDamage ? top.delta.dpsPct : top.delta.ehpPct)} ${fromDamage ? "damage" : "EHP"}`, 1), "."),
           ))
       : el("div", "rh-lead", el("div", null, el("h2", "rh-title", "You match the guide"), el("p", "rh-sub", "Nothing worth 1% or more of your damage or defences.")));
@@ -205,8 +213,8 @@ export function mountGap(root, api, opts = {}) {
     const row = el("button", `rl${pinned === line.id ? " pinned" : ""}`,
       picture(line),
       el("span", "rl-text",
-        el("span", "rl-title", w.title, hunting ? el("span", "rl-badge", "Tracking") : null),
-        w.sub ? el("span", "rl-sub", w.sub) : null,
+        el("span", "rl-title", ...named(w.title, line, `row:${line.id}:t`, IN_LIST), hunting ? el("span", "rl-badge", "Tracking") : null),
+        w.sub ? el("span", "rl-sub", ...named(w.sub, line, `row:${line.id}:s`, IN_LIST)) : null,
       ),
       el("span", "rl-num", change(`${pct(m)} ${metricName()}`, Math.sign(m)), bar, secondary ? el("span", "rl-sec", secondary) : null),
     );
@@ -236,9 +244,9 @@ export function mountGap(root, api, opts = {}) {
     box.append(el("header", "rd-head",
       picture(line, "art-tile xl"),
       el("div", null,
-        el("h3", "rd-title", w.title),
+        el("h3", "rd-title", ...named(w.title, line, "panel:t", { beside: inPanel })),
         g?.name ? el("p", `rd-item ${rarityClass(g.rarity)}`, g.name) : null,
-        el("p", "rd-sub", g?.base && g.base !== g.name ? g.base : g?.name ? "" : w.sub),
+        el("p", "rd-sub", ...named(g?.base && g.base !== g.name ? g.base : g?.name ? "" : w.sub, line, "panel:s", { beside: inPanel })),
       ),
     ));
     const table = el("table", "rd-stats");
@@ -262,12 +270,12 @@ export function mountGap(root, api, opts = {}) {
         const size = Math.abs(tab === "damage" ? d?.dpsPct ?? 0 : d?.ehpPct ?? 0);
         const bar = el("span", "rl-bar", el("span", null));
         bar.firstChild.style.width = `${Math.max(size ? 4 : 0, Math.min(100, (size / biggest) * 100)).toFixed(1)}%`;
-        parts.append(el("li", null, el("span", "rp-label", p.label), el("span", "rp-num", ...(bits.length ? bits : [el("span", "muted", "no change")])), bar));
+        parts.append(el("li", null, el("span", "rp-label", ...named(p.label, line, `panel:${p.id}`, { beside: inPanel })), el("span", "rp-num", ...(bits.length ? bits : [el("span", "muted", "no change")])), bar));
       }
       const what = line.kind === "skill" ? "What each of the guide's gems adds" : "What each missing mod adds on its own";
       box.append(el("h4", "rd-h", what), parts);
     }
-    for (const n of line.notes) box.append(el("p", "rd-note", svg("info", "icon"), n));
+    for (const [i, n] of line.notes.entries()) box.append(el("p", "rd-note", svg("info", "icon"), el("span", null, ...named(n, line, `panel:n${i}`, { beside: inPanel }))));
     if (line.craft) {
       const c = line.craft;
       box.append(el("p", "rd-note craft", svg("craft", "icon"),
@@ -403,6 +411,7 @@ export function mountGap(root, api, opts = {}) {
     const panel = root.querySelector(".report-detail");
     const r = status.report;
     if (panel && r) panel.replaceChildren(detail(line, r));
+    refreshGemCard();
   }
 
   function lines(r) {
@@ -449,7 +458,7 @@ export function mountGap(root, api, opts = {}) {
     if (r.extraPassives) notes.push(`You have ${r.extraPassives} passive${r.extraPassives === 1 ? "" : "s"} the guide doesn't take. Compare the trees on the Passive tree page.`);
     if (notes.length || r.errors.length) {
       const ul = el("ul", "report-notes");
-      for (const n of notes) ul.append(el("li", null, svg("info", "icon"), n));
+      for (const [i, n] of notes.entries()) ul.append(el("li", null, svg("info", "icon"), el("span", null, ...named(n, { gems: r.noteGems }, `note${i}`, { stack: true }))));
       for (const e of r.errors) ul.append(el("li", "bad", svg("warn", "icon"), e));
       out.push(fold("Good to know", notes.length + r.errors.length, ul, "gap-notes-folded", true));
     }
@@ -472,7 +481,7 @@ export function mountGap(root, api, opts = {}) {
           status = await api.skip(l.id, false);
           render();
         });
-        ul.append(el("li", null, el("span", null, words(l).title), back));
+        ul.append(el("li", null, el("span", null, ...named(words(l).title, l, `skipped:${l.id}`, { stack: true })), back));
       }
       out.push(fold("Skipped", skipped.length, ul));
     }
@@ -516,6 +525,11 @@ export function mountGap(root, api, opts = {}) {
   }
 
   function render() {
+    draw();
+    refreshGemCard();
+  }
+
+  function draw() {
     const s = status;
     if (s.state === "running") return root.replaceChildren(waiting(s));
     if (s.state === "error") return root.replaceChildren(problem(s.error ?? "Something went wrong.", !s.notReady));

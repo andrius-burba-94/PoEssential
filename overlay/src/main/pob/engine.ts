@@ -324,6 +324,11 @@ export class PobEngine {
     return this.request<TreeSpec>("bridge.treeWeaponSet", [set], 30_000);
   }
 
+  /** What PoB's own gem tooltips say, in the order asked (false: a gem this PoB doesn't know). */
+  gemCards(gems: GemAsk[]): Promise<{ ok: boolean; noBuild?: boolean; error?: string; cards?: (GemCard | false)[]; failed?: string }> {
+    return this.request("bridge.gemCards", [JSON.stringify(gems)], 30_000);
+  }
+
   // ---- Guide gap report (see bridge.lua and docs/spec-guide-gap.md) ----
 
   /** What the loaded build is made of: items, skill groups, passives, config, numbers. */
@@ -490,6 +495,29 @@ export interface GapGroup {
   /** The active skills the group makes. */
   actives: string[];
   gems: GapGem[];
+}
+
+/** A gem to describe: the skill it grants names it best, then PoB's gem id, then its name. */
+export interface GemAsk {
+  name: string;
+  skillId?: string;
+  gemId?: string;
+  level?: number;
+  quality?: number;
+}
+
+/** One gem as the game's tooltip shows it (see bridge.gemCards), at its level and quality. */
+export interface GemCard {
+  name: string;
+  /** PoE2: "Spell", "Support"… */
+  type?: string;
+  tags?: string;
+  support: boolean;
+  /** The gem itself, then each further part of the skill with its name ("Projectile Damage"). */
+  sections: { title?: string; /** [label, value]; no label for a line of its own. */ props: [string, string][]; desc: string[]; stats: string[] }[];
+  /** "Legacy Gem"… */
+  notes: string[];
+  flavour: string[];
 }
 
 export interface GapSnapshot {

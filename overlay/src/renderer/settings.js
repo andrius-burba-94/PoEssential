@@ -1,6 +1,8 @@
 // Settings window. Text from builds (titles, item names) is inserted with textContent only.
 import { slotName, weaponSetOf } from "./format.js";
 import { basePlate, describeCard, identity, modList, socketNote, wantMark } from "./item-card.js";
+import { forgetGemCards, refreshGemCard, wireGem } from "./gem-hover.js";
+import { hideCard, placeCard, scrollCard } from "./hover-card.js";
 import { brandMark } from "./brand.js";
 import { svg } from "./icons.js";
 import { infoTip, watchScroll } from "./ui.js";
@@ -276,7 +278,7 @@ function showView(view, slot) {
     if (view === v) $(tab).setAttribute("aria-current", "page");
     else $(tab).removeAttribute("aria-current");
   }
-  hideGearTip();
+  hideCard();
   if (view === "targets") document.dispatchEvent(new CustomEvent("view:targets", { detail: slot ? { slot } : undefined }));
   if (view === "filter") void filterView.activate();
   if (view === "tree") void treeView.activate();
@@ -666,6 +668,7 @@ function renderDps(c) {
     pick.replaceChildren(...names.map((n) => Object.assign(document.createElement("option"), { value: n, textContent: n })));
   }
   pick.value = d.skill ?? "";
+  dpsGem = d.gem;
   pick.disabled = !names.length;
   const whose = c.comparing.kind === "guide" ? "the guide build" : "your character";
   // A problem shows under the choice; the rest is the panel's tooltip.
@@ -684,6 +687,7 @@ function renderDps(c) {
   dpsText = warn ? "" : $("dps-note").textContent;
 }
 let dpsText = "";
+let dpsGem;
 function renderNumsTip(c) {
   numsTipText.replaceChildren(
     el("strong", "", "When you press the hotkey"),
@@ -1055,20 +1059,20 @@ function wireSlot(cell, s) {
   };
   const close = () => {
     tipSlot = null;
-    hideGearTip();
+    hideCard();
     // The mouse passed over another slot: the one with keyboard focus gets its card back.
     const focused = document.activeElement;
     if (focused !== cell && focused?.classList.contains("has-card") && focused.matches(":focus-visible")) focused.dispatchEvent(new Event("focus"));
   };
   // The card lets the mouse through to the slots under it; a card taller than the window scrolls from its slot.
-  cell.addEventListener("wheel", (e) => scrollGearTip(e.deltaY) && e.preventDefault(), { passive: false });
+  cell.addEventListener("wheel", (e) => scrollCard(e.deltaY) && e.preventDefault(), { passive: false });
   cell.addEventListener("mouseenter", open);
   cell.addEventListener("focus", open);
   cell.addEventListener("mouseleave", close);
   cell.addEventListener("blur", close);
   cell.addEventListener("click", () => showView("targets", s.slot));
   cell.addEventListener("keydown", (e) => {
-    if ((e.key === "PageDown" || e.key === "PageUp") && scrollGearTip(e.key === "PageDown" ? 200 : -200)) return void e.preventDefault();
+    if ((e.key === "PageDown" || e.key === "PageUp") && scrollCard(e.key === "PageDown" ? 200 : -200)) return void e.preventDefault();
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       showView("targets", s.slot);
@@ -1189,21 +1193,21 @@ function renderGear(g, state) {
   if (focused) document.querySelector(`.gslot[data-slot="${CSS.escape(focused)}"], .extra[data-slot="${CSS.escape(focused)}"]`)?.focus();
   const reopen = tipSlot && bySlot.get(tipSlot)?.target ? document.querySelector(`[data-slot="${CSS.escape(tipSlot)}"].has-card`) : null;
   if (reopen) showSlotTip(reopen, bySlot.get(tipSlot));
-  else hideGearTip();
+  else if (!refreshGemCard()) hideCard();
 }
 
 // ---- Skill gems: the loadout's gem groups as cards, skill gem first, supports under it
 const gemGroupName = (grp) => grp.gems.filter((x) => !x.support).map((x) => x.name).join(", ") || grp.label;
 
 /** One gem group: where it's socketed, then its gems with level / quality. */
-function skillCard(grp, mainSkill) {
+function skillCard(grp, mainSkill, at) {
   const main = !!mainSkill && grp.gems.some((x) => !x.support && x.name === mainSkill);
   const card = el("article", `skill-card${main ? " main" : ""}${grp.gems.every((x) => !x.enabled) ? " off" : ""}`);
   const head = el("div", "skill-head", el("span", "skill-where", grp.slot ? (SHORT[grp.slot] ?? slotLabel(grp.slot)) : "No item slot"));
   if (main) head.append(el("span", "skill-main", "Main skill"));
   card.append(head);
   const list = el("ul", "skill-gems");
-  for (const gem of grp.gems) {
+  for (const [i, gem] of grp.gems.entries()) {
     const lq = [gem.level ? String(gem.level) : "", gem.quality ? String(gem.quality) : ""];
     const icon = el("span", `socket ${gem.support ? "support" : "active"}`);
     const li = el("li", `gem ${gem.support ? "support" : "active"}${gem.enabled ? "" : " off"}`, icon, el("span", "gem-name", gem.name));
@@ -1224,12 +1228,9 @@ function skillCard(grp, mainSkill) {
         img.addEventListener("error", () => img.remove());
       }
     }
-    if (lq[0] || lq[1]) {
-      const v = el("span", "gem-lq", lq[1] ? `${lq[0] || "–"} / ${lq[1]}` : lq[0]);
-      v.title = [gem.level ? `Level ${gem.level}` : "", gem.quality ? `${gem.quality}% quality` : ""].filter(Boolean).join(" · ");
-      li.append(v);
-    }
-    if (!gem.enabled) li.title = "Turned off in the guide";
+    if (lq[0] || lq[1]) li.append(el("span", "gem-lq", lq[1] ? `${lq[0] || "–"} / ${lq[1]}` : lq[0]));
+    li.tabIndex = -1;
+    wireGem(li, gem, { ask: api.gemCards, at: `home:${at}.${i}`, art: artOn });
     list.append(li);
   }
   card.append(list);
@@ -1242,12 +1243,30 @@ function skillCard(grp, mainSkill) {
   return card;
 }
 
+let gemCardsFrom;
+
+// The gem list is one Tab stop: up and down go from gem to gem.
+$("skills-list").addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const rows = [...$("skills-list").querySelectorAll(".gem")];
+  const from = rows.indexOf(document.activeElement);
+  const to = rows[from < 0 ? 0 : from + (e.key === "ArrowDown" ? 1 : -1)];
+  if (!rows.length) return;
+  e.preventDefault();
+  to?.focus();
+});
 
 function renderSkills(g, state) {
+  // Another Path of Building (an update, or the player's own install) can say something else.
+  const pob = `${state.character?.pobDir ?? ""}|${state.character?.pobVersion ?? ""}`;
+  if (pob !== gemCardsFrom) forgetGemCards();
+  gemCardsFrom = pob;
+  const focusedGem = document.activeElement?.closest?.(".gem")?.dataset.gemAt;
   const groups = g?.skills ?? [];
   const mainSkill = state.character?.comparing?.mainSkill;
   $("skills-count").textContent = groups.length ? `${groups.length} group${groups.length === 1 ? "" : "s"}` : "";
-  $("skills-list").replaceChildren(...(groups.length ? groups.map((grp) => skillCard(grp, mainSkill)) : [el("p", "hint", g ? "No gems in this skill set." : "Import a guide to see its skill gems.")]));
+  $("skills-list").replaceChildren(...(groups.length ? groups.map((grp, at) => skillCard(grp, mainSkill, at)) : [el("p", "hint", g ? "No gems in this skill set." : "Import a guide to see its skill gems.")]));
+  if (focusedGem) document.querySelector(`.gem[data-gem-at="${CSS.escape(focusedGem)}"]`)?.focus();
 }
 
 // ---- Hover cards: what a slot is checked against, and a gem group's gems
@@ -1258,7 +1277,7 @@ let importNotes = [];
 {
   const b = $("notes-btn");
   const open = () =>
-    placeTip(b, [
+    placeCard(b, [
       el("p", "tip-head", el("span", "", "About this guide's import")),
       el("ul", "tip-list", ...importNotes.map((x) => el("li", "", x))),
       el("p", "tip-foot", "Item checks still work. Only what's named here may be less exact."),
@@ -1266,61 +1285,12 @@ let importNotes = [];
   b.addEventListener("mouseenter", open);
   b.addEventListener("focus", open);
   b.addEventListener("click", open);
-  b.addEventListener("mouseleave", hideGearTip);
-  b.addEventListener("blur", hideGearTip);
+  b.addEventListener("mouseleave", hideCard);
+  b.addEventListener("blur", hideCard);
 }
 
 /** PoB names passive-tree jewel sockets by node id ("Jewel 61666"); swap weapons "Weapon 1 Swap". */
 const slotLabel = slotName;
-
-function gearTip() {
-  let tip = document.getElementById("gear-tip");
-  if (!tip) {
-    tip = el("div", "gear-tip");
-    tip.id = "gear-tip";
-    tip.setAttribute("role", "tooltip");
-    tip.hidden = true;
-    document.body.append(tip);
-  }
-  return tip;
-}
-
-function hideGearTip() {
-  const tip = document.getElementById("gear-tip");
-  if (tip) tip.hidden = true;
-}
-
-/** Scrolls the open card; false when it's closed or all of it shows. */
-function scrollGearTip(by) {
-  const tip = document.getElementById("gear-tip");
-  if (!tip || tip.hidden || tip.scrollHeight <= tip.clientHeight + 1) return false;
-  tip.scrollTop += by;
-  return true;
-}
-// Esc puts the card away without moving the mouse or the focus.
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") hideGearTip();
-});
-
-/** Shows the card next to an element: beside it when there's room, else below or above. */
-function placeTip(anchor, parts) {
-  const tip = gearTip();
-  tip.replaceChildren(...parts);
-  tip.hidden = false;
-  tip.scrollTop = 0;
-  const r = anchor.getBoundingClientRect();
-  const w = tip.offsetWidth;
-  const h = tip.offsetHeight;
-  let left = r.right + 8;
-  if (left + w > window.innerWidth - 8) left = r.left - 8 - w;
-  let top = Math.max(8, Math.min(r.top, window.innerHeight - h - 8));
-  if (left < 8) {
-    left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
-    top = r.bottom + 6 + h > window.innerHeight - 8 ? Math.max(8, r.top - 6 - h) : r.bottom + 6;
-  }
-  tip.style.left = `${Math.round(left)}px`;
-  tip.style.top = `${Math.round(top)}px`;
-}
 
 function showSlotTip(anchor, s) {
   const t = s.target;
@@ -1378,7 +1348,7 @@ function showSlotTip(anchor, s) {
     foot.append(el("p", "", t.reference ? "For reference: items are checked against your own list. Click to edit it." : t.edited ? "With your changes. Click to edit what's checked." : "From the guide. Click to edit what's checked."));
     parts.push(foot);
   }
-  placeTip(anchor, parts);
+  placeCard(anchor, parts);
 }
 
 
@@ -1628,6 +1598,9 @@ const filterView = mountFilter($("filter-root"), api, () => gameInfo);
 
 $("dps-full").addEventListener("click", async () => render(await api.setDps({ mode: "full" })));
 $("dps-skill").addEventListener("click", async () => render(await api.setDps({ mode: "skill" })));
+// The picked skill's gem, for its hover card (none when the build compared with doesn't have it).
+wireGem($("dps-pick"), () => dpsGem, { ask: api.gemCards, at: "dps" });
+$("dps-pick").addEventListener("mousedown", hideCard);
 $("dps-pick").addEventListener("change", async (e) => render(await api.setDps({ mode: "skill", skill: e.target.value })));
 $("cmp-character").addEventListener("click", async () => render(await api.setCompareWith("character")));
 $("cmp-guide").addEventListener("click", async () => render(await api.setCompareWith("guide")));

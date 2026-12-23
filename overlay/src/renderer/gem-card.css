@@ -1,0 +1,49 @@
+/* A gem's hover card (gem-card.js), after the game's own gem tooltip: teal name, ivory values, tan
+   description, blue stats on alternating bands. */
+.gear-tip.is-gem { --gem: #74cabf; --gem-label: #8fb5b0; --gem-line: #2f4a47; width: 460px; border-color: #3f6a65; background: #0d0c0a; }
+
+.gem-head { display: flex; align-items: center; gap: 12px; padding: 9px 16px; background: linear-gradient(90deg, #17302d, #101a18 65%, #0d0c0a); border-bottom: 1px solid var(--gem-line); }
+.gem-pic { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid #3f6a65; background: #050505; }
+.gem-pic .art-img { width: 44px; height: 44px; object-fit: contain; }
+.gem-pic .icon.kind { width: 24px; height: 24px; color: var(--gem-label); }
+.gem-pic .art-strip { position: relative; }
+.gem-pic .art-layer { position: absolute; inset: 0; background-repeat: no-repeat; background-size: 300% 100%; }
+.gem-title { min-width: 0; }
+.gem-card-name { font-family: var(--display); font-weight: 700; font-size: 22px; line-height: 1.15; color: var(--gem); overflow-wrap: anywhere; }
+.gem-kind { font-family: var(--display); font-weight: 500; font-size: 16px; line-height: 1.25; color: var(--gem-label); }
+
+.gem-body { padding: 8px 0 12px; }
+.gem-tags { padding: 0 16px; color: var(--note); }
+.gem-note { padding: 0 16px; color: var(--warn); }
+.gem-props { margin: 0; padding: 2px 16px 0; font-family: var(--display); font-weight: 500; font-size: 16px; line-height: 1.32; }
+.gem-prop { display: flex; gap: 6px; }
+.gem-prop dt { flex: none; color: var(--gem-label); }
+.gem-prop dd { margin: 0; min-width: 0; color: #fff6e2; }
+.gem-desc { margin: 9px 0 0 !important; padding: 0 24px; text-align: center; text-wrap: balance; font-style: italic; font-size: 16px; line-height: 1.35; color: #d3c292; white-space: pre-line; }
+.gem-part { margin: 12px 16px 0; padding-top: 7px; border-top: 1px solid var(--gem-line); text-align: center; font-family: var(--display); font-weight: 700; font-size: 17px; line-height: 1.3; color: var(--gem); }
+.gem-part ~ .gem-props { padding-top: 0; }
+.gem-part ~ .gem-props .gem-prop { justify-content: center; }
+.gem-stats { list-style: none; margin: 8px 0 0; padding: 0; text-align: center; font-family: var(--display); font-weight: 500; font-size: 16px; line-height: 1.3; color: #9d9dff; }
+.gem-part + .gem-stats { margin-top: 4px; }
+.gem-stats li { padding: 2px 20px; white-space: pre-line; }
+.gem-stats li:nth-child(even) { background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.055) 18% 82%, transparent); }
+.gem-stats strong { font-weight: 700; color: #b9b9ff; }
+.gem-flavour { margin: 10px 0 0 !important; padding: 0 24px; text-align: center; white-space: pre-line; font-style: italic; color: var(--unique); }
+.gem-wait { margin: 8px 0 0 !important; padding: 0 16px; color: var(--note); }
+
+/* A short window: the same card, set tighter. */
+@media (max-height: 700px) {
+  .gem-head { padding: 6px 14px; }
+  .gem-pic { width: 38px; height: 38px; }
+  .gem-pic .art-img { width: 34px; height: 34px; }
+  .gem-body { padding: 5px 0 8px; }
+  .gem-props, .gem-stats, .gem-desc { font-size: 15px; line-height: 1.25; }
+  .gem-stats li { padding-block: 1px; }
+  .gem-desc { margin-top: 5px !important; }
+}
+
+/* A gem's name in a text (gem-hover.js): underlined like the game's keywords, its card on hover. */
+.gem-link { display: inline; margin: 0; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: inherit; white-space: inherit; cursor: inherit; text-decoration: underline; text-decoration-color: rgb(116 202 191 / 0.55); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+button.gem-link { cursor: default; }
+.gem-link:hover, .gem-link:focus-visible { color: #a5e2da; text-decoration-color: #74cabf; }
+.gem-link:focus-visible { outline: 2px solid var(--select-line); outline-offset: 2px; }

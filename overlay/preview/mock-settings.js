@@ -150,7 +150,7 @@
     "Wind Dancer": "Gems/New/WindDancerSkillGem", "Sniper's Mark": "Gems/New/SnipersMarkSkillGem",
     "Purity of Ice": "Art/2DArt/SkillIcons/PurityofColdWeaponSkill", "Living Lightning I": "Gems/New/NewSupport/LivingLightningSupportGem",
   };
-  const gem = (name, support = true, level = 20, quality = 0) => ({ name, support, level, quality, enabled: true, ...(poe2 && !q.has("noart") && GEM_ART[name] ? { art: GEM_ART[name] } : {}) });
+  const gem = (name, support = true, level = 20, quality = 0) => ({ name, support, level, quality, key: `${name}|${level}|${quality}`, enabled: true, ...(poe2 && !q.has("noart") && GEM_ART[name] ? { art: GEM_ART[name] } : {}) });
   const skills = poe2
     ? [
         { label: "Ice Shot", slot: "Weapon 1", gems: [gem("Ice Shot", false), gem("Fork"), gem("Pierce"), gem("Cold Infusion"), gem("Primal Armament")] },
@@ -233,6 +233,7 @@
       mode: q.get("dps") === "skill" || q.get("dps") === "missing" ? "skill" : "full",
       ...(q.has("dps") ? { skill: q.get("dps") === "missing" ? "Cyclone" : "Ice Shot" } : {}),
       skills: ["Ice Shot", "Lightning Rod", "Herald of Ice", "Escape Shot", "Barrage"],
+      ...(q.get("dps") === "skill" ? { gem: gem("Ice Shot", false) } : {}),
       ...(q.get("dps") === "missing" ? { found: false } : q.has("dps") ? { found: true } : {}),
     },
     comparing: { kind: nochar ? "guide" : "character", mainSkill: "Ice Shot" },
@@ -460,9 +461,17 @@
       return { ok: true, league: mockLeague.league, opened: Math.max(1, Math.min(5, bases.length)) };
     },
   };
+  // The gems' hover cards: a real answer of Path of Building's for the mock guides' gems (?gemwait: it never comes; ?gemfail: PoB isn't set up).
+  const gemCards = async () => {
+    if (q.has("gemwait")) return new Promise(() => {});
+    if (q.has("gemfail")) return { cards: {}, error: "Path of Building isn't set up yet." };
+    const known = (await (await fetch("/preview/gem-cards.json")).json())[poe2 ? "poe2" : "poe1"];
+    return { cards: { ...known, ...Object.fromEntries(skills.flatMap((s) => s.gems.map((g) => [g.key, known[g.name] ?? null]))) } };
+  };
   window.poeSettings = new Proxy(
     {
       get: same,
+      gemCards,
       onState: () => {},
       // Picking a stage in the Guide menu: its name everywhere, and its gear (STAGE_GEAR).
       select: async (selection) => {
@@ -480,6 +489,7 @@
         d.mode = focus.mode;
         if (focus.skill) d.skill = focus.skill;
         else if (focus.mode === "skill" && !d.skill) d.skill = d.skills[0];
+        d.gem = d.mode === "skill" ? skills.flatMap((s) => s.gems).find((g) => g.name === d.skill) : undefined;
         d.found = d.mode === "skill" ? d.skills.includes(d.skill) : undefined;
         return state;
       },

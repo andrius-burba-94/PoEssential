@@ -1434,4 +1434,130 @@ function bridge.nodeStats(text)
 	return encode({ ok = true, nodes = out })
 end
 
+-- ---- Skill gem cards: what PoB's own gem tooltip says, as data ----
+
+local gemIndex
+
+--- PoB's gem for a build's gem. The skill it grants comes first: it tells a transfigured gem from
+-- its base gem (a build saves the same gemId for both). Then the gem id, then the name.
+local function findGem(g)
+	if not gemIndex then
+		gemIndex = {}
+		for id, gem in pairs(data.gems) do
+			local skill = gem.grantedEffectId
+			if skill then
+				gemIndex[skill] = gemIndex[skill] or {}
+				table.insert(gemIndex[skill], { id = tostring(id), gem = gem })
+			end
+		end
+		for _, list in pairs(gemIndex) do table.sort(list, function(a, b) return a.id < b.id end) end
+	end
+	local list = g.skillId and gemIndex[g.skillId]
+	if list then
+		for _, e in ipairs(list) do
+			if e.gem.name == g.name then return e.gem end
+		end
+		return list[1].gem
+	end
+	if g.gemId and data.gems[g.gemId] then return data.gems[g.gemId] end
+	if type(g.name) == "string" and g.name:match("%S") then
+		-- A gem that has tiers now ("Pierce" is "Pierce I" since) counts as its first.
+		for _, gem in pairs(data.gems) do
+			if gem.name == g.name .. " I" then return gem end
+		end
+		local ok, _, gem = pcall(function() return build.skillsTab:FindSkillGem(g.name) end)
+		if ok then return gem end
+	end
+	return nil
+end
+
+local function plainText(s)
+	return (s:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+--- Stands in for PoB's Tooltip while it writes a gem's, and sorts the lines by what they are:
+-- sections (the gem, then each further part of the skill), each with props, description and stats.
+local function gemRecorder()
+	local card = { sections = { { props = {}, desc = {}, stats = {} } }, notes = {}, flavour = {} }
+	local first = true
+	local rec = { lines = {}, childTooltips = {} }
+	local starts = function(text, code) return code ~= nil and text:sub(1, #code) == code end
+	function rec:AddSeparator() end
+	function rec:AddLine(size, text)
+		if type(text) ~= "string" then return end
+		text = text:gsub("^%s+", "")
+		local plain = plainText(text)
+		if plain == "" then return end
+		local section = card.sections[#card.sections]
+		if first then
+			first = false
+			card.name = plain
+		elseif starts(text, colorCodes.WARNING) then
+			table.insert(card.notes, plain)
+		elseif starts(text, colorCodes.UNIQUE) then
+			table.insert(card.flavour, plain)
+		elseif starts(text, colorCodes.GEMDESCRIPTION) then
+			table.insert(section.desc, plain)
+		elseif starts(text, colorCodes.GEM) then
+			-- Bigger: the name of a further part. PoE1 writes the description in the same colour.
+			if size >= 20 then
+				table.insert(card.sections, { title = plain, props = {}, desc = {}, stats = {} })
+			else
+				table.insert(section.desc, plain)
+			end
+		elseif starts(text, colorCodes.MAGIC) or starts(text, colorCodes.UNSUPPORTED) or starts(text, colorCodes.ENCHANTED) then
+			table.insert(section.stats, plain)
+		elseif plain:match("^Requires[: ]") then
+			-- "Requires Level 90, 155 Int" and (PoE2) the weapons it needs.
+			table.insert(section.props, { "Requires", (plain:gsub("^Requires:?%s*", "")) })
+		else
+			local label, value = plain:match("^([^:]+):%s*(.+)$")
+			if label == "Tier" or (label == "Cast Time" and card.support) then
+				return -- PoB's own lines: the game's tooltip doesn't have them
+			elseif label then
+				table.insert(section.props, { label, value })
+			elseif plain ~= card.tags and plain ~= card.type then
+				table.insert(section.props, { "", plain })
+			end
+		end
+	end
+	return rec, card
+end
+
+local function gemCard(g)
+	local gem = findGem(g)
+	if not gem or not gem.grantedEffect then return nil end
+	local inst = newGem({ name = gem.name, gemId = gem.id, skillId = gem.grantedEffectId, level = g.level or 1, quality = g.quality })
+	inst.gemData = gem
+	calcLib.validateGemLevel(inst)
+	local rec, card = gemRecorder()
+	card.type = type(gem.gemType) == "string" and gem.gemType or nil
+	card.tags = type(gem.tagString) == "string" and gem.tagString ~= "" and gem.tagString or nil
+	card.support = gem.grantedEffect.support and true or false
+	local control = setmetatable({ tooltip = rec, skillsTab = build.skillsTab }, { __index = common.classes.GemSelectControl })
+	control:AddGemTooltip(inst)
+	return card
+end
+
+--- Cards for a JSON list of gems { name, skillId?, gemId?, level?, quality? }, in the same order;
+-- false for a gem this PoB doesn't know. noBuild: PoB has no build loaded (its tooltip needs one).
+function bridge.gemCards(listJson)
+	if not (build and build.skillsTab and build.calcsTab and build.calcsTab.mainEnv) then
+		return encode({ ok = false, noBuild = true, error = "No build is loaded." })
+	end
+	local list = json.decode(listJson)
+	if type(list) ~= "table" then return encode({ ok = false, error = "No gems given." }) end
+	-- PoB's note on stats it doesn't calculate isn't part of the gem.
+	local notes = main.notSupportedModTooltips
+	main.notSupportedModTooltips = false
+	local cards, failed = {}, nil
+	for i, g in ipairs(list) do
+		local ok, card = pcall(gemCard, g)
+		if not ok then failed = failed or tostring(card) end
+		cards[i] = ok and card or false
+	end
+	main.notSupportedModTooltips = notes
+	return encode({ ok = true, cards = cards, failed = failed })
+end
+
 return encode({ ok = true, ready = true, version = launch and launch.versionNumber or nil })

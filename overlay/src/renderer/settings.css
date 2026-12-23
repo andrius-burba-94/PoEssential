@@ -361,35 +361,6 @@ input[type="number"] { width: 84px; }
 .warn-list li { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; color: var(--text); line-height: 1.45; padding: 2px 0; }
 .warn-list .icon { margin-top: 3px; }
 
-/* Hover card on a slot (item-card.css draws the plate and the mods), and the import notes */
-.gear-tip {
-  position: fixed;
-  z-index: 30;
-  width: 390px;
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 16px);
-  overflow-y: auto;
-  background: #15110c;
-  border: 1px solid #8a7448;
-  box-shadow: 0 0 0 1px #000, 0 14px 34px rgb(0 0 0 / 0.75);
-  font-size: 15px;
-  line-height: 1.4;
-  pointer-events: none;
-}
-.gear-tip[hidden] { display: none; }
-.gear-tip p { margin: 0; }
-.tip-top { padding: 11px 16px 9px; }
-.tip-name { font-family: var(--display); font-weight: 700; font-size: 20px; line-height: 1.2; letter-spacing: 0.01em; overflow-wrap: anywhere; }
-.tip-about { color: var(--note); }
-.tip-body { padding: 0 16px; }
-.tip-top + .tip-body { border-top: 1px solid #4b3e2a; }
-.tip-foot { margin-top: 12px; padding: 8px 16px 10px; border-top: 1px solid #4b3e2a; font-size: 14px; color: var(--note); }
-.tip-top + .tip-foot, .plate-base + .tip-foot { margin-top: 0; }
-.tip-key { display: flex; flex-wrap: wrap; gap: 0 16px; color: var(--text); }
-.tip-key-part { display: inline-flex; align-items: center; gap: 6px; }
-.tip-head { padding: 11px 16px 7px; font-family: var(--display); font-weight: 700; font-size: 17px; color: var(--chrome); }
-.tip-list { margin: 0; padding: 0 16px 0 32px; color: var(--text); }
-
 /* ---- Toast (undo) ---- */
 .toast {
   position: fixed;
@@ -566,6 +537,10 @@ svg.brand-mark.sm { height: 15px; }
 .skill-gems { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
 .gem { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 22px; font-size: 14px; }
 .gem .socket { justify-self: center; }
+/* Hovered, or reached with the arrow keys: its card is open (gem-card.css). */
+.gem:hover, .gem:focus-visible { background: linear-gradient(90deg, rgb(116 202 191 / 0.13), transparent); }
+.gem:hover .gem-name { color: #fff6e2; }
+.gem:focus-visible { outline: 2px solid var(--select-line); outline-offset: 0; }
 .gem-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gem.active .gem-name { color: var(--text); font-weight: 500; }
 .gem.support .gem-name { color: var(--note); }

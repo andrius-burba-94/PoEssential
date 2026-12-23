@@ -6,6 +6,8 @@ import { equippedItems, getLoadout, importBuild, itemContext, parseBuildXml, par
 import { ACCOUNT_FILE, missingSkills, readAccountDownload, type AccountDownload } from "./accountImport.js";
 import type { FilterSources } from "./lootFilter.js";
 import { engineListUrl } from "./config.js";
+import type { GemView } from "./gemCards.js";
+import { skillGroups } from "./guide.js";
 import { game } from "./game.js";
 import { paths } from "./paths.js";
 import { findPobInstall, PobEngine, type DpsFocus, type EngineStatus } from "./pob/engine.js";
@@ -81,9 +83,9 @@ export interface CharacterState {
   /**
    * What item comparisons count as DPS: every skill (Full DPS) or one skill. `skills`: the
    * active skills of the build compared now (from PoB, once it has loaded it); `found`: whether
-   * that build has the chosen skill.
+   * that build has the chosen skill; `gem`: its gem in that build, for its hover card.
    */
-  dps: { mode: "full" | "skill"; skill?: string; skills: string[]; found?: boolean };
+  dps: { mode: "full" | "skill"; skill?: string; skills: string[]; found?: boolean; gem?: GemView };
   /** The managed engine's download/update state. */
   managed: ManagedState;
   /** The player's own PoB install, if one was found (for the "use my install" option). */
@@ -623,6 +625,13 @@ export class Character {
     void this.load();
   }
 
+  /** The gem of the skill picked for DPS, in the build items are compared with. */
+  dpsGem(t = this.target()): GemView | undefined {
+    const { mode, skill } = this.dpsFocus();
+    if (mode !== "skill" || !skill || !t?.build || !t.loadout) return undefined;
+    return skillGroups(t.build, t.loadout).flatMap((g) => g.gems).find((g) => !g.support && g.name === skill);
+  }
+
   /** What item comparisons count as DPS (default: every skill, PoB's Full DPS). */
   dpsFocus(): DpsFocus {
     return this.store.get().pobDps ?? { mode: "full" };
@@ -701,6 +710,7 @@ export class Character {
     const ab = active ? this.buildOf(active) : undefined;
     const install = findPobInstall(this.store.get().pobDir);
     const t = this.target();
+    const gem = this.dpsGem(t);
     return {
       pobDir: this.pob?.dir,
       pobVersion: this.engine?.version ?? this.pob?.version,
@@ -711,6 +721,7 @@ export class Character {
         ...this.dpsFocus(),
         skills: this.dpsInfo?.skills ?? [],
         ...(this.dpsInfo?.found !== undefined ? { found: this.dpsInfo.found } : {}),
+        ...(gem ? { gem } : {}),
       },
       managed: this.manager.state(),
       ...(install ? { install } : {}),

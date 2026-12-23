@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld("poeSettings", {
   writeFilter: () => ipcRenderer.invoke("filter:write"),
   openFilterFolder: () => ipcRenderer.invoke("filter:open-folder"),
   locateFilterFolder: () => ipcRenderer.invoke("filter:locate"),
+  gemCards: () => ipcRenderer.invoke("gems:cards"),
   checkEngine: () => ipcRenderer.invoke("settings:engine-check"),
   setStartup: (enabled) => ipcRenderer.invoke("settings:startup", enabled === true),
   installUpdate: () => ipcRenderer.invoke("settings:update-install"),
@@ -76,6 +77,7 @@ contextBridge.exposeInMainWorld("poeSettings", {
   // The Guide gap report: in the main window's report dialog (the same calls as preload-gap.cjs),
   // or in its own window.
   gap: {
+    gemCards: () => ipcRenderer.invoke("gems:cards"),
     openWindow: () => ipcRenderer.invoke("gap:open-window"),
     status: () => ipcRenderer.invoke("gap:status"),
     run: (force) => ipcRenderer.invoke("gap:run", force === true),
@@ -89,6 +91,7 @@ contextBridge.exposeInMainWorld("poeSettings", {
   },
   // The Patch impact report: the same, with preload-patch.cjs's calls.
   patch: {
+    gemCards: () => ipcRenderer.invoke("gems:cards"),
     openWindow: () => ipcRenderer.invoke("patch:open-window"),
     opened: () => ipcRenderer.invoke("patch:opened"),
     status: () => ipcRenderer.invoke("patch:status"),

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Character, PobTarget } from "../character.js";
 import type { GapSnapshot, PobEngine, PutBack } from "../pob/engine.js";
 import { game } from "../game.js";
+import { gemView, type GemView } from "../gemCards.js";
 import { changedData, readGameData, type GameData } from "./data.js";
 import { assemblePatch, changedCodeFiles, lineId, passiveChanges, type PatchReport } from "./report.js";
 
@@ -59,6 +60,12 @@ export class PatchService {
 
   current(): PatchStatus {
     return this.status;
+  }
+
+  /** The gems the report names, for their hover cards. */
+  gems(): GemView[] {
+    const r = this.status.report;
+    return r ? [...r.lines, ...r.noEffect].flatMap((l) => (l.gem ? [l.gem] : [])) : [];
   }
 
   private setStatus(s: PatchStatus): void {
@@ -132,6 +139,11 @@ export class PatchService {
         bases: [...new Set(after.snap.items.map((i) => i.base).filter((x): x is string => !!x))],
         uniques: [...new Set(after.snap.items.filter((i) => i.fromList && i.name).map((i) => i.name!))],
       };
+      // The same skill can be in several groups: the first one stands for it.
+      const gems = new Map<string, GemView>();
+      for (const x of after.snap.groups.flatMap((g) => g.gems)) {
+        if (x.effectId && !gems.has(x.effectId)) gems.set(x.effectId, { ...gemView(x), art: gemArtPath(x.name || x.nameSpec || "", x.effectId) });
+      }
       const dataChanges = changedData(this.gameData(e.old.dir), this.gameData(e.new.dir), used);
       const { changed: passives, removed } = passiveChanges(before.nodes, after.nodes);
       const sameFile = (rel: string) => {
@@ -178,7 +190,7 @@ export class PatchService {
       const report = assemblePatch({
         game: game().id, oldVersion: e.old.version, newVersion: e.new.version, source, label: target.label,
         oldStats: before.snap.stats ?? {}, newStats: after.snap.stats ?? {},
-        dataChanges, passiveChanges: passives, miscChanged, putBack,
+        dataChanges, gems, passiveChanges: passives, miscChanged, putBack,
         ...(removedInfo ? { removed: removedInfo } : {}),
         codeFiles: changedCodeFiles(manifest(e.old.dir), manifest(e.new.dir)),
       });

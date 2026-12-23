@@ -1,5 +1,5 @@
 import type { Character, PobTarget } from "./character.js";
-import type { PobEngine, PobStats, TreeHover, TreeNode, TreeSpec } from "./pob/engine.js";
+import type { GemAsk, GemCard, PobEngine, PobStats, TreeHover, TreeNode, TreeSpec } from "./pob/engine.js";
 
 /**
  * The Passive tree view: shows the guide's and the character's trees, lets the player try
@@ -216,6 +216,31 @@ export class PassiveTreeService {
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
+  }
+
+  /**
+   * What Path of Building's gem tooltips say (Home's gem cards, see gemCards.ts). It only reads game
+   * data, so whichever build is loaded stays as it is; with none loaded, the view's own is loaded.
+   */
+  gemCards(gems: GemAsk[]): Promise<(GemCard | undefined)[]> {
+    return this.run(async () => {
+      for (let attempt = 0; ; attempt++) {
+        if (!this.editing) {
+          const source = this.firstSource();
+          if (!source) throw new Error("Import a guide first.");
+          const r = await this.loadNow(source);
+          if (!r.ok) throw new Error(r.error ?? "Path of Building couldn't load the build.");
+        }
+        const engine = this.getEngine();
+        if (!engine) throw new Error("Path of Building isn't set up yet.");
+        const res = await engine.gemCards(gems);
+        if (res.failed) this.log("gem-cards-failed", res.failed);
+        if (res.ok && res.cards) return res.cards.map((c) => c || undefined);
+        // PoB restarted since the build was loaded: load it again, once.
+        if (!res.noBuild || attempt) throw new Error(res.error ?? "Path of Building couldn't read the gems.");
+        this.editing = undefined;
+      }
+    });
   }
 
   stop(): void {

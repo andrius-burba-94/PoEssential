@@ -17,8 +17,10 @@ const base: Omit<PatchInput, "putBack"> = {
 };
 
 test("report: each change's own number, no-effect changes set apart, the rest is Other", () => {
+  const fireball = { name: "Fireball", skillId: "Fireball", level: 20, key: "k", support: false, enabled: true };
   const r = assemblePatch({
     ...base,
+    gems: new Map([["Fireball", fireball], ["Headhunter", { ...fireball, name: "Headhunter" }]]),
     putBack: new Map([
       // With the old Fireball the build had 940: the Fireball nerf costs 800/940.
       [lineId.data(base.dataChanges[0]!), { ok: true, stats: { CombinedDPS: 940, Life: 5000, TotalEHP: 19000 } }],
@@ -39,6 +41,9 @@ test("report: each change's own number, no-effect changes set apart, the rest is
   assert.deepEqual(r.lines[2]!.points, [{ was: "20% increased Fire Damage", now: "15% increased Fire Damage" }]);
   assert.deepEqual(r.noEffect.map((n) => [n.kind, n.name, n.changes]), [["skill", "Spark", [{ old: "damage 10", new: "damage 8" }]]]);
   assert.equal(r.noEffect[0]!.points.length, 1);
+  // Only a skill has a gem to show, and only when the build says which.
+  assert.deepEqual(r.lines.map((l) => l.gem?.name), ["Fireball", undefined, undefined]);
+  assert.equal(r.noEffect[0]!.gem, undefined);
   assert.deepEqual(r.errors, ["Headhunter: boom"]);
   assert.equal(Math.round(r.other.dpsPct * 10) / 10, Math.round((-20 + 14.9 + 2.4) * 10) / 10);
 });

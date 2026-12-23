@@ -20,6 +20,7 @@ import { targetTradeQueries } from "./targetTrade.js";
 import { isPatchSource, PatchService } from "./patch/service.js";
 import { noticeFile, PatchNotice } from "./patch/notice.js";
 import { runEngineCheck } from "./engineCheck.js";
+import { GemCards } from "./gemCards.js";
 import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
 import { checkedHands, GuideState, guideFacts, type OverlayPayload } from "./guide.js";
@@ -128,6 +129,7 @@ let settings: BrowserWindow | null = null;
 let updatePrompt: BrowserWindow | null = null;
 let treeWindow: BrowserWindow | null = null;
 let treeService: PassiveTreeService | undefined;
+let gemCards: GemCards | undefined;
 let gapWindow: BrowserWindow | null = null;
 let gapService: GuideGapService | undefined;
 let patchWindow: BrowserWindow | null = null;
@@ -1308,6 +1310,21 @@ async function selfTest(): Promise<void> {
   // Which monitor the windows opened on (--test-display).
   const onDisplay = (w: BrowserWindow | null) => (w && !w.isDestroyed() ? { bounds: w.getBounds(), display: screen.getDisplayMatching(w.getBounds()).label } : undefined);
   log.push({ shot: sOut, windows: { settings: onDisplay(settings), overlay: onDisplay(overlay), gap: onDisplay(gapWindow), patch: onDisplay(patchWindow) } });
+  // The first gem's hover card, with Path of Building's text (it may still be starting).
+  const gemCard = await settings!.webContents.executeJavaScript(`(async () => {
+    const gem = document.querySelector(".gem");
+    if (!gem) return null;
+    const t = Date.now();
+    gem.dispatchEvent(new MouseEvent("mouseenter"));
+    const tip = document.getElementById("gear-tip");
+    while (/^Reading/.test(tip.querySelector(".gem-wait")?.textContent ?? "") && Date.now() - t < 60000) await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 200));
+    return { ms: Date.now() - t, text: tip.innerText.slice(0, 400) };
+  })()`);
+  const gOut = join(shots, "settings-gem.png");
+  writeFileSync(gOut, (await settings!.webContents.capturePage()).toPNG());
+  await settings!.webContents.executeJavaScript('document.querySelector(".gem")?.dispatchEvent(new MouseEvent("mouseleave"))');
+  log.push({ shot: gOut, gemCard });
   // The report dialog's buttons sit below the title bar, where Windows doesn't take the clicks
   // (its drag area and window buttons are above every page element).
   const reportHead = await settings!.webContents.executeJavaScript(`(async () => {
@@ -1440,6 +1457,7 @@ async function patchSelfTest(shots: string): Promise<Record<string, unknown>> {
   await new Promise<void>((res) => patchWindow!.webContents.once("did-finish-load", () => setTimeout(res, 1500)));
   await patchWindow!.webContents.executeJavaScript('document.querySelector(".rl")?.click(); true', true);
   await new Promise((res) => setTimeout(res, 500));
+  out.gemCards = await gemLinksTest(patchWindow!);
   const shot = join(shots, "patch-window.png");
   const png = await capturePng(patchWindow!);
   if (png) writeFileSync(shot, png);
@@ -1451,6 +1469,25 @@ async function patchSelfTest(shots: string): Promise<Record<string, unknown>> {
 /** A JavaScript string literal safe to put in a script: JSON, with characters that could end the script escaped. */
 function jsString(v: string): string {
   return JSON.stringify(v).replace(/[<>/\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+/** Self-tests: the card of every gem a report page names, opened as the mouse would ("name: first line of what it says"). */
+async function gemLinksTest(w: BrowserWindow): Promise<string[]> {
+  return (await w.webContents.executeJavaScript(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const out = [];
+    document.querySelectorAll("details.report-fold").forEach((d) => (d.open = true));
+    for (const link of [...document.querySelectorAll(".gem-link")].slice(0, 30)) {
+      link.dispatchEvent(new MouseEvent("mouseenter"));
+      await wait(350);
+      const tip = document.getElementById("gear-tip");
+      // Only while it's being read: "no description" and errors are answers too.
+      for (let i = 0; /^Reading/.test(tip?.querySelector(".gem-wait")?.textContent ?? "") && i < 200; i++) await wait(100);
+      out.push(link.textContent + ": " + (tip?.matches(":popover-open") ? (tip.querySelector(".gem-desc, .gem-stats li, .gem-wait")?.textContent ?? "(empty)").slice(0, 70) : "closed"));
+      link.dispatchEvent(new MouseEvent("mouseleave"));
+    }
+    return out;
+  })()`, true)) as string[];
 }
 
 /** Self-test of the Guide gap report against real PoB: the report's outline, and the window. */
@@ -1477,6 +1514,13 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
   await new Promise((res) => setTimeout(res, 400));
   const detailShot = join(shots, "gap-window-detail.png");
   writeFileSync(detailShot, (await gapWindow!.webContents.capturePage()).toPNG());
+  // A skill line, pinned: the cards of the gems it names, and one of them open.
+  await gapWindow!.webContents.executeJavaScript('[...document.querySelectorAll(".rl")].find((b) => /^(new)?skill:/i.test(b.dataset.id))?.click(); true', true);
+  out.gemCards = await gemLinksTest(gapWindow!);
+  await gapWindow!.webContents.executeJavaScript('document.querySelector(".report-detail .gem-link")?.dispatchEvent(new MouseEvent("mouseenter")); true', true);
+  await new Promise((res) => setTimeout(res, 400));
+  const gemShot = join(shots, "gap-window-gem.png");
+  writeFileSync(gemShot, (await gapWindow!.webContents.capturePage()).toPNG());
   // The Defence tab, with its first line pinned (a click keeps it in the side panel).
   await gapWindow!.webContents.executeJavaScript('[...document.querySelectorAll(".seg-btn")].find((b) => b.textContent === "Defence")?.click(); setTimeout(() => document.querySelector(".rl")?.click(), 100); true', true);
   await new Promise((res) => setTimeout(res, 600));
@@ -1487,7 +1531,7 @@ async function gapSelfTest(shots: string): Promise<Record<string, unknown>> {
   out.craftHints = lines.filter((l) => l.craft).map((l) => `${l.slot}: ${l.craft!.label} (${l.craft!.affix})`);
   const editable = lines.find((l) => l.editSlot && l.editSlot !== "Weapon 1");
   out.editable = lines.filter((l) => l.editSlot).map((l) => l.editSlot);
-  const shotsOut = [shot, detailShot, defenceShot];
+  const shotsOut = [shot, detailShot, gemShot, defenceShot];
   if (editable) {
     await gapWindow!.webContents.executeJavaScript(`const b = [...document.querySelectorAll(".rl")].find((b) => b.dataset.id === ${jsString(editable.id)}); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); true`, true);
     await new Promise((res) => setTimeout(res, 400));
@@ -1751,7 +1795,8 @@ function scheduleTreeWarmUp(): void {
     treeWarmTimer = undefined;
     const open = [settings, treeWindow].some((w) => w && !w.isDestroyed() && w.isVisible());
     const busy = ["starting", "loading"].includes(character.state().engine.state);
-    if (open && !busy) void treeService!.warmUp();
+    // The gem cards come from the same PoB: fetched now, they open at once.
+    if (open && !busy) void treeService!.warmUp().then(() => (character.pobDir() ? gemCards!.cards() : undefined));
   }, 1500);
   treeWarmTimer.unref?.();
 }
@@ -1858,6 +1903,22 @@ function openGapWindow(): void {
   gapWindow.setMenu(null);
   void gapWindow.loadFile(join(RENDERER, "gap.html"));
   gapWindow.on("closed", () => (gapWindow = null));
+}
+
+/** Reads a new report's gem cards ahead of the mouse, only while a window is open (Patch impact also runs on its own, in game). */
+function prefetchGemCards(): void {
+  if ([settings, gapWindow, patchWindow].some((w) => w && !w.isDestroyed() && w.isVisible())) void gemCards!.cards();
+}
+
+/** The gem cards, for the pages that name gems: Home, and the two reports in their dialog or windows. */
+function registerGemIpc(): void {
+  ipcMain.handle("gems:cards", (e: IpcMainInvokeEvent) => {
+    if (!fromPage(e, settings, "settings.html") && !fromPage(e, gapWindow, "gap.html") && !fromPage(e, patchWindow, "patch.html")) {
+      refused("gems:cards");
+      throw new Error("Not allowed.");
+    }
+    return gemCards!.cards();
+  });
 }
 
 /** The Guide gap window's calls (and the main window's button that opens it); anything else is refused. */
@@ -2107,18 +2168,29 @@ app.whenReady().then(async () => {
   );
   guide = new GuideState(store);
   treeService = new PassiveTreeService(character, (e, d) => diag.log(e, d));
+  gemCards = new GemCards(
+    () => {
+      const dps = character.dpsGem();
+      return [...guide.gems(), ...(dps ? [dps] : []), ...(gapService?.gems() ?? []), ...(patchService?.gems() ?? [])];
+    },
+    (gems) => treeService!.gemCards(gems),
+    () => character.pobDir(),
+  );
   gapService = new GuideGapService(
     character,
     new GapStore(join(paths.gameUserData(), "guide-gap.json")),
     (e, d) => diag.log(e, d),
     (s) => {
       for (const w of [gapWindow, settings]) if (w && !w.isDestroyed()) w.webContents.send("gap:changed", s);
+      // The gems it names: their cards are ready when the player points at one.
+      if (s.state === "done") prefetchGemCards();
     },
     (slot) => guide.slotTarget(slot),
     () => game().id === "poe1",
   );
   patchService = new PatchService(character, (e, d) => diag.log(e, d), (s) => {
     for (const w of [patchWindow, settings]) if (w && !w.isDestroyed()) w.webContents.send("patch:changed", s);
+    if (s.state === "done") prefetchGemCards();
   });
   patchNotice = new PatchNotice(noticeFile(paths.gameUserData()), character, patchService, {
     gameInFront: () => poeActive,
@@ -2162,6 +2234,7 @@ app.whenReady().then(async () => {
   });
   registerIpc();
   registerTreeIpc();
+  registerGemIpc();
   registerGapIpc();
   registerPatchIpc();
   if (SELF_TEST) {

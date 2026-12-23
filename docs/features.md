@@ -24,6 +24,9 @@ Everything PoEssential does, in more detail than the [README](../README.md).
 - **Your guide at a glance.** The guide's gear, weapon sets, flasks, charms, jewels and gems on
   one screen, laid out like your inventory. The guide, its stage and your character are picked
   in one place at the top of the window.
+- **What each gem does.** Hover a skill or support gem in the guide's list to read its description,
+  cost and stats at the guide's level and quality, laid out like the game's own tooltip. Gem names
+  underlined in the Guide gap and Patch impact reports show the same.
 - **The right stage for your level.** Many guides have stages, such as early leveling, late
   leveling and endgame, each with different gear. Click **Match my character's level** and
   PoEssential picks the stage that fits your character, so items are checked against what you

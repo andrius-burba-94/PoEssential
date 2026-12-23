@@ -3,7 +3,9 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { importBuild } from "@poe-build-checker/importer";
 import { game } from "./game.js";
+import { skillGroups } from "./guide.js";
 import { isPobFolder, PobEngine } from "./pob/engine.js";
 import { ensureTrees, installEngine, pobRepo } from "./pob/managed.js";
 import type { EngineEntry } from "./pob/engineList.js";
@@ -109,6 +111,20 @@ export async function runEngineCheck(argv: string[], log: (event: string, detail
           if (cmp.ok && cmp.results.length) compared++;
           else firstError ??= cmp.error ?? `no slot for ${item.name}`;
         }
+        // The hover cards of the build's gems: each says what the gem does. A few gems of these older
+        // builds have left the game since, so PoB has nothing on them.
+        const { build } = await importBuild(xml);
+        const gems = build.loadouts.flatMap((l) => skillGroups(build, l).flatMap((g) => g.gems));
+        const t2 = Date.now();
+        const answer = await engine.gemCards(gems);
+        const cards = answer.cards ?? [];
+        const unknown = gems.filter((_, i) => !cards[i]).map((g) => g.name);
+        const silent = cards.flatMap((c) => (c && !c.sections.some((s) => s.desc.length || s.stats.length) ? [c.name] : []));
+        checks.push({
+          name: `gem cards of ${name}`,
+          ok: answer.ok && !answer.failed && !silent.length && cards.length === gems.length && unknown.length <= gems.length / 4,
+          detail: { gems: gems.length, ms: Date.now() - t2, unknown, silent, ...(answer.failed ? { failed: answer.failed } : {}), ...(argv.includes("--gem-cards") ? { cards } : {}) },
+        });
         checks.push({ name: `compare items with ${name}`, ok: compared > 0, detail: { compared, of: items.length, ...(firstError ? { firstError } : {}) } });
       } catch (err) {
         checks.push({ name: `load ${name}`, ok: false, detail: err instanceof Error ? err.message : String(err) });

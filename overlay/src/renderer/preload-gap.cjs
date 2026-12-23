@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("poeGap", {
+  gemCards: () => ipcRenderer.invoke("gems:cards"),
   status: () => ipcRenderer.invoke("gap:status"),
   run: (force) => ipcRenderer.invoke("gap:run", force === true),
   editSlot: (slot) => ipcRenderer.invoke("gap:edit-slot", String(slot)),
