@@ -251,6 +251,9 @@ export const HOTKEY = "your key";
 /** For a preview link: settings.html?…&hotkey=your%20key. */
 export const HOTKEY_PARAM = `hotkey=${encodeURIComponent(HOTKEY)}`;
 
+/** Room under the window for the caption, for a video that ends on something at the window's bottom edge: add it to the world's height. */
+export const CAPTION_ROOM = 130;
+
 /** A point inside a rect: fractions of its width and height from its top left. */
 export const at = (r, fx = 0.5, fy = 0.5) => ({ x: r.x + r.w * fx, y: r.y + r.h * fy });
 
