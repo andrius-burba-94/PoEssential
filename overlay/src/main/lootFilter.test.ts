@@ -138,8 +138,13 @@ test("PoE2's bundled strictnesses hide what FilterBlade's do, in every style", a
     looks.add(text(s.id, 3));
   }
   assert.equal(looks.size, FILTER_STYLES.poe2.length, "every style looks different");
-  // The strictness files are FilterBlade's Sunprism downloads: that style leaves them as they are.
-  for (const b of BUNDLED_FILTERS.poe2) assert.equal(bundledFilterText(b, "sunprism", read), read(b.file)!.split(/\r?\n/).join("\n"));
+  // The strictness files are FilterBlade downloads in one style: that style leaves them as they are.
+  for (const b of BUNDLED_FILTERS.poe2) {
+    const file = read(b.file)!.split(/\r?\n/).join("\n");
+    const own = /^# STYLE:\s*(\S+)/m.exec(file)![1]!.toLowerCase();
+    assert.ok(FILTER_STYLES.poe2.some((s) => s.id === own), `${b.file}: ${own}`);
+    assert.equal(bundledFilterText(b, own, read), file);
+  }
 });
 
 test("a style table for other blocks is refused, not half applied", () => {
