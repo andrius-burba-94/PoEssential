@@ -558,10 +558,11 @@ Launch-day audit (2026-12-11) of what 1.0 changed against every PoE2 source we u
   the same order, so block k takes the style's look for block k. A full copy per style and
   strictness would be 63 files and about 18 MB; this is 3 MB. `overlay/scripts/build-poe2-filters.mjs`
   makes the tables and checks that every style and strictness comes out the same as taking the
-  looks straight from NeverSink's style file, and that Sunprism leaves the download unchanged.
+  looks straight from NeverSink's style file, and that the download's own style leaves it unchanged.
   To update: download the seven strictnesses from FilterBlade in one style, clone
   NeverSink-Filter-for-PoE2, `npm run build` in `overlay/`, run the script, then
   `build-filter-bases.ts --game poe2`.
+  Since app 0.9.34 we bundle 1.0.3.2026.357.21 (downloaded in Aura; 1.0.1a since 0.7.1).
 - **Runeforged bases:** PoE2 1.0 adds Runeforged and Runemastered versions of most armour and
   some weapon bases (tag `runeforged`, with ward). The "similar bases" ladder keeps them apart
   from the plain ones; before 0.6.16 they sat in between, so Silk Robe's neighbours were its
