@@ -7,6 +7,13 @@
   const q = new URLSearchParams(location.search);
   const D = (dpsPct, ehpPct = 0, life = 0) => ({ dpsPct, lifePct: life ? life / 2.65 : 0, life, ehpPct });
   const stats = (dps, life, ehp, extra = {}) => ({ FullDPS: dps, Life: life, TotalEHP: ehp, ...extra });
+  /** A gem a line names, and the reports' cards for them (real ones: gem-cards.json; ?gemwait, ?gemfail as in mock-settings.js). */
+  const gem = (name, support = true, level = 1) => ({ name, support, level, enabled: true, key: name, ...(name === "Poisonburst Arrow" ? { art: "Gems/New/RangerPoisonArrowSkillGem" } : {}) });
+  const gemCards = async () => {
+    if (q.has("gemwait")) return new Promise(() => {});
+    if (q.has("gemfail")) return { cards: {}, error: "Path of Building isn't set up yet." };
+    return { cards: (await (await fetch("/preview/gem-cards.json")).json()).poe2 };
+  };
   const guideItem = (name, base, rarity) => ({ name, base, rarity, raw: `Rarity: ${rarity}\n${name}\n${base}` });
   const lines = [
     {
@@ -23,7 +30,8 @@
     {
       id: "skill:Poisonburst Arrow", kind: "skill", title: "Poisonburst Arrow setup", subtitle: "Poisonburst Arrow, Bursting Plague, Escalating Poison", art: "Gems/New/RangerPoisonArrowSkillGem",
       delta: D(71.1), before: stats(57, 265, 254), after: stats(97.5, 265, 254),
-      parts: [{ id: "p1", label: "Bursting Plague", delta: D(38.4) }, { id: "p2", label: "Escalating Poison", delta: D(27.9) }], notes: [],
+      parts: [{ id: "p1", label: "Add Bursting Plague (level 1)", delta: D(38.4) }, { id: "p2", label: "Add Escalating Poison (level 1)", delta: D(27.9) }], notes: ["The guide doesn't use: Fork."],
+      gems: [gem("Poisonburst Arrow", false, 14), gem("Bursting Plague"), gem("Escalating Poison"), gem("Fork")],
     },
     { id: "passives:36931", kind: "passives", title: "Concussive Attack + 3 on the way", nodeId: 36931, delta: D(30.2), before: stats(57, 265, 254), after: stats(74.2, 265, 254), parts: [], notes: ["Needs 4 points."] },
     { id: "passives:26107", kind: "passives", title: "Kite Runner + 6 on the way", nodeId: 26107, delta: D(28.4, 3.1), before: stats(57, 265, 254), after: stats(73.2, 265, 262), parts: [], notes: ["Needs 7 points.", "On the way: Agile Succession."] },
@@ -81,6 +89,9 @@
     skipped: [], hunted: ["gear:Weapon 2"],
   };
 
+  // ?gapnote: the two builds have different main skills.
+  if (q.has("gapnote")) Object.assign(gapReport, { notes: ["Your main skill is Ice Shot, the guide's is Poisonburst Arrow: damage gaps compare different skills."], noteGems: [gem("Poisonburst Arrow", false, 14), gem("Ice Shot", false, 20)] });
+
   window.makeFakeGapApi = () => {
     let report = structuredClone(gapReport);
     const noLeague = q.has("noleague");
@@ -89,6 +100,7 @@
     const listeners = [];
     const done = () => ({ state: "done", report: structuredClone(report) });
     return {
+      gemCards,
       status: async () => ({ ...(q.get("gap") === "running" ? { state: "running", step: "Trying the guide's quiver on your character…", progress: 0.4 } : done()), ready: { ok: true } }),
       run: async () => (q.get("gap") === "running" ? { state: "running", step: "Trying the guide's quiver on your character…", progress: 0.4 } : (await new Promise((r) => setTimeout(r, 300)), done())),
       editSlot: async () => true,
@@ -116,14 +128,14 @@
     total: none ? P(0) : P(9.3, -1.7),
     lines: none ? [] : [
       ...(q.has("stress") ? [{ id: "w", kind: "unique", name: "The Covenant of the Unbreakable Will Who Walks Alone", art: "Armours/BodyArmours/Uniques/TheCovenant", changes: [{ old: "(10-15)% increased maximum Life", new: "(12-18)% increased maximum Life" }], points: [{ was: "(10-15)% increased maximum Life", now: "(12-18)% increased maximum Life" }], delta: P(12.4, 30.2, 90), before: stats(66, 221, 220), after: stats(74.1, 311, 286) }, { id: "t", kind: "unique", name: "Amor Mandragora", art: "Offhand/Talismans/Uniques/AmorMandragora", changes: [], points: [], delta: P(3), before: stats(72, 311, 286), after: stats(74.1, 311, 286) }] : []),
-      { id: "s", kind: "skill", name: "Poisonburst Arrow", art: "Gems/New/RangerPoisonArrowSkillGem", changes: [{ old: "[20] = { baseMultiplier = 0.9, levelRequirement = 70, }", new: "[20] = { baseMultiplier = 1.0, levelRequirement = 70, }" }], points: [{ note: "Numbers per gem level changed (levels 1–40): base multiplier" }, { note: "Skill types: added hit" }], delta: P(7.6), before: stats(68.9, 311, 286), after: stats(74.1, 311, 286) },
+      { id: "s", kind: "skill", name: "Poisonburst Arrow", gem: gem("Poisonburst Arrow", false, 14), art: "Gems/New/RangerPoisonArrowSkillGem", changes: [{ old: "[20] = { baseMultiplier = 0.9, levelRequirement = 70, }", new: "[20] = { baseMultiplier = 1.0, levelRequirement = 70, }" }], points: [{ note: "Numbers per gem level changed (levels 1–40): base multiplier" }, { note: "Skill types: added hit" }], delta: P(7.6), before: stats(68.9, 311, 286), after: stats(74.1, 311, 286) },
       { id: "u", kind: "unique", name: "Splinterheart", art: "Weapons/TwoHandWeapons/Bows/Uniques/Splinterheart", changes: [{ old: "(20-30)% increased Projectile Speed", new: "(25-35)% increased Projectile Speed" }], points: [{ was: "(20-30)% increased Projectile Speed", now: "(25-35)% increased Projectile Speed" }], delta: P(1.9), before: stats(72.7, 311, 286), after: stats(74.1, 311, 286) },
       { id: "p", kind: "passive", name: "Flow Like Water", changes: [{ old: "8% increased Evasion Rating", new: "5% increased Evasion Rating" }], points: [{ was: "8% increased Evasion Rating", now: "5% increased Evasion Rating" }], delta: P(0, -1.7), before: stats(74.1, 311, 291), after: stats(74.1, 311, 286) },
     ],
     noEffect: [
-      { kind: "skill", name: "Escalating Poison", points: [{ note: "Numbers per gem level changed (levels 1–40): its stat values" }, { note: "Skill types: removed trappable, mineable" }], changes: [{ old: "[1] = { 10, 15, statInterpolation = { 1, 1, }, actorLevel = 1, }", new: "[1] = { 21, 15, statInterpolation = { 1, 1, }, actorLevel = 1, }" }] },
+      { kind: "skill", name: "Escalating Poison", gem: gem("Escalating Poison"), points: [{ note: "Numbers per gem level changed (levels 1–40): its stat values" }, { note: "Skill types: removed trappable, mineable" }], changes: [{ old: "[1] = { 10, 15, statInterpolation = { 1, 1, }, actorLevel = 1, }", new: "[1] = { 21, 15, statInterpolation = { 1, 1, }, actorLevel = 1, }" }] },
       { kind: "base", name: "Toxic Quiver", points: [{ note: "Tags: added karui basetype" }], changes: [{ old: "tags = { quiver = true, default = true, }", new: "tags = { quiver = true, default = true, karui_basetype = true, }" }] },
-      { kind: "skill", name: "Bursting Plague", points: [{ note: "Its description was reworded" }], changes: [] },
+      { kind: "skill", name: "Bursting Plague", gem: gem("Bursting Plague"), points: [{ note: "Its description was reworded" }], changes: [] },
       { kind: "base", name: "Recurve Bow", points: [{ note: "Weapon: physical min 28 → 29, physical max 65 → 67" }, { note: "Its requirements: level 52 → 54, dex 72 → 75" }], changes: [] },
       { kind: "passive", name: "Blinding Strike", points: [{ was: "20% chance to Blind Enemies on Hit", now: "25% chance to Blind Enemies on Hit" }], changes: [{ old: "20% chance to Blind Enemies on Hit", new: "25% chance to Blind Enemies on Hit" }] },
       { kind: "passive", name: "Lasting Toxins", points: [{ was: "Poison you inflict has 10% increased Duration" }, { now: "Poisons you inflict have 15% increased Duration" }], changes: [] },
@@ -134,6 +146,7 @@
     errors: [], createdAt: new Date().toISOString(), notesUrl: "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/releases/tag/v0.26.0",
   };
   window.makeFakePatchApi = () => ({
+    gemCards,
     status: async () => ({ state: "done", report: structuredClone(patchReport), ready: { ok: true, sources: { character: true, guide: true } } }),
     run: async () => (await new Promise((r) => setTimeout(r, 300)), { state: "done", report: structuredClone(patchReport) }),
     openNotes: async () => true,

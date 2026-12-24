@@ -1,5 +1,6 @@
 import type { ConfigMeta, GapGem, GapGroup, GapItem, GapNodeGroups, GapSnapshot, GemOp, PobStats, WhatIf, WhatIfResult } from "../pob/engine.js";
 import { headlineDps } from "../pob/impact.js";
+import { gemView, type GemView } from "../gemCards.js";
 
 /**
  * The guide gap report (docs/spec-guide-gap.md): what the guide stage has that the character
@@ -53,6 +54,8 @@ export interface GapLine {
   huntable?: boolean;
   /** Its picture (poess-art path, see itemArt.ts): the guide's item, or the skill's gem. */
   art?: string;
+  /** The gems a skill line names (the guide's, then yours the guide doesn't use), for their hover cards. */
+  gems?: GemView[];
 }
 
 export interface GapSetting {
@@ -86,6 +89,8 @@ export interface GapReport {
   /** Passives the character has and the guide doesn't. */
   extraPassives: number;
   notes: string[];
+  /** The two builds' main skills, which the notes name. */
+  noteGems?: GemView[];
   errors: string[];
 }
 
@@ -165,6 +170,7 @@ export interface PartPlan {
 }
 
 export interface LinePlan {
+  gems?: GemView[];
   id: string;
   kind: GapKind;
   title: string;
@@ -244,6 +250,7 @@ function planSkills(c: GapSnapshot, g: GapSnapshot, lines: LinePlan[], notes: st
         id, kind: "newSkill", title: `Add ${lead}`,
         subtitle: gg.gems.map(gemName).join(", "),
         whatIf: { id, gems: [{ op: "addGroup", label: gg.label ?? lead, gems: gg.gems }] },
+        gems: gg.gems.map(gemView),
         parts: [], notes: [],
       });
       continue;
@@ -273,12 +280,14 @@ function planSkills(c: GapSnapshot, g: GapSnapshot, lines: LinePlan[], notes: st
       if (op && parts.length < MAX_PARTS) parts.push({ id: `${id}#${parts.length}`, label, whatIf: { id: `${id}#${parts.length}`, gems: [op] } });
     }
     const guideKeys = new Set(gg.gems.map(gemKey));
-    const extra = cg.gems.filter((gem) => !guideKeys.has(gemKey(gem))).map(gemName);
+    const extraGems = cg.gems.filter((gem) => !guideKeys.has(gemKey(gem)));
+    const extra = extraGems.map(gemName);
     if (!parts.length && !extra.length) continue;
     lines.push({
       id, kind: "skill", title: `${lead} setup`,
       subtitle: gg.gems.map(gemName).join(", "),
       whatIf: { id, gems: [{ op: "replaceGroup", group: cg.index, gems: gg.gems }] },
+      gems: [...gg.gems, ...extraGems].map(gemView),
       parts,
       notes: extra.length ? [`The guide doesn't use: ${extra.join(", ")}.`] : [],
     });
@@ -479,6 +488,7 @@ export function assembleGap(input: AssembleInput): GapReport {
       before, after: r.stats, parts, notes,
       ...(lp.guideItem ? { guideItem: lp.guideItem } : {}),
       ...(lp.missingMods ? { missingMods: lp.missingMods } : {}),
+      ...(lp.gems ? { gems: lp.gems } : {}),
     });
   }
 
@@ -504,6 +514,7 @@ export function assembleGap(input: AssembleInput): GapReport {
     },
     extraPassives: plan.extraPassives,
     notes: [...plan.notes, ...(input.notes ?? [])],
+    noteGems: [g, c].flatMap((b) => b.groups.flatMap((x) => x.gems).filter((x) => !x.support && b.mainSkill && gemName(x) === b.mainSkill).slice(0, 1)).map(gemView),
     errors,
   };
 }

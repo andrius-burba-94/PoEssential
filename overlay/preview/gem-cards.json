@@ -1,0 +1,1255 @@
+{
+ "poe1": {
+  "Enlighten": {
+   "flavour": [],
+   "name": "Enlighten",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports any skill gem. Once this gem reaches level 2 or above, will apply a cost & reservation multiplier to supported gems. Cannot support skills that don't come from gems."
+     ],
+     "props": [
+      [
+       "Level",
+       "3 (Max)"
+      ],
+      [
+       "Cost & Reservation Multiplier",
+       "92%"
+      ],
+      [
+       "Quality",
+       "+20%"
+      ],
+      [
+       "Requires",
+       "Level 45, 73 Int"
+      ]
+     ],
+     "stats": [
+      "This Gem gains 100% increased Experience"
+     ]
+    }
+   ],
+   "support": true,
+   "tags": "Exceptional, Support"
+  },
+  "Dash": {
+   "flavour": [],
+   "name": "Dash",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Performs a series of quick teleports towards a targeted location. If using the \"Attack in Place\" option, the direction is reversed. Shares a cooldown with other Blink skills."
+     ],
+     "props": [
+      [
+       "Level",
+       "20 (Max)"
+      ],
+      [
+       "Cost",
+       "16 Mana"
+      ],
+      [
+       "Cooldown Time",
+       "2.50 sec"
+      ],
+      [
+       "Cast Time",
+       "0.15 sec"
+      ],
+      [
+       "Requires",
+       "Level 70, 155 Dex"
+      ]
+     ],
+     "stats": [
+      "19% increased Cooldown Recovery Rate",
+      "57% increased travel distance",
+      "This Spell's Cast Speed cannot be modified"
+     ]
+    }
+   ],
+   "support": false,
+   "tags": "Spell, Movement, Travel, Blink"
+  },
+  "Second Wind": {
+   "flavour": [],
+   "name": "Second Wind",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports skills with cooldowns.\nCannot support triggered skills."
+     ],
+     "props": [
+      [
+       "Level",
+       "20 (Max)"
+      ],
+      [
+       "Cost & Reservation Multiplier",
+       "200%"
+      ],
+      [
+       "Requires",
+       "Level 70, 70 Dex, 48 Int"
+      ]
+     ],
+     "stats": [
+      "Supported Skills have 5% reduced Cooldown Recovery Rate",
+      "Supported Non-Instant Skills have +1 Cooldown Use"
+     ]
+    }
+   ],
+   "support": true,
+   "tags": "Support"
+  },
+  "Vaal Righteous Fire": {
+   "flavour": [],
+   "name": "Vaal Righteous Fire",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Sacrifices a portion of your Life and Energy Shield to engulf you in magical fire that rapidly burns nearby enemies for a duration. Your spell damage is increased while under this effect."
+     ],
+     "props": [
+      [
+       "Level",
+       "21 (Max)"
+      ],
+      [
+       "Cost",
+       "40 Souls Per Use"
+      ],
+      [
+       "Cooldown Time",
+       "0.50 sec"
+      ],
+      [
+       "",
+       "Can Store 1 Use (40 Souls)"
+      ],
+      [
+       "Soul Gain Prevention",
+       "6 sec"
+      ],
+      [
+       "Cast Time",
+       "Instant"
+      ],
+      [
+       "Requires",
+       "Level 72, 70 Str, 100 Int"
+      ]
+     ],
+     "stats": [
+      "Base duration is 4 seconds",
+      "Sacrifices 60% of your total Energy Shield and Life\nDeals 160% of Sacrificed Energy Shield and Life as Fire Damage per second",
+      "Modifiers to Skill Effect Duration also apply to this Skill's Soul Gain Prevention",
+      "Grants 20% more Spell Damage",
+      "Base radius is 3 metres"
+     ]
+    },
+    {
+     "desc": [
+      "Engulfs you in magical fire that rapidly burns you and nearby enemies. Your spell damage is substantially increased while under this effect. The effect ends when you have 1 life remaining."
+     ],
+     "props": [
+      [
+       "Cooldown Time",
+       "0.30 sec"
+      ],
+      [
+       "Cast Time",
+       "Instant"
+      ]
+     ],
+     "stats": [
+      "Deals 70% of your Maximum Life as Base Fire Damage per second",
+      "Deals 70% of your Maximum Energy Shield as Base Fire Damage per second",
+      "You Burn for 90% of your Maximum Life per second as Fire Damage",
+      "You Burn for 70% of your Maximum Energy Shield per second as Fire Damage",
+      "Grants 40% more Spell Damage",
+      "Base radius is 2.3 metres"
+     ],
+     "title": "Righteous Fire"
+    }
+   ],
+   "support": false,
+   "tags": "Spell, AoE, Fire, Vaal, Duration"
+  },
+  "Precision": {
+   "flavour": [],
+   "name": "Precision",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Casts an aura that grants accuracy and critical strike chance to you and your allies."
+     ],
+     "props": [
+      [
+       "Level",
+       "21 (Max)"
+      ],
+      [
+       "Reservation",
+       "195 Mana"
+      ],
+      [
+       "Cooldown Time",
+       "1.20 sec"
+      ],
+      [
+       "Cast Time",
+       "Instant"
+      ],
+      [
+       "Requires",
+       "Level 72, 123 Dex"
+      ]
+     ],
+     "stats": [
+      "+2 metres to radius",
+      "You and nearby allies gain 60% increased Critical Strike Chance",
+      "You and nearby allies gain +778 to Accuracy Rating"
+     ]
+    }
+   ],
+   "support": false,
+   "tags": "Aura, Critical, Spell, AoE"
+  },
+  "Blade Flurry": {
+   "flavour": [],
+   "name": "Blade Flurry",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Repeatedly hit enemies in a circle in front of you while channelling, dealing damage to and around the enemy. The damage is continually boosted while channelling. You unleash an additional hit for each stage reached once the channelling ends. Requires a Dagger, Claw or One-Handed Sword."
+     ],
+     "props": [
+      [
+       "Level",
+       "21 (Max)"
+      ],
+      [
+       "Cost",
+       "6 Mana"
+      ],
+      [
+       "Attack Speed",
+       "160% of base"
+      ],
+      [
+       "Attack Damage",
+       "129% of base"
+      ],
+      [
+       "Effectiveness of Added Damage",
+       "129%"
+      ],
+      [
+       "Quality",
+       "+23%"
+      ],
+      [
+       "Requires",
+       "Level 72, 100 Dex, 70 Int"
+      ]
+     ],
+     "stats": [
+      "23% more Damage while at maximum Stages",
+      "25% more Damage with Hits and Ailments for each stage",
+      "Maximum 6 Stages"
+     ]
+    }
+   ],
+   "support": false,
+   "tags": "Attack, AoE, Channelling, Melee"
+  },
+  "Berserk": {
+   "flavour": [],
+   "name": "Berserk",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Consumes Rage at an accelerating rate to increase the effects of Rage."
+     ],
+     "props": [
+      [
+       "Level",
+       "20 (Max)"
+      ],
+      [
+       "Cost",
+       "16 Mana"
+      ],
+      [
+       "Cooldown Time",
+       "5.00 sec"
+      ],
+      [
+       "Cast Time",
+       "Instant"
+      ],
+      [
+       "Quality",
+       "+23%"
+      ],
+      [
+       "Requires",
+       "Level 70, 155 Str"
+      ]
+     ],
+     "stats": [
+      "Lose 5 Rage per second",
+      "At least 5 Rage required to start Berserking",
+      "Each second, 20% more Rage loss Rate",
+      "11% increased Cooldown Recovery Rate",
+      "This Skill's Cooldown does not recover during its effect",
+      "59% increased Rage Effect"
+     ]
+    }
+   ],
+   "support": false,
+   "tags": "Spell"
+  },
+  "Blood and Sand": {
+   "flavour": [],
+   "name": "Blood and Sand",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Casts a buff that grants different bonuses to melee skills depending on your stance. Using the skill again alternates between Blood Stance and Sand Stance."
+     ],
+     "props": [
+      [
+       "Level",
+       "5"
+      ],
+      [
+       "Reservation",
+       "10% Mana"
+      ],
+      [
+       "Cooldown Time",
+       "2.00 sec"
+      ],
+      [
+       "Cast Time",
+       "Instant"
+      ],
+      [
+       "Requires",
+       "Level 58, 82 Str, 57 Dex"
+      ]
+     ],
+     "stats": [
+      "Melee Skills deal 14% more Area Damage while in Blood Stance",
+      "Melee Skills have 5% less Area of Effect while in Blood Stance",
+      "Melee Skills have 14% more Area of Effect while in Sand Stance",
+      "Melee Skills deal 5% less Area Damage while in Sand Stance",
+      "40% increased Cooldown Recovery Rate"
+     ]
+    }
+   ],
+   "support": false,
+   "tags": "Spell, Stance"
+  },
+  "Mirage Archer": {
+   "flavour": [],
+   "name": "Mirage Archer",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports attack skills that can be used with bows. Supported skills can only be used with bows. Cannot support Vaal skills, minion skills, movement skills, or skills used by totems, traps, or mines."
+     ],
+     "props": [
+      [
+       "Level",
+       "20 (Max)"
+      ],
+      [
+       "Cost & Reservation Multiplier",
+       "130%"
+      ],
+      [
+       "Requires",
+       "Level 70, 111 Dex"
+      ]
+     ],
+     "stats": [
+      "Maximum 1 Summoned Mirage Archer",
+      "When you Hit an Enemy with an Arrow from a Supported Skill, Summon a Mirage Archer which uses that Skill\nMirage Archer can use Triggered Attacks as though they were not Triggered",
+      "Mirage Archer uses Supported Skill with 60% less Attack Speed",
+      "Mirage Archer lasts 4 seconds",
+      "Mirage Archer deals 31% less Damage with Supported Skills"
+     ]
+    }
+   ],
+   "support": true,
+   "tags": "Bow, Attack, Support, Duration"
+  },
+  "Faster Attacks": {
+   "flavour": [],
+   "name": "Faster Attacks",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports attack skills."
+     ],
+     "props": [
+      [
+       "Level",
+       "20 (Max)"
+      ],
+      [
+       "Cost & Reservation Multiplier",
+       "110%"
+      ],
+      [
+       "Requires",
+       "Level 70, 111 Dex"
+      ]
+     ],
+     "stats": [
+      "Supported Skills have 44% increased Attack Speed"
+     ]
+    }
+   ],
+   "support": true,
+   "tags": "Attack, Support"
+  }
+ },
+ "poe2": {
+  "Flame Wall": {
+   "flavour": [],
+   "name": "Flame Wall",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Create a wall of Fire in front of you, which Ignites everything within its area. Any Projectiles fired through the wall by you and Allies deal added Fire damage. Consumes a Lightning Infusion if possible to also add Lightning damage to the Projectiles."
+     ],
+     "props": [
+      [
+       "Level",
+       "1"
+      ],
+      [
+       "Cost",
+       "10 Mana"
+      ],
+      [
+       "Cast Time",
+       "1.00 sec"
+      ],
+      [
+       "Critical Hit Chance",
+       "5.00%"
+      ]
+     ],
+     "stats": []
+    },
+    {
+     "desc": [],
+     "props": [],
+     "stats": [
+      "Wall deals 1.7 Fire Damage per second",
+      "Wall duration is 4.5 seconds",
+      "Ignites as though dealing 5 to 8 Fire damage",
+      "Wall length is 5 metres"
+     ],
+     "title": "Wall"
+    },
+    {
+     "desc": [],
+     "props": [],
+     "stats": [
+      "Projectiles which pass through the wall deal 2 to 3 Added Fire Damage",
+      "Projectiles which pass through the Infused wall deal 1 to 4 Added Lightning Damage",
+      "Wall length is 5 metres"
+     ],
+     "title": "Projectile Damage"
+    }
+   ],
+   "support": false,
+   "tags": "AoE, Fire, Duration, Repeatable",
+   "type": "Spell"
+  },
+  "Ice Shot": {
+   "flavour": [],
+   "name": "Ice Shot",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Fire an icy arrow that sprays a cone of ice shards when it hits a target."
+     ],
+     "props": [
+      [
+       "Level",
+       "20 (Max)"
+      ],
+      [
+       "Cost",
+       "40 Mana"
+      ],
+      [
+       "Attack Speed",
+       "90% of base"
+      ],
+      [
+       "Attack Damage",
+       "344% of base"
+      ],
+      [
+       "Requires",
+       "Level 90, 157 Dex"
+      ],
+      [
+       "Requires",
+       "Bow"
+      ]
+     ],
+     "stats": []
+    },
+    {
+     "desc": [],
+     "props": [],
+     "stats": [
+      "Converts 80% of Physical damage to Cold damage",
+      "50% more Magnitude of Chill inflicted",
+      "25% more Freeze Buildup"
+     ],
+     "title": "Arrow"
+    },
+    {
+     "desc": [],
+     "props": [],
+     "stats": [
+      "Number of Projectiles cannot be modified",
+      "Converts 100% of Physical damage to Cold damage",
+      "Fires 7 Projectiles"
+     ],
+     "title": "Shards"
+    }
+   ],
+   "support": false,
+   "tags": "Projectile, Cold, Repeatable",
+   "type": "Attack"
+  },
+  "Fork": {
+   "flavour": [],
+   "name": "Fork",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports Projectile Skills, making their Projectiles Fork."
+     ],
+     "props": [
+      [
+       "Category",
+       "Fork"
+      ],
+      [
+       "Cost Multiplier",
+       "110%"
+      ]
+     ],
+     "stats": [
+      "Projectiles from Supported Skills Fork",
+      "Projectiles from Supported Skills deal\n30% less Damage after Forking"
+     ]
+    }
+   ],
+   "support": true,
+   "tags": "Projectile",
+   "type": "Support"
+  },
+  "Pierce": {
+   "flavour": [],
+   "name": "Pierce I",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports Projectile Skills, making their Projectiles Pierce a target but deal less damage after doing so."
+     ],
+     "props": [
+      [
+       "Category",
+       "Pierce"
+      ]
+     ],
+     "stats": [
+      "Projectiles from Supported Skills have +100% Surpassing chance to Pierce a target",
+      "Projectiles from Supported Skills deal 20% less Damage if they've Pierced an enemy"
+     ]
+    }
+   ],
+   "support": true,
+   "tags": "Projectile",
+   "type": "Support"
+  },
+  "Frost Bomb": {
+   "flavour": [],
+   "name": "Frost Bomb",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Create a pulsing Orb of frost. Each pulse inflicts Elemental Exposure on nearby enemies. When the Orb's duration ends, it Detonates, dealing Cold damage to surrounding enemies and leaving behind a Cold Infusion."
+     ],
+     "props": [
+      [
+       "Level",
+       "20 (Max)"
+      ],
+      [
+       "Cost",
+       "99 Mana"
+      ],
+      [
+       "Cooldown Time",
+       "6.00 sec"
+      ],
+      [
+       "Cast Time",
+       "0.80 sec"
+      ],
+      [
+       "Critical Hit Chance",
+       "13.00%"
+      ],
+      [
+       "Requires",
+       "Level 90, 157 Int"
+      ]
+     ],
+     "stats": [
+      "Deals 238 to 358 Cold Damage",
+      "Detonation Time is 4 seconds",
+      "Chills Enemies as though dealing 300% more damage",
+      "Infusion Remnants you create can be collected from any distance",
+      "Initially applies 30% Elemental Exposure and 2% Exposure per pulse, up to a maximum of 50%",
+      "Pulse and explosion radius are 3.1 metres",
+      "Limit 1 Frost Bomb",
+      "Exposure duration is 8 seconds"
+     ]
+    }
+   ],
+   "support": false,
+   "tags": "AoE, Cold, Duration, Orb, Remnant",
+   "type": "Spell"
+  },
+  "Magnified Area": {
+   "flavour": [],
+   "name": "Magnified Area I",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports any Skill with an area of effect, making it larger."
+     ],
+     "props": [
+      [
+       "Category",
+       "Increased Area of Effect"
+      ],
+      [
+       "Cost Multiplier",
+       "130%"
+      ]
+     ],
+     "stats": [
+      "Supported Skills have 35% increased Area of Effect"
+     ]
+    }
+   ],
+   "support": true,
+   "tags": "AoE",
+   "type": "Support"
+  },
+  "Concentrated Area": {
+   "flavour": [],
+   "name": "Concentrated Area",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports any Skill with an area of effect, causing that area to be smaller but any area damage it deals to be higher."
+     ],
+     "props": [
+      [
+       "Category",
+       "Concentrated Area"
+      ]
+     ],
+     "stats": [
+      "Supported Skills deal 30% more Area Damage",
+      "Supported Skills have 50% less Area of Effect"
+     ]
+    }
+   ],
+   "support": true,
+   "tags": "AoE",
+   "type": "Support"
+  },
+  "Escape Shot": {
+   "flavour": [],
+   "name": "Escape Shot",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Leap backwards, firing an icy arrow which can Chill or Freeze enemies around the location from which you escaped. This arrow will Trigger Ice Fragments on impact."
+     ],
+     "props": [
+      [
+       "Level",
+       "20 (Max)"
+      ],
+      [
+       "Cost",
+       "74 Mana"
+      ],
+      [
+       "Attack Damage",
+       "265% of base"
+      ],
+      [
+       "Requires",
+       "Level 90, 157 Dex"
+      ],
+      [
+       "Requires",
+       "Bow"
+      ]
+     ],
+     "stats": [
+      "Number of Projectiles cannot be modified",
+      "Converts 80% of Physical damage to Cold damage",
+      "Minimum Use Time is 0.5 seconds",
+      "585% more Magnitude of Chill inflicted",
+      "585% more Freeze Buildup",
+      "Impact radius is 2.4 metres"
+     ]
+    },
+    {
+     "desc": [
+      "Projectiles which explode to deal Attack Cold Damage in an area after a short delay."
+     ],
+     "props": [
+      [
+       "Attack Damage",
+       "245% of base"
+      ]
+     ],
+     "stats": [
+      "Detonation Time is 2.5 seconds",
+      "Converts 100% of Physical damage to Cold damage",
+      "Fires 11 Projectiles",
+      "80% more Projectile Speed",
+      "Explosion radius is 2 metres"
+     ],
+     "title": "Ice Fragments"
+    }
+   ],
+   "support": false,
+   "tags": "Trigger, Projectile, AoE, Cold, Fragment",
+   "type": "Attack"
+  },
+  "Fortress": {
+   "flavour": [],
+   "name": "Fortress I",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports Skills that create walls in a line, causing them to be created in a circle instead but deal less Hit damage."
+     ],
+     "props": [
+      [
+       "Category",
+       "Fortress"
+      ]
+     ],
+     "stats": [
+      "Supported Skills deal 40% less damage with Hits",
+      "Walls from Supported Skills are created in a Circle instead"
+     ]
+    }
+   ],
+   "support": true,
+   "type": "Support"
+  },
+  "Herald of Ice": {
+   "flavour": [],
+   "name": "Herald of Ice",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "While active, Shattering an enemy with a non-Herald Attack Hit will cause an icy explosion that deals Attack damage to surrounding enemies."
+     ],
+     "props": [
+      [
+       "Level",
+       "20 (Max)"
+      ],
+      [
+       "Reservation",
+       "30 Spirit"
+      ],
+      [
+       "Requires",
+       "Level 90, 86 Dex, 86 Int"
+      ],
+      [
+       "Requires",
+       "Any Martial Weapon"
+      ]
+     ],
+     "stats": []
+    },
+    {
+     "desc": [],
+     "props": [],
+     "stats": [
+      "Enemies you Shatter explode"
+     ],
+     "title": "Buff"
+    },
+    {
+     "desc": [],
+     "props": [
+      [
+       "Attack Damage",
+       "286%"
+      ]
+     ],
+     "stats": [
+      "Can't be Evaded",
+      "Explosion radius is 1.6 metres",
+      "100% of Explosion Physical Damage\nConverted to Cold Damage"
+     ],
+     "title": "Explosion"
+    }
+   ],
+   "support": false,
+   "tags": "Attack, Persistent, AoE, Cold, Herald, Payoff",
+   "type": "Buff"
+  },
+  "Cold Exposure": {
+   "flavour": [],
+   "name": "Cold Exposure",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports any Skill that Hits, causing it to inflict Exposure when it inflicts Freeze."
+     ],
+     "props": [
+      [
+       "Category",
+       "Cold Exposure"
+      ],
+      [
+       "Cost Multiplier",
+       "120%"
+      ]
+     ],
+     "stats": [
+      "Supported Skills inflict Exposure for 8 seconds on inflicting Freeze"
+     ]
+    }
+   ],
+   "support": true,
+   "tags": "Cold, Duration",
+   "type": "Support"
+  },
+  "Wind Dancer": {
+   "flavour": [],
+   "name": "Wind Dancer",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "While active, periodically grants stages of a buff that gives you more Evasion per stage. Being Hit by an Enemy while you have this buff consumes all stages to Trigger Gale Force, damaging and Knocking Back enemies around you."
+     ],
+     "props": [
+      [
+       "Level",
+       "20 (Max)"
+      ],
+      [
+       "Reservation",
+       "30 Spirit"
+      ],
+      [
+       "Requires",
+       "Level 90, 157 Dex"
+      ],
+      [
+       "Requires",
+       "Any Martial Weapon"
+      ]
+     ],
+     "stats": []
+    },
+    {
+     "desc": [],
+     "props": [],
+     "stats": [
+      "3 maximum stages",
+      "Gain a stage every 1.12 seconds",
+      "10% more Evasion Rating per stage\nLose all stages when Hit by an Enemy to Trigger Gale Force"
+     ],
+     "title": "Buff"
+    },
+    {
+     "desc": [],
+     "props": [
+      [
+       "Cooldown Time",
+       "0.25 sec"
+      ],
+      [
+       "Attack Damage",
+       "82% of base"
+      ]
+     ],
+     "stats": [
+      "Knocks Back Enemies",
+      "Explosion radius is 1.6 metres",
+      "100% more area of effect per stage lost",
+      "50% more damage per stage lost",
+      "25% more Knockback distance per stage lost"
+     ],
+     "title": "Gale Force"
+    }
+   ],
+   "support": false,
+   "tags": "Attack, Persistent, Trigger, AoE, Staged",
+   "type": "Buff"
+  },
+  "Sniper's Mark": {
+   "flavour": [],
+   "name": "Sniper's Mark",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Mark a target. The next Critical Hit the target receives Activates the Mark, Consuming it to deal extra damage and grant you a Frenzy Charge, with higher Rarity monsters granting additional Charges."
+     ],
+     "props": [
+      [
+       "Level",
+       "20 (Max)"
+      ],
+      [
+       "Cost",
+       "79 Mana"
+      ],
+      [
+       "Cooldown Time",
+       "6.00 sec"
+      ],
+      [
+       "Cast Time",
+       "0.50 sec"
+      ],
+      [
+       "Requires",
+       "Level 90, 157 Dex"
+      ]
+     ],
+     "stats": [
+      "Limit 1 Marked target",
+      "Maximum Mark duration is 8 seconds",
+      "Next Critical Hit against Marked Enemy has 77% increased Critical Damage Bonus",
+      "Normal and Magic monsters grant 1 Frenzy Charge\nRare monsters grant 2 Frenzy Charges\nUnique monsters grant 3 Frenzy Charges"
+     ]
+    }
+   ],
+   "support": false,
+   "tags": "Duration",
+   "type": "Mark"
+  },
+  "Mark for Death": {
+   "flavour": [],
+   "name": "Mark for Death I",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports Mark Skills. Armour Break applied to targets affected by Supported Marks is more effective."
+     ],
+     "props": [
+      [
+       "Category",
+       "Mark for Death"
+      ],
+      [
+       "Cost Multiplier",
+       "120%"
+      ]
+     ],
+     "stats": [
+      "Targets Marked by Supported Skills take 30% increased Armour Break"
+     ]
+    }
+   ],
+   "support": true,
+   "tags": "Mark, Physical",
+   "type": "Support"
+  },
+  "Living Lightning I": {
+   "flavour": [],
+   "name": "Living Lightning I",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports Skills which Hit. When those skills deal Lightning damage with Hits they will Trigger Living Lightning to summon bolts of living electricity that use the Matching Living Bolt skill several times. Targets will not directly engage these bolts of lightning, and can pass through them. Cannot Support Skills used by Minions."
+     ],
+     "props": [
+      [
+       "Category",
+       "Living Lightning"
+      ]
+     ],
+     "stats": [
+      "Supported Skill Triggers Living Lightning on dealing Lightning Damage Hits"
+     ]
+    },
+    {
+     "desc": [
+      "Summons a Living Lightning which uses the Matching Living Bolt skill."
+     ],
+     "props": [
+      [
+       "Cooldown Time",
+       "0.20 sec (5 uses)"
+      ]
+     ],
+     "stats": [
+      "Living Lightning duration is 30 seconds",
+      "Limit 5 Living Lightnings",
+      "Living Lightnings disperse after 3 Bolts"
+     ],
+     "title": "Living Lightning"
+    },
+    {
+     "desc": [
+      "Teleports through a target by becoming a Chaining beam that deals Lightning Attack Damage."
+     ],
+     "props": [
+      [
+       "Cooldown Time",
+       "0.25 sec"
+      ],
+      [
+       "Attack Speed",
+       "25% of base"
+      ],
+      [
+       "Attack Damage",
+       "10% of base"
+      ]
+     ],
+     "stats": [
+      "Converts 100% of Physical damage to Lightning damage",
+      "Chains 3 times"
+     ],
+     "title": "Living Bolt (Attack)"
+    },
+    {
+     "desc": [
+      "Summons a Living Lightning which uses the Matching Living Bolt skill."
+     ],
+     "props": [
+      [
+       "Cooldown Time",
+       "0.20 sec (5 uses)"
+      ]
+     ],
+     "stats": [
+      "Living Lightning duration is 30 seconds",
+      "Limit 5 Living Lightnings",
+      "Living Lightnings disperse after 3 Bolts"
+     ],
+     "title": "Living Lightning"
+    },
+    {
+     "desc": [
+      "Teleports through a target by becoming a Chaining beam that deals Lightning Spell Damage."
+     ],
+     "props": [
+      [
+       "Cooldown Time",
+       "0.25 sec"
+      ],
+      [
+       "Critical Hit Chance",
+       "9.00%"
+      ]
+     ],
+     "stats": [
+      "Deals 1 to 2 Lightning Damage",
+      "Chains 3 times"
+     ],
+     "title": "Living Bolt (Spell)"
+    }
+   ],
+   "support": true,
+   "tags": "Spell, Attack, Trigger, Melee, Lightning, Duration, Chaining",
+   "type": "Support"
+  },
+  "Poisonburst Arrow": {
+   "flavour": [],
+   "name": "Poisonburst Arrow",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Fire a virulent arrow that creates a burst of Poison on hit, affecting all enemies in an area."
+     ],
+     "props": [
+      [
+       "Level",
+       "14"
+      ],
+      [
+       "Cost",
+       "23 Mana"
+      ],
+      [
+       "Attack Damage",
+       "205% of base"
+      ],
+      [
+       "Requires",
+       "Level 58, 103 Dex"
+      ],
+      [
+       "Requires",
+       "Bow"
+      ]
+     ],
+     "stats": []
+    },
+    {
+     "desc": [],
+     "props": [],
+     "stats": [],
+     "title": "Arrow"
+    },
+    {
+     "desc": [],
+     "props": [],
+     "stats": [
+      "Poison inflicted by this Skill is affected by Modifiers to Skill Effect Duration",
+      "Does not Hit, but Poisons targets as though Hitting them",
+      "Burst radius is 2.1 metres",
+      "Poison duration is 4 seconds"
+     ],
+     "title": "Poison Burst"
+    }
+   ],
+   "support": false,
+   "tags": "Projectile, AoE, Chaos, Duration, Repeatable",
+   "type": "Attack"
+  },
+  "Bursting Plague": {
+   "flavour": [],
+   "name": "Bursting Plague",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports any Skill that Hits, causing enemies it Poisons to gain Plague over time and explode in a Plague Burst on death. Cannot Support Skills used by Minions."
+     ],
+     "props": [
+      [
+       "Category",
+       "Bursting Plague"
+      ],
+      [
+       "Cost Multiplier",
+       "120%"
+      ]
+     ],
+     "stats": []
+    },
+    {
+     "desc": [],
+     "props": [],
+     "stats": [
+      "Poison from Supported Skills also adds 100% of Damage per Second to Enemy as Plague, up to a maximum of 20% of Enemy's maximum Life"
+     ],
+     "title": "Support"
+    },
+    {
+     "desc": [
+      "Triggered when an enemy Poisoned by a supported skill dies, dealing Physical damage around them based on the built-up Plague."
+     ],
+     "props": [
+      [
+       "Cooldown Time",
+       "0.10 sec"
+      ]
+     ],
+     "stats": [
+      "+5% to Critical Hit Chance",
+      "Deals Physical Damage equal to 100% of Plague on Triggering Enemy",
+      "Has up to 100% more Area of Effect at maximum Plague",
+      "This Skill is Triggered when an Enemy Dies with Plague on it",
+      "Burst radius is 1.8 metres"
+     ],
+     "title": "Plague Burst"
+    }
+   ],
+   "support": true,
+   "tags": "Trigger, AoE, Physical, Chaos, Payoff",
+   "type": "Support"
+  },
+  "Escalating Poison": {
+   "flavour": [],
+   "name": "Escalating Poison",
+   "notes": [],
+   "sections": [
+    {
+     "desc": [
+      "Supports any Skill that Hits, allowing it to inflict an extra Poison on targets but shortening the duration of those Poisons."
+     ],
+     "props": [
+      [
+       "Category",
+       "Escalating Poison"
+      ]
+     ],
+     "stats": [
+      "Targets can be affected by +1 Poisons from Supported Skills at the same time",
+      "Supported Skills have 20% less Poison Duration"
+     ]
+    }
+   ],
+   "support": true,
+   "tags": "Chaos",
+   "type": "Support"
+  }
+ }
+}

@@ -1,6 +1,7 @@
 import type { PobStats } from "../pob/engine.js";
 import { headlineDps } from "../pob/impact.js";
 import { deltaOf, type GapDelta } from "../gap/report.js";
+import type { GemView } from "../gemCards.js";
 import type { DataChange } from "./data.js";
 import { describeChange, type ChangePoint } from "./describe.js";
 
@@ -28,6 +29,8 @@ export interface PatchLine {
   after: PobStats;
   /** Its picture (poess-art path): a skill's gem, an item base's or a unique's art. */
   art?: string;
+  /** A skill's gem as the build has it, for its hover card. */
+  gem?: GemView;
 }
 
 export interface PatchReport {
@@ -45,7 +48,7 @@ export interface PatchReport {
   /** Changes worth at least MIN_PCT on DPS, life or EHP, biggest first. */
   lines: PatchLine[];
   /** Changed definitions this build uses that don't move its numbers, and what changed in them. */
-  noEffect: { kind: PatchLineKind; name: string; points: ChangePoint[]; changes: { old?: string; new?: string }[] }[];
+  noEffect: { kind: PatchLineKind; name: string; points: ChangePoint[]; changes: { old?: string; new?: string }[]; gem?: GemView }[];
   /** What the lines don't explain: PoB's own calculation changes and changes that work together. */
   other: { dpsPct: number; lifePct: number; ehpPct: number };
   /** PoB's code files that changed (shown with "Other"). */
@@ -73,6 +76,8 @@ export interface PatchInput {
   oldStats: PobStats;
   newStats: PobStats;
   dataChanges: DataChange[];
+  /** The build's gems by the skill they grant (a data change's id). */
+  gems?: Map<string, GemView>;
   passiveChanges: PassiveChange[];
   /** Data/Misc.lua (the game's numbers) changed. */
   miscChanged: boolean;
@@ -122,7 +127,7 @@ export function assemblePatch(input: PatchInput): PatchReport {
   const lines: PatchLine[] = [];
   const noEffect: PatchReport["noEffect"] = [];
 
-  const add = (id: string, kind: PatchLineKind, name: string, changes: PatchLine["changes"], points: ChangePoint[]) => {
+  const add = (id: string, kind: PatchLineKind, name: string, changes: PatchLine["changes"], points: ChangePoint[], gem?: GemView) => {
     const r = input.putBack.get(id);
     if (!r) return;
     if (!r.ok || !r.stats) {
@@ -131,10 +136,10 @@ export function assemblePatch(input: PatchInput): PatchReport {
     }
     // This change: the build with the old definition, against the build now.
     const delta = deltaOf(r.stats, newStats, dpsKey);
-    if (worth(delta) < MIN_PCT) noEffect.push({ kind, name, points, changes });
-    else lines.push({ id, kind, name, changes, points, delta, before: r.stats, after: newStats });
+    if (worth(delta) < MIN_PCT) noEffect.push({ kind, name, points, changes, ...(gem ? { gem } : {}) });
+    else lines.push({ id, kind, name, changes, points, delta, before: r.stats, after: newStats, ...(gem ? { gem } : {}) });
   };
-  for (const c of input.dataChanges) add(lineId.data(c), c.kind, c.name, c.lines, describeChange(c.kind, c.old.text, c.new.text));
+  for (const c of input.dataChanges) add(lineId.data(c), c.kind, c.name, c.lines, describeChange(c.kind, c.old.text, c.new.text), c.kind === "skill" ? input.gems?.get(c.id) : undefined);
   for (const p of input.passiveChanges) add(lineId.passive(p.node), "passive", p.name, sdChanges(p.oldSd, p.newSd), describeChange("passive", p.oldSd.join("\n"), p.newSd.join("\n")));
   if (input.miscChanged) add(lineId.misc, "misc", "The game's numbers (life per level, monster stats, constants)", [], [{ note: "Base numbers the game uses everywhere: life and mana per level, monster damage and defences, and other constants" }]);
 

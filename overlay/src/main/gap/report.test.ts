@@ -58,6 +58,9 @@ test("plan: changed slots, skill setups and passive groups become what-ifs; same
   assert.equal(glovesLine.parts.length, 2);
   const cyclone = plan.lines[1]!;
   assert.deepEqual(cyclone.parts.map((p) => p.label), ["Cyclone, level 18 → 20, quality 0 → 20", "Add Impale (level 20)"]);
+  // Each named gem, at the guide's level, for its hover card.
+  assert.deepEqual(cyclone.gems?.map((x) => [x.name, x.level, x.support]), [["Cyclone", 20, false], ["Brutality", 20, true], ["Impale", 20, true]]);
+  assert.equal(glovesLine.gems, undefined);
   assert.equal(plan.lines[3]!.title, "Ancestral Might + 1 on the way");
   assert.ok(plan.notes.some((n) => n.includes("master")));
   // Lines first, then each line's parts.

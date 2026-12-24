@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import { editorSlots, gemArtPath, itemArtPath, parseItemText, type SlotTarget } from "@poe-build-checker/importer";
 import type { Character, PobTarget } from "../character.js";
+import type { GemView } from "../gemCards.js";
 import type { GapSnapshot, PobEngine, WhatIf, WhatIfResult } from "../pob/engine.js";
 import type { TradeStatus } from "../store.js";
 import { craftHint, huntFor, huntMatch, tradeQuery, type Hunt, type TradeQuery } from "./actions.js";
@@ -69,7 +70,7 @@ const MAX_PAIRS = 40;
 
 /** Kept lines carry only what closedGaps needs. */
 const slim = (r: Pick<GapReport, "damage" | "defence">): PairState["last"] => {
-  const s = (ls: GapReport["damage"]) => ls.map((l) => ({ ...l, before: {}, after: {}, parts: [], notes: [], guideItem: undefined, missingMods: undefined }));
+  const s = (ls: GapReport["damage"]) => ls.map((l) => ({ ...l, before: {}, after: {}, parts: [], notes: [], guideItem: undefined, missingMods: undefined, gems: undefined }));
   return { damage: s(r.damage), defence: s(r.defence) };
 };
 
@@ -145,6 +146,12 @@ export class GuideGapService {
       return { state: "idle" };
     }
     return this.status;
+  }
+
+  /** The gems the report on screen names, for their hover cards (also one opened again from the cache). */
+  gems(): GemView[] {
+    const r = this.status.report;
+    return r ? [...[...r.damage, ...r.defence].flatMap((l) => l.gems ?? []), ...(r.noteGems ?? [])] : [];
   }
 
   private setStatus(s: GapStatus): void {
@@ -288,10 +295,12 @@ export class GuideGapService {
   private addActions(report: GapReport, c: GapSnapshot): void {
     const editable = new Set(editorSlots());
     const mine = new Map(c.items.map((i) => [i.slot, i.raw]));
+    for (const gem of report.noteGems ?? []) gem.art = gemArtPath(gem.name, gem.skillId);
     this.charItems = mine;
     for (const line of new Set([...report.damage, ...report.defence])) {
       const art = artOf(line);
       if (art) line.art = art;
+      for (const gem of line.gems ?? []) gem.art = gemArtPath(gem.name, gem.skillId);
       if (!line.slot || (line.kind !== "gear" && line.kind !== "flask" && line.kind !== "jewel")) continue;
       if (tradeQuery(line.kind === "jewel" ? undefined : this.slotTarget(line.slot), line.guideItem)) line.trade = true;
       if (line.kind === "jewel") continue;

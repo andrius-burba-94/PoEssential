@@ -32,9 +32,12 @@ import {
   type ModLine,
   type ParsedItem,
   type PobBuild,
+  type PobGem,
   type SlotTarget,
 } from "@poe-build-checker/importer";
 import type { GuidePobTarget, PobSection } from "./character.js";
+import { gemKey, type GemView } from "./gemCards.js";
+import type { GemAsk } from "./pob/engine.js";
 import type { GuideHands } from "./pob/impact.js";
 import type { FilterSources } from "./lootFilter.js";
 import type { GuideFacts, Verdict } from "./verdict.js";
@@ -89,10 +92,19 @@ export const cleanLabel = (s: string) => s.slice(0, 300).replace(/\{[\w,]+\}/g, 
 export interface SkillGroupView {
   label: string;
   slot?: string;
-  gems: { name: string; support: boolean; level?: number; quality?: number; enabled: boolean; art?: string }[];
+  /** skillId, gemId and key: which gem it is, for its hover card (gemCards.ts). */
+  gems: GemView[];
 }
 
 const isSupportGem = (g: { skillId?: string; gemId?: string }) => /^Support/i.test(g.skillId ?? "") || /SupportGem|\/Support/i.test(g.gemId ?? "");
+
+const gemAsk = (g: PobGem): GemAsk => ({
+  name: cleanLabel(g.nameSpec).slice(0, 80),
+  ...(g.skillId ? { skillId: g.skillId.slice(0, 200) } : {}),
+  ...(g.gemId ? { gemId: g.gemId.slice(0, 200) } : {}),
+  ...(g.level ? { level: g.level } : {}),
+  ...(g.quality ? { quality: g.quality } : {}),
+});
 
 /** Gem groups of the loadout's skill set (enabled, not granted by items; at most 12, in PoB's order). */
 export function skillGroups(b: PobBuild, l: Loadout): SkillGroupView[] {
@@ -102,11 +114,11 @@ export function skillGroups(b: PobBuild, l: Loadout): SkillGroupView[] {
     .map((s) => {
       const gems = s.gems
         .filter((g) => g.nameSpec)
-        .map((g) => ({
-          name: cleanLabel(g.nameSpec).slice(0, 80),
+        .map((g) => ({ g, gem: gemAsk(g) }))
+        .map(({ g, gem }) => ({
+          ...gem,
+          key: gemKey(gem),
           support: isSupportGem(g),
-          ...(g.level ? { level: g.level } : {}),
-          ...(g.quality ? { quality: g.quality } : {}),
           enabled: g.enabled,
           ...(gemArtPath(cleanLabel(g.nameSpec), g.skillId) ? { art: gemArtPath(cleanLabel(g.nameSpec), g.skillId) } : {}),
         }));
@@ -829,6 +841,11 @@ export class GuideState {
   private guideTitle(): string {
     const m = this.build?.meta;
     return [m?.ascendClassName, m?.className && m.className !== m.ascendClassName ? `(${m.className})` : ""].filter(Boolean).join(" ") || "Guide";
+  }
+
+  /** The gems Home shows (the loadout's skill set), for their hover cards. */
+  gems(): GemView[] {
+    return this.build && this.loadout ? skillGroups(this.build, this.loadout).flatMap((g) => g.gems) : [];
   }
 
   settingsState(hotkey: string, poeActive: boolean, lastError?: string): SettingsState {

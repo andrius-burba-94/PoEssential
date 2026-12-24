@@ -2,6 +2,7 @@
 // the character or the guide build, with each changed definition's own number. Mounted in its own
 // window (patch-window.js) or in the main window's report dialog (settings.js). Text only.
 import { artTile, el, watchScroll } from "./ui.js";
+import { gemText, refreshGemCard } from "./gem-hover.js";
 import { svg } from "./icons.js";
 
 const MINUS = "−";
@@ -79,6 +80,9 @@ export function mountPatch(root, api) {
   let ready = { ok: false, sources: {} };
   let source;
   let pinned;
+
+  /** A change's name; a skill's shows its gem's card (as it is now). `at`: where on the page (unique). */
+  const named = (line, at, opts) => gemText(line.name, line.gem ? [{ ...line.gem, name: line.name }] : [], { ask: api.gemCards, at: `patch:${at}`, ...opts });
 
   // ---- The summary band: the versions, the verdict, the three numbers ----
 
@@ -167,7 +171,7 @@ export function mountPatch(root, api) {
     bar.firstChild.style.width = `${Math.max(3, Math.min(100, (size / best) * 100)).toFixed(1)}%`;
     const row = el("button", `rl${pinned === line.id ? " pinned" : ""}`,
       artTile(line.art, svg(icon, "icon kind")),
-      el("span", "rl-text", el("span", "rl-title", line.name), el("span", "rl-sub", kind)),
+      el("span", "rl-text", el("span", "rl-title", ...named(line, `row:${line.id}`, { focusable: false, wait: 250, stack: true })), el("span", "rl-sub", kind)),
       el("span", "rl-num", change(text, dir), bar),
     );
     row.type = "button";
@@ -210,7 +214,7 @@ export function mountPatch(root, api) {
   function detail(line, r) {
     if (!line) return el("div", "rd-empty", svg("info", "icon"), el("p", null, "Point at a change to see what it was and what it does to your numbers. Click it to keep it here."));
     const [icon, kind] = KIND[line.kind] ?? ["diamond", ""];
-    const box = el("div", "rd-body", el("header", "rd-head", artTile(line.art, svg(icon, "icon kind"), "art-tile xl"), el("div", null, el("h3", "rd-title", line.name), el("p", "rd-sub", kind))));
+    const box = el("div", "rd-body", el("header", "rd-head", artTile(line.art, svg(icon, "icon kind"), "art-tile xl"), el("div", null, el("h3", "rd-title", ...named(line, "panel", { beside: () => root.querySelector(".report-detail") })), el("p", "rd-sub", kind))));
     const table = el("table", "rd-stats");
     for (const [key, label] of STATS(r)) {
       const b = line.before[key], a = line.after[key];
@@ -230,6 +234,7 @@ export function mountPatch(root, api) {
     if (pinned) return;
     const panel = root.querySelector(".report-detail");
     if (panel && status.report) panel.replaceChildren(detail(line, status.report));
+    refreshGemCard();
   }
 
   function lines(r) {
@@ -279,7 +284,7 @@ export function mountPatch(root, api) {
     for (const n of r.noEffect) {
       const pts = n.points ?? [];
       const [icon, kind] = KIND[n.kind] ?? ["diamond", ""];
-      const head = (tag) => el(tag, tag === "div" ? "ne-head" : null, svg(icon, "icon"), Object.assign(el("span", "ne-name", n.name), { title: n.name }), el("span", "ne-kind", kind));
+      const head = (tag) => el(tag, tag === "div" ? "ne-head" : null, svg(icon, "icon"), Object.assign(el("span", "ne-name", ...named(n, `ne:${n.name}`, { focusable: false, wait: 250, stack: true })), n.gem ? {} : { title: n.name }), el("span", "ne-kind", kind));
       const raw = n.changes?.length && n.kind !== "passive";
       const item = pts.length || raw ? el("details", "ne-item", head("summary"), el("div", "ne-body", pts.length ? points(pts) : null, raw ? rawLines(n.changes) : null)) : el("div", "ne-item flat", head("div"));
       ul.append(el("li", null, item));
@@ -303,6 +308,11 @@ export function mountPatch(root, api) {
   }
 
   function render() {
+    draw();
+    refreshGemCard();
+  }
+
+  function draw() {
     const s = status;
     if (s.state === "running") return root.replaceChildren(waiting(s));
     if (s.state === "error") return root.replaceChildren(problem(s.error ?? "Something went wrong."));

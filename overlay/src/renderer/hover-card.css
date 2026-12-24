@@ -1,0 +1,31 @@
+/* The hover card (hover-card.js): a frame in the page's top layer. item-card.css draws an item's
+   plate and mods in it, gem-card.css a gem. */
+.gear-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  width: 390px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  background: #15110c;
+  border: 1px solid #8a7448;
+  box-shadow: 0 0 0 1px #000, 0 14px 34px rgb(0 0 0 / 0.75);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.gear-tip p { margin: 0; }
+.tip-top { padding: 11px 16px 9px; }
+.tip-name { font-family: var(--display); font-weight: 700; font-size: 20px; line-height: 1.2; letter-spacing: 0.01em; overflow-wrap: anywhere; }
+.tip-about { color: var(--note); }
+.tip-body { padding: 0 16px; }
+.tip-top + .tip-body { border-top: 1px solid #4b3e2a; }
+.tip-foot { margin-top: 12px; padding: 8px 16px 10px; border-top: 1px solid #4b3e2a; font-size: 14px; color: var(--note); }
+.tip-top + .tip-foot, .plate-base + .tip-foot { margin-top: 0; }
+.tip-key { display: flex; flex-wrap: wrap; gap: 0 16px; color: var(--text); }
+.tip-key-part { display: inline-flex; align-items: center; gap: 6px; }
+.tip-head { padding: 11px 16px 7px; font-family: var(--display); font-weight: 700; font-size: 17px; color: var(--chrome); }
+.tip-list { margin: 0; padding: 0 16px 0 32px; color: var(--text); }
