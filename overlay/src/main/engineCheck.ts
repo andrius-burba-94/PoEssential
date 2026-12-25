@@ -7,7 +7,7 @@ import { importBuild } from "@poe-build-checker/importer";
 import { game } from "./game.js";
 import { skillGroups } from "./guide.js";
 import { isPobFolder, PobEngine } from "./pob/engine.js";
-import { ensureTrees, installEngine, pobRepo } from "./pob/managed.js";
+import { ensureTrees, fetchManifest, installEngine, pobRepo } from "./pob/managed.js";
 import type { EngineEntry } from "./pob/engineList.js";
 
 /**
@@ -54,7 +54,7 @@ export async function runEngineCheck(argv: string[], log: (event: string, detail
         tag = ((await res.json()) as { tag_name?: string }).tag_name;
       }
       if (!tag || !/^v?\d+(\.\d+)+$/.test(tag)) throw new Error(`No usable PoB release tag (${tag}).`);
-      const manifest = Buffer.from(await (await fetch(`https://raw.githubusercontent.com/${pobRepo()}/${tag}/manifest.xml`)).arrayBuffer());
+      const manifest = await fetchManifest(tag);
       const entry: EngineEntry = {
         pob: tag.replace(/^v/, ""),
         tag,

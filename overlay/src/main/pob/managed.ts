@@ -158,13 +158,25 @@ export function matchesSha1(data: Buffer, expected: string): boolean {
   return sha1(data) === expected || sha1(toCrlf(data)) === expected;
 }
 
+class HttpError extends Error {
+  readonly status: number;
+  /** The server's Retry-After, in milliseconds. */
+  readonly retryAfterMs: number | undefined;
+  constructor(res: Response, url: string) {
+    super(`${res.status} ${res.statusText} for ${url}`);
+    this.status = res.status;
+    const seconds = Number(res.headers.get("retry-after") ?? NaN);
+    this.retryAfterMs = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined;
+  }
+}
+
 /** GET with a timeout and a size cap; returns the body. */
 async function fetchBytes(url: string, fetchFn: FetchFn, maxBytes: number, timeoutMs = 60_000): Promise<Buffer> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetchFn(url, { signal: controller.signal, headers: { "User-Agent": "PoEssential (PoB engine)" } });
-    if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
+    if (!res.ok) throw new HttpError(res, url);
     const declared = Number(res.headers.get("content-length"));
     if (Number.isFinite(declared) && declared > maxBytes) throw new Error(`Too large: ${url}`);
     const buf = Buffer.from(await res.arrayBuffer());
@@ -174,6 +186,50 @@ async function fetchBytes(url: string, fetchFn: FetchFn, maxBytes: number, timeo
     clearTimeout(timer);
   }
 }
+
+export type WaitFn = (ms: number) => Promise<void>;
+type Download = (url: string, maxBytes: number) => Promise<Buffer>;
+
+/** GitHub is busy or limiting us (429, 5xx): waits of 2, 4, 8, 16 and 32 s, about a minute in all. */
+const BUSY_ATTEMPTS = 6;
+const FIRST_WAIT_MS = 2_000;
+const MAX_WAIT_MS = 60_000;
+/** No answer at all (e.g. offline): a few quick tries, so it fails fast. */
+const NETWORK_ATTEMPTS = 3;
+
+/**
+ * Downloads with retries. An install is many small files, which GitHub sometimes
+ * answers with "429 Too Many Requests": then every download sharing this downloader pauses,
+ * for as long as GitHub asks or longer each time. Other answers (e.g. 404) aren't retried.
+ */
+function downloader(fetchFn: FetchFn, wait: WaitFn = (ms) => new Promise((r) => setTimeout(r, ms))): Download {
+  let resumeAt = 0;
+  return async (url, maxBytes) => {
+    for (let attempt = 1; ; attempt++) {
+      const pause = resumeAt - Date.now();
+      if (pause > 0) await wait(pause);
+      try {
+        return await fetchBytes(url, fetchFn, maxBytes);
+      } catch (err) {
+        if (!(err instanceof HttpError)) {
+          if (attempt >= NETWORK_ATTEMPTS) throw err;
+          continue;
+        }
+        const busy = err.status === 429 || err.status >= 500;
+        if (!busy || attempt >= BUSY_ATTEMPTS) throw err;
+        const ms = Math.min(Math.max(err.retryAfterMs ?? 0, FIRST_WAIT_MS * 2 ** (attempt - 1)), MAX_WAIT_MS);
+        resumeAt = Math.max(resumeAt, Date.now() + ms);
+      }
+    }
+  };
+}
+
+/** PoB's manifest.xml for a release tag, as GitHub serves it. */
+function downloadManifest(tag: string, download: Download): Promise<Buffer> {
+  return download(`${raw()}/${encodeURIComponent(tag)}/manifest.xml`, 4 * 1024 * 1024);
+}
+
+export const fetchManifest = (tag: string, fetchFn: FetchFn = globalThis.fetch): Promise<Buffer> => downloadManifest(tag, downloader(fetchFn));
 
 /** Runs tasks with a few in flight at once. */
 async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>): Promise<void> {
@@ -191,6 +247,8 @@ export interface InstallOptions {
   /** A complete earlier version to copy unchanged files from. */
   previousDir?: string;
   fetch?: FetchFn;
+  /** Waits before a retry (tests pass one that doesn't). */
+  wait?: WaitFn;
   onProgress?: (done: number, total: number) => void;
 }
 
@@ -208,7 +266,7 @@ export async function readEngineInfo(dir: string): Promise<EngineInfo | undefine
 }
 
 /** Downloads (or copies from previousDir) the files listed, checking each SHA-1. */
-async function fetchFiles(files: ManifestFile[], tag: string, target: string, opts: { previous?: Map<string, string>; previousDir?: string; fetchFn: FetchFn; onProgress?: (d: number, t: number) => void }) {
+async function fetchFiles(files: ManifestFile[], tag: string, target: string, opts: { previous?: Map<string, string>; previousDir?: string; download: Download; onProgress?: (d: number, t: number) => void }) {
   let done = 0;
   await pool(files, 8, async (f) => {
     const dest = join(target, ...f.name.split("/"));
@@ -223,16 +281,7 @@ async function fetchFiles(files: ManifestFile[], tag: string, target: string, op
       }
     }
     if (!copied) {
-      let data: Buffer | undefined;
-      let lastErr: unknown;
-      for (let attempt = 0; attempt < 3 && !data; attempt++) {
-        try {
-          data = await fetchBytes(sourceUrl(tag, f), opts.fetchFn, 64 * 1024 * 1024);
-        } catch (err) {
-          lastErr = err;
-        }
-      }
-      if (!data) throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+      const data = await opts.download(sourceUrl(tag, f), 64 * 1024 * 1024);
       if (!matchesSha1(data, f.sha1)) throw new Error(`Checksum mismatch for ${f.name}; not using this download.`);
       await writeFile(dest, data);
     }
@@ -245,13 +294,13 @@ async function fetchFiles(files: ManifestFile[], tag: string, target: string, op
  * is renamed only when every file is in place and verified). Returns the folder.
  */
 export async function installEngine(o: InstallOptions): Promise<string> {
-  const fetchFn = o.fetch ?? globalThis.fetch;
+  const download = downloader(o.fetch ?? globalThis.fetch, o.wait);
   const dir = engineDir(o.enginesDir, o.entry.pob);
   const existing = await readEngineInfo(dir);
   if (existing && existing.manifestSha256 === o.entry.manifestSha256) return dir;
 
   // 1. PoB's manifest for the tag, pinned by the approved list.
-  const manifestBytes = await fetchBytes(`${raw()}/${encodeURIComponent(o.entry.tag)}/manifest.xml`, fetchFn, 4 * 1024 * 1024);
+  const manifestBytes = await downloadManifest(o.entry.tag, download);
   if (sha256(manifestBytes) !== o.entry.manifestSha256) {
     throw new Error(`PoB ${o.entry.pob}'s file list doesn't match the approved one; not installing it.`);
   }
@@ -271,7 +320,7 @@ export async function installEngine(o: InstallOptions): Promise<string> {
       previous = undefined;
     }
   }
-  const common = { previous, previousDir: o.previousDir, fetchFn };
+  const common = { previous, previousDir: o.previousDir, download };
 
   // 2. GameVersions.lua first: it says which tree versions exist and which is current.
   const gv = manifest.files.find((f) => f.name === "GameVersions.lua");
@@ -306,7 +355,7 @@ export async function ensureTrees(dir: string, buildXml: string, fetchFn: FetchF
     const tree = /^TreeData\/([^/]+)\//.exec(f.name)?.[1];
     return tree !== undefined && wanted.has(tree) && needed(f, wanted, new Set(allTrees));
   });
-  await fetchFiles(files, info.tag, dir, { fetchFn });
+  await fetchFiles(files, info.tag, dir, { download: downloader(fetchFn) });
   info.trees = [...info.trees, ...missing];
   await writeFile(join(dir, "engine.json"), JSON.stringify(info, null, 2));
   return missing;
