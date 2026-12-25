@@ -58,7 +58,7 @@ function head(p) {
   const line = el("div", "head-line", svg("diamond", "icon sm chrome"));
   line.append(p.item ? el("span", `item-name ${rarityClass(p.item.rarity)}`, p.item.name) : el("span", "item-name", "Item"));
   // Checked in both hands (a ring with your character, a weapon for a build with two): name neither.
-  const either = p.pob && /^Ring [12]$/.test(slot) ? "Ring" : /^Weapon/.test(slot) && (p.pob?.pair || guideHands(p)) ? "Weapon" : "";
+  const either = p.pob && /^Ring \d$/.test(slot) ? "Ring" : /^Weapon/.test(slot) && (p.pob?.pair || guideHands(p)) ? "Weapon" : "";
   if (slot) line.append(el("span", "where", either || place(slot)));
   h.append(line);
   const f = facts(p);

@@ -330,28 +330,39 @@ export function guidePage(g: StoredGuide | undefined): string | undefined {
  * longer has). Guides read before it say so, so the player can check for updates.
  * maxroll.gg 1: uniques stored only by the game's id (Blackheart, Mageblood…), 0.9.12.
  * maxroll.gg 2: quality, runes, crafted mods, anoints and corruption; leech and "reduced" values, 0.9.27.
+ * maxroll.gg 3, mobalytics.gg 1: the third ring slot, 0.9.35 (Ritualist guides only: `when`).
  */
-const GUIDE_READER: Record<string, { version: number; missed: string }> = {
-  "maxroll.gg": { version: 2, missed: "quality, runes, anoints and crafted mods were missed before" },
+interface ReaderFix {
+  version: number;
+  missed: string;
+  /** Only guides whose build matches this were read wrong; without it, all of the site's. */
+  when?: RegExp;
+}
+const THIRD_RING = { missed: "the third ring was missed before", when: /<Build\b[^>]*\bascendClassName="Ritualist"/ };
+const GUIDE_READER: Record<string, ReaderFix[]> = {
+  "maxroll.gg": [
+    { version: 2, missed: "quality, runes, anoints and crafted mods were missed before" },
+    { version: 3, ...THIRD_RING },
+  ],
+  "mobalytics.gg": [{ version: 1, ...THIRD_RING }],
 };
 
-function readerOf(input: string): { version: number; missed: string } | undefined {
+function fixesFor(input: string): ReaderFix[] {
   try {
     const host = new URL(input.trim()).hostname.toLowerCase();
-    return Object.entries(GUIDE_READER).find(([h]) => host === h || host.endsWith(`.${h}`))?.[1];
+    return Object.entries(GUIDE_READER).find(([h]) => host === h || host.endsWith(`.${h}`))?.[1] ?? [];
   } catch {
-    return undefined;
+    return [];
   }
 }
 
 /** The reader version for a guide's site (0 when no fix needs a new download). */
-export const readerFor = (input: string): number => readerOf(input)?.version ?? 0;
+export const readerFor = (input: string): number => fixesFor(input).at(-1)?.version ?? 0;
 
 /** What a guide read before its site's last reader fix is missing, or undefined when it's current. */
 export function readByOlderVersion(g: StoredGuide | undefined): string | undefined {
   if (!refetchable(g)) return undefined;
-  const r = readerOf(g.input);
-  return r && (g.reader ?? 0) < r.version ? r.missed : undefined;
+  return fixesFor(g.input).find((f) => (g.reader ?? 0) < f.version && (!f.when || f.when.test(g.xml)))?.missed;
 }
 
 /** The guide comes from a site that's only checked by hand (see MANUAL_ONLY_HOSTS). */

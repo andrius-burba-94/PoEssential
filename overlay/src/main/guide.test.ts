@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseItemText, type SlotTarget } from "@poe-build-checker/importer";
-import { checkedHands, gearName, itemCard, itemStats, targetSummary } from "./guide.js";
+import { checkedHands, gearName, itemCard, itemStats, readByOlderVersion, readerFor, targetSummary } from "./guide.js";
 
 test("guide gear names: bases for rares, names for uniques, no PoB placeholder", () => {
   assert.equal(gearName({ name: "New Item", baseType: "Amethyst Ring", rarity: "RARE" }), "Amethyst Ring");
@@ -376,7 +376,7 @@ test("guide updates: Maxroll and Mobalytics guides are only checked by hand, and
     assert.equal((await use("https://maxroll.gg/poe/pob/abc123", "Maxroll").refetch(true, later)).status, "updated");
     assert.deepEqual(urls, ["https://maxroll.gg/poe/api/pob/abc123"]);
     // Downloaded again by this version: read in full, and that's kept across restarts.
-    assert.equal(new SettingsStore(dir).get().guide?.reader, 2);
+    assert.equal(new SettingsStore(dir).get().guide?.reader, 3);
     assert.equal(new GuideState(new SettingsStore(dir), { fetch }).settingsState("Ctrl+D", false).guide!.update.outdated, undefined);
 
     // Other sites keep their automatic checks; their page opens too.
@@ -390,6 +390,22 @@ test("guide updates: Maxroll and Mobalytics guides are only checked by hand, and
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("guides read before the third ring was: only Ritualist ones are worth another download", () => {
+  const guide = (input: string, ascendancy: string, reader?: number) => ({
+    input, sourceLabel: "", hash: "h", importedAt: "2026-12-01T00:00:00.000Z", ...(reader ? { reader } : {}),
+    xml: `<PathOfBuilding2><Build level="90" className="Huntress" ascendClassName="${ascendancy}"/></PathOfBuilding2>`,
+  });
+  const mobalytics = "https://mobalytics.gg/poe-2/builds/x";
+  const maxroll = "https://maxroll.gg/poe2/planner/x";
+  const ring = "the third ring was missed before";
+  assert.equal(readByOlderVersion(guide(mobalytics, "Ritualist")), ring);
+  assert.equal(readByOlderVersion(guide(mobalytics, "Ritualist", readerFor(mobalytics))), undefined);
+  assert.equal(readByOlderVersion(guide(mobalytics, "Amazon")), undefined);
+  assert.equal(readByOlderVersion(guide(maxroll, "Ritualist", 2)), ring);
+  assert.equal(readByOlderVersion(guide(maxroll, "Amazon", 2)), undefined);
+  assert.match(readByOlderVersion(guide(maxroll, "Amazon", 1))!, /^quality, runes/);
 });
 
 test("guide updates: guides from a code or XML have no link to download", async () => {

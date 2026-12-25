@@ -49,6 +49,8 @@ function slotFor(id: string, counters: { flask: number; charm: number }): string
   if (/^Belt\d?$/i.test(s)) return "Belt";
   if (/^Ring1?$/i.test(s)) return "Ring 1";
   if (/^Ring2$/i.test(s)) return "Ring 2";
+  // A third ring slot, from a passive such as the Ritualist's Unfurled Finger.
+  if (/^Ring3$/i.test(s)) return "Ring 3";
   // Guide sites write every flask as "Flask1" and every charm as "Charm1": count them instead.
   if (/^Flask\d?$/i.test(s)) return counters.flask < 2 ? `Flask ${++counters.flask}` : undefined;
   if (/^Charm\d?$/i.test(s)) return counters.charm < 3 ? `Charm ${++counters.charm}` : undefined;

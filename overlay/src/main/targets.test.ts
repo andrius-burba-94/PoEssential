@@ -51,3 +51,15 @@ test("editor lists standard slots and each one's state", () => {
   const own = editorSlots(["Helmet"], "custom", { Helmet: helm }, {}, { Helmet: { ...helm, source: "custom" } });
   assert.equal(own[0]!.status, "custom");
 });
+
+test("editor lists a third ring slot only for a build that has one", () => {
+  const std = ["Ring 1", "Ring 2", "Belt"];
+  const names = (...a: [Record<string, SlotTarget>, Record<string, SlotTarget>, "guide" | "custom"]) => editorSlots(std, a[2], a[0], {}, a[1]).map((s) => s.slot);
+  const third = { "Ring 3": { ...ring, slot: "Ring 3" } };
+  assert.deepEqual(names({}, {}, "guide"), std);
+  assert.deepEqual(names(third, {}, "guide"), ["Ring 1", "Ring 2", "Ring 3", "Belt"]);
+  // Your own list: from the guide or from the list itself, listed once.
+  assert.deepEqual(names(third, {}, "custom"), ["Ring 1", "Ring 2", "Ring 3", "Belt"]);
+  assert.deepEqual(names({}, third, "custom"), ["Ring 1", "Ring 2", "Ring 3", "Belt"]);
+  assert.deepEqual(names(third, third, "custom"), ["Ring 1", "Ring 2", "Ring 3", "Belt"]);
+});
