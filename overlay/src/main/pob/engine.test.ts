@@ -143,6 +143,40 @@ test("refuses a manifest that isn't the approved one, or a file that doesn't mat
   assert.ok(!existsSync(join(enginesDir, "9.9.9")), "nothing half-installed is left as a usable engine");
 });
 
+/** Answers the first `times` requests for a path with this status. */
+function failing(repo: ReturnType<typeof fakeRepo>, path: string, status: number, times: number, headers: Record<string, string> = {}) {
+  let left = times;
+  return (async (url: string, init?: RequestInit) => {
+    const res = await repo.fetchFn(url, init);
+    return String(url).endsWith(`/${path}`) && left-- > 0 ? new Response("busy", { status, headers }) : res;
+  }) as typeof fetch;
+}
+
+test("a busy GitHub (429) is retried after a pause: the manifest and PoB's files", async () => {
+  for (const path of ["manifest.xml", "src/Launch.lua"]) {
+    const repo = fakeRepo(REPO);
+    const waits: number[] = [];
+    const wait = async (ms: number) => void waits.push(ms);
+    const dir = await installEngine({ entry: repo.entry, enginesDir: mkdtempSync(join(tmpdir(), "eng-")), fetch: failing(repo, path, 429, 2, { "retry-after": "7" }), wait });
+    assert.equal(readFileSync(join(dir, "Launch.lua"), "utf8"), "-- launch\n");
+    assert.equal(repo.hits.filter((h) => h === path).length, 3);
+    assert.ok(waits.some((ms) => ms > 6_000 && ms <= 7_000), `waits as long as GitHub asks: ${waits}`);
+  }
+});
+
+test("retries wait longer each time and end; a missing file isn't retried", async () => {
+  const busy = fakeRepo(REPO);
+  const waits: number[] = [];
+  const wait = async (ms: number) => void waits.push(ms);
+  const enginesDir = mkdtempSync(join(tmpdir(), "eng-"));
+  await assert.rejects(installEngine({ entry: busy.entry, enginesDir, fetch: failing(busy, "manifest.xml", 429, Infinity), wait }), /^Error: 429 /);
+  assert.deepEqual(waits.map((ms) => Math.round(ms / 1000)), [2, 4, 8, 16, 32]);
+
+  const missing = fakeRepo(REPO);
+  await assert.rejects(installEngine({ entry: missing.entry, enginesDir, fetch: failing(missing, "src/GameVersions.lua", 404, Infinity), wait }), /^Error: 404 /);
+  assert.equal(missing.hits.filter((h) => h === "src/GameVersions.lua").length, 1);
+});
+
 test("an update copies unchanged files from the previous version", async () => {
   const enginesDir = mkdtempSync(join(tmpdir(), "eng-"));
   const v1 = fakeRepo(REPO, "v1.0.0");

@@ -176,7 +176,8 @@ The managed engine runs PoB in a sandbox (`pob/bridge.lua`): no `os.execute`, `i
 `package.loadlib`, FFI, sockets or curl, and no writing or deleting files. PoB's network
 libraries aren't downloaded.
 
-Run it by hand from the Actions page (pick the game, and optionally a tag), or locally:
+Run it by hand from the Actions page (pick the game, and optionally a tag; on a branch other
+than `main` it only checks and never proposes), or locally:
 `npm run engine-check -- v2.70.0` (add `--game poe2` for PoE2; without a tag, PoB's latest).
 Merging an approval publishes both signed lists (`pob-engines.json`, `pob-engines-poe2.json`).
 
