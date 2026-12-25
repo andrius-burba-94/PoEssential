@@ -44,7 +44,7 @@
   grid-template-rows: repeat(6, minmax(0, 1fr));
   grid-template-areas:
     "w1 .  hl .  w2"
-    "w1 .  hl am w2"
+    "w1 r3 hl am w2"
     "w1 r1 bd r2 w2"
     "w1 .  bd .  w2"
     "gl gl bd bo bo"

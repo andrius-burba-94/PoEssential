@@ -156,6 +156,29 @@ describe("guide imports (PoE2)", () => {
     expect(guideToPobXml(res.guide)).toContain('nameSpec="Fork"');
   });
 
+  it("reads the third ring slot (the Ritualist's Unfurled Finger) from every source", () => {
+    // Mobalytics: "extraRing".
+    const ring = (name: string) => ({ commonItem: { name, isUnique: false } });
+    const state = { userGeneratedDocumentBySlug: { data: { data: { name: "Ritualist", buildVariants: { values: [{ id: "v1", equipment: { leftRing: ring("Ruby Ring"), rightRing: ring("Topaz Ring"), extraRing: ring("Sapphire Ring") } }] } } } } };
+    const mob = mobalyticsFromHtml(`<script>window.__PRELOADED_STATE__=${JSON.stringify(state)};</script>`, "https://mobalytics.gg/poe-2/builds/x");
+    if (mob.kind !== "guide") throw new Error("expected a guide");
+    expect(mob.guide.variants[0]!.items.map((i) => [i.slot, i.base])).toEqual([["Ring 1", "Ruby Ring"], ["Ring 2", "Topaz Ring"], ["Ring 3", "Sapphire Ring"]]);
+    // As far as the build the app shows.
+    const build = parseBuildXml(guideToPobXml({ ...mob.guide, className: "Huntress" }));
+    expect(Object.keys(build.itemSets[0]!.slots)).toEqual(["Ring 1", "Ring 2", "Ring 3"]);
+
+    // Maxroll: "Ring3", the game's own name.
+    const path = Object.entries(guideData().baseIds).find(([, n]) => n === "Gold Ring")![0];
+    const planner = { planner: { equipment: { variants: [{ name: "A", items: { Ring: 1, Ring2: 1, Ring3: 1 } }] } }, items: { "1": { rarity: "rare", base: path } } };
+    const ctx = { state: { loaderData: { "poe2-planner-by-id": { profile: { data: JSON.stringify(planner) } } } } };
+    const max = maxrollFromPlannerHtml(`<script>window.__remixContext = ${JSON.stringify(ctx)};</script>`, "https://maxroll.gg/poe2/planner/abc");
+    expect(max.variants[0]!.items.map((i) => i.slot)).toEqual(["Ring 1", "Ring 2", "Ring 3"]);
+
+    // Build Planner files.
+    const file = JSON.stringify({ name: "A", inventory_slots: ["Ring1", "Ring2", "Ring3"].map((inventory_id) => ({ inventory_id, additional_text: "Gold Ring" })) });
+    expect(parseBuildFile(file, "a.build").variant.items.map((i) => i.slot)).toEqual(["Ring 1", "Ring 2", "Ring 3"]);
+  });
+
   it("reads Mobalytics' weapon sets, the third included", () => {
     const { evasion11, evasion12, criticals13, daze_7 } = guideData().passiveIds;
     const bow = (n: number) => ({ commonItem: { name: `Warmonger Bow`, isUnique: false, explicitDescriptions: [{ description: `+${n}% to Critical Hit Chance` }] } });

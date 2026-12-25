@@ -294,6 +294,7 @@ export class GuideGapService {
   /** Line actions that come from the item check, not PoB: craft hints, and the slots the Item targets editor has. */
   private addActions(report: GapReport, c: GapSnapshot): void {
     const editable = new Set(editorSlots());
+    if (this.slotTarget("Ring 3")) editable.add("Ring 3"); // only builds with a third ring slot have it
     const mine = new Map(c.items.map((i) => [i.slot, i.raw]));
     for (const gem of report.noteGems ?? []) gem.art = gemArtPath(gem.name, gem.skillId);
     this.charItems = mine;

@@ -119,6 +119,7 @@ const DOLL = [
   ["Weapon 1", "w1", "weapon", "tall"],
   ["Helmet", "hl", "helmet", "tall"],
   ["Weapon 2", "w2", "weapon", "tall"],
+  ["Ring 3", "r3", "ring", "compact"],
   ["Amulet", "am", "amulet", "compact"],
   ["Ring 1", "r1", "ring", "compact"],
   ["Body Armour", "bd", "body", "tall"],
@@ -281,6 +282,8 @@ function renderList() {
 
   const doll = el("div", "tg-doll");
   for (const [name, area, glyph, shape] of DOLL) {
+    // Few builds have a third ring slot: it shows only when the slot list has it.
+    if (name === "Ring 3" && !bySlot.has(name)) continue;
     placed.add(name);
     if (name.startsWith("Weapon ")) {
       const slot = weaponIn(name, shownSet);

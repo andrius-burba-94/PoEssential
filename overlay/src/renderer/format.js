@@ -55,6 +55,7 @@ export function slotName(slot) {
   // PoB's Ring 1 / Ring 2 are the game's left and right ring.
   if (slot === "Ring 1") return "Left ring";
   if (slot === "Ring 2") return "Right ring";
+  if (slot === "Ring 3") return "Third ring";
   const set = weaponSetOf(slot);
   if (set === 1) return slot;
   const plain = slot.replace(/^(Weapon [12])(?: ?Swap| Set 3)/, "$1");

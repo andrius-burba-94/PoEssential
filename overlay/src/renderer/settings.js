@@ -926,11 +926,15 @@ function renderGuide(g, state) {
   if (state.level) $("level").value = String(state.level);
 }
 
-/** The paper doll: [slot, grid area, glyph]. Rings and the amulet are one unit tall. */
+/**
+ * The paper doll: [slot, grid area, glyph]. Rings and the amulet are one unit tall. Ring 3 shows
+ * only when the guide fills it: few builds have the slot (the Ritualist's Unfurled Finger).
+ */
 const DOLL = [
   ["Weapon 1", "w1", "weapon"],
   ["Helmet", "hl", "helmet"],
   ["Weapon 2", "w2", "weapon"],
+  ["Ring 3", "r3", "ring", "compact"],
   ["Amulet", "am", "amulet", "compact"],
   ["Ring 1", "r1", "ring", "compact"],
   ["Body Armour", "bd", "body"],
@@ -1119,7 +1123,7 @@ function renderGear(g, state) {
   if (!sets.includes(shownWeaponSet)) shownWeaponSet = 1;
   renderWeaponSets(sets);
   for (const s of g?.slots ?? []) if (isWeapon(s.slot)) placed.add(s.slot);
-  const cells = DOLL.map(([name, area, glyph, size]) => {
+  const cells = DOLL.filter(([name]) => name !== "Ring 3" || bySlot.has(name)).map(([name, area, glyph, size]) => {
     placed.add(name);
     if (name.startsWith("Weapon ")) {
       // Labelled "Main hand" / "Off hand" in every set: the switch above says which set is shown.

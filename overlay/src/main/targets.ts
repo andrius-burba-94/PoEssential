@@ -80,7 +80,10 @@ export function sanitizeTarget(raw: unknown, slot: string, source: "guide" | "cu
   };
 }
 
-/** The editor's slot list: the standard slots, then any other slot the guide fills. */
+/**
+ * The editor's slot list: the standard slots, then any other slot the guide fills. A guide's third
+ * ring (the Ritualist's Unfurled Finger) comes after the second, in your own list too.
+ */
 export function editorSlots(
   standard: string[],
   mode: "guide" | "custom",
@@ -89,6 +92,7 @@ export function editorSlots(
   custom: Record<string, SlotTarget>,
 ): EditorSlot[] {
   const names = [...standard];
+  if (guide["Ring 3"] || (mode === "custom" && custom["Ring 3"])) names.splice(names.indexOf("Ring 2") + 1 || names.length, 0, "Ring 3");
   for (const s of Object.keys(mode === "guide" ? guide : custom)) if (!names.includes(s)) names.push(s);
   return names.map((slot) => {
     const g = guide[slot];

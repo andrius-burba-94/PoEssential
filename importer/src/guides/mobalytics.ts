@@ -16,7 +16,7 @@ export const MOBALYTICS_URL = /^https:\/\/(?:www\.)?mobalytics\.gg\/poe-2\/(?:bu
 
 const SLOTS: Record<string, string> = {
   mainHand: "Weapon 1", offHand: "Weapon 2", helmet: "Helmet", body: "Body Armour", gloves: "Gloves", boots: "Boots",
-  amulet: "Amulet", leftRing: "Ring 1", rightRing: "Ring 2", belt: "Belt", flask1: "Flask 1", flask2: "Flask 2",
+  amulet: "Amulet", leftRing: "Ring 1", rightRing: "Ring 2", extraRing: "Ring 3", belt: "Belt", flask1: "Flask 1", flask2: "Flask 2",
   charm1: "Charm 1", charm2: "Charm 2", charm3: "Charm 3",
 };
 
