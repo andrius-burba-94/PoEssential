@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PobCompare } from "./engine.js";
-import { betterImpact, compact, headlineDps, impactFor, isTreeSocket, offHandNote, pickHands, pickSlot, rankSockets } from "./impact.js";
+import { betterImpact, compact, headlineDps, impactFor, isTreeSocket, offHandNote, pickHands, pickSlot, rankSockets, ringSides } from "./impact.js";
 
 const base = {
   FullDPS: 0, CombinedDPS: 1_420_000, TotalDPS: 212_000, TotalDot: 1_210_000,
@@ -101,6 +101,20 @@ test("prefers the guide's slot, else the best DPS", () => {
   assert.equal(pickSlot(cmp, "Ring 1")!.slot, "Ring 1");
   assert.equal(pickSlot(cmp)!.slot, "Ring 2");
   assert.equal(pickSlot(cmp, "Helmet")!.slot, "Ring 2");
+});
+
+test("a ring is compared in every ring slot the build has, and the best one leads", () => {
+  // Real numbers: a Ritualist guide (Radiance) whose third ring slot is empty.
+  const at = (slot: string, CombinedDPS: number, TotalEHP: number) => ({ slot, stats: { ...base, CombinedDPS, TotalEHP }, unmetRequirements: [] });
+  const left = at("Ring 1", 412_000, 43_500);
+  const right = at("Ring 2", 1_278_000, 43_900);
+  const third = at("Ring 3", 1_420_000, 43_900);
+  // PoB answers in no fixed order.
+  assert.deepEqual(ringSides([third, right, left]).map((r) => r.slot), ["Ring 1", "Ring 2", "Ring 3"]);
+  assert.equal(ringSides([left, right, third]).map((r) => impactFor(base, r)).reduce(betterImpact).slot, "Ring 3");
+  // No third slot, and items that aren't rings.
+  assert.deepEqual(ringSides([right, left]).map((r) => r.slot), ["Ring 1", "Ring 2"]);
+  assert.deepEqual(ringSides([at("Helmet", 1, 1)]), []);
 });
 
 test("the better ring: no new problem first, then DPS, then EHP", () => {

@@ -103,6 +103,20 @@ test("a skipped ring says why for each hand", () => {
   assert.equal(decideVerdict(guide("strong"), impact(12), false, [impact(-20), impact(12)]).action, "keep");
 });
 
+test("a build with a third ring slot: every slot counts", () => {
+  const weak = guide("weak", { matched: 0 });
+  const [a, b, c] = [impact(-71), impact(-10), impact(-25)];
+  const reason = (...pair: Impact[]) => decideVerdict(weak, b, false, pair).reason;
+  assert.equal(reason(a, b, c), "Left: costs 71% DPS · Right: costs 10% DPS · Third: costs 25% DPS");
+  assert.equal(reason(b, a, b), "Left and third: costs 10% DPS · Right: costs 71% DPS");
+  assert.equal(reason(b, b, b), "Any ring slot: costs 10% DPS");
+  // Free in the third slot: not a Skip, though it costs DPS in the other two.
+  const third = impact(0, 15);
+  const v = decideVerdict(weak, third, false, [a, b, third]);
+  assert.notEqual(v.action, "skip");
+  assert.match(v.reason, /\+15% EHP/);
+});
+
 test("a skipped weapon names the main hand and the off hand", () => {
   const at = (slot: string, dps: number) => ({ ...impact(dps), slot });
   const main = at("Weapon 1", -40);

@@ -136,6 +136,12 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .pair .main .pair-val { font-size: 20px; }
 .pair .pair-val.none { font-weight: 400; color: var(--note); }
 .pair-to { margin-left: 8px; font-size: 14px; font-weight: 400; color: var(--note); }
+/* Three ring slots: narrower columns, and a resistance's end value under its change. */
+.pair.three .pair-label { width: 84px; }
+.pair.three .pair-before { width: 58px; }
+.pair.three .pair-side, .pair.three .pair-val { padding-left: 14px; }
+.pair.three .pair-to { display: block; margin-left: 0; line-height: 1.1; }
+.pair.three td:has(.pair-to) { padding: 3px 0 4px 14px; line-height: 1.15; }
 .tiles-wrap .warnings { margin-top: 6px; }
 .res-name.fire { color: #f08a6c; }
 .res-name.cold { color: #8fbcf0; }

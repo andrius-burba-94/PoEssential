@@ -1,4 +1,4 @@
-// Mock window.poeOverlay for the design preview: ?case=keep|rings|ringskip|skip|weapon|daggers|daggerbow|twins|unique|loading|nopob|jewels|jewel|message
+// Mock window.poeOverlay for the design preview: ?case=keep|rings|rings3|ringskip|skip|weapon|daggers|daggerbow|twins|unique|loading|nopob|jewels|jewel|message
 // The panel is drawn 480 px wide over a dim "game" backdrop, like in game.
 (() => {
   const q = new URLSearchParams(location.search);
@@ -96,6 +96,27 @@
         ],
         others: [],
       },
+    },
+    // A Ritualist's third ring slot, empty: the ring costs DPS in the other two, not there.
+    rings3: {
+      ...base, loadout: "Adding in Fireflower",
+      item: { name: "Miracle Turn", baseType: "Lazuli Ring", rarity: "RARE", itemLevel: 38, facts: { type: "Ring", itemLevel: 38 } },
+      results: ["Ring 2", "Ring 1"].map((slot) => ({ ...ring, slot, matched: 0, total: 3, base: "different", target: { source: "guide", ...(slot === "Ring 1" ? { unique: "Blackflame" } : { baseTypes: ["Topaz Ring"] }) }, verdict: { level: "weak", label: "Not the guide's item" }, extras: [], affixes: { maxPrefixes: 3, maxSuffixes: 3, openPrefixes: 2, openSuffixes: 0 }, rows: [
+        { status: "missing", requirement: req("Accuracy Rating", 21) },
+        { status: "missing", requirement: req("Increased Fire Damage", 18, "%") },
+        { status: "missing", requirement: req("Increased Light Radius", 10, "%") },
+      ] })),
+      verdict: { action: "keep", title: "Keep", reason: "Weak guide match, but better for you · +15% EHP", tone: "ok" },
+      pob: (() => {
+        const side = (slot, replacing, dps, ehp, chaos) => ({
+          slot, replacing, unchanged: [], summary: "", metrics: { dpsLabel: "DPS", dpsPct: dps, ehpPct: ehp, lifeDelta: 0 },
+          rows: [...(dps ? [{ key: "CombinedDPS", label: "DPS", before: "41.8k", after: "", delta: `−${-dps}%`, dir: -1 }] : []), { key: "Mana", label: "Mana", before: "399", after: "424", delta: "+25", dir: 1 }, { key: "TotalEHP", label: "EHP", before: "2,476", after: "", delta: `+${ehp}%`, dir: 1 }],
+          resistances: [{ name: "Cold", before: -24, after: 6, dir: 1 }, { name: "Lightning", before: -9, after: 11, dir: 1 }, ...(chaos ? [{ name: "Chaos", before: 12, after: 0, dir: -1 }] : [])],
+          warnings: slot === "Ring 3" ? [] : [{ text: "Not enough Strength: 80 of 95 (for Radiant Grief).", bad: true }],
+        });
+        const pair = [side("Ring 1", "Blackflame, Amethyst Ring", -71, 14, true), side("Ring 2", "Topaz Ring", -10, 15), side("Ring 3", undefined, 0, 15)];
+        return { state: "ready", comparing: "guide", mainSkill: "Radiance", impact: pair[2], pair, others: [] };
+      })(),
     },
     // A ring that's worse in either hand, each for its own reason.
     ringskip: {

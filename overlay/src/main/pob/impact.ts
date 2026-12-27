@@ -299,6 +299,14 @@ export function compareImpacts(a: Impact, b: Impact): number {
   return Math.sign(b.metrics.lifeDelta - a.metrics.lifeDelta);
 }
 
+/**
+ * A ring's slots in this build: left, right, then the third for a build that has it. The bridge
+ * leaves "Ring 3" out unless a passive gives the slot (the Ritualist's Unfurled Finger).
+ */
+export function ringSides(results: PobCompare["results"]): PobCompare["results"] {
+  return ["Ring 1", "Ring 2", "Ring 3"].flatMap((s) => results.find((r) => r.slot === s) ?? []);
+}
+
 /** The hands of one weapon set the guide wants this item checked for. */
 export interface GuideHands {
   main: boolean;
