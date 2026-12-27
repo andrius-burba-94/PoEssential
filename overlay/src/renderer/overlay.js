@@ -126,7 +126,7 @@ function tilesCaption(pob) {
   }
   if (pob.pair) {
     // Each side says what it replaces; the caption says which is better.
-    if (samePair(pob.pair)) cap.append(el("span", "sep", "·"), "the same in either hand");
+    if (samePair(pob.pair)) cap.append(el("span", "sep", "·"), pob.pair.length > 2 ? "the same in every ring slot" : "the same in either hand");
     return cap;
   }
   // A jewel's sockets section names the jewel each socket holds: the caption only counts them.
@@ -139,11 +139,11 @@ function tilesCaption(pob) {
   return cap;
 }
 
-// ---- Two hands: the left ring and the right ring, or the main hand and the off hand
-/** Both sides change exactly the same (e.g. both ring slots empty). */
-function samePair([a, b]) {
+// ---- Two hands: the left ring and the right ring (and the third, for a build with that slot), or the main hand and the off hand
+/** Every side changes exactly the same (e.g. all ring slots empty). */
+function samePair([first, ...rest]) {
   const key = (i) => JSON.stringify([i.rows.map((r) => [r.key, r.after]), i.resistances, i.warnings.map((w) => w.text)]);
-  return key(a) === key(b);
+  return rest.every((i) => key(i) === key(first));
 }
 
 /** The rows the pair's tiles show: the headline DPS, life or ES, EHP, then anything else, at most three. */
@@ -155,7 +155,7 @@ function pairTileKeys(pair) {
   return keys.sort((a, b) => rank(a) - rank(b)).slice(0, 3);
 }
 
-/** Everything either hand changes, a line per stat: the headline numbers, resistances, then the rest. */
+/** Everything any hand changes, a line per stat: the headline numbers, resistances, then the rest. */
 function pairLines(pair) {
   const top = pairTileKeys(pair);
   const lines = [];
@@ -177,9 +177,9 @@ function pairLines(pair) {
 }
 
 /**
- * Both hands in one ruled table: the stat, what it is before, then what each hand changes it by
- * (always the change; a resistance also says where it ends up). The better hand is marked, but not
- * on a Skip: neither is worth it then, and the verdict's reason says why for each.
+ * Every hand in one ruled table: the stat, what it is before, then what each hand changes it by
+ * (always the change; a resistance also says where it ends up). The best hand is marked, but not
+ * on a Skip: none is worth it then, and the verdict's reason says why for each.
  */
 function pairTiles(p) {
   const pob = p.pob;
@@ -189,36 +189,35 @@ function pairTiles(p) {
   const side = (i) => (i === best ? " best" : "");
   // How well it fits the guide's item for each hand, when that differs (else the guide's list says it).
   const fits = pair.map((imp) => p.results?.find((x) => x.slot === imp.slot)).map((r) => r && (r.target.unique ? r.verdict.label : `${r.matched} of ${r.total} guide stats`));
+  // Three columns are narrow: "Left", "Right", "Third" (the head already says it's a ring).
   const heads = pair.map((imp, i) =>
     th(
       "col",
       `pair-side${side(i)}`,
-      el("span", "pair-name", place(imp.slot), i === best ? svg("check", "icon sm ok", "the better hand") : null),
+      el("span", "pair-name", pair.length > 2 ? place(imp.slot).replace(/ ring$/, "") : place(imp.slot), i === best ? svg("check", "icon sm ok", pair.length > 2 ? "the best ring slot" : "the better hand") : null),
       el("span", "pair-sub", imp.replacing ? `replaces ${imp.replacing.split(", ")[0]}` : "empty slot"),
-      fits[i] && fits[0] !== fits[1] ? el("span", "pair-sub", fits[i]) : null,
+      fits[i] && fits.some((f) => f !== fits[0]) ? el("span", "pair-sub", fits[i]) : null,
     ),
   );
   const cell = (c, i) => el("td", `pair-val ${c ? dirClass(c.dir) : "none"}${side(i)}`, c ? c.delta : "–", c?.to ? el("span", "pair-to", c.to) : null);
   const table = lines.length
     ? el(
         "table",
-        "ruled pair",
+        `ruled pair${pair.length > 2 ? " three" : ""}`,
         el("caption", "visually-hidden", "What each hand changes"),
         el("thead", "", el("tr", "", el("td", "pair-label"), th("col", "pair-before", "Before"), ...heads)),
         el("tbody", "", ...lines.map((l) => el("tr", l.main ? "main" : "", th("row", "pair-label", l.label), el("td", "pair-before", l.before), ...l.cells.map(cell)))),
       )
-    : el("p", "tiles-none", "No change to DPS, life or defences in either hand");
+    : el("p", "tiles-none", `No change to DPS, life or defences in ${pair.length > 2 ? "any ring slot" : "either hand"}`);
   const warnings = pairWarnings(pair);
   return el("div", "tiles-wrap", table, warnings.length ? warningList(warnings) : null, tilesCaption(pob));
 }
 
-/** The problems, saying which hand when only one has it. */
-function pairWarnings([left, right]) {
-  const has = (imp, w) => imp.warnings.some((x) => x.text === w.text);
-  const warnings = [];
-  for (const w of left.warnings.filter(warningShown)) warnings.push({ ...w, text: has(right, w) ? w.text : `${place(left.slot)}: ${w.text}` });
-  for (const w of right.warnings.filter(warningShown)) if (!has(left, w)) warnings.push({ ...w, text: `${place(right.slot)}: ${w.text}` });
-  return warnings;
+/** The problems, each once, saying which hands unless all of them have it. */
+function pairWarnings(pair) {
+  const byText = new Map();
+  for (const imp of pair) for (const w of imp.warnings.filter(warningShown)) byText.set(w.text, { w, slots: [...(byText.get(w.text)?.slots ?? []), place(imp.slot)] });
+  return [...byText.values()].map(({ w, slots }) => (slots.length === pair.length ? w : { ...w, text: `${slots.map((s, i) => (i ? s.toLowerCase() : s)).join(" and ")}: ${w.text}` }));
 }
 
 /** Everything but the plain "all fine". */
@@ -475,7 +474,7 @@ function otherSlots(p) {
   const ranked = p.pob?.state === "ready" && p.pob.sockets?.choices.length;
   for (const r of p.results?.slice(1) ?? []) {
     if (jewels && isTreeSocket(r.slot)) continue;
-    // Both hands are in the comparison already.
+    // Every hand is in the comparison already.
     if (hands?.includes(r) || p.pob?.pair?.some((i) => i.slot === r.slot)) continue;
     bySlot.set(r.slot, [r.target.unique ? r.verdict.label : `guide ${r.matched} of ${r.total}`]);
   }

@@ -82,8 +82,8 @@ function shortWarning({ text, res: drop }: Impact["warnings"][number]): string {
   return "check the warnings";
 }
 
-/** `pair`: a ring's two hands, left then right, or a weapon's, main then off (`impact` is the better one). */
-export function decideVerdict(guide: GuideFacts | undefined, impact: Impact | undefined, pobPending: boolean, pair?: [Impact, Impact]): Verdict {
+/** `pair`: a ring's slots (left, right, then the third if the build has one), or a weapon's hands, main then off (`impact` is the best one). */
+export function decideVerdict(guide: GuideFacts | undefined, impact: Impact | undefined, pobPending: boolean, pair?: Impact[]): Verdict {
   const decided = decide(guide, impact, pobPending);
   const hands = decided.action === "skip" ? handReasons(pair) : undefined;
   const v = hands ? { ...decided, reason: hands } : decided;
@@ -95,14 +95,21 @@ export function decideVerdict(guide: GuideFacts | undefined, impact: Impact | un
 }
 
 /**
- * Why a ring or weapon is skipped, hand by hand, when both hands are worse off: one reason alone would read as
- * the whole item's while the other hand's column shows something else.
+ * Why a ring or weapon is skipped, hand by hand, when every hand is worse off: one reason alone would read as
+ * the whole item's while another hand's column shows something else.
  */
-function handReasons(pair: [Impact, Impact] | undefined): string | undefined {
-  const [left, right] = pair?.map(pobRead) ?? [];
-  if (!left?.worse || !right?.worse) return undefined;
-  const [first, second] = /^Weapon/.test(pair![0].slot) ? ["Main hand", "Off hand"] : ["Left", "Right"];
-  return left.reason === right.reason ? `Either hand: ${left.reason}` : `${first}: ${left.reason} · ${second}: ${right.reason}`;
+function handReasons(pair: Impact[] | undefined): string | undefined {
+  if (!pair?.length) return undefined;
+  const names = /^Weapon/.test(pair[0]!.slot) ? ["Main hand", "Off hand"] : ["Left", "Right", "Third"];
+  const byReason = new Map<string, string[]>();
+  for (const [i, impact] of pair.entries()) {
+    const read = pobRead(impact)!;
+    if (!read.worse) return undefined;
+    byReason.set(read.reason, [...(byReason.get(read.reason) ?? []), names[i]!]);
+  }
+  if (byReason.size === 1) return `${pair.length > 2 ? "Any ring slot" : "Either hand"}: ${[...byReason.keys()][0]}`;
+  // "Left and third: costs 4% DPS · Right: costs 10% DPS"
+  return [...byReason].map(([reason, [first, ...rest]]) => `${[first, ...rest.map((n) => n.toLowerCase())].join(" and ")}: ${reason}`).join(" · ");
 }
 
 /** Guide wording vs. the player's own list. */
