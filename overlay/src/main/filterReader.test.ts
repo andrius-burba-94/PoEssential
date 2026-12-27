@@ -72,7 +72,9 @@ test("examples: what NeverSink's PoE2 filter really hides, by strictness", () =>
         assert.equal(e.unsure, 0);
         const now = new Set(hidden(e));
         for (const n of before) assert.ok(now.has(n), `${n} at ${level}`);
-        for (const n of ["Divine Orb", "Exalted Orb", "Chaos Orb"]) assert.ok(e.shows.some((s) => s.name === n), n);
+        for (const n of ["Divine Orb", "Chaos Orb"]) assert.ok(e.shows.some((s) => s.name === n), n);
+        // NeverSink tiers currency by price: since 1.0.3b Uber Plus Strict hides Exalted Orbs too.
+        assert.equal(now.has("Exalted Orb, Currency"), level === 6, `Exalted Orb at ${level}`);
         before = now;
       }
     }
