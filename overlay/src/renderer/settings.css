@@ -440,13 +440,15 @@ svg.brand-mark.sm { height: 15px; }
 .setting.stack { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
 .setting > .status, .setting > .hint { grid-column: 1 / -1; }
 .setting-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.setting-text h3 { margin: 0; font-family: var(--display); font-weight: 500; font-size: 17px; color: var(--text); letter-spacing: 0.02em; }
+.setting-text h3, .setting-name h3 { margin: 0; font-family: var(--display); font-weight: 500; font-size: 17px; color: var(--text); letter-spacing: 0.02em; }
 .setting-text h3 label { cursor: default; }
 .setting-ctl { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
 .setting-ctl .check { min-height: 36px; }
 /* Price check (price-settings.js) */
 .setting-name { display: flex; align-items: center; gap: 8px; }
 .setting-ctl select, .setting-field > input { width: 290px; max-width: 100%; }
+.setting.lined { row-gap: 6px; }
+.setting-hint { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; }
 .hotkey-box {
   min-width: 140px;
   min-height: 36px;

@@ -5,10 +5,13 @@ import { el, infoTip } from "./ui.js";
 
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** A setting like those in settings.html: name (and an info button), what it does, its controls, and room for a problem. */
+/** Its name (and an info button) beside its controls, what it does on whole lines below, and room for a problem. */
 function setting(name, hint, controls, { info, problem } = {}) {
-  const title = el("h3", "", name);
-  return el("div", "setting", el("div", "setting-text", info ? el("div", "setting-name", title, info) : title, el("p", "hint", hint)), el("div", "setting-ctl", ...controls), problem);
+  return el("div", "setting lined",
+    el("div", "setting-name", el("h3", "", name), info),
+    el("div", "setting-ctl", ...controls),
+    el("div", "setting-hint", ...[hint].flat().map((line) => el("p", "hint", line))),
+    problem);
 }
 function button(label, cls = "btn") {
   const b = el("button", cls, label);
@@ -45,11 +48,14 @@ export function mountPriceSettings(pane, api, onState) {
   live.type = "checkbox";
   live.setAttribute("aria-label", "Live search");
   live.addEventListener("change", async () => onState(await api.setPriceSearch(live.checked)));
+  const part = (name, text) => el("p", "", el("strong", "", `${name}:`), ` ${text}`);
   const about = infoTip("What a search sends", [
-    el("p", "", "A search also says the item's rarity, whether it is corrupted or mirrored, its base (for uniques, with Only this base, or as a base item, then with its item level, quality and rune sockets), whether six sockets are linked, and which listings count (the Status you picked under Item targets)."),
-    el("p", "", "Pricing an item can also download the site's list of leagues, the Currency Exchange's hourly prices and, once, the pictures of three orbs (from where item pictures come from). None of these requests says which item it's for."),
-    el("p", "", "Every request names PoEssential and its version, and never your account or character."),
-    el("p", "", "Switched off, nothing is searched. Prices from the Currency Exchange still work, and Trade still opens the search in your browser."),
+    part("Sent", "the item's name (uniques), type and rarity, the stats you ticked with their minimums, the league, the currency, and which listings count (the Status you picked under Item targets). Also whether it's corrupted, mirrored or six-linked."),
+    part("Its base", "sent for uniques, with Only this base, and as a base item, then with its item level, quality and rune sockets."),
+    part("Limits", "Grinding Gear Games doesn't offer this search for apps, so the site may refuse it. Searches may also count towards the limit in your browser."),
+    part("Also downloaded", "the list of leagues, the Currency Exchange's hourly prices and, once, three orb pictures. These requests don't say which item it's for."),
+    part("Never sent", "your account or character. Every request names PoEssential and its version."),
+    part("Switched off", "nothing is searched. Prices from the Currency Exchange still work, and Trade still opens the search in your browser."),
   ]);
 
   const currency = dropdown("Price currency");
@@ -93,16 +99,16 @@ export function mountPriceSettings(pane, api, onState) {
   holder.addEventListener("focusout", () => setTimeout(followLeague));
 
   pane.replaceChildren(
-    setting("Hotkey", "Hover an item in game and press it to see its price. While you type a minimum on the pop-up, it catches the number keys, Backspace and Enter, so they don't reach the game.", [recorder.box, recorder.button, remove], { problem: recorder.problem }),
+    setting("Hotkey", "Hover an item in game and press this key to see its price.", [recorder.box, recorder.button, remove], { problem: recorder.problem }),
     setting(
       "Live search",
-      "Pricing a unique, or searching for other gear, sends its name (uniques), the ticked stats with their minimums, its type, the league and the currency to the official trade site, pathofexile.com. Grinding Gear Games doesn't offer this search for apps, so the site may refuse it or make you wait. Searches may also count towards the limit in your browser.",
+      ["Looks up uniques and other gear on the official trade site, pathofexile.com.", "It sends the item's details, never your account. Sometimes the site makes you wait or refuses a search."],
       [el("label", "check", live, el("span", "", "On"))],
       { info: about },
     ),
-    setting("League", "Used for every price, and for the searches in Item targets and Guide gap. You can also change it on the pop-up.", [holder], { problem: leagueProblem }),
+    setting("League", "The league you play in. Item targets and Guide gap search in it too.", [holder], { problem: leagueProblem }),
     setting("Price currency", currencyHint, [currency]),
-    setting("Minimums", "A search starts from the item's own numbers, or below them to find more items to compare with. You can also change it on the pop-up.", [margin]),
+    setting("Minimums", "The lowest stats a search accepts. Going below your item's values finds more items to compare.", [margin]),
   );
   drawLeague();
 
@@ -124,7 +130,7 @@ export function mountPriceSettings(pane, api, onState) {
       if (margin.options.length !== p.margins.length)
         margin.replaceChildren(...p.margins.map((m) => Object.assign(el("option", "", m ? `${m}% below the item` : "The item's own values"), { value: String(m) })));
       margin.value = String(p.margin);
-      currencyHint.textContent = `Which listings a search finds. Prices in other currencies also show their value in ${p.unit}.`;
+      currencyHint.textContent = `Finds items sold for this currency. Other currencies also show their value in ${p.unit}.`;
       saved = p.league;
       followLeague();
       // The texts elsewhere that name the key; they leave it out when there is none.

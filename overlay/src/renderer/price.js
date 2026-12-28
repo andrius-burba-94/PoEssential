@@ -227,10 +227,11 @@ function currencyPicker(s) {
   const label = (c) => (c === "any" ? ["any currency"] : [orb(c), h("span", "", null, currencyName(c))]);
   return picker({ name: "currency", cls: "small", title: "Which prices the search finds", label: label(s.currency), options: s.currencies.map((c) => ({ chosen: c === s.currency, label: label(c) })), down: ui.down });
 }
-/** Where the minimums start: said where "with at least" is read, and changed there. */
-const marginText = (m) => (m ? `${m}% below the item` : "the item's own values");
+/** Where the minimums start, in the words Settings uses for it. The button has room for less. */
+const marginText = (m) => (m ? `${m}% below the item` : "The item's own values");
+const marginShort = (m) => (m ? `${m}% below` : "item's values");
 function marginPicker(s) {
-  return picker({ name: "margin", cls: "margin", title: "How far below the item's own numbers the minimums start", label: h("span", "pick-text", null, marginText(s.margin)), options: s.margins.map((m) => ({ chosen: m === s.margin, label: marginText(m) })), down: true });
+  return picker({ name: "margin", cls: "margin", title: "How far below the item's own numbers the minimums start", label: h("span", "pick-text", null, "Minimums: ", h("strong", "", null, marginShort(s.margin))), options: s.margins.map((m) => ({ chosen: m === s.margin, label: marginText(m) })), down: true });
 }
 const ticks = (s) => s.rows.filter((r) => r.on && r.searchable).length;
 
@@ -239,7 +240,7 @@ function strip(v, { fits, tight }) {
   const gear = v.kind === "gear";
   const n = ticks(s);
   const base = s.by === "base";
-  const title = base ? `${v.item.baseType ?? v.item.name}${n ? " with at least" : ""}` : gear ? `${s.onlyBase && v.item.baseType ? v.item.baseType : `Any ${v.item.type ?? "item"}`} with at least` : n ? "With at least" : "Any rolls";
+  const title = base ? `${v.item.baseType ?? v.item.name}${n ? " with at least" : ""}` : gear ? `${s.onlyBase && v.item.baseType ? v.item.baseType : `Any ${v.item.type ?? "item"}`} with these stats` : n ? "With these stats" : "Any rolls";
   const again = s.answer !== null;
   return h("section", "sec", { key: "strip" },
     s.canChoose && h("div", `by-seg${tight ? " tight" : ""}`, { key: "by", role: "group", "aria-label": "Search by" },
@@ -310,7 +311,7 @@ function listings(v, tight) {
   const mixed = found.some((l) => l.currency !== v.unit);
   const convert = mixed && (found.some((l) => l.currency !== v.unit && l.value !== null) || (s.ratesLoading && !s.rates));
   const pictures = found.some((l) => orbs.has(l.currency));
-  const long = found.some((l) => listed(l.amount).length > 3);
+  const longest = Math.max(0, ...found.map((l) => listed(l.amount).length));
   const row = (l) => {
     const own = l.currency === v.unit;
     const age = (Date.now() - l.listedAt) / 1000;
@@ -332,14 +333,14 @@ function listings(v, tight) {
     found.length === 0
       ? h("div", "answer", { key: "none" }, a.total > 0 ? message("info", "note", "These listings have no price to show.", "Use Trade to see them in your browser.") : noListings(v))
       : h("div", "answer", { key: "some" },
-          h("table", `ruled asks${pictures ? " with-orbs" : ""}${long ? " long" : ""}${tight ? " tight" : ""}`, null,
+          h("table", `ruled asks${pictures ? " with-orbs" : ""}${longest > 3 ? " long" : longest < 2 ? " short" : ""}${tight ? " tight" : ""}`, null,
             h("thead", "", null, h("tr", "", null, h("th", "c-ask", { scope: "col" }, "Asking price"), convert && h("th", "c-value", { key: "value", scope: "col" }, `In ${v.unit}`), h("th", "c-age", { key: "age", scope: "col" }, "Listed"))),
             h("tbody", "", null, found.map(row))),
           h("div", "under", null,
             a.total < 5 && h("p", "rough", { key: "rough" }, icon("info", "icon sm"), `Only ${plural(a.total, "listing")}, so this is a rough guide.`),
             h("p", "", { key: "asks" }, "Asking prices, not sales. It may sell for less."),
             rates && h("p", "small", { key: "rates" }, rates),
-            Date.now() - a.at > 60_000 && h("p", "small", { key: "at" }, `Searched ${ago(a.at)}. Search again for new listings.`))));
+            Date.now() - a.at > 60_000 && h("p", "small", { key: "at" }, `Searched ${ago(a.at)}.`))));
 }
 
 /** The listings' own shape while they load, so they come in without moving anything. */
