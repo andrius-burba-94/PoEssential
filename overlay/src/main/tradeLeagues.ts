@@ -1,11 +1,12 @@
 /**
  * The leagues the official trade site searches in, for the league picker of trade searches
- * (Item targets, Guide gap). The list is the trade site's own public data (no account, nothing
+ * (Item targets, Guide gap) and the price check. The list is the trade site's own public data (no account, nothing
  * sent but the request): /api/trade/data/leagues for Path of Exile, /api/trade2/... for PoE2.
  * The current league is pre-selected, so a search needs no question; the player's own pick wins
  * while that league exists. No Electron here, so it can be tested; main.ts passes Electron's fetch.
  */
 import type { GameId } from "./game.js";
+import { readJson, retryAfterMs, type PriceFetch } from "./price/fetch.js";
 import { validLeague } from "./store.js";
 
 export interface LeagueList {
@@ -54,29 +55,36 @@ export function effectiveLeague(saved: string | undefined, list: LeagueList | un
   return list.current;
 }
 
-type FetchFn = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
-
 const FRESH_MS = 6 * 60 * 60 * 1000;
 /** After a failed fetch, don't ask again for a while (each search would wait for it). */
 const RETRY_MS = 10 * 60 * 1000;
 const TIMEOUT_MS = 8000;
+const MAX_BYTES = 1024 * 1024;
 
 /** Fetches and keeps each game's league list (6 hours; a failure is remembered for 10 minutes). */
 export class TradeLeagues {
   private readonly cache = new Map<GameId, { at: number; list?: LeagueList; pending?: Promise<LeagueList | undefined> }>();
+  /** The site answered with an error: not asked again before this, whatever the caller allows. */
+  private readonly holdUntil = new Map<GameId, number>();
 
   constructor(
-    private readonly fetchFn: FetchFn,
+    private readonly fetchFn: PriceFetch,
     private readonly userAgent: string,
     private readonly log: (event: string, detail?: unknown) => void = () => undefined,
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** The game's leagues, or undefined when the trade site can't be reached. */
-  get(game: GameId): Promise<LeagueList | undefined> {
+  /** The list as it's known now, without a request. */
+  peek(game: GameId): LeagueList | undefined {
+    return this.cache.get(game)?.list;
+  }
+
+  /** The game's leagues, or undefined when the trade site can't be reached. `retryMs`: how soon after a failure to ask again. */
+  get(game: GameId, retryMs = RETRY_MS): Promise<LeagueList | undefined> {
     const c = this.cache.get(game);
     if (c?.pending) return c.pending;
-    if (c && this.now() - c.at < (c.list ? FRESH_MS : RETRY_MS)) return Promise.resolve(c.list);
+    if ((this.holdUntil.get(game) ?? 0) > this.now()) return Promise.resolve(c?.list);
+    if (c && this.now() - c.at < (c.list ? FRESH_MS : retryMs)) return Promise.resolve(c.list);
     const pending = this.load(game).then((list) => {
       this.cache.set(game, { at: this.now(), ...(list ? { list } : {}) });
       return list;
@@ -89,8 +97,11 @@ export class TradeLeagues {
     const signal = AbortSignal.timeout(TIMEOUT_MS);
     try {
       const res = await this.fetchFn(leaguesUrl(game), { headers: { "User-Agent": this.userAgent, Accept: "application/json" }, signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const leagues = parseLeagues(await res.json(), game);
+      if (res.status !== 200) {
+        this.holdUntil.set(game, this.now() + Math.max(RETRY_MS, retryAfterMs(res.headers)));
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const leagues = parseLeagues(await readJson(res, MAX_BYTES), game);
       const current = currentLeague(leagues);
       if (!current) throw new Error("no leagues in the answer");
       this.log("trade-leagues", { game, current, count: leagues.length });

@@ -10,6 +10,7 @@ import { mountTree } from "./tree.js";
 import { mountFilter } from "./filter.js";
 import { mountTour } from "./tour.js";
 import { mountNotes } from "./notes.js";
+import { mountPriceSettings } from "./price-settings.js";
 
 const api = window.poeSettings;
 const $ = (id) => document.getElementById(id);
@@ -38,7 +39,8 @@ for (const e of document.querySelectorAll("[data-icon]")) e.append(svg(e.dataset
 const settingsDialog = $("settings-dialog");
 const modalTabs = [...settingsDialog.querySelectorAll(".modal-tab")];
 function showPane(name) {
-  if (name !== "general" && recording) stopRecording();
+  if (recording && recorders[recording].pane !== name) stopRecording();
+  if (name === "price") void priceSettings.shown();
   for (const t of modalTabs) {
     const on = t.dataset.pane === name;
     t.setAttribute("aria-selected", String(on));
@@ -67,7 +69,7 @@ $("settings-close").addEventListener("click", () => settingsDialog.close());
 settingsDialog.addEventListener("cancel", (e) => {
   if (recording) e.preventDefault();
 });
-// Closing Settings (or leaving General) while a hotkey is being recorded cancels the recording,
+// Closing Settings (or leaving the section) while a hotkey is being recorded cancels the recording,
 // so it never waits for keys out of sight.
 settingsDialog.addEventListener("close", () => {
   if (recording) stopRecording();
@@ -302,8 +304,10 @@ api.onView(showView);
 // ---- The tour: opens with the window once per start until "Don't show this at start" is
 // ticked, and from Settings > How it works.
 let tourHidden = false;
+/** The price check's key, "" when the player removed it. */
+let priceKey = "";
 const tour = mountTour({
-  context: () => ({ game: gameInfo, hotkey: $("hotkey-chip-v").textContent || "Ctrl+D", hidden: tourHidden }),
+  context: () => ({ game: gameInfo, hotkey: $("hotkey-chip-v").textContent || "Ctrl+D", priceKey, hidden: tourHidden }),
   onHide: (hidden) => {
     tourHidden = hidden;
     void api.setTourHidden(hidden);
@@ -494,11 +498,13 @@ function renderContext(state) {
   // Hotkey
   $("hotkey-chip-v").textContent = state.hotkey;
   const hkBad = !!state.diag?.hotkeyError;
+  priceKey = state.price?.hotkey ?? "";
   $("hotkey-chip").classList.toggle("bad", hkBad);
   $("hotkey-chip-tip").replaceChildren(
-    hkBad ? el("strong", "", state.diag.hotkeyError) : el("span", "", "In game, hover an item and press ", el("strong", "", state.hotkey), " to check it."),
-    el("p", "", "Click to change it."),
+    hkBad ? el("strong", "", state.diag.hotkeyError) : el("span", "", "In game, hover an item and press ", el("strong", "", state.hotkey), " to check it", ...(priceKey ? [", or ", el("strong", "", priceKey), " to see its price."] : ["."])),
+    el("p", "", !hkBad && priceKey ? "Click to change the keys." : "Click to change it."),
   );
+  priceSettings.render(state, recording === "price");
   for (const x of document.querySelectorAll(".hotkey-text")) x.textContent = state.hotkey;
 
   // The game: running or not
@@ -515,7 +521,8 @@ function renderDiag(d, state) {
     [navigator.platform.startsWith("Linux") ? "System helper (X11)" : "Windows helper", d.helperLoaded ? "loaded" : `not loaded: ${d.helperError || "unknown error"}`],
     ["Game", `${gameInfo.name} (${gameInfo.short})`],
     ["Active program", `${d.foregroundExe || "none"}${d.poeActive ? ` (${gameInfo.name})` : ""}`],
-    [`Hotkey ${state.hotkey}`, d.hotkeyError ? d.hotkeyError : d.hotkeyRegistered ? "on (the game is active)" : `off until ${gameInfo.name} is the active window`],
+    [`Item check ${state.hotkey}`, d.hotkeyError ? d.hotkeyError : d.hotkeyRegistered ? "on (the game is active)" : `off until ${gameInfo.name} is the active window`],
+    ...(state.price?.hotkey ? [[`Price check ${state.price.hotkey}`, state.price.hotkeyError ?? (state.price.hotkeyRegistered ? "on (the game is active)" : `off until ${gameInfo.name} is the active window`)]] : []),
     ["Last press", d.lastPress ? `${d.lastPress.at}: ${d.lastPress.outcome}` : "none yet"],
     ["Log file", d.logFile],
   ];
@@ -1383,6 +1390,13 @@ function fillSelect(select, options, selected) {
   );
 }
 
+/** The two keys that can be recorded, each with its section and its parts on the page. */
+const priceSettings = mountPriceSettings($("pane-price"), api, (state) => render(state));
+const recorders = {
+  check: { pane: "general", box: $("hotkey-display"), button: $("record-hotkey"), problem: $("hotkey-problem") },
+  price: priceSettings.recorder,
+};
+/** Which one is being recorded, or false. */
 let recording = false;
 let errorPlace = "guide";
 
@@ -1418,11 +1432,13 @@ function render(state) {
   const targetsKey = JSON.stringify([state.guide?.title, state.guide?.current, state.targets.mode]);
   if (targetsKey !== lastTargetsKey && lastTargetsKey !== null && currentView === "targets") document.dispatchEvent(new CustomEvent("view:targets"));
   lastTargetsKey = targetsKey;
+  // The league can be picked on the price check's pop-up too: Item targets shows the same one.
+  document.dispatchEvent(new CustomEvent("trade:league", { detail: state.price?.league }));
   if (state.tierSlack !== undefined && document.activeElement !== $("tier-slack")) $("tier-slack").value = String(state.tierSlack);
   renderCharacter(state.character, state.guide);
   renderContext(state);
   renderGuide(state.guide, state);
-  if (!recording) {
+  if (recording !== "check") {
     $("hotkey-display").textContent = state.hotkey;
     $("hotkey-display").className = "hotkey-box";
   }
@@ -1523,8 +1539,8 @@ function problemWith({ key, mods, accel }) {
 }
 
 function stopRecording() {
+  recorders[recording].button.textContent = "Change";
   recording = false;
-  $("record-hotkey").textContent = "Change";
   window.removeEventListener("keydown", onRecordKey, true);
   api.get().then(render);
 }
@@ -1536,38 +1552,44 @@ async function onRecordKey(e) {
     stopRecording();
     return;
   }
+  const which = recording;
+  const { box, button, problem: line } = recorders[which];
   const combo = accelerator(e);
   if (!combo.key) {
-    $("hotkey-display").textContent = `${combo.mods.join("+")}+…`;
+    box.textContent = `${combo.mods.join("+")}+…`;
     return;
   }
   const problem = problemWith(combo);
   if (problem) {
-    $("hotkey-display").textContent = combo.accel;
-    $("hotkey-problem").textContent = problem;
+    box.textContent = combo.accel;
+    line.textContent = problem;
     return;
   }
   recording = false;
-  $("record-hotkey").textContent = "Change";
+  button.textContent = "Change";
   window.removeEventListener("keydown", onRecordKey, true);
-  const state = await api.setHotkey(combo.accel);
+  // A refusal is shown at the key it's about.
+  const { hotkeyProblem, ...state } = await api.setHotkey(combo.accel, which);
   render(state);
-  if (!state.hotkeyProblem) $("hotkey-problem").textContent = "";
+  if (hotkeyProblem) line.textContent = hotkeyProblem;
 }
 
-$("record-hotkey").addEventListener("click", () => {
-  if (recording) {
-    stopRecording();
-    return;
-  }
-  recording = true;
-  $("hotkey-problem").textContent = "";
-  $("hotkey-display").textContent = "Press the keys you want (Esc cancels)";
-  $("hotkey-display").className = "hotkey-box recording";
-  $("record-hotkey").textContent = "Cancel";
-  window.addEventListener("keydown", onRecordKey, true);
-});
+for (const [which, r] of Object.entries(recorders)) {
+  r.button.addEventListener("click", () => {
+    if (recording) {
+      stopRecording();
+      return;
+    }
+    recording = which;
+    r.problem.textContent = "";
+    r.box.textContent = "Press the keys you want (Esc cancels)";
+    r.box.className = "hotkey-box recording";
+    r.button.textContent = "Cancel";
+    window.addEventListener("keydown", onRecordKey, true);
+  });
+}
 $("check-clipboard").addEventListener("click", () => api.checkClipboard());
+$("price-clipboard").addEventListener("click", () => api.checkClipboard("price"));
 
 // ---- Character
 async function characterAction(button, fn) {

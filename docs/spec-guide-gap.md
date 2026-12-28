@@ -145,7 +145,7 @@ Each shows only where it applies, as a small icon button with a tooltip, reveale
 | Action | On | What it does |
 |---|---|---|
 | **Track in game** (was "Hunt this") | gear, flasks | Marks the slot as tracked (one per slot; the code calls it a hunt). The detail panel says in words what that does. The in-game panel then adds "Closes a gap you're tracking (Belt, +22% EHP)" to items that have the stats the character's item lacks (or the guide's unique), or "Has 1 of 2 mods you're tracking". One click again stops hunting; a hunt ends when its gap closes. The loot filter is left alone: the slot's base already lights up there, and unidentified drops show no mods. |
-| **Trade search** | gear, jewels, uniques | Opens the official trade site in the browser: a unique by name, or the guide's base with the stats the character's item lacks or rolls lower (must-haves first, at most four) at the guide's minimums. Both games search Instant Buyout unless the player picks another Status (the trade site's five, shared with Item targets). The league is the current one unless the player picks another. The app itself never calls the trade API. |
+| **Trade search** | gear, jewels, uniques | Opens the official trade site in the browser: a unique by name, or the guide's base with the stats the character's item lacks or rolls lower (must-haves first, at most four) at the guide's minimums. Both games search Instant Buyout unless the player picks another Status (the trade site's five, shared with Item targets). The league is the current one unless the player picks another. Guide gap itself never searches the trade site; only the [price check](spec-price-check.md) does. |
 | **Skip** | every line | Moves the line to "Skipped" (for example a mirror-tier item the player won't chase). Stored per character and guide. |
 | **Craft hint** | gear, PoE1 only | Only when the character's item has an open prefix or suffix and a missing key mod is on the crafting bench: "Craft '+1 to Maximum Frenzy Charges' on your gloves (open suffix)". PoE2 has no crafting bench, so no hint there. |
 | **Edit slot rule** | gear, jewels, flasks | Opens the Item targets tab on that slot. |
@@ -171,7 +171,7 @@ list, with the number it had before.
 
 ## 9. Not in the first version
 
-- Prices or cost per gap, and "best gain per divine". Other tools do this; it needs the trade API.
+- Prices or cost per gap, and "best gain per divine". The [price check](spec-price-check.md) prices one item at a time; pricing every gap would need many searches.
 - Respec planning (which of your passives to refund).
 - Timeless jewels and PoE1 cluster jewel trees beyond treating the jewel as an item.
 

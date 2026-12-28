@@ -104,6 +104,8 @@ export interface Settings {
   previousGuide?: { guide: StoredGuide; selection?: Selection };
   /** How many times the overlay has been shown (key hints show for the first few). */
   overlayShows?: number;
+  /** The same for the price check's pop-up. */
+  priceShows?: number;
   /** Which targets items are checked against: the guide's gear (with edits) or the player's own list. */
   targetMode?: "guide" | "custom";
   /** The player's own per-slot targets ("My own list"). */
@@ -122,7 +124,25 @@ export interface Settings {
   tradeLeague?: string;
   /** Trade searches (Item targets, Guide gap): which listings the trade site shows (its Status filter). */
   tradeStatus?: TradeStatus;
+  /** The price check's key; "" when the player removed it. See priceHotkey(). */
+  priceHotkey?: string;
+  /** Price check: search the trade site for listings. Default on. */
+  priceSearch?: boolean;
+  /** Price check: only listings priced in this currency. Default any. */
+  priceCurrency?: PriceCurrency;
+  /** Price check: how far below the item's own numbers the minimums start, in percent. Default 0: its own numbers. */
+  priceMargin?: PriceMargin;
 }
+
+export const PRICE_MARGINS = [0, 10, 20] as const;
+export type PriceMargin = (typeof PRICE_MARGINS)[number];
+export const DEFAULT_PRICE_MARGIN: PriceMargin = 0;
+export const validPriceMargin = (v: unknown): PriceMargin | undefined => PRICE_MARGINS.find((m) => m === v);
+
+/** "Priced in", for the price check's searches: any currency, or only listings in one of these. */
+export const PRICE_CURRENCIES = ["any", "exalted", "chaos", "divine"] as const;
+export type PriceCurrency = (typeof PRICE_CURRENCIES)[number];
+export const validPriceCurrency = (v: unknown): PriceCurrency | undefined => PRICE_CURRENCIES.find((c) => c === v);
 
 /** The trade site's Status filter, in its own order and words (the same on PoE1's and PoE2's site). */
 export const TRADE_STATUSES = [
@@ -144,6 +164,19 @@ export function validTradeStatus(v: unknown): TradeStatus | undefined {
 export const DEFAULT_TIER_SLACK = 2;
 
 export const DEFAULT_SETTINGS: Settings = { hotkey: "Ctrl+D" };
+const DEFAULT_PRICE_HOTKEY = "Ctrl+G";
+
+/** Whether two hotkeys are the same keys, however they're written. */
+export function sameHotkey(a: string, b: string): boolean {
+  const keys = (s: string) => s.toLowerCase().replace(/control/g, "ctrl").split("+").sort().join("+");
+  return keys(a) === keys(b);
+}
+
+/** The price check's key ("" = none): Ctrl+G until the player changes it. The item check keeps a key both would have. */
+export function priceHotkey(s: Settings): string {
+  const key = s.priceHotkey ?? DEFAULT_PRICE_HOTKEY;
+  return sameHotkey(key, s.hotkey) ? "" : key;
+}
 
 // ---- Validation. settings.json and the settings window's calls are checked field by field, so
 // one bad value is dropped instead of stopping the app from starting.
@@ -339,6 +372,8 @@ export function validateSettings(raw: unknown): Settings {
   }
   const shows = int(r.overlayShows, 0, Number.MAX_SAFE_INTEGER);
   if (shows !== undefined) s.overlayShows = shows;
+  const priceShows = int(r.priceShows, 0, Number.MAX_SAFE_INTEGER);
+  if (priceShows !== undefined) s.priceShows = priceShows;
   if (r.targetMode === "guide" || r.targetMode === "custom") s.targetMode = r.targetMode;
   const custom = validTargets(r.customTargets, "custom");
   if (Object.keys(custom).length) s.customTargets = custom;
@@ -364,6 +399,13 @@ export function validateSettings(raw: unknown): Settings {
   if (league) s.tradeLeague = league;
   const status = validTradeStatus(r.tradeStatus);
   if (status) s.tradeStatus = status;
+  const priceKey = str(r.priceHotkey, 60)?.trim();
+  if (priceKey !== undefined) s.priceHotkey = priceKey;
+  if (r.priceSearch === false) s.priceSearch = false;
+  const currency = validPriceCurrency(r.priceCurrency);
+  if (currency) s.priceCurrency = currency;
+  const margin = validPriceMargin(r.priceMargin);
+  if (margin !== undefined) s.priceMargin = margin;
   return s;
 }
 

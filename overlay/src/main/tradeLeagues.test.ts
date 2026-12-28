@@ -67,7 +67,7 @@ function fakeSite(answer: unknown) {
   const fetchFn = async (_url: string, init?: { headers?: Record<string, string> }) => {
     site.calls++;
     site.lastHeaders = init?.headers ?? {};
-    return { ok: !site.fail, status: site.fail ? 503 : 200, json: async () => answer };
+    return new Response(JSON.stringify(answer), { status: site.fail ? 503 : 200 });
   };
   return { site, fetchFn };
 }
@@ -103,4 +103,60 @@ test("unreachable from the start: no list, and no new request for 10 minutes", a
   site.fail = false;
   assert.equal((await leagues.get("poe1"))?.current, "Covens");
   assert.equal(site.calls, 2);
+});
+
+test("the list as it's known now: never a request, and the last one while a new one loads or fails", async () => {
+  let now = 0;
+  const { site, fetchFn } = fakeSite(POE2);
+  const leagues = new TradeLeagues(fetchFn, "PoEssential/test", undefined, () => now);
+  assert.equal(leagues.peek("poe2"), undefined);
+  assert.equal(site.calls, 0);
+  const first = leagues.get("poe2");
+  assert.equal(leagues.peek("poe2"), undefined);
+  await first;
+  assert.equal(leagues.peek("poe2")?.current, "Conquerors of Wraeclast");
+  assert.equal(leagues.peek("poe1"), undefined);
+  now += 7 * 60 * 60 * 1000;
+  site.fail = true;
+  const again = leagues.get("poe2");
+  assert.equal(leagues.peek("poe2")?.leagues.length, 4);
+  await again;
+  assert.equal(leagues.peek("poe2")?.leagues.length, 4);
+  assert.equal(site.calls, 2);
+});
+
+test("a list over a megabyte is given up on, without reading the rest", async () => {
+  let pieces = 0;
+  const head = new TextEncoder().encode(`{"result":[{"id":"Covens","realm":"pc"}]`);
+  const endless = new ReadableStream<Uint8Array>({
+    pull: (c) => (++pieces === 1 ? c.enqueue(head) : pieces > 60 ? (c.enqueue(new TextEncoder().encode("}")), c.close()) : c.enqueue(new Uint8Array(64 * 1024).fill(32))),
+  });
+  assert.equal(await new TradeLeagues(async () => new Response(endless), "PoEssential/test").get("poe1"), undefined);
+  assert.ok(pieces < 25, `${pieces} pieces of 64 KB read`);
+});
+
+test("unreachable, but the league is needed now: asked again as soon as the caller allows", async () => {
+  let calls = 0;
+  let now = 0;
+  const t = new TradeLeagues(async () => { calls++; throw new Error("offline"); }, "ua", undefined, () => now);
+  await t.get("poe2");
+  now = 9_000;
+  await t.get("poe2", 10_000);
+  assert.equal(calls, 1);
+  now = 11_000;
+  await t.get("poe2");
+  assert.equal(calls, 1);
+  await t.get("poe2", 10_000);
+  assert.equal(calls, 2);
+});
+
+test("the site answered with an error: its wait counts, however soon the caller would ask", async () => {
+  let calls = 0;
+  let now = 0;
+  const t = new TradeLeagues(async () => { calls++; return new Response("", { status: 429, headers: { "Retry-After": "1200" } }); }, "ua", undefined, () => now);
+  for (now of [0, 11_000, 700_000, 1_199_000]) await t.get("poe2", 10_000);
+  assert.equal(calls, 1);
+  now = 1_201_000;
+  await t.get("poe2", 10_000);
+  assert.equal(calls, 2);
 });

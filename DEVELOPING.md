@@ -35,8 +35,12 @@ DPS, life and EHP.
 - **Path of Exile 1 and 2:** pick the game when PoEssential starts (or tick "Don't ask again"),
   and switch any time from the tray icon or Settings. Each game has its own game data, Path of
   Building (Community for PoE1, the PoE2 edition for PoE2), guides, characters and settings.
-- **A PoE-styled overlay** that follows GGG's third-party rules: one action per key press, no
-  memory reading.
+- **Price check** on its own key: the Currency Exchange's average price with a 7-day graph, or the ten
+  cheapest listings for the stats you pick. The code is in `overlay/src/main/price/` (no Electron
+  there) and `overlay/src/renderer/price.js`; what it does and why is in
+  [`docs/spec-price-check.md`](docs/spec-price-check.md).
+- **A PoE-styled overlay:** one action per key press, no memory reading. Live price search uses trade
+  site addresses GGG doesn't document for apps (see [SECURITY.md](SECURITY.md)).
 
 > This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 

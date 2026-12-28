@@ -35,7 +35,7 @@ function listOf(nodes) {
 
 /**
  * The screens. `label` names the step in the step list, `video` is the file in tour/<game>/
- * (an .mp4 with a .jpg poster next to it; made by tour-videos/), `text` gets { game, hotkey }
+ * (an .mp4 with a .jpg poster next to it; made by tour-videos/), `text` gets { game, hotkey, priceKey }
  * and returns text and nodes.
  */
 const STEPS = [
@@ -55,6 +55,7 @@ const STEPS = [
       " or ",
       b("Skip"),
       " next to your cursor, and says why. Play in windowed fullscreen, or the panel can't show over the game.",
+      ...(c.priceKey ? [" Press ", el("span", "kbd", c.priceKey), " instead to see its price."] : []),
     ],
   },
   {
@@ -104,7 +105,7 @@ const STEPS = [
 ];
 
 /**
- * Wires up the tour dialog. `context()` returns { game: { id, pob }, hotkey, hidden }; `onHide(hidden)`
+ * Wires up the tour dialog. `context()` returns { game: { id, pob }, hotkey, priceKey, hidden }; `onHide(hidden)`
  * runs when "Don't show this at start" is ticked or cleared. Returns { open(step), openOne(video) }.
  */
 export function mountTour({ context, onHide }) {

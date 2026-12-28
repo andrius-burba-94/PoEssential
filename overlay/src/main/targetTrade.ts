@@ -4,7 +4,7 @@ import { tradeStatGroups, tradeStatId, type TradeQuery } from "./gap/actions.js"
 
 /**
  * Trade site searches from an Item targets slot: the stats and bases the player ticked, as links
- * to the official trade site (the app only opens the site; it never calls the trade API).
+ * to the official trade site (these only open the site; the price check is what searches it, see price/).
  * The site searches one base at a time, so several bases make one search each.
  */
 
@@ -43,13 +43,13 @@ export function targetTradeQueries(
   target: SlotTarget | undefined,
   pick: TargetTradePick,
   poe1: boolean,
-  types?: (key: string) => string[],
+  idsOf?: (key: string) => string[],
 ): TradeQuery[] | undefined {
   if (!target) return undefined;
   const status = { option: pick.status ?? DEFAULT_TRADE_STATUS };
   const wanted = new Set(pick.keys);
   // Each stat on any kind of line: a random affix, an implicit, a bench craft (see tradeStatGroups).
-  const groups = tradeStatGroups(target.stats.filter((s) => wanted.has(s.key) && tradeStatId(s.key)).slice(0, MAX_STATS), types);
+  const groups = tradeStatGroups(target.stats.filter((s) => wanted.has(s.key) && tradeStatId(s.key)).slice(0, MAX_STATS), idsOf);
   const stats = groups.length ? { stats: groups } : {};
 
   const unique = target.unique?.trim();

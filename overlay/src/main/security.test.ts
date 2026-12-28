@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { cleanLabel } from "./guide.js";
 import { luaLiteral } from "./pob/luaHost.js";
-import { localFolder, picksKey, validateSettings, validSelection } from "./store.js";
+import { localFolder, picksKey, priceHotkey, sameHotkey, SettingsStore, validateSettings, validSelection } from "./store.js";
 
 /** What a Lua long-bracket literal evaluates to (the leading newline is dropped by Lua). */
 function luaValue(literal: string): string {
@@ -101,9 +104,66 @@ test("settings.json: loot filter picks are checked, and the shared ones of earli
   assert.deepEqual([kept.length, kept[0], kept.at(-1)], [200, "g1|c", "g200|c"]);
 });
 
+test("settings.json: the price check's key, live search and currency", () => {
+  assert.equal(priceHotkey(validateSettings({})), "Ctrl+G");
+  assert.equal(priceHotkey(validateSettings({ hotkey: "ctrl+g" })), ""); // the item check keeps its key
+  assert.equal(priceHotkey(validateSettings({ priceHotkey: "" })), "");
+  assert.equal(priceHotkey(validateSettings({ priceHotkey: "F7", hotkey: "Ctrl+G" })), "F7");
+  assert.deepEqual([0, 10, 20, 15, "10", null].map((priceMargin) => validateSettings({ priceMargin }).priceMargin), [0, 10, 20, undefined, undefined, undefined]);
+  const s = validateSettings({ priceHotkey: 5, priceSearch: "no", priceCurrency: "gold" });
+  assert.deepEqual([s.priceHotkey, s.priceSearch, s.priceCurrency], [undefined, undefined, undefined]);
+  assert.deepEqual([validateSettings({ priceSearch: false }).priceSearch, validateSettings({ priceCurrency: "divine" }).priceCurrency], [false, "divine"]);
+});
+
+test("settings.json from before the price check: its key is on, live search too, and nothing else changes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "settings-"));
+  const old = { hotkey: "Alt+X", tradeLeague: "Standard", tradeStatus: "online", itemArt: false };
+  writeFileSync(join(dir, "settings.json"), JSON.stringify(old));
+  const s = new SettingsStore(dir).get();
+  assert.deepEqual([s.hotkey, s.tradeLeague, s.tradeStatus, s.itemArt], ["Alt+X", "Standard", "online", false]);
+  assert.deepEqual([priceHotkey(s), s.priceSearch !== false, s.priceCurrency ?? "any"], ["Ctrl+G", true, "any"]);
+  // An item check that was already on Ctrl+G keeps it, however it's written.
+  for (const hotkey of ["Ctrl+G", "ctrl+g", "Control+G", "G+Ctrl"]) assert.equal(priceHotkey(validateSettings({ hotkey })), "", hotkey);
+  for (const hotkey of ["Ctrl+Shift+G", "Alt+G", "Ctrl+H"]) assert.equal(priceHotkey(validateSettings({ hotkey })), "Ctrl+G", hotkey);
+});
+
+test("the price check's choices are still there after a restart, a removed key too", () => {
+  const dir = mkdtempSync(join(tmpdir(), "settings-"));
+  new SettingsStore(dir).update({ priceHotkey: "", priceSearch: false, priceCurrency: "divine", tradeLeague: "Hardcore" });
+  const s = new SettingsStore(dir).get();
+  assert.deepEqual([priceHotkey(s), s.priceSearch, s.priceCurrency, s.tradeLeague], ["", false, "divine", "Hardcore"]);
+  new SettingsStore(dir).update({ priceSearch: true, priceHotkey: "Ctrl+Alt+P" });
+  const again = new SettingsStore(dir).get();
+  assert.deepEqual([priceHotkey(again), again.priceSearch !== false], ["Ctrl+Alt+P", true]);
+  assert.ok(!readFileSync(join(dir, "settings.json"), "utf8").includes("\r"));
+});
+
+test("both keys saved as the same: the item check has it, the price check none", () => {
+  for (const [a, b] of [["F7", "f7"], ["Ctrl+Shift+D", "Shift+Ctrl+D"], ["Control+D", "Ctrl+D"]] as const) {
+    assert.equal(sameHotkey(a, b), true, `${a} ${b}`);
+    assert.equal(priceHotkey(validateSettings({ hotkey: a, priceHotkey: b })), "");
+  }
+  assert.equal(sameHotkey("Ctrl+D", "Ctrl+Shift+D"), false);
+  assert.equal(sameHotkey("", "Ctrl+D"), false);
+});
+
+test("settings.json: bad price check values fall back, one by one", () => {
+  const bad: unknown[] = [null, 5, [], {}, true, "x".repeat(61), NaN];
+  for (const v of bad) assert.equal(priceHotkey(validateSettings({ priceHotkey: v })), "Ctrl+G", JSON.stringify(v));
+  for (const v of [null, 0, "false", [], {}]) assert.equal(validateSettings({ priceSearch: v }).priceSearch, undefined);
+  for (const v of ["Exalted", "gold", "__proto__", "constructor", 1, ["divine"], null]) assert.equal(validateSettings({ priceCurrency: v }).priceCurrency, undefined, JSON.stringify(v));
+  const s = validateSettings({ priceHotkey: {}, priceSearch: false, priceCurrency: "chaos", tradeLeague: "a/b" });
+  assert.deepEqual([s.priceHotkey, s.priceSearch, s.priceCurrency, s.tradeLeague], [undefined, false, "chaos", undefined]);
+});
+
 test("settings.json: the DPS choice", () => {
   assert.deepEqual(validateSettings({ pobDps: { mode: "skill", skill: "Cyclone" } }).pobDps, { mode: "skill", skill: "Cyclone" });
   assert.deepEqual(validateSettings({ pobDps: { mode: "full", skill: 5 } }).pobDps, { mode: "full" });
   assert.equal(validateSettings({ pobDps: { mode: "all" } }).pobDps, undefined);
   assert.deepEqual(validateSettings({ pobDps: { mode: "skill", skill: "x".repeat(500) } }).pobDps, { mode: "skill" });
+});
+
+test("settings.json: the price check counts its own openings, for the first-use key hints", () => {
+  assert.deepEqual([validateSettings({ overlayShows: 40 }).priceShows, validateSettings({ overlayShows: 40, priceShows: 3 }).priceShows], [undefined, 3]);
+  for (const v of [-1, "3", NaN, null]) assert.equal(validateSettings({ priceShows: v }).priceShows, undefined);
 });

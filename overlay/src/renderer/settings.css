@@ -444,6 +444,9 @@ svg.brand-mark.sm { height: 15px; }
 .setting-text h3 label { cursor: default; }
 .setting-ctl { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
 .setting-ctl .check { min-height: 36px; }
+/* Price check (price-settings.js) */
+.setting-name { display: flex; align-items: center; gap: 8px; }
+.setting-ctl select, .setting-field > input { width: 290px; max-width: 100%; }
 .hotkey-box {
   min-width: 140px;
   min-height: 36px;

@@ -25,6 +25,12 @@ export function statusSelect(value) {
   return select;
 }
 
+/** Brings a drawn league field to a league picked elsewhere. False: it can't show it, so it needs drawing again. */
+export function showLeague(field, league) {
+  if (field instanceof HTMLSelectElement && [...field.options].some((o) => o.value === league)) field.value = league;
+  return field.value === league;
+}
+
 /** The league picker: a list of the trade site's leagues, or a text field without them (offline). */
 export function leagueField(l) {
   if (!l?.leagues?.length) {

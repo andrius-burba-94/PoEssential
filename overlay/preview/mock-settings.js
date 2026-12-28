@@ -276,6 +276,8 @@
     shell: { startup: { enabled: false, available: true }, update: { state: "idle" }, version: "0.2.0", packaged: true },
     itemArt: { available: true, enabled: !q.has("noart"), host: "the image server" },
     diag: { helperLoaded: true, foregroundExe: "Code.exe", poeActive: false, hotkeyRegistered: false, lastPress: null, logFile: "C:/Users/you/AppData/Roaming/PoEssential/poe2/log.txt" },
+    // The price check: ?pricekey=<label> (empty: removed), ?pricetaken: another program has it.
+    price: { hotkey: q.get("pricekey") ?? "Ctrl+G", margin: 0, margins: [0, 10, 20], hotkeyRegistered: false, hotkeyError: q.has("pricetaken") ? "Ctrl+G is taken: another program (e.g. Awakened PoE Trade) already uses it." : undefined, search: true, currency: "any", currencies: poe2 ? ["any", "exalted", "chaos", "divine"] : ["any", "chaos", "divine"], unit: poe2 ? "exalted" : "chaos", league: mockLeague.league },
     game: poe2
       ? { id: "poe2", name: "Path of Exile 2", short: "PoE2", pob: "Path of Building (PoE2)", filterFolder: "Path of Exile 2", other: "Path of Exile" }
       : { id: "poe1", name: "Path of Exile", short: "PoE1", pob: "Path of Building Community", filterFolder: "Path of Exile", other: "Path of Exile 2" },
@@ -487,7 +489,7 @@
     // The trade site's Status filter for searches (Instant Buyout until changed).
     tradeStatus: async (status) => (status ? (mockTradeStatus = status) : mockTradeStatus),
     // The League dropdown (?noleague: the list couldn't be loaded, type a name).
-    tradeLeague: async (league) => (league ? (mockLeague = { ...mockLeague, league }) : mockLeague),
+    tradeLeague: async (league) => (league ? ((state.price.league = league), (mockLeague = { ...mockLeague, league })) : mockLeague),
     // Search the trade site: logs what the app would search for (?noleague with no name typed asks for one).
     tradeTargets: async (slot, keys, bases) => {
       if (!mockLeague.league) return { ok: false, needLeague: true };
@@ -506,7 +508,18 @@
     {
       get: same,
       gemCards,
-      onState: () => {},
+      onState: (cb) => (window.__pickLeague = (league) => ((state.price.league = league), (mockLeague = { ...mockLeague, league }), cb(state))), // as if picked on the price check's pop-up
+      // As in the app: a key the other check has is refused, and "" removes the price check's.
+      setHotkey: async (accel, which) => {
+        const [mine, other] = which === "price" ? [state.price, state] : [state, state.price];
+        if (accel && accel === other.hotkey) return { ...state, hotkeyProblem: `${accel} is already your ${which === "price" ? "item check" : "price check"} key. Pick another.` };
+        mine.hotkey = accel;
+        if (which === "price") mine.hotkeyError = undefined;
+        return state;
+      },
+      setPriceSearch: async (on) => ((state.price.search = on), state),
+      setPriceMargin: async (m) => ((state.price.margin = m), state),
+      setPriceCurrency: async (c) => ((state.price.currency = c), state),
       // Picking a stage in the Guide menu: its name everywhere, and its gear (STAGE_GEAR).
       select: async (selection) => {
         const picked = selection?.kind === "loadout" && state.guide?.loadouts.find((l) => l.key === selection.key);

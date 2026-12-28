@@ -7,7 +7,7 @@ import { ART_SOURCES, ItemArt, PASSIVE_ART_SOURCES } from "./itemArt.js";
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
 
-function setup(answer: (url: string) => { status: number; body?: Buffer }, opts: { enabled?: boolean; source?: boolean } = {}) {
+function setup(answer: (url: string) => { status: number; body?: Buffer | ReadableStream<Uint8Array> }, opts: { enabled?: boolean; source?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "poess-art-"));
   const calls: string[] = [];
   let now = 1_000_000;
@@ -17,7 +17,7 @@ function setup(answer: (url: string) => { status: number; body?: Buffer }, opts:
     fetch: async (url) => {
       calls.push(url);
       const a = answer(url);
-      return { status: a.status, arrayBuffer: async () => (a.body ?? Buffer.alloc(0)).buffer.slice(a.body?.byteOffset ?? 0, (a.body?.byteOffset ?? 0) + (a.body?.length ?? 0)) as ArrayBuffer };
+      return { status: a.status, body: a.body ? new Response(Buffer.isBuffer(a.body) ? new Uint8Array(a.body) : a.body).body : null };
     },
     userAgent: "PoEssential/test",
     enabled: () => opts.enabled !== false,
@@ -99,7 +99,7 @@ test("item pictures: PoE2's come from poe2db as WebP and are served as WebP", as
     source: ART_SOURCES.poe2,
     fetch: async (url) => {
       calls.push(url);
-      return { status: 200, arrayBuffer: async () => WEBP.buffer.slice(WEBP.byteOffset, WEBP.byteOffset + WEBP.length) as ArrayBuffer };
+      return new Response(new Uint8Array(WEBP));
     },
     userAgent: "PoEssential/test",
     enabled: () => true,
@@ -132,7 +132,7 @@ test("passive icons: their own host, only paths from a loaded tree (the set grow
     source: PASSIVE_ART_SOURCES.poe1,
     fetch: async (url) => {
       calls.push(url);
-      return { status: 200, arrayBuffer: async () => WEBP.buffer.slice(WEBP.byteOffset, WEBP.byteOffset + WEBP.length) as ArrayBuffer };
+      return new Response(new Uint8Array(WEBP));
     },
     userAgent: "PoEssential/test",
     enabled: () => true,
@@ -149,6 +149,20 @@ test("passive icons: their own host, only paths from a loaded tree (the set grow
     assert.equal(a.status, 200);
     assert.deepEqual(calls, ["https://cdn.poedb.tw/image/Art/2DArt/SkillIcons/passives/life1.webp"]);
     assert.equal(PASSIVE_ART_SOURCES.poe2("Art/2DArt/SkillIcons/passives/life1"), "https://cdn.poe2db.tw/image/Art/2DArt/SkillIcons/passives/life1.webp");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("item pictures: one over 2 MB is given up on, without reading the rest", async () => {
+  let pieces = 0;
+  const piece = new Uint8Array(256 * 1024);
+  piece.set(PNG);
+  const endless = new ReadableStream<Uint8Array>({ pull: (c) => (++pieces > 60 ? c.close() : c.enqueue(piece)) });
+  const { art, dir } = setup(() => ({ status: 200, body: endless }));
+  try {
+    assert.equal((await art.handle("poess-art://item/Rings/Ring6")).status, 404);
+    assert.ok(pieces < 15, `${pieces} pieces of 256 KB read`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -55,6 +55,22 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   counts. Click **Base types** to see every base for that slot in one list, with its level and
   defences, grouped by defence type (armour, evasion, energy shield and their mixes) or, for
   weapons, by weapon type. Type to search by name.
+- **What it sells for.** Hover an item and press **Ctrl+G**. Items sold on the Currency Exchange show
+  their average price in the last full hour with trades (up to six hours back), how many were traded, and how the price moved over seven
+  days. Uniques show the ten cheapest listings straight away, for copies with rolls like yours when three or fewer rolls can differ. Rare and magic gear opens with its best stats ticked:
+  change them if you like, then click **Search**. Prices in other currencies also show their value in
+  exalted (chaos in Path of Exile 1).
+- **Bases to craft on.** Click **As a base item** to price a rare or magic item for its base: the same
+  base with at least its item level, plus extra quality, rune sockets or a fractured stat if it has
+  them. Normal items open that way.
+- **Listings are asking prices.** They show what sellers ask, not what buyers paid, and the pop-up says
+  so. Searches start from the item's own numbers; pick 10% or
+  20% below on the pop-up to see similar items too. Change the league or the currency right there, click a number to type your own minimum, or
+  click **Trade** to open the same search in your browser.
+- **Live prices are your choice.** Pricing gear sends its name (uniques) and the ticked stats to the official
+  trade site, without a login. Grinding Gear Games doesn't document this search for apps, so the site
+  may refuse it or ask for a wait. Switch it off under **Price check** in Settings; exchange prices and
+  **Trade** keep working.
 - **Shop for it on the trade site.** On a slot's rules, tick the stats and item bases you want
   and click **Open the search**: the official trade site opens in your browser, already
   searching for items that have every stat you ticked, wherever the stat sits on the item: a
@@ -124,14 +140,16 @@ Everything PoEssential does, in more detail than the [README](../README.md).
 - **Path of Exile 1 and 2.** Each game keeps its own guides, characters and settings. Switch
   from the tray icon's menu; tick **Ask which game at start** there if you'd rather choose each
   time PoEssential starts. Switching restarts PoEssential.
-- **Your own key.** Ctrl+D not right for you? In Settings, click **Change** next to the hotkey
+- **Your own keys.** Ctrl+D or Ctrl+G not right for you? In Settings, click **Change** next to the hotkey
   and press the keys you want. PoEssential won't take keys the game already uses or another
   program (such as a trade tool) has claimed.
 - **Check an item without the game.** Copy an item's text (Ctrl+C over an item in game, or the
   copy button on a trade site), then click **Check the item in my clipboard** in Settings ›
   Hotkey help, or **Check item in clipboard** in the tray menu. The usual panel opens, as if
   you'd pressed the hotkey. Handy for weighing up an item you saw on the trade site.
-- **When the hotkey does nothing.** Settings › **Hotkey help** shows what PoEssential sees right
+- **Price an item without the game.** **Price the item in my clipboard**, next to it, opens the price
+  check in the same way.
+- **When a hotkey does nothing.** Settings › **Hotkey help** shows what PoEssential sees right
   now: whether it spots the game, whether the key is ready, and what happened on your last key
   press, so you can tell what went wrong. The usual fix: play in Windowed Fullscreen and click
   into the game first.

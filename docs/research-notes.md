@@ -57,6 +57,12 @@ From GGG's [developer docs / third-party policy](https://www.pathofexile.com/dev
   `character-window/get-items`, `get-passive-skills`, and no POESESSID. PoB itself still uses
   those for account-name import, so we can't copy that path. Character data comes only from the
   official OAuth API (3.6).
+  **Exception, decided by the owner on 28 December 2026:** the price check
+  ([spec](spec-price-check.md)) searches `/api/trade2` and `/api/trade`, which these docs don't list.
+  Path of Building, Awakened PoE Trade and Exiled Exchange 2 do the same; that shows GGG tolerates it,
+  not that it's allowed. Conditions: only on the player's key press or click, no login or cookies, the
+  app's own name, the site's wait times followed, no way around a refusal, and an off switch. The
+  league list (`/data/leagues`) was already in use.
 - **Desktop app means public OAuth client**: "must use a public OAuth client". That means
   Authorization Code + PKCE only, a local redirect URI, and no `service:*` scopes (so no public
   stash API). See 3.6 for details.
@@ -221,6 +227,7 @@ One broken item marks only that item as unparsed; the rest of the import still s
   mod tiers.
   - Don't call `www.pathofexile.com/api/trade/*` at runtime. The trade site's endpoints aren't
     part of GGG's developer docs, and section 2 says only documented endpoints.
+    *Changed 28 December 2026 for the price check only, see section 2.*
   - APT's bundled stats file is a useful cross-check for the text templates.
   - The same stat list feeds the "Add a stat" search in the Item Targets editor (3.5b).
 - Handle **local vs. global** stats (e.g. local armour on gear vs. global % armour), hybrid mods,
