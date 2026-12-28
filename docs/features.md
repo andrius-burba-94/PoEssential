@@ -90,9 +90,14 @@ Everything PoEssential does, in more detail than the [README](../README.md).
 - **Loot filter.** Makes your build's bases and uniques stand out on top of the filter you already
   use, the weapons of every weapon set included. One half of the page shows how your build's items
   will look when they drop; the other shows what your main filter does with about 15 common drops:
-  how they look and which ones it hides, in the campaign and in maps. Add or leave out bases,
-  choose how each kind of drop looks (colours, label size, beam, minimap icon, sound) and name the
-  file. The page says when your filter file is out of date.
+  how they look and which ones it hides, in the campaign and in maps. Add or leave out bases
+  (your picks are kept for each guide and character), choose how each kind of drop looks (colours,
+  label size, beam, minimap icon, sound) and name the file. The page says when your filter file is
+  out of date.
+- **Look and sound of everything else.** **Change look and sound** makes the rest of your filter calmer or
+  clearer: smaller, bigger or no map icons, smaller labels, fewer beams and quieter drop sounds.
+  What your filter hides stays hidden. In Path of Exile 1 this works with NeverSink's filters,
+  not with a filter file of your own.
 - **Less clutter while levelling.** White (normal) and blue (magic) items on your build's bases
   are useful while you level, and later only as something to craft on. Under **More options**,
   choose when they light up: **Levelling and crafting**, **Crafting only** or

@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, posix, win32 } from "node:path";
 import type { SetChoice, SlotTarget } from "@poe-build-checker/importer";
+import { cleanAdjust, isAdjusted, type Adjust } from "./filterAdjust.js";
 import { cleanLooks, filterFileName, levellingHide, plainMode, type LevellingHide, type Looks, type PlainMode } from "./lootFilter.js";
 import { sanitizeTarget } from "./targets.js";
 
@@ -36,6 +38,12 @@ export interface StoredCharacter extends StoredGuide {
   account?: { file: string; name: string; mtime: number; engine: string };
   /** Skills the character has that the engine importing it didn't know (left out of the build). */
   missingSkills?: string[];
+}
+
+/** Loot filter bases switched on by hand, and bases switched off. */
+export interface FilterPicks {
+  extra: string[];
+  skipped: string[];
 }
 
 export type Selection = { kind: "loadout"; key: string } | { kind: "sets"; choice: SetChoice };
@@ -75,9 +83,10 @@ export interface Settings {
     colour?: string;
     /** The player's own look per kind of drop (cleaned by lootFilter.ts's cleanLooks when read). */
     looks?: Looks;
-    /** Bases switched on by hand, and bases switched off. */
-    extra?: string[];
-    skipped?: string[];
+    /** How everything else looks: settings over the main filter (cleaned by filterAdjust.ts when read). */
+    adjust?: Adjust;
+    /** Bases switched on or off by hand, per guide + character (see picksKey), last changed last. */
+    picks?: Record<string, FilterPicks>;
     /** The filter file's name, without ".filter". */
     fileName?: string;
     /** When normal and magic build bases show (lootFilter.ts's PlainMode); "levelling" when left out. */
@@ -235,6 +244,28 @@ function validTargets(v: unknown, source: "guide" | "custom"): Record<string, Sl
   return out;
 }
 
+/** The most guide + character pairs whose loot filter picks are kept. */
+const MAX_PICK_SETS = 200;
+
+/**
+ * The guide and character in use, as the key of the loot filter's hand-picked bases. A guide from
+ * a link goes by the link, so the picks stay when its author updates it.
+ */
+export function picksKey(s: Settings): string {
+  const g = s.guide;
+  const c = s.characters?.find((x) => x.id === s.activeCharacterId) ?? s.characters?.[0];
+  const guide = g ? (g.input ? createHash("sha256").update(g.input).digest("hex") : g.hash) : "";
+  return `${guide}|${c?.id ?? ""}`;
+}
+
+/** Hand-picked bases, or undefined when there are none. */
+function validPicks(v: unknown): FilterPicks | undefined {
+  if (!isObj(v)) return undefined;
+  const names = (x: unknown) => (Array.isArray(x) ? x.map((n) => str(n, 100)).filter((n): n is string => !!n && !/["\r\n]/.test(n)).slice(0, 400) : []);
+  const picks = { extra: names(v.extra), skipped: names(v.skipped) };
+  return picks.extra.length || picks.skipped.length ? picks : undefined;
+}
+
 /** Keeps only well-formed settings; anything else falls back to its default. */
 export function validateSettings(raw: unknown): Settings {
   const r = isObj(raw) ? raw : {};
@@ -277,10 +308,17 @@ export function validateSettings(raw: unknown): Settings {
     for (const key of ["tiersBelow", "tiersAbove"] as const) if (l[key] === 0 || l[key] === 1 || l[key] === 2 || l[key] === 3) lf[key] = l[key];
     const looks = cleanLooks(l.looks);
     if (Object.keys(looks).length) lf.looks = looks;
-    for (const key of ["extra", "skipped"] as const) {
-      const names = Array.isArray(l[key]) ? l[key].map((x) => str(x, 100)).filter((x): x is string => !!x && !/["\r\n]/.test(x)).slice(0, 400) : [];
-      if (names.length) lf[key] = names;
+    const adjust = cleanAdjust(l.adjust);
+    if (isAdjusted(adjust)) lf.adjust = adjust;
+    const picks: Record<string, FilterPicks> = {};
+    for (const [key, v] of isObj(l.picks) ? Object.entries(l.picks).slice(-MAX_PICK_SETS) : []) {
+      const p = key.length <= 400 ? validPicks(v) : undefined;
+      if (p) picks[key] = p;
     }
+    // Earlier versions kept one set of picks for every guide: it goes to the guide and character in use.
+    const shared = isObj(l.picks) ? undefined : validPicks(l);
+    if (shared) picks[picksKey(s)] = shared;
+    if (Object.keys(picks).length) lf.picks = picks;
     const fileName = filterFileName(l.fileName);
     if (fileName) lf.fileName = fileName;
     if (plainMode(l.plain) !== "levelling") lf.plain = plainMode(l.plain);

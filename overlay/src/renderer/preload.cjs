@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld("poeSettings", {
   setFilterOptions: (opts) => ipcRenderer.invoke("filter:options", opts),
   filterBases: () => ipcRenderer.invoke("filter:bases"),
   previewFilterLooks: (opts) => ipcRenderer.invoke("filter:preview", opts),
+  previewFilterAdjust: (opts) => ipcRenderer.invoke("filter:preview-adjust", opts),
   setFilterBase: (name, on) => ipcRenderer.invoke("filter:base", name, on),
   clearFilterPicks: () => ipcRenderer.invoke("filter:clear-picks"),
   writeFilter: () => ipcRenderer.invoke("filter:write"),

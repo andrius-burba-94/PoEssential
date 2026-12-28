@@ -70,6 +70,56 @@ const rgbaCss = (c) => (c ? `rgb(${c[0]} ${c[1]} ${c[2]} / ${((c[3] ?? 255) / 25
 const RARITY_TEXT = { Normal: "#c8c8c8", Magic: "#8888ff", Rare: "#ffff77", Unique: "#af6025" };
 /** 45 is the game's biggest label: the page draws it at about 16.5px. */
 const labelSize = (size) => `${(size * 0.366).toFixed(2)}px`;
+/** The game's three map icon sizes (0 large, 1 medium, 2 small), as the page draws them. */
+const ICON_PX = [18, 13, 9];
+const ICON_SIZES = ["large", "medium", "small"];
+/** A map icon as big as the filter makes it, next to the others. In a slot of one width: another size moves nothing. */
+function mapIcon(name, size, colour) {
+  const s = shape(name);
+  s.setAttribute("viewBox", "2 2 20 20");
+  s.style.width = s.style.height = `${ICON_PX[size] ?? ICON_PX[1]}px`;
+  s.style.fill = colour;
+  return el("span", "fb-mi", s);
+}
+/** A small made-up minimap, tall or (where that doesn't fit) wide: its size, its floor and walls, and where icons go. */
+const MAPS = {
+  tall: {
+    box: "0 0 128 184",
+    floor: "M12 16h42v-8h28v14h34v32h-16v30h16v42h-14v34h-28v14H48v-14H14v-34h12V96H12V68h14V42H12z",
+    wall: "M44 50h26v18H44zM42 104h34v10H42z",
+    spots: [[66, 34], [35, 60], [85, 70], [56, 88], [92, 112], [28, 84], [62, 130], [96, 44], [28, 30], [90, 146], [30, 150], [66, 164]],
+  },
+  wide: {
+    box: "0 0 110 86",
+    floor: "M4 12h32V4h38v8h32v28h-8v14h8v28H64v-6H46v6H4V54h8V40H4z",
+    wall: "M46 36h18v10H46z",
+    spots: [[20, 26], [55, 18], [90, 26], [32, 46], [78, 46], [18, 68], [54, 62], [90, 68]],
+  },
+};
+/** The icons of `drops` on it, as big as in the list: where players see the sizes in the game. */
+function miniMap(layout, drops, colourOf) {
+  const { box, floor, wall, spots } = MAPS[layout];
+  const s = document.createElementNS(NS, "svg");
+  s.setAttribute("viewBox", box);
+  s.setAttribute("class", `fb-map-${layout}`);
+  const add = (d, cls) => {
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", d);
+    p.setAttribute("class", cls);
+    s.append(p);
+    return p;
+  };
+  add(floor, "fb-map-floor");
+  add(wall, "fb-map-wall");
+  drops.slice(0, spots.length).forEach(({ icon }, k) => {
+    const px = ICON_PX[icon.size] ?? ICON_PX[1];
+    const [x, y] = spots[k];
+    const p = add(SHAPES[icon.shape] ?? SHAPES.Diamond, "fb-map-icon");
+    p.setAttribute("transform", `translate(${x - px / 2} ${y - px / 2}) scale(${px / 20}) translate(-2 -2)`);
+    p.style.fill = colourOf(icon);
+  });
+  return s;
+}
 /** NeverSink's strictness without the "NeverSink's filter: " in front. */
 const strictnessName = (label) => label.replace(/^NeverSink's filter: /, "");
 /** A long file name, short enough that a list doesn't grow past its panel. */
@@ -128,6 +178,8 @@ export function mountFilter(root, api, game) {
   const pick = { cls: "", def: "", q: "" };
   /** What the left half shows under the drops: the settings, the base list or the looks. */
   let mode = "main";
+  /** The same for the right half: its settings, or how everything else looks. */
+  let restMode = "main";
   /** The last state drawn, to tell whether a refresh has anything new. */
   let drawn = "";
   /** What the last change of main filter hid or showed among the examples, per area. */
@@ -214,7 +266,7 @@ export function mountFilter(root, api, game) {
   allPop.setAttribute("role", "dialog");
   allPop.setAttribute("aria-label", "Everything that stands out");
   const seeAll = el("div", "fb-see-wrap", seeAllBtn, allPop);
-  const doneBtn = button("btn sm fb-done", svg("check", "icon sm"), "Done");
+  const doneBtn = button("btn sm fb-done", svg("chevron", "icon sm fb-back"), "Back");
   const ground = el("div", "ground fb-ground");
   ground.setAttribute("role", "group");
 
@@ -232,7 +284,7 @@ export function mountFilter(root, api, game) {
   pSearch.autocomplete = "off";
   pSearch.setAttribute("aria-label", "Search every base by name");
   pSearch.spellcheck = false;
-  const pClear = el("button", "btn ghost fb-p-clear", "Clear all my picks");
+  const pClear = el("button", "btn ghost fb-p-clear", "Clear my picks");
   pClear.type = "button";
   const pList = el("div", "fb-p-list scroll-panel");
   pList.setAttribute("role", "list");
@@ -482,8 +534,13 @@ export function mountFilter(root, api, game) {
       },
     };
   };
+  /** A slider's filled part ends at its handle. */
+  const fill = (i) => i.style.setProperty("--at", `${((Number(i.value) - Number(i.min)) / (Number(i.max) - Number(i.min))) * 100}%`);
   const range = (id, min, max, step = 1) => {
     const i = el("input");
+    i.addEventListener("input", () => fill(i));
+    // Dragged away and back, there is no change event: letting go ends the drag either way.
+    i.addEventListener("pointerup", () => (dragging = undefined));
     i.type = "range";
     i.id = id;
     i.min = String(min);
@@ -525,7 +582,7 @@ export function mountFilter(root, api, game) {
   lBeam.setAttribute("aria-labelledby", "fb-l-beam-l");
   const beamBtns = [
     ["off", "Off", "No beam"],
-    ["temp", "On drop", "A beam only as the item drops"],
+    ["temp", "As it drops", "A beam only as the item drops"],
     ["on", "Always", "A beam for as long as the item lies there"],
   ].map(([value, text, label]) => {
     const b = el("button", "seg-btn", text);
@@ -544,6 +601,8 @@ export function mountFilter(root, api, game) {
   const lVolume = range("fb-l-volume", 0, 300, 10);
   lVolume.setAttribute("aria-label", "Sound volume");
   lVolume.title = "Sound volume";
+  const lVolumeNow = el("output", "fb-num fb-pct");
+  lVolumeNow.htmlFor = "fb-l-volume";
   const lReset = el("button", "btn ghost fb-look-reset", "Reset this look");
   lReset.type = "button";
   const lookRows = el(
@@ -556,7 +615,7 @@ export function mountFilter(root, api, game) {
     row(beamLabel, lBeam),
     row(rowKey("Beam and icon", "fb-l-hue"), lHue),
     row(rowKey("Map icon", "fb-l-icon"), lIcon, lIconSize),
-    row(rowKey("Drop sound", "fb-l-sound"), lSound, lVolume),
+    row(rowKey("Drop sound", "fb-l-sound"), lSound, lVolume, lVolumeNow),
   );
   lookRows.id = "fb-look-rows";
   lookRows.setAttribute("role", "tabpanel");
@@ -590,7 +649,10 @@ export function mountFilter(root, api, game) {
   const exShows = el("div", "fb-ex-shows scroll-panel");
   const exHides = el("div", "fb-ex-hides scroll-panel");
   const exNone = el("p", "fb-ex-none");
-  const examples = el("div", "fb-ex", exShows, exHides, exNone);
+  // While the look is changed: the same drops' icons on a small map, where their size matters.
+  const map = el("div", "fb-map");
+  map.setAttribute("aria-hidden", "true");
+  const examples = el("div", "fb-ex", exShows, exHides, map, exNone);
   examples.setAttribute("role", "group");
   const base = select("filter-base");
   const style = select("filter-style");
@@ -613,9 +675,108 @@ export function mountFilter(root, api, game) {
   const baseRow = el("div", "fb-base", baseField, styleField);
   const restNote = el("p", "fb-note fb-rest-note");
   restNote.setAttribute("aria-live", "polite");
+  const restLookBtn = button("btn sm", "Change look and sound");
+  restLookBtn.setAttribute("aria-describedby", "fb-rest-look-now");
+  const restLookNow = el("span", "fb-more-now");
+  restLookNow.id = "fb-rest-look-now";
+  const paneRest = el("div", "fb-pane-rest", baseRow, el("div", "fb-links fb-rest-links", restLookBtn, restLookNow), restNote);
+
+  // How everything else looks: a few settings over the whole main filter. None of them hides anything.
+  /** A row of buttons, one pressed: [value, text, what it does]. */
+  const choice = (id, text, items, onPick) => {
+    const key = rowKey(text);
+    key.id = id;
+    const seg = el("div", "seg fill small");
+    seg.setAttribute("role", "radiogroup");
+    seg.setAttribute("aria-labelledby", id);
+    const btns = items.map(([value, label, says]) => {
+      const b = button("seg-btn", label);
+      b.setAttribute("role", "radio");
+      b.dataset.value = value;
+      b.title = says;
+      b.addEventListener("click", () => onPick(value));
+      return b;
+    });
+    seg.append(...btns);
+    // One Tab stop; the arrow keys pick, as in any group of choices.
+    seg.addEventListener("keydown", (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      const at = btns.indexOf(document.activeElement);
+      if (!step || at < 0) return;
+      e.preventDefault();
+      // It stops at both ends: one more press on Bigger must not end at Off.
+      const next = btns[at + step];
+      if (!next) return;
+      next.focus();
+      onPick(next.dataset.value);
+    });
+    return {
+      node: row(key, seg),
+      focus: () => btns.find((b) => b.tabIndex === 0)?.focus(),
+      show: (value) =>
+        btns.forEach((b) => {
+          const on = b.dataset.value === value;
+          b.setAttribute("aria-checked", String(on));
+          b.tabIndex = on ? 0 : -1;
+        }),
+    };
+  };
+  const aIcons = choice(
+    "fb-a-icons",
+    "Map icons",
+    [["off", "Off", "No map icons"], ["smaller", "Smaller", "One size smaller. Small ones stay small."], ["same", "Default", "The sizes the main filter has"], ["bigger", "Bigger", "One size bigger. Large ones stay large."]],
+    (icons) => void setAdjust("icons", icons),
+  );
+  const aBeams = choice(
+    "fb-a-beams",
+    "Beams",
+    [["off", "Off", "No beams"], ["temp", "As it drops", "A beam only as the item drops"], ["same", "Default", "The beams the main filter has"]],
+    (beams) => void setAdjust("beams", beams),
+  );
+  const aLabels = range("fb-a-labels", 60, 100, 5);
+  const aLabelsNow = el("output", "fb-num fb-pct");
+  aLabelsNow.htmlFor = "fb-a-labels";
+  const aSound = range("fb-a-sound", 0, 100, 5);
+  const aSoundNow = el("output", "fb-num fb-pct");
+  aSoundNow.htmlFor = "fb-a-sound";
+  const aReset = button("btn ghost fb-look-reset", "Reset");
+  /** The limit or fact that goes with the setting touched last. */
+  const adjustHint = el("span");
+  adjustHint.setAttribute("aria-live", "polite");
+  const HINTS = {
+    icons: "The largest icons stay the same.",
+    labels: "Labels can only get smaller.",
+    beams: "Items without a beam stay without one.",
+    sound: "You'll hear the new volume in the game.",
+  };
+  let touched;
+  /** What Reset took away, until something is changed again: the button then brings it back. */
+  let beforeReset;
+  const paneAdjust = el(
+    "div",
+    "fb-look fb-adjust",
+    el("div", "fb-rows", aIcons.node, row(rowKey("Label size", "fb-a-labels"), aLabels, aLabelsNow), aBeams.node, row(rowKey("Drop sounds", "fb-a-sound"), aSound, aSoundNow)),
+    // The "i" comes first: its place doesn't change with the words after it.
+    el(
+      "div",
+      "fb-look-foot",
+      infoTip(
+        "About these settings",
+        [
+          el("p", "", "These settings stay when you pick another strictness or style. ", el("strong", "", "What is hidden stays hidden.")),
+          el("p", "", "PoEssential can't play the game's sounds. You hear a change after saving the filter here and pressing Reload in the game."),
+        ],
+        { cls: "fb-adjust-tip" },
+      ),
+      el("p", "fb-note fb-adjust-say", "Your build's items don't change. ", adjustHint),
+      aReset,
+    ),
+  );
+  paneAdjust.id = "fb-pane-adjust";
+  const restDone = button("btn sm fb-done", svg("chevron", "icon sm fb-back"), "Back");
   const restH = el("h2", "", "Everything else");
   restH.id = "fb-rest-h";
-  const rest = el("section", "plate fb-rest", el("header", "plate-head", restH, areaTabs), examples, el("div", "fb-rest-body", baseRow, restNote));
+  const rest = el("section", "plate fb-rest", el("header", "plate-head", restH, areaTabs, restDone), examples, el("div", "fb-rest-body", paneRest, paneAdjust));
   rest.setAttribute("aria-labelledby", "fb-rest-h");
 
   // ---- below: the file
@@ -692,7 +853,23 @@ export function mountFilter(root, api, game) {
   }
   kindTabs.show(kind);
   show("main");
+  /** The right half: its settings, or how everything else looks. */
+  function showRest(next, back) {
+    restMode = next;
+    touched = beforeReset = undefined;
+    rest.dataset.mode = next;
+    paneRest.hidden = next !== "main";
+    paneAdjust.hidden = restDone.hidden = next !== "look";
+    restH.textContent = next === "look" ? "Everything else: look and sound" : "Everything else";
+    exShows.scrollTop = 0;
+    if (back) restLookBtn.focus();
+  }
+  showRest("main");
   for (const panel of [ownBody, morePop, exShows, exHides]) watchScroll(panel);
+
+  const percent = (n) => (n ? `${n}%` : "Muted");
+  /** The same, of what the main filter has: all of it is the filter's own. */
+  const share = (n) => (n === 100 ? "Default" : percent(n));
 
   // ---- the looks: the scene and the controls follow a picker while it is dragged; saved when it closes
   function applyLooks(looks) {
@@ -724,6 +901,8 @@ export function mountFilter(root, api, game) {
     lSound.value = String(l.sound);
     lVolume.value = String(l.volume);
     lVolume.disabled = !l.sound;
+    lVolumeNow.textContent = lVolume.ariaValueText = l.sound ? percent(Math.round((l.volume / state.palette.limits.volumeMax) * 100)) : "";
+    for (const i of [lSize, lBgAlpha, lVolume]) fill(i);
     lReset.hidden = !Object.keys(own).length;
   }
   function showMaster(value) {
@@ -740,12 +919,59 @@ export function mountFilter(root, api, game) {
     if (seq === previewSeq && looks) applyLooks(looks);
   }
 
+  // ---- how everything else looks
+  /** What is changed, in a few words each, for the line next to the button. */
+  const changes = (a) =>
+    [
+      { off: "no map icons", smaller: "smaller map icons", bigger: "bigger map icons" }[a.icons],
+      a.labels < 100 && `labels ${a.labels}%`,
+      { off: "no beams", temp: "beams only as items drop" }[a.beams],
+      a.sound < 100 && (a.sound ? `sounds ${a.sound}%` : "sounds muted"),
+    ].filter(Boolean);
+  function renderAdjust(s) {
+    const a = s.options.adjust;
+    aIcons.show(a.icons);
+    aBeams.show(a.beams);
+    aLabels.value = String(a.labels);
+    aLabelsNow.textContent = aLabels.ariaValueText = share(a.labels);
+    aSound.value = String(a.sound);
+    aSoundNow.textContent = aSound.ariaValueText = share(a.sound);
+    fill(aLabels);
+    fill(aSound);
+    const parts = changes(a);
+    const all = parts.join(" · ");
+    // PoE1 loads the player's own file by name: said in place of a button that would do nothing.
+    restLookBtn.hidden = !s.adjustable;
+    restLookNow.classList.toggle("whole", !s.adjustable);
+    restLookNow.title = s.adjustable ? all : "";
+    if (!s.adjustable) restLookNow.textContent = `${game().name} loads this file directly, so ${parts.length ? "your icon and sound settings only apply to NeverSink's filters." : "its icons and sound can't be changed. NeverSink's can."}`;
+    else if (!parts.length) restLookNow.replaceChildren(el("span", "fb-long", "Map icons, labels, beams and sounds: default"), el("span", "fb-short", "Icons, labels, beams, sounds"));
+    else restLookNow.replaceChildren(el("span", "fb-long", all[0].toUpperCase() + all.slice(1)), el("span", "fb-short", parts.length === 1 ? all[0].toUpperCase() + all.slice(1) : `${parts.length} settings changed`));
+    if (parts.length) beforeReset = undefined;
+    aReset.textContent = beforeReset ? "Undo reset" : "Reset";
+    aReset.disabled = !parts.length && !beforeReset;
+    // Back at the default, a setting has nothing to add.
+    const changed = { icons: a.icons !== "same", beams: a.beams !== "same", labels: a.labels < 100, sound: a.sound < 100 }[touched];
+    adjustHint.textContent = (changed && HINTS[touched]) || "Labels can only shrink. Large icons stay large.";
+    if (!s.adjustable && restMode === "look") showRest("main");
+  }
+  let adjustSeq = 0;
+  /** The examples while a slider is dragged: drawn from what the filter would do, not saved yet. */
+  async function previewAdjust(patch) {
+    const seq = ++adjustSeq;
+    const examples = await api.previewFilterAdjust(patch);
+    if (seq === adjustSeq && examples) renderExamples({ ...state, examples });
+  }
+
   // ---- render from main's state
   function render(s) {
     noteMoves(state, s);
+    // Another guide or character has its own picks: an Undo from before would land in the wrong ones.
+    if (state && state.picksFor !== s.picksFor) leftOut = undefined;
     state = s;
     drawn = JSON.stringify(s);
     previewSeq++;
+    adjustSeq++;
     dragging = undefined;
     const o = s.options;
     const g = game();
@@ -813,6 +1039,7 @@ export function mountFilter(root, api, game) {
     renderCounts(s);
     renderList(s);
     applyLooks(s.looks);
+    renderAdjust(s);
     renderExamples(s);
     if (mode === "bases") renderPicker();
   }
@@ -832,7 +1059,7 @@ export function mountFilter(root, api, game) {
       : s.file === "current" ? ["ok", "check", s.message?.text ?? `The filter file is up to date. Saved on ${when}.`]
       : !s.folderLooksRight ? ["bad", "warn", `${g.name}'s settings folder wasn't found. Start the game once, or choose the folder yourself.`]
       : nothing ? ["", "maybe", "Import a guide, add a character or pick a base first."]
-      : s.file === "none" ? ["", "", "There is no filter file yet."]
+      : s.file === "none" ? ["", "", "Nothing is in the game yet. Create the loot filter to use these settings."]
       : s.file === "changed" ? ["warn", "warn", "You have changes that are not in the filter file yet."]
       : ["", "", `The filter file was saved on ${when}.`];
     findBtn.hidden = s.folderLooksRight;
@@ -866,15 +1093,20 @@ export function mountFilter(root, api, game) {
     const bundled = s.bundled.find((b) => b.id === o.base);
     const name = bundled ? `NeverSink · ${strictnessName(bundled.label)}` : o.base.replace(/\.filter$/i, "");
     const e = s.examples?.[area];
-    const heading = (verb) => {
+    const heading = (verb, says) => {
       const n = el("span", "fb-ex-name", name);
-      n.title = name;
-      return el("h3", "fb-ex-h", n, el("span", "", verb));
+      const h = el("h3", "fb-ex-h", n, el("span", "", verb));
+      h.title = says ?? name;
+      return h;
     };
-    const cap = (d) => el("span", "cap", d.cap);
+    const iconColour = (i) => `rgb(${(s.palette.colours.find((c) => c[0] === i.colour) ?? [0, 255, 255, 255]).slice(1).join(" ")})`;
+    const cap = (d) => {
+      const i = d.look?.icon;
+      return el("span", "cap", i && mapIcon(i.shape, i.size, iconColour(i)), el("span", "", d.cap));
+    };
     const none = !e || (!e.shows.length && !e.hides.length);
     exNone.hidden = !none;
-    exShows.hidden = exHides.hidden = none;
+    exShows.hidden = exHides.hidden = map.hidden = none;
     if (none) {
       exNone.replaceChildren(svg("maybe", "icon"), el("span", "", e ? "This filter uses something PoEssential can't read, so there are no examples of what it shows and hides. It still works in the game." : "PoEssential can't read this filter, so there are no examples. Pick another main filter below."));
     } else {
@@ -889,11 +1121,14 @@ export function mountFilter(root, api, game) {
         const hue = l.beam ? s.palette.colours.find((c) => c[0] === l.beam) : undefined;
         const beam = el("span", `beam${hue ? "" : " none"}${l.shortBeam ? " short" : ""}`);
         if (hue) beam.style.setProperty("--beam", hue.slice(1).join(" "));
-        return el("li", "fb-exd", beam, label, cap(d));
+        const li = el("li", "fb-exd", beam, label, cap(d));
+        li.title = l.icon ? `On the minimap: a ${ICON_SIZES[l.icon.size]} ${l.icon.colour.toLowerCase()} ${shapeLabel(l.icon.shape).toLowerCase()}` : "No icon on the minimap";
+        return li;
       });
+      map.replaceChildren(el("span", "fb-map-h", "Minimap"), ...["tall", "wide"].map((m) => miniMap(m, e.shows.map((d) => d.look).filter((l) => l.icon), iconColour)));
       const gone = e.hides.map((d) => el("li", "fb-exd", el("span", "gl gone", d.name), cap(d)));
       exShows.replaceChildren(heading(`shows ${shown.length} of these ${all} drops`), el("ul", "fb-ex-list", ...shown));
-      exHides.replaceChildren(heading(gone.length ? `hides ${gone.length}` : "hides none of them"), ...(gone.length ? [el("ul", "fb-ex-list", ...gone)] : []));
+      exHides.replaceChildren(heading(gone.length ? `hides ${gone.length}` : "hides none of them", gone.length ? `Hidden: ${e.hides.map((d) => d.name).join(", ")}` : undefined), ...(gone.length ? [el("ul", "fb-ex-list", ...gone)] : []));
     }
     examples.setAttribute("aria-label", `What ${name} does with common drops ${area === "maps" ? "in maps" : "in the campaign"}`);
     say(
@@ -1050,7 +1285,7 @@ export function mountFilter(root, api, game) {
       ? q
         ? "No base has that in its name."
         : "No bases here."
-      : `${rows.length} base${rows.length === 1 ? "" : "s"}, the ones that drop early first. Tick one to make it stand out; untick one to leave it to your main filter.${more}`);
+      : `${rows.length} base${rows.length === 1 ? "" : "s"}, the ones that drop early first. Tick one to make it stand out; untick one to leave it to your main filter.${more || " Your picks are kept for each guide and character."}`);
   }
 
   /** Draws a sample of the plan on the ground, each drop the way the filter's blocks show it. */
@@ -1105,9 +1340,8 @@ export function mountFilter(root, api, game) {
         const beam = el("span", `beam${hasBeam ? "" : " none"}${look.beam === "temp" ? " short" : ""}`);
         if (hasBeam) beam.style.setProperty("--beam", look.hueRgb.join(" "));
         const icon = (d.plain ? (look.icon ?? L[d.of].icon) : look.icon) ?? "none";
-        const mark = icon === "none" ? undefined : shape(icon);
-        if (mark) mark.style.fill = `rgb(${L[d.of].hueRgb.join(" ")})`;
-        const node = button(`drop${d.minor ? " minor" : ""}`, beam, label, el("span", "cap", mark, d.cap));
+        const mark = icon === "none" ? undefined : mapIcon(icon, look.iconSize, `rgb(${L[d.of].hueRgb.join(" ")})`);
+        const node = button(`drop${d.minor ? " minor" : ""}`, beam, label, el("span", "cap", mark, el("span", "", d.cap)));
         node.setAttribute("aria-label", `${d.rule} Change how ${kindName(d.of)} look.`);
         node.title = d.rule;
         node.addEventListener("click", () => {
@@ -1224,6 +1458,10 @@ export function mountFilter(root, api, game) {
 
   // ---- controls
   const setFilter = async (patch) => render(await api.setFilterOptions(patch));
+  const setAdjust = (key, value) => {
+    touched = key;
+    return setFilter({ adjust: { [key]: value } });
+  };
   /** A Reset button goes away once pressed: focus moves to what it reset. */
   const resetTo = async (node, patch) => {
     await setFilter(patch);
@@ -1307,6 +1545,33 @@ export function mountFilter(root, api, game) {
   lookBtn.addEventListener("click", () => {
     show("look");
     kindTab()?.focus();
+  });
+  aLabels.addEventListener("input", () => {
+    dragging = "a-labels";
+    aLabelsNow.textContent = aLabels.ariaValueText = share(Number(aLabels.value));
+    void previewAdjust({ labels: Number(aLabels.value) });
+  });
+  aLabels.addEventListener("change", () => void setAdjust("labels", Number(aLabels.value)));
+  aSound.addEventListener("input", () => {
+    dragging = "a-sound";
+    aSoundNow.textContent = aSound.ariaValueText = share(Number(aSound.value));
+  });
+  aSound.addEventListener("change", () => void setAdjust("sound", Number(aSound.value)));
+  aReset.addEventListener("click", (e) => {
+    // The second half of a double-click would undo the first.
+    if (e.detail > 1) return;
+    const back = beforeReset;
+    beforeReset = back ? undefined : state.options.adjust;
+    touched = undefined;
+    void setFilter({ adjust: back ?? null });
+  });
+  restLookBtn.addEventListener("click", () => {
+    showRest("look");
+    aIcons.focus();
+  });
+  restDone.addEventListener("click", () => showRest("main", true));
+  rest.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && restMode !== "main" && !tipOpen()) showRest("main", true);
   });
   doneBtn.addEventListener("click", () => show("main", true));
   own.addEventListener("keydown", (e) => {

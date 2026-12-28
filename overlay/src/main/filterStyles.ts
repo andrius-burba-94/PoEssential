@@ -130,6 +130,8 @@ export interface SampleLook {
   beam?: string;
   /** The beam only shows as the item drops. */
   shortBeam?: boolean;
+  /** Its minimap icon, if any. Size: 0 large, 1 medium, 2 small. */
+  icon?: { size: number; colour: string; shape: string };
 }
 
 const rgbaOf = (parts: string[]): number[] | undefined => {
@@ -152,6 +154,9 @@ export function readLook(name: string, looks: readonly string[]): SampleLook {
       delete out.shortBeam;
       if (rest[0] && rest[0] !== "None") out.beam = rest[0];
       if (out.beam && rest[1] === "Temp") out.shortBeam = true;
+    } else if (cmd === "MinimapIcon") {
+      delete out.icon;
+      if (/^[0-2]$/.test(rest[0] ?? "") && rest[1] && rest[2]) out.icon = { size: Number(rest[0]), colour: rest[1], shape: rest[2] };
     }
   }
   return out;
