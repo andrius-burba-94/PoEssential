@@ -20,21 +20,23 @@
 .figs + .plate-line { margin-top: 3px; }
 .plate-line strong { color: var(--text); font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 
-/* Mods: mark | number | words. */
+/* Mods: words | what it needs. Every line starts under its label; a card with marks gives them a
+   column in front, on all its lines, so the words still share one edge. */
 .mods { margin-top: 10px; }
 .mods-label { margin: 0 0 1px; font-family: var(--display); font-weight: 700; font-size: 15px; line-height: 1.35; letter-spacing: 0.03em; color: var(--chrome); }
 .mods-note { margin-left: 8px; font-family: var(--body); font-weight: 400; font-size: 14px; letter-spacing: 0; color: var(--note); }
 .mods-list { list-style: none; margin: 0; padding: 0; }
-.mod { display: grid; grid-template-columns: 12px minmax(62px, max-content) minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; font-size: 16px; line-height: 1.4; color: var(--note); }
-.mod > .want { grid-column: 1; }
-.mod-value { grid-column: 2; text-align: right; font-weight: 700; color: #a9a9ff; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
-.mod-text { grid-column: 3; min-width: 0; overflow-wrap: anywhere; }
-.mod-text strong { color: #a9a9ff; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+.mod { display: grid; grid-template-columns: [words] minmax(0, 1fr) [need] auto; column-gap: 8px; align-items: baseline; font-size: 16px; line-height: 1.4; color: var(--note); }
+.tip-body:has(.mod > .want) .mod { grid-template-columns: [mark] 12px [words] minmax(0, 1fr) [need] auto; }
+/* On the first line, also when the words wrap. */
+.mod > .want { grid-column: mark; align-self: start; margin-top: calc((1lh - 8px) / 2); }
+.mod-text { grid-column: words; min-width: 0; overflow-wrap: anywhere; }
+.mod-text strong { color: #a9a9ff; font-weight: 700; font-variant-numeric: lining-nums; }
 .mod.wanted { color: var(--text); }
 .mod-mark { font-size: 14px; color: var(--chrome); }
 /* A threshold is not a roll: gold, like the marks. */
-.mod-value.asked { color: var(--chrome); }
-.mod-need { grid-column: 4; font-size: 14px; color: var(--chrome); white-space: nowrap; }
+.mod-asked { font-weight: 700; color: var(--chrome); font-variant-numeric: lining-nums; }
+.mod-need { grid-column: need; font-size: 14px; color: var(--chrome); white-space: nowrap; }
 
 /* Filled: must have. Hollow: optional. The shape says it, not only the colour. */
 .want { display: inline-block; width: 8px; height: 8px; margin: 0 2px; align-self: center; justify-self: center; transform: rotate(45deg); border: 1.5px solid var(--chrome); }
