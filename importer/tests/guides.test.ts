@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { encodeBuildCode, equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFile, setGame, guideFromBuildFiles, guideToPobXml, parseBuildXml, repairGuideXml, targetSetFromLoadout } from "../src/index.js";
+import { checkItem, encodeBuildCode, equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFile, setGame, guideFromBuildFiles, guideToPobXml, parseBuildXml, repairGuideXml, targetSetFromLoadout } from "../src/index.js";
 import { attributePicks, formatMod, maxrollFromPlannerHtml, nodeList, rankedStats, stageLevels } from "../src/guides/maxroll.js";
 import { noteBlocks, readNotes } from "../src/guides/notes.js";
 import { runeEffects } from "../src/guides/runes.js";
@@ -496,6 +496,25 @@ describe("guide imports (PoE2)", () => {
 
     // A saved file someone edited: what isn't a note is dropped.
     for (const bad of ["", "{", "null", "[]", '[{"id":"constructor","blocks":[{"kind":"p","text":["x"]}]}]', '[{"id":"stage","blocks":[{"kind":"script","text":["x"]},{"kind":"p","text":[5]}]}]']) expect(readNotes(bad)).toBeUndefined();
+  });
+
+  it("reads a renamed unique by the name it has now", () => {
+    const renamed = guideData().renamedUniques!;
+    expect(renamed.Infernoclasp).toBe("Molten Tenet");
+    const item = (id: number, body: string) => `<Item id="${id}">\n${body}\n</Item>`;
+    for (const [old, now] of Object.entries(renamed)) {
+      const base = guideData().uniqueBases[now]!;
+      const xml = `<PathOfBuilding2><Build level="90"/><Items activeItemSet="1">${item(1, `Rarity: UNIQUE\n${old}\n${base}\nImplicits: 0`)}${item(2, `Rarity: RARE\n${old}\n${base}\nImplicits: 0`)}<ItemSet id="1"><Slot name="Belt" itemId="1"/></ItemSet></Items></PathOfBuilding2>`;
+      const build = parseBuildXml(xml);
+      // A rare can have any name.
+      expect([build.items[1]!.parsed!.name, build.items[2]!.parsed!.name]).toEqual([now, old]);
+      const drop = `Item Class: Belts\nRarity: Unique\n${now}\n${base}\n--------\nItem Level: 80`;
+      const target = targetSetFromLoadout(build, build.loadouts[0]!).slots.Belt!;
+      expect(checkItem(drop, target).uniqueMatch).toBe(true);
+      // A slot rule the player saved with the old name still works.
+      expect(checkItem(drop, { ...target, unique: old }).uniqueMatch).toBe(true);
+      expect(checkItem(drop, { ...target, unique: "Headhunter" }).uniqueMatch).toBe(false);
+    }
   });
 
   it("says what named runes give, by the kind of item they're in", () => {

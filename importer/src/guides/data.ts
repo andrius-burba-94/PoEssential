@@ -17,6 +17,8 @@ export interface GuideData {
   uniqueBases: Record<string, string>;
   /** A unique's own stats, [implicits, explicits], PoB's text with ranges, its newest variant. */
   uniqueMods?: Record<string, [string[], string[]]>;
+  /** Uniques the game renamed: old name -> the name they have now ("Infernoclasp" -> "Molten Tenet"). */
+  renamedUniques?: Record<string, string>;
   /** The game's unique ids ("FourUniqueRing1") -> names ("Blackheart"): Maxroll often stores only the id. */
   uniqueIds?: Record<string, string>;
   modTexts: Record<string, string>;
@@ -26,6 +28,13 @@ export interface GuideData {
   implicits: Record<string, string[]>;
   /** Notables (and a jewel socket) an amulet can be anointed with: the tree's numeric id -> name. */
   anoints?: Record<string, string>;
+}
+
+/** The name a unique has in the game now: builds from before a rename still have the old one (PoE2). */
+export function currentUniqueName(name: string): string {
+  if (currentGame() !== "poe2") return name;
+  const now = guideData().renamedUniques ?? {};
+  return Object.hasOwn(now, name) ? now[name]! : name;
 }
 
 /** "Ruzhan's Trap" -> "ruzhans-trap", "Brutality I" -> "brutality-i": how Mobalytics names gems. */

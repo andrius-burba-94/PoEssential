@@ -150,6 +150,10 @@ local function uniqueIndex()
 			local t = type(it.title) == "string" and it.title:lower() or nil
 			if t and not uniqueByTitle[t] and type(it.raw) == "string" then uniqueByTitle[t] = it end
 		end
+		-- Guides from before the game renamed a unique have its old name (Infernoclasp, now Molten Tenet).
+		for old, now in pairs(type(data) == "table" and data.renamedUniques or {}) do
+			uniqueByTitle[old:lower()] = uniqueByTitle[old:lower()] or uniqueByTitle[now:lower()]
+		end
 	end
 	return uniqueByTitle
 end
@@ -192,7 +196,8 @@ local function fillUniques(xml)
 		local name = xmlUnescape(body):match("Rarity: UNIQUE%s*\n%s*([^\n]-)%s*\n")
 		local it = name and byTitle[name:lower()]
 		if not it then return head .. ">" .. body .. "</Item>" end
-		filledUniques[name:lower()] = true
+		-- By its name in the list: that's what the item is called once PoB has read it.
+		filledUniques[it.title:lower()] = true
 		-- Some PoB versions keep the rarity line in the unique list's text, some don't.
 		local raw = it.raw:match("^%s*Rarity:") and it.raw or ("Rarity: UNIQUE\n" .. it.raw)
 		local extras = guideExtras(body)

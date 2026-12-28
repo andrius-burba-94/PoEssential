@@ -1,5 +1,6 @@
 import { BuildImportError, type ImportWarning } from "./errors.js";
 import { currentGame } from "./game.js";
+import { currentUniqueName } from "./guides/data.js";
 import { readNotes } from "./guides/notes.js";
 import { parseItemText } from "./item.js";
 import { resolveLoadouts } from "./loadouts.js";
@@ -152,6 +153,7 @@ function parseItems(itemsEl: XmlElement | undefined, warnings: ImportWarning[]) 
     try {
       item.parsed = parseItemText(raw);
       if (item.variant !== undefined) item.parsed.selectedVariant = item.variant;
+      if (item.parsed.rarity === "UNIQUE") item.parsed.name = currentUniqueName(item.parsed.name);
       markNice(item.parsed, el.attrs.poessentialNice);
     } catch (err) {
       item.parseError = err instanceof Error ? err.message : String(err);

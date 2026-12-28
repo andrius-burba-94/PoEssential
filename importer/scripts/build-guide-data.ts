@@ -172,6 +172,7 @@ for (const [old, now] of Object.entries(renamed)) {
   uniqueBases[old] = uniqueBases[now];
   if (uniqueMods[now]) uniqueMods[old] = uniqueMods[now];
 }
+if (!Object.keys(renamed).length) throw new Error("No renamed uniques found in Data.lua; its layout changed.");
 
 // ---- RePoE: mod texts (Maxroll stores mod ids), base metadata paths and implicits.
 const stripMarkup = (s: string) => s.replace(/\[([^\]|]+)\|([^\]]+)\]/g, "$2").replace(/\[([^\]|]+)\]/g, "$1");
@@ -244,6 +245,7 @@ const out = {
   gems,
   uniqueBases,
   uniqueMods,
+  renamedUniques: renamed,
   uniqueIds,
   modTexts,
   runeMods,

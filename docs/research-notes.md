@@ -536,6 +536,9 @@ What we changed:
   `<Item poessentialNice="2,4">` and a stage's levels as `<Spec poessentialLevels="6-14">`.
 - PoB-PoE2 0.28 tags lines of its uniques with `{version:n}` and option groups (`{group:n}`);
   `item.ts` picks the newest version, as PoB does. Before that, a rebuild mixed old and new mods.
+- PoE2 1.0 renamed five uniques (PoB's `data.renamedUniques`: Infernoclasp is Molten Tenet now). Builds
+  with an old name are read with the new one (`currentUniqueName`), else the item check turned down
+  the very item the guide wants; `bridge.lua` finds PoB's text by the old name too.
 - Author's notes: both sites save Lexical rich text (`{ root: { children } }`), read by
   `guides/notes.ts`. Mobalytics has one per variant, in `content[].data.childrenVariants[].description`
   (the tabs with the variants' ids), usually none or under 50 words; the author is the document's
