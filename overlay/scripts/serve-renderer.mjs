@@ -14,7 +14,7 @@ const roots = { "/preview/": resolve(here, "../preview"), "/": resolve(here, "..
  * the app does (preview/mock-settings.js): the compiled, Electron-free filter modules (run
  * `npm run build` first) and the importer's base lists. Only these files are served.
  */
-const LOGIC = Object.fromEntries(["lootFilter.js", "filterStyles.js", "filterReader.js", "filterExamples.js"].map((f) => [f, resolve(here, "../dist/main", f)]));
+const LOGIC = Object.fromEntries(["lootFilter.js", "filterStyles.js", "filterReader.js", "filterExamples.js", "filterAdjust.js"].map((f) => [f, resolve(here, "../dist/main", f)]));
 /** The included filters, for the examples of what they show and hide. */
 const FILTERS = /^filters(-poe2)?\/(NeverSink-\d-[A-Z-]+\.filter|styles\/[a-z]+\.json)$/;
 const GAME_DATA = /^(generated|generated-poe2)\/(bases|filter-bases|item-classes)\.json$/;

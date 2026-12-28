@@ -285,7 +285,7 @@
   // own logic (dist/main/lootFilter.js, served by the preview at /app-logic/: `npm run build`
   // first) over the importer's base data, so the preview shows what the app would.
   // ?filterskip=1 adds names that aren't base types; ?nofolder=1 a wrong folder.
-  const filterOptions = { fromGuide: true, fromCharacter: false, tiersBelow: 2, tiersAbove: 2, base: "neversink-2", style: "default", colour: "#00dcdc", looks: {}, extra: [], skipped: [], fileName: "PoEssential", plain: "levelling", levellingHide: { by: "none", names: [], defences: [] } };
+  const filterOptions = { fromGuide: true, fromCharacter: false, tiersBelow: 2, tiersAbove: 2, base: "neversink-2", style: "default", colour: "#00dcdc", looks: {}, adjust: { icons: "same", beams: "same", labels: 100, sound: 100 }, extra: [], skipped: [], fileName: "PoEssential", plain: "levelling", levellingHide: { by: "none", names: [], defences: [] } };
   const strictness = ["Soft", "Regular", "Semi-strict", "Strict", "Very strict", "Uber strict", "Uber plus strict"];
   const filterStyles = poe2
     ? ["Default", "Aura", "Cobalt", "Dark mode", "Mythic", "Nebula", "Sunprism", "Vaal", "Zen"].map((label) => ({ id: label.toLowerCase().replace(" ", ""), label }))
@@ -295,9 +295,9 @@
     (filterLogic ??= (async () => {
       const dir = poe2 ? "generated-poe2" : "generated";
       const json = async (file) => (await fetch(`/game-data/${dir}/${file}.json`)).json();
-      const [lf, ex, { bases }, list, { classes }] = await Promise.all([import("/app-logic/lootFilter.js"), import("/app-logic/filterExamples.js"), json("bases"), json("filter-bases"), json("item-classes")]);
+      const [lf, ex, adj, { bases }, list, { classes }] = await Promise.all([import("/app-logic/lootFilter.js"), import("/app-logic/filterExamples.js"), import("/app-logic/filterAdjust.js"), json("bases"), json("filter-bases"), json("item-classes")]);
       const valid = { gear: new Set(list.gear), all: new Set([...list.gear, ...list.other]) };
-      return { lf, ex, bases, valid, catalogue: lf.baseCatalogue(bases, (c) => classes[c]?.n ?? c, valid) };
+      return { lf, ex, adj, bases, valid, catalogue: lf.baseCatalogue(bases, (c) => classes[c]?.n ?? c, valid) };
     })());
   // The mock gear as the app's sources: uniques with their bases, and the other gear's bases.
   const filterSources = () => {
@@ -338,11 +338,18 @@
   /** Our own part of the file, as LootFilters.readMain has it: what makes the file out of date. */
   const oursNow = (L) =>
     L.lf.renderFilter(filterPlan(L), { source: "", generatedAt: "", tiers: { below: filterOptions.tiersBelow, above: filterOptions.tiersAbove }, colour: filterOptions.colour, looks: filterOptions.looks, endgameAreaLevel: poe2 ? 65 : 68, plain: filterOptions.plain, levellingHide: filterOptions.levellingHide });
-  const printNow = (L) => [oursNow(L), filterOptions.base, filterOptions.style, filterOptions.fileName].join("|");
+  /** PoE1 loads the player's own filter by name, so its look can't be changed. */
+  const adjustable = () => poe2 || /^neversink-\d$/.test(filterOptions.base);
+  const examplesNow = async (L, adjust = filterOptions.adjust) => {
+    const text = await mainFilter(L);
+    return L.ex.filterExamples(poe2 ? "poe2" : "poe1", adjustable() ? L.adj.adjustFilter(text, adjust) : text, oursNow(L), L.bases);
+  };
+  const printNow = (L) => [oursNow(L), JSON.stringify(filterOptions.adjust), filterOptions.base, filterOptions.style, filterOptions.fileName].join("|");
   const filterMock = async () => {
     const L = await loadFilterLogic();
     return {
       options: structuredClone(filterOptions),
+      picksFor: "guide|c1",
       looks: L.lf.resolveLooks(filterOptions.colour, filterOptions.looks),
       palette: { colours: L.lf.GAME_COLOUR_TABLE, shapes: L.lf.MINIMAP_SHAPES, limits: L.lf.LOOK_LIMITS },
       outputFile: `${filterOptions.fileName}.filter`,
@@ -364,7 +371,8 @@
       })(),
       sourceLabel: filterSource(),
       // ?noexamples=1: a main filter that can't be read.
-      ...(q.has("noexamples") ? {} : { examples: L.ex.filterExamples(poe2 ? "poe2" : "poe1", await mainFilter(L), oursNow(L), L.bases) }),
+      ...(q.has("noexamples") ? {} : { examples: await examplesNow(L) }),
+      adjustable: adjustable(),
       file: !filterRun.lastAt ? "none" : filterRun.print === printNow(L) ? "current" : "changed",
       ...(filterRun.lastAt ? { lastAt: filterRun.lastAt } : {}),
       ...(filterRun.message ? { message: filterRun.message } : {}),
@@ -375,6 +383,7 @@
     for (const key of ["fromGuide", "fromCharacter", "base", "style", "tiersBelow", "tiersAbove", "colour"]) if (key in patch) target[key] = patch[key];
     if ("plain" in patch) target.plain = L.lf.plainMode(patch.plain);
     if (patch.levellingHide) target.levellingHide = L.lf.levellingHide({ ...target.levellingHide, ...patch.levellingHide });
+    if (patch.adjust !== undefined) target.adjust = L.adj.mergeAdjust(patch.adjust ? target.adjust : L.adj.NO_ADJUST, patch.adjust);
     if (patch.look) {
       const merged = patch.look.reset ? {} : L.lf.mergeLook(target.looks[patch.look.kind], patch.look.set);
       target.looks = { ...target.looks, [patch.look.kind]: merged };
@@ -561,6 +570,10 @@
         const L = await loadFilterLogic();
         const next = patchFilter(L, structuredClone(filterOptions), patch);
         return L.lf.resolveLooks(next.colour, next.looks);
+      },
+      previewFilterAdjust: async (patch) => {
+        const L = await loadFilterLogic();
+        return q.has("noexamples") ? undefined : examplesNow(L, L.adj.mergeAdjust(filterOptions.adjust, patch));
       },
       // Mirrors LootFilters.setBase: a base the build highlights is switched off by skipping it, any other switched on by adding it.
       setFilterBase: async (name, on) => {

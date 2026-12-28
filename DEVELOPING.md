@@ -30,7 +30,8 @@ DPS, life and EHP.
   sound; and the filter file can be named. Build
   items stand out even where the main filter's strictness would hide them. On PoE2 the file holds a copy of the
   main filter (make it again after the main filter changes: the page says so). The examples of what
-  the main filter shows and hides come from its own text (`filterReader.ts`, `filterExamples.ts`).
+  the main filter shows and hides come from its own text (`filterReader.ts`, `filterExamples.ts`). Map icon size, label size, beams and
+  sound volume can be changed for everything the main filter shows (`filterAdjust.ts`).
 - **Path of Exile 1 and 2:** pick the game when PoEssential starts (or tick "Don't ask again"),
   and switch any time from the tray icon or Settings. Each game has its own game data, Path of
   Building (Community for PoE1, the PoE2 edition for PoE2), guides, characters and settings.

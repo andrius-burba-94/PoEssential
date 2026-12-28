@@ -45,12 +45,13 @@ import {
   type ResolvedLook,
   strictnessLevel,
 } from "./lootFilter.js";
+import { adjustFilter, adjustText, cleanAdjust, isAdjusted, mergeAdjust, type Adjust } from "./filterAdjust.js";
 import { filterExamples, type FilterExamples } from "./filterExamples.js";
 import { filterVersion } from "./filterReader.js";
 import { game } from "./game.js";
 import { myGamesHint } from "./gameFolders.js";
 import { paths } from "./paths.js";
-import { localFolder, type SettingsStore } from "./store.js";
+import { localFolder, picksKey, type FilterPicks, type SettingsStore } from "./store.js";
 
 /** The most bases the player can switch on, or off, by hand. */
 const MAX_PICKS = 400;
@@ -78,9 +79,11 @@ export interface LootFilterOptions {
   colour: string;
   /** The player's own look for each kind of drop; what's left out is automatic. */
   looks: Looks;
-  /** Bases switched on by hand, and bases switched off. */
+  /** Bases switched on by hand, and bases switched off, for the guide and character in use. */
   extra: string[];
   skipped: string[];
+  /** How everything else looks: settings over the whole main filter. */
+  adjust: Adjust;
   /** The filter file's name, without ".filter". */
   fileName: string;
   /** When normal and magic items on the build's own bases show: while levelling and as crafting bases, as crafting bases only, or always. */
@@ -99,6 +102,8 @@ export interface LootFilterState {
   /** The colour styles this game bundles (only "default" when there's no choice). */
   styles: { id: string; label: string }[];
   options: LootFilterOptions;
+  /** The guide and character the hand-picked bases are for (an opaque key: it only tells when they change). */
+  picksFor: string;
   /** Each kind's look as the filter will write it, automatic choices filled in. */
   looks: Record<LookKind, ResolvedLook>;
   /** What a look can be made of: the game's beam and icon colours, icon shapes, and the limits. */
@@ -119,6 +124,8 @@ export interface LootFilterState {
   lastFile?: string;
   lastAt?: string;
   message?: { text: string; tone: "ok" | "bad" };
+  /** Whether `adjust` reaches the main filter: PoE1 loads the player's own file by name, so that one stays as it is. */
+  adjustable: boolean;
   /** What the main filter does with a few common drops; undefined when its file can't be read. */
   examples?: FilterExamples;
   /** Whether the filter file matches what would be written now. */
@@ -168,12 +175,20 @@ function writeAtomic(file: string, text: string): void {
   renameSync(tmp, file);
 }
 
+/** The main filter as read: its text without the player's adjustments, our own blocks, and what the two give. */
+interface MainRead {
+  text?: string;
+  ours: string;
+  examples?: FilterExamples;
+  print: string;
+}
+
 export class LootFilters {
   private message?: LootFilterState["message"];
   /** The base catalogue of one game: it only changes with the game. */
   private catalogue?: { game: string; data: BaseCatalogue };
   /** The main filter's examples and the would-be file's fingerprint, for the last settings asked about. */
-  private read?: { key: string; examples?: FilterExamples; print: string };
+  private read?: MainRead & { key: string };
 
   constructor(
     private readonly store: SettingsStore,
@@ -182,6 +197,7 @@ export class LootFilters {
 
   options(): LootFilterOptions {
     const s = this.store.get().lootFilter ?? {};
+    const picks = s.picks?.[picksKey(this.store.get())];
     return {
       ...(s.folder ? { folder: s.folder } : {}),
       // A strictness only the other game bundles (Soft, Very strict... are PoE2 only) falls back to Semi-strict.
@@ -193,8 +209,9 @@ export class LootFilters {
       ...(({ below, above }) => ({ tiersBelow: below, tiersAbove: above }))(tiersOf({ below: s.tiersBelow ?? s.tiers ?? 2, above: s.tiersAbove ?? s.tiers ?? 2 })),
       colour: highlightColour(s.colour),
       looks: cleanLooks(s.looks),
-      extra: [...(s.extra ?? [])],
-      skipped: [...(s.skipped ?? [])],
+      adjust: cleanAdjust(s.adjust),
+      extra: [...(picks?.extra ?? [])],
+      skipped: [...(picks?.skipped ?? [])],
       fileName: filterFileName(s.fileName) ?? DEFAULT_FILTER_NAME,
       plain: plainMode(s.plain),
       levellingHide: levellingHide(s.levellingHide),
@@ -244,6 +261,9 @@ export class LootFilters {
         defences: Array.isArray(part.defences) ? part.defences : cur.defences,
       });
     }
+    // adjust: the settings to change; null goes back to the main filter's own look.
+    if (r.adjust === null) delete next.adjust;
+    else if (r.adjust) next.adjust = mergeAdjust(cleanAdjust(next.adjust), r.adjust);
     this.store.update({ lootFilter: this.patched(next, r) });
     this.message = undefined;
     // A name the game can't use is said, not silently dropped.
@@ -285,6 +305,14 @@ export class LootFilters {
     return resolveLooks(next.colour, cleanLooks(next.looks));
   }
 
+  /** The examples with `raw` applied to the look of everything else, without saving: for a slider that is still being dragged. */
+  previewAdjust(raw: unknown): FilterExamples | undefined {
+    const o = this.options();
+    const { text, ours, examples } = this.readMain(o, this.folder(), this.plan().plan);
+    if (text === undefined || !this.adjustable(o)) return examples;
+    return filterExamples(game().id, adjustFilter(text, mergeAdjust(o.adjust, raw)), ours, gameData().bases);
+  }
+
   /**
    * Switches one base on or off by hand. A base the build already highlights (its own, or a
    * similar one) is switched off by skipping it; any other is switched on by adding it.
@@ -304,14 +332,20 @@ export class LootFilters {
       this.message = { text: `That's more than ${MAX_PICKS} bases picked by hand: clear some first.`, tone: "bad" };
       return;
     }
-    this.store.update({ lootFilter: { ...(this.store.get().lootFilter ?? {}), extra: [...extra], skipped: [...skipped] } });
-    this.message = undefined;
+    this.savePicks({ extra: [...extra], skipped: [...skipped] });
   }
 
-  /** Back to what the build gives: nothing added or switched off by hand. */
+  /** Back to what the build gives: nothing added or switched off by hand for this guide and character. */
   clearPicks(): void {
-    const { extra: _e, skipped: _s, ...rest } = this.store.get().lootFilter ?? {};
-    this.store.update({ lootFilter: rest });
+    this.savePicks({ extra: [], skipped: [] });
+  }
+
+  /** Saves the hand-picked bases of the guide and character in use; the others keep theirs. */
+  private savePicks(p: FilterPicks): void {
+    const s = this.store.get();
+    const { [picksKey(s)]: _old, ...others } = s.lootFilter?.picks ?? {};
+    const picks = p.extra.length || p.skipped.length ? { ...others, [picksKey(s)]: p } : others;
+    this.store.update({ lootFilter: { ...(s.lootFilter ?? {}), picks } });
     this.message = undefined;
   }
 
@@ -367,7 +401,9 @@ export class LootFilters {
       bundled: BUNDLED_FILTERS[game().id].map(({ id, label: l }) => ({ id, label: l })),
       styles: FILTER_STYLES[game().id].map(({ id, label: l }) => ({ id, label: l })),
       options: o,
+      picksFor: picksKey(this.store.get()),
       looks: resolveLooks(o.colour, o.looks),
+      adjustable: this.adjustable(o),
       palette: { colours: GAME_COLOUR_TABLE, shapes: MINIMAP_SHAPES, limits: LOOK_LIMITS },
       outputFile: this.outputFile(),
       maxTiers: MAX_TIERS,
@@ -403,6 +439,11 @@ export class LootFilters {
     });
   }
 
+  /** Whether the main filter's text ends up in a file we write: always, except the player's own on PoE1 (imported by name). */
+  private adjustable(o: LootFilterOptions): boolean {
+    return game().id === "poe2" || BUNDLED_FILTERS[game().id].some((b) => b.id === o.base);
+  }
+
   /** The included filter `b` in the chosen style. */
   private bundledText(b: BundledFilter, style: string): string {
     return bundledFilterText(b, style, (file) => {
@@ -416,7 +457,7 @@ export class LootFilters {
    * few common drops, and a fingerprint of the file that would be written now. Read again only
    * when the settings or the file change.
    */
-  private readMain(o: LootFilterOptions, folder: string, plan: FilterPlan): { examples?: FilterExamples; print: string } {
+  private readMain(o: LootFilterOptions, folder: string, plan: FilterPlan): MainRead {
     const bundled = BUNDLED_FILTERS[game().id].find((b) => b.id === o.base);
     const file = bundled ? join(paths.filtersDir(), bundled.file) : join(folder, basename(o.base));
     const ours = this.ours(plan, o, { source: "", when: "" });
@@ -431,7 +472,7 @@ export class LootFilters {
     }
     // PoE1's file imports the main filter by name (the player's own, or our copy of an included one): without it, ours is broken.
     const imported = game().id === "poe2" ? "" : existsSync(join(folder, bundled ? bundled.copyAs : basename(o.base))) ? "there" : "missing";
-    const key = [game().id, file, stamp, bundled ? o.style : "", imported, ours].join("\n");
+    const key = [game().id, file, stamp, bundled ? o.style : "", imported, JSON.stringify(o.adjust), ours].join("\n");
     if (this.read?.key === key) return this.read;
     let text: string | undefined;
     try {
@@ -440,10 +481,12 @@ export class LootFilters {
       text = undefined;
     }
     // The player's own filter on PoE1 is imported by name: its text isn't part of our file.
-    const copied = bundled || game().id === "poe2" ? (text ?? stamp) : "";
+    const adjust = this.adjustable(o);
+    const seen = text !== undefined && adjust ? adjustFilter(text, o.adjust) : text;
+    const copied = adjust ? (seen ?? `${stamp}${isAdjusted(o.adjust) ? JSON.stringify(o.adjust) : ""}`) : "";
     const print = createHash("sha256").update([ours, o.base, imported, copied].join("\0")).digest("hex");
-    const examples = text === undefined ? undefined : filterExamples(game().id, text, ours, gameData().bases);
-    this.read = { key, print, ...(examples ? { examples } : {}) };
+    const examples = seen === undefined ? undefined : filterExamples(game().id, seen, ours, gameData().bases);
+    this.read = { key, print, ours, ...(text === undefined ? {} : { text }), ...(examples ? { examples } : {}) };
     return this.read;
   }
 
@@ -465,26 +508,27 @@ export class LootFilters {
     let inline: { name: string; text: string } | undefined;
     // How the copy is named inside the file ("Semi-strict, Sunprism style").
     const styleLabel = FILTER_STYLES[game().id].find((st) => st.id === o.style)?.label ?? "Default";
+    const changes = isAdjusted(o.adjust) ? `, changed in PoEssential: ${adjustText(o.adjust)}` : "";
     const named = (b: BundledFilter, text: string) => {
       const version = filterVersion(text);
-      return `${BUNDLED_NAME[game().id]}${version ? ` ${version}` : ""} (${b.label.replace(/^NeverSink's filter: /, "")}${o.style === "default" ? "" : `, ${styleLabel} style`}, MIT licence, (c) NeverSink)`;
+      return `${BUNDLED_NAME[game().id]}${version ? ` ${version}` : ""} (${b.label.replace(/^NeverSink's filter: /, "")}${o.style === "default" ? "" : `, ${styleLabel} style`}, MIT licence, (c) NeverSink)${changes}`;
     };
     try {
       if (bundled && inlineBase) {
         importFile = bundled.copyAs;
         const text = this.bundledText(bundled, o.style);
-        inline = { name: named(bundled, text), text };
+        inline = { name: named(bundled, text), text: adjustFilter(text, o.adjust) };
       } else if (bundled) {
         const target = join(folder, bundled.copyAs);
         if (!ours(target)) return fail(`"${bundled.copyAs}" already exists and wasn't made by PoEssential, so it was left alone.`);
         const text = this.bundledText(bundled, o.style);
-        writeAtomic(target, `${COPY_MARKER} from ${named(bundled, text)}. Don't edit: it's replaced.\r\n${text}`);
+        writeAtomic(target, `${COPY_MARKER} from ${named(bundled, text)}. Don't edit: it's replaced.\r\n${adjustFilter(text, o.adjust)}`);
         importFile = bundled.copyAs;
       } else {
         const name = basename(o.base);
         if (!name.toLowerCase().endsWith(".filter") || !existsSync(join(folder, name))) return fail("Your main filter isn't in that folder any more. Pick another.");
         importFile = name;
-        if (inlineBase) inline = { name, text: readFilter(join(folder, name)) };
+        if (inlineBase) inline = { name: `${name}${changes}`, text: adjustFilter(readFilter(join(folder, name)), o.adjust) };
       }
       const outputFile = this.outputFile();
       const out = join(folder, outputFile);

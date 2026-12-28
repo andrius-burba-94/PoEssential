@@ -19,7 +19,7 @@
 /* pressed choices: the examples' area, white and blue items, the kinds of drop */
 .filter-view .seg-btn[aria-selected="true"], .filter-view .seg-btn[aria-pressed="true"] { background: linear-gradient(180deg, #3d2f1b, #241b10); border-color: #a88d4a; color: #f6e7c1; box-shadow: inset 0 1px 0 rgb(255 225 170 / 0.12); }
 .fb-area { margin-left: auto; flex: none; }
-.fb-area .seg-btn { height: 26px; }
+.filter-view .fb-area .seg-btn { height: 22px; }
 
 /* small buttons */
 .filter-view .btn.sm { height: 28px; padding: 0 10px; font-size: 14px; }
@@ -65,18 +65,21 @@
 /* Size, colours, border and background come from the kind's look (filter.js sets them on the label). */
 .gl { display: block; flex: none; max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; padding: 0 0.6em; font-size: 15px; font-weight: 500; white-space: nowrap; color: var(--rare); border: 2px solid rgb(var(--hl)); background: #000; box-shadow: 0 2px 10px rgb(0 0 0 / 0.7); }
 .gl.gone { padding: 0 9px; font-size: 14px; border: 1px dashed #6b5a3a; background: transparent; color: #a39b8b; box-shadow: none; text-decoration: line-through; }
-.fb-ground .gl { zoom: 1.12; }
 /* Beams and map icons only take the game's own colours (--beam), never a custom one. */
 .beam { flex: none; width: 4px; height: clamp(14px, 13cqh, 58px); border-radius: 2px; background: linear-gradient(to top, rgb(var(--beam)), rgb(var(--beam) / 0.3) 60%, transparent); box-shadow: 0 0 12px 3px rgb(var(--beam) / 0.28); }
 .beam.short { height: clamp(9px, 7cqh, 32px); opacity: 0.8; }
 .beam.none { visibility: hidden; height: 0; }
 .cap { display: block; max-width: 100%; font-size: 13px; line-height: 1.25; color: var(--note); text-shadow: 0 1px 2px #000; text-wrap: balance; }
 .fb-shape { stroke: none; }
-.cap .fb-shape { width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; }
+.cap:has(.fb-mi) { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.fb-mi { flex: 0 0 18px; height: 18px; display: grid; place-items: center; }
+/* The build's captions can take two lines: the icon goes in front of the first word. */
+.fb-ground .cap:has(.fb-mi) { display: block; }
+.fb-ground .fb-mi { display: inline-grid; margin: -4px 5px -4px 0; vertical-align: middle; }
 .fb-empty { grid-column: 1 / -1; align-self: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; color: var(--note); font-size: 14.5px; }
 .fb-empty p { margin: 0; }
 .fb-empty-h { font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--text); }
-@container (max-height: 215px) { .fb-ground .beam { display: none; } .fb-ground .gl { zoom: 1; } }
+@container (max-height: 215px) { .fb-ground .beam { display: none; } }
 /* Room for one row only: the first drop of each kind, still with a word under it. */
 @container (max-height: 138px) { .drop.minor { display: none; } .drop .cap { font-size: 12.5px; } }
 
@@ -207,14 +210,17 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
 .fb-row-v select { flex: 1; min-width: 0; height: 28px; padding-top: 0; padding-bottom: 0; font-size: 14.5px; }
 .fb-row-v select + select { flex: 0 1 98px; }
 .fb-row-v .seg { flex: 1; min-width: 0; }
-.fb-row-v .seg-btn { height: 26px; padding: 0 4px; min-width: 0; }
-.filter-view input[type="range"] { flex: 1; min-width: 40px; height: 18px; margin: 0; accent-color: var(--chrome); cursor: pointer; }
+.filter-view .fb-row-v .seg-btn { height: 26px; padding: 0 4px; min-width: 0; }
+/* --at: where the handle is (filter.js). */
+.filter-view input[type="range"] { flex: 1; min-width: 40px; height: 18px; margin: 0; appearance: none; background: none; cursor: pointer; }
+.filter-view input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(to right, var(--frame-hi) var(--at, 100%), var(--frame) var(--at, 100%)); }
+.filter-view input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--chrome); box-shadow: 0 0 0 1px #000; }
 .filter-view input[type="range"]:disabled { opacity: 0.4; cursor: default; }
 .filter-view input[type="range"]:focus-visible { outline: 2px solid var(--select-line); outline-offset: 2px; }
 .fb-row-v select + input[type="range"] { flex: 0 1 98px; }
 .fb-num { flex: none; min-width: 22px; text-align: right; font-size: 14px; color: var(--text); font-variant-numeric: lining-nums tabular-nums; }
 .fb-look-foot { display: flex; min-height: 30px; }
-.fb-look-reset { flex: none; margin-left: auto; height: 22px; padding: 0 4px; font-size: 14px; }
+.filter-view .fb-look-reset { flex: none; margin-left: auto; height: 22px; padding: 0; font-size: 14px; }
 .fb-tip-wide .tip { width: 330px; max-width: calc(100vw - 48px); }
 
 /* ---- right: the main filter's examples. The box keeps its size; what it shows and what it hides
@@ -234,6 +240,41 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
 .fb-rest-body { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
 /* Two lines, always: its words change with the filter, the lists above it don't move. */
 .fb-rest-note { height: 40px; line-height: 20px; overflow: hidden; }
+
+.fb-pane-rest { display: flex; flex-direction: column; gap: 8px; }
+.fb-rest-links { flex-wrap: nowrap; min-height: 28px; }
+.fb-rest-links .btn { flex: none; }
+.fb-rest-links .whole { white-space: normal; line-height: 18px; }
+.fb-short { display: none; }
+.fb-pct { min-width: 44px; }
+/* One width for all four controls; the numbers have a column of their own. */
+.fb-adjust .fb-row-v > :first-child { flex: 0 0 calc(100% - 62px); }
+.fb-adjust .fb-pct { flex: 1; }
+.fb-back { transform: rotate(180deg); }
+.fb-look-reset:disabled { opacity: 0.45; cursor: default; }
+.fb-adjust-say { line-height: 18px; }
+.fb-adjust .fb-look-foot { align-items: center; gap: 10px; }
+/* Wide and low, so it fits under the settings and never opens over them. */
+.fb-adjust-tip .tip { width: 330px; }
+/* Its cut corners clip an outline: keyboard focus is a thicker bright edge instead. */
+.fb-create:focus-visible::before { inset: 3px; }
+/* Changing the look: what is hidden stays hidden, so the drops that show get the whole box. */
+.fb-rest[data-mode="look"] .fb-ex-hides { display: none; }
+.fb-rest[data-mode="look"] .fb-done { margin-left: 0; }
+/* The small map next to the drops. */
+.fb-map { display: none; }
+.fb-rest[data-mode="look"] .fb-ex { flex-direction: row; }
+.fb-rest[data-mode="look"] .fb-map { flex: none; width: 138px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 5px; overflow: hidden; border-left: 1px solid #2b251c; background: #0b0907; }
+.fb-rest[data-mode="look"] .fb-map[hidden] { display: none; }
+.fb-map-h { flex: none; font-size: 13px; line-height: 1.25; color: var(--note); }
+/* The tall map where it fits whole, else the wide one: icons are as big on both. */
+.fb-rest[data-mode="look"] .fb-map { container-type: size; justify-content: center; }
+.fb-map-tall { flex: none; width: 128px; }
+.fb-map-wide { display: none; flex: none; width: 110px; }
+@container (max-height: 204px) { .fb-map-h, .fb-map-tall { display: none; } .fb-map-wide { display: block; } }
+.fb-map-floor { fill: #1a1610; stroke: #5a4c34; stroke-width: 1; }
+.fb-map-wall { fill: #0b0907; stroke: #5a4c34; stroke-width: 1; }
+.fb-map-icon { stroke: #000; stroke-width: 1; paint-order: stroke; }
 
 /* ---- below: the file */
 .fb-save { position: relative; display: flex; align-items: center; gap: 12px 24px; padding: 10px 14px; min-width: 0; }
@@ -257,8 +298,13 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
 
 /* ---- responsive: both halves stay side by side down to the smallest window (760 x 560) */
 @media (min-width: 1800px) {
-  .fb-ground .gl { zoom: 1.35; }
-  .fb-ex .gl { zoom: 1.3; }
+  .gl, .fb-mi { zoom: 1.3; }
+  .cap { font-size: 15px; }
+  .fb-rest[data-mode="look"] .fb-map { width: 180px; }
+  .fb-map-tall { width: 166px; }
+  .fb-map-wide { width: 143px; }
+  .fb-rest[data-mode="look"] .fb-ex-list { gap: 28px 36px; }
+  .fb-map-h { font-size: 15px; }
   .fb-ex-list { gap: 16px 24px; }
   .fb-ex .beam { height: 22px; }
   .fb-ex .beam.short { height: 13px; }
@@ -266,15 +312,32 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
 @media (max-width: 1180px) {
   .fb-count { display: none; }
   .fb-see-wrap { margin-left: auto; }
-  .fb-ground .gl { zoom: 1; }
   .fb-pick { padding: 0 10px; font-size: 14px; }
   .fb-row { grid-template-columns: 92px minmax(0, 1fr); }
   .fb-p-head, .fb-b { grid-template-columns: 18px minmax(0, 1.6fr) 66px minmax(0, 1fr); }
   .fb-p-head > :last-child, .fb-b-rq { display: none; }
 }
+@media (max-width: 1100px) {
+  .fb-long { display: none; }
+  .fb-short { display: inline; }
+}
+@media (max-width: 1180px) {
+  /* No room for all three in the header: the examples keep the area picked before. */
+  .fb-rest[data-mode="look"] .fb-area { display: none; }
+  .fb-rest[data-mode="look"] .fb-done { margin-left: auto; }
+  .fb-rest[data-mode="look"] .fb-map { width: 118px; padding: 4px; }
+  /* A row of examples comes with its captions, or after scrolling. */
+  .fb-rest[data-mode="look"] .fb-ex-list { row-gap: 64px; }
+  /* The hint takes one line or two: the controls stay where they are. */
+  .fb-adjust .fb-look-foot { min-height: 36px; }
+}
 @media (max-width: 900px) {
   .filter-view .plate-head { padding: 0 10px; }
   .filter-view .plate-head h2 { font-size: 16px; gap: 7px; }
+  .fb-rest-links { min-height: 36px; }
+  .fb-adjust .fb-row { grid-template-columns: 78px minmax(0, 1fr); }
+  .fb-adjust .fb-row-v > :first-child { flex-basis: calc(100% - 54px); }
+  .fb-adjust .fb-row-v .seg-btn { flex: 1 1 auto; padding: 0 2px; font-size: 13.5px; }
   .fb-area .seg-btn { padding: 0 7px; font-size: 13.5px; }
   .fb-own-body { padding: 8px 2px 10px 10px; }
   .fb-rest-body { padding: 8px 10px; }
@@ -284,7 +347,7 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
   .fb-ex-list { gap: 5px 10px; }
   .fb-more-pop { left: 8px; right: 8px; bottom: 54px; padding: 10px 2px 10px 10px; }
   .fb-two { grid-template-columns: minmax(0, 1fr); }
-  .fb-ex .beam { display: none; }
+  .fb-rest:not([data-mode="look"]) .fb-ex .beam { display: none; }
   .fb-p-head, .fb-b { grid-template-columns: 18px minmax(0, 1fr) 76px; }
   .fb-p-head > :nth-child(4), .fb-b-st, .fb-b-c { display: none; }
   .fb-p-bar { flex-wrap: wrap; }
@@ -312,18 +375,29 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
 @media (max-height: 600px) {
   .filter-view .page-head { display: none; }
   .filter-view .plate-head { height: 36px; }
-  .fb-area .seg-btn { height: 22px; }
   .fb-all { top: 42px; }
   .fb-all-body { max-height: 250px; }
   .fb-ex { margin-top: 6px; }
   .fb-rest-body { gap: 5px; padding: 6px 10px; }
   .fb-rest-note { height: 36px; line-height: 18px; font-size: 13.5px; }
   .fb-field { gap: 4px; }
+  .fb-adjust, .fb-adjust .fb-rows { gap: 2px; }
+  .fb-adjust .fb-row { min-height: 26px; }
+  .fb-adjust .fb-row-v .seg { padding: 0; }
+  .fb-rest[data-mode="look"] .fb-ex-h { display: none; }
+  /* Room for one row of examples: the first one whole, and what is hidden in one line. */
+  .fb-ex-shows { overflow: hidden; padding: 4px 2px 2px 10px; -webkit-mask-image: none; mask-image: none; }
+  .fb-ex-shows .fb-ex-h, .fb-ex-hides .fb-ex-h { margin: 0 0 2px; font-size: 14px; line-height: 18px; }
+  .fb-ex-shows .fb-ex-list { row-gap: 60px; }
+  .fb-rest[data-mode="look"] .fb-ex-shows { padding-top: 10px; }
+  .fb-ex-hides { padding: 2px 2px 0 10px; }
+  .fb-ex-hides .fb-ex-list { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 /* Windows' high contrast: a pressed choice needs an edge, and the drops are nothing without their colours. */
 @media (forced-colors: active) {
   .filter-view .seg-btn:is([aria-pressed="true"], [aria-selected="true"]) { border-color: Highlight; }
-  .gl, .beam, .fb-shape { forced-color-adjust: none; }
+  .gl, .beam, .fb-shape, .fb-map svg { forced-color-adjust: none; }
+  .filter-view input[type="range"] { appearance: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fb-more .fb-chev, .fb-see .fb-chev { transition: none; }

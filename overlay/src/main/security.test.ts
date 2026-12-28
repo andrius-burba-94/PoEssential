@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cleanLabel } from "./guide.js";
 import { luaLiteral } from "./pob/luaHost.js";
-import { localFolder, validateSettings, validSelection } from "./store.js";
+import { localFolder, picksKey, validateSettings, validSelection } from "./store.js";
 
 /** What a Lua long-bracket literal evaluates to (the leading newline is dropped by Lua). */
 function luaValue(literal: string): string {
@@ -80,6 +80,25 @@ test("settings.json: bad values are dropped, good ones kept", () => {
   assert.equal(s.targetEdits?.["h:1"]?.Ring?.slot, "Ring");
   assert.equal(s.setupDone, true);
   assert.deepEqual(validateSettings("nope"), { hotkey: "Ctrl+D" });
+});
+
+test("settings.json: loot filter picks are checked, and the shared ones of earlier versions move to the build in use", () => {
+  const build = {
+    guide: { xml: "<x/>", hash: "h", input: "https://example.com/guide" },
+    characters: [{ id: "a", xml: "<x/>", hash: "h" }, { id: "b", xml: "<x/>", hash: "i" }],
+    activeCharacterId: "b",
+  };
+  const old = validateSettings({ ...build, lootFilter: { extra: ["Winged Dagger", 7, 'Bad" Show'], skipped: [] } });
+  assert.deepEqual(old.lootFilter?.picks, { [picksKey(old)]: { extra: ["Winged Dagger"], skipped: [] } });
+  assert.match(picksKey(old), /^[0-9a-f]{64}\|b$/);
+  // Saved and read again: the same, whatever build is in use by then.
+  const again = validateSettings({ ...JSON.parse(JSON.stringify(old)), activeCharacterId: "a" });
+  assert.deepEqual(again.lootFilter?.picks, old.lootFilter?.picks);
+  assert.equal(validateSettings({ lootFilter: { picks: { x: { extra: "no" }, y: 5, ["z".repeat(500)]: { extra: ["A"] } } } }).lootFilter?.picks, undefined);
+  // The oldest go first when there are too many.
+  const many = Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`g${i}|c`, { extra: ["A"], skipped: [] }]));
+  const kept = Object.keys(validateSettings({ lootFilter: { picks: many } }).lootFilter?.picks ?? {});
+  assert.deepEqual([kept.length, kept[0], kept.at(-1)], [200, "g1|c", "g200|c"]);
 });
 
 test("settings.json: the DPS choice", () => {

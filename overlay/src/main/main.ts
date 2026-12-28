@@ -933,6 +933,7 @@ function registerIpc(): void {
   });
   handleSettings("filter:bases", () => lootFilters.bases());
   handleSettings("filter:preview", (opts: unknown) => lootFilters.previewLooks(opts));
+  handleSettings("filter:preview-adjust", (opts: unknown) => lootFilters.previewAdjust(opts));
   handleSettings("filter:base", (name: unknown, on: unknown) => {
     lootFilters.setBase(name, on);
     return lootFilters.state();

@@ -597,6 +597,12 @@ Launch-day audit (2026-12-11) of what 1.0 changed against every PoE2 source we u
   NeverSink-Filter-for-PoE2, `npm run build` in `overlay/`, run the script, then
   `build-filter-bases.ts --game poe2`.
   Since app 0.9.38 we bundle 1.0.3b.2026.361.5 (downloaded in Aura; 1.0.3 since 0.9.34).
+- **Icons, beams and sound of everything else** (`overlay/src/main/filterAdjust.ts`): the player's
+  settings rewrite the main filter's look lines when our file is written, in blocks that show only.
+  The game has three map icon sizes (0 is the largest) and labels stop at 45, where most of
+  NeverSink's are, so labels only shrink. Drops without a `SetFontSize` keep the game's 32, so a
+  first `Show` / `Continue` block gives them a scaled one. PoE1 imports the player's own file by
+  name, so that one can't be changed.
 - **Runeforged bases:** PoE2 1.0 adds Runeforged and Runemastered versions of most armour and
   some weapon bases (tag `runeforged`, with ward). The "similar bases" ladder keeps them apart
   from the plain ones; before 0.6.16 they sat in between, so Silk Robe's neighbours were its
