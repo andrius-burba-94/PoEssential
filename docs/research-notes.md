@@ -515,6 +515,31 @@ What we changed:
   `weapon_set: 3`) gives `weaponSet1..3`, written as PoB's `<WeaponSet1..3 nodes>`. A passive in
   the main tree or in two sets stays a normal passive. Mobalytics' third set follows its first
   two (`setN`); its pages sit behind Cloudflare, so that shape isn't checked against a live page.
+- Mobalytics jewels (checked 2026-12-28 on two live guides, fetched as the app does): `jewelSlug` is
+  the base's name (`ruby`, `time-lost-ruby`) or the unique's (`heart-of-the-well`), and a rare's
+  mods are the game's mod ids in `prefixSlugs` / `suffixSlugs`, without rolls. Before that fix every
+  jewel came in as a Diamond with no stats. The mod's range is kept as text ("(8-12)% increased…"):
+  the card shows it and the item check starts from its lowest roll. RePoE's text for a Time-Lost
+  jewel's mods leaves out "Small / Notable Passive Skills in Radius also grant", so guide-data.json
+  takes those lines from PoB's ModJewel.lua. PoB ignores a radius jewel's mods without a `Radius:`
+  line (checked in 0.28.0: +50 life per notable in radius did nothing until `Radius: Small`).
+- Mobalytics items (same guides): the anoint is `anointment-<passive's string id>`, runes are name slugs,
+  item level and quality sit in `stats`, "Corrupted" in the item's `modifiers`, "fractured" and
+  "desecrated" in each mod's. The base's own implicits aren't on the page: they come from our data.
+  PoB works out what runes give from their names. For uniques, `fillUniques` (bridge.lua) takes
+  PoB's own text and adds the guide's quality, sockets, runes, enchants and corruption after it
+  (PoB reads those lines anywhere in the text).
+- What matters most (checked on a live Maxroll planner): `equipment.variants[].priority[slot]` ranks
+  stats by the game's stat ids. Most authors leave `required` empty and fill `optional`, so that list
+  counts when nothing is required. Mobalytics has `mustHave` on each mod, false everywhere when the
+  author doesn't use it. Stats left out become "nice"; the saved XML has them as
+  `<Item poessentialNice="2,4">` and a stage's levels as `<Spec poessentialLevels="6-14">`.
+- PoB-PoE2 0.28 tags lines of its uniques with `{version:n}` and option groups (`{group:n}`);
+  `item.ts` picks the newest version, as PoB does. Before that, a rebuild mixed old and new mods.
+- Still not read from guides. Mobalytics: ascendancy choices (`choiceNodes` says "option 2" of two, and
+  nothing on the page says which effect that is), charms 4 to 6 (PoB has three slots; they look like
+  swaps), the author's text. Maxroll: `slotMetadata` and `widgetNotes` (notes, skill rotation),
+  `gemOrder`.
 - PoE2 item jewel sockets (`Ring 1 Jewel Socket 1`, already in PoB-PoE2 v0.24.0) now count as sockets in
   their item, like PoE1's abyssal sockets.
 

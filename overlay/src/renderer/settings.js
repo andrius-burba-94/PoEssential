@@ -1207,7 +1207,7 @@ const gemGroupName = (grp) => grp.gems.filter((x) => !x.support).map((x) => x.na
 function skillCard(grp, mainSkill, at) {
   const main = !!mainSkill && grp.gems.some((x) => !x.support && x.name === mainSkill);
   const card = el("article", `skill-card${main ? " main" : ""}${grp.gems.every((x) => !x.enabled) ? " off" : ""}`);
-  const head = el("div", "skill-head", el("span", "skill-where", grp.slot ? (SHORT[grp.slot] ?? slotLabel(grp.slot)) : "No item slot"));
+  const head = el("div", "skill-head", el("span", "skill-where", grp.slot ? (SHORT[grp.slot] ?? slotLabel(grp.slot)) : grp.weaponSet ? `Weapon set ${grp.weaponSet}` : "No item slot"));
   if (main) head.append(el("span", "skill-main", "Main skill"));
   card.append(head);
   const list = el("ul", "skill-gems");

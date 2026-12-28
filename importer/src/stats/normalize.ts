@@ -133,6 +133,22 @@ function decimalsOf(s: string): number {
   return s.includes(".") ? s.split(".")[1]!.length : 0;
 }
 
+/**
+ * A mod written as its range, with no roll chosen ("(8-12)% increased Ignite Magnitude"): a guide
+ * that names the mod without a number, so any roll of it will do. Path of Building marks the
+ * rolls it knows with {range:x}.
+ */
+export function isAnyRoll(mod: ModLine): boolean {
+  return mod.range === undefined && /(?<![\d.])\(-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?\)/.test(mod.text);
+}
+
+/** A mod at its lowest roll when the guide accepts any of them (see isAnyRoll), else as it is. */
+export function lowestRoll(mod: ModLine, ctx: ItemContext, data: GameData = gameData()): NormalizedMod {
+  if (!isAnyRoll(mod)) return normalizeMod(mod, ctx, data);
+  const ends = [0, 1].map((range) => ({ ...normalizeMod({ ...mod, range }, ctx, data), source: mod }));
+  return ends[0]!.value <= ends[1]!.value ? ends[0]! : ends[1]!;
+}
+
 /** Matches one mod line to a stat. Returns a "text:" stat when nothing matches. */
 export function normalizeMod(mod: ModLine, ctx: ItemContext, data: GameData = gameData()): NormalizedMod {
   const { text, ranges } = resolveRanges(mod.text, mod.range ?? 0.5);

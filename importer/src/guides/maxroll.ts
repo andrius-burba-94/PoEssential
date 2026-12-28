@@ -53,6 +53,47 @@ export function formatMod(template: string, values: number[]): string {
   });
 }
 
+/** A mod's stat id, by which the planner ranks stats: "minimum" and "maximum" added damage are one stat. */
+type Wanted = (statId: string) => boolean;
+
+/** The planner's grouped stats ("pseudo.pseudo_total_life", "filters.armour_filters.ev") -> the stat ids they cover. */
+const STAT_GROUPS: [RegExp, RegExp][] = [
+  [/^pseudo\..*total_life/, /^base_maximum_life$/],
+  [/^pseudo\..*total_mana/, /^base_maximum_mana$/],
+  [/^pseudo\..*total_.*resist/, /resist/],
+  [/^filters\.weapon_filters\.(?:pdps|dps)$/, /^local_.*physical_damage|^local_attack_speed/],
+  [/^filters\.weapon_filters\.(?:edps|dps)$/, /^local_.*added_(?:fire|cold|lightning)_damage|^local_attack_speed/],
+  [/^filters\.armour_filters\.ev$/, /^local_.*evasion/],
+  [/^filters\.armour_filters\.ar$/, /^local_.*(?:armour|physical_damage_reduction)/],
+  [/^filters\.armour_filters\.es$/, /^local_.*energy_shield/],
+];
+
+/**
+ * The stats the author ranks for a slot: the "required" ones, or the "optional" list when nothing
+ * is required (most planners only fill that one). Undefined when the slot has no ranking.
+ */
+export function rankedStats(priority: unknown): Wanted | undefined {
+  if (!isObj(priority)) return undefined;
+  const ids = (list: unknown) => arr(list).slice(0, 40).filter(isObj).map((x) => text(x.id, 120)).filter((x): x is string => !!x);
+  const required = ids(priority.required);
+  const ranked = required.length ? required : ids(priority.optional);
+  if (!ranked.length) return undefined;
+  const one = (id: string) => id.replace(/_(?:minimum|maximum)_added_/, "_added_");
+  const exact = new Set(ranked.map(one));
+  const groups = STAT_GROUPS.filter(([id]) => ranked.some((r) => id.test(r))).map(([, stats]) => stats);
+  return (id) => exact.has(one(id)) || groups.some((g) => g.test(id));
+}
+
+/** The mods of these sections that the author doesn't rank; none when the item has no ranked stat at all. */
+function unranked(sections: unknown[], wanted: Wanted): string[] {
+  const yes: string[] = [];
+  const no: string[] = [];
+  for (const section of sections.filter(isObj)) {
+    for (const [mod, stats] of Object.entries(section).slice(0, 30)) (isObj(stats) && Object.keys(stats).some(wanted) ? yes : no).push(...modLines({ [mod]: stats }));
+  }
+  return yes.length ? no.filter((l) => !yes.includes(l)) : [];
+}
+
 function modLines(section: unknown): string[] {
   const texts = guideData().modTexts;
   const out: string[] = [];
@@ -108,7 +149,7 @@ function itemExtras(raw: Obj, base: string | undefined): Partial<GuideItem> {
   };
 }
 
-function itemFrom(raw: Obj, slot: string): GuideItem | undefined {
+function itemFrom(raw: Obj, slot: string, wanted?: Wanted): GuideItem | undefined {
   const d = guideData();
   const path = text(raw.base, 300);
   const base = path ? d.baseIds[path] : undefined;
@@ -127,6 +168,7 @@ function itemFrom(raw: Obj, slot: string): GuideItem | undefined {
   const enchants = [...anointLines(mods.enchant), ...modLines(mods.enchant)];
   const crafted = modLines(mods.crafted);
   const fractured = modLines(mods.fractured);
+  const nice = wanted ? unranked([mods.fractured, mods.explicit, mods.crafted], wanted) : [];
   return {
     slot,
     rarity: rarity === "magic" ? "MAGIC" : rarity === "normal" ? "NORMAL" : "RARE",
@@ -137,6 +179,7 @@ function itemFrom(raw: Obj, slot: string): GuideItem | undefined {
     explicits: modLines(mods.explicit),
     ...(crafted.length ? { crafted } : {}),
     ...(fractured.length ? { fractured } : {}),
+    ...(nice.length ? { nice } : {}),
     ...itemExtras(raw, base),
   };
 }
@@ -219,6 +262,18 @@ const CLASS_CODES: Record<string, string> = {
   StrFourb: "Warrior", DexFourb: "Huntress", IntFourb: "Sorceress", StrDexFourb: "Mercenary", StrIntFourb: "Druid", DexIntFourb: "Monk",
 };
 
+/** The levels a stage covers: from its own first level to just before the next stage's. */
+export function stageLevels(stages: Obj[], i: number): GuideVariant["levelRange"] {
+  const from = (s: Obj | undefined) => {
+    const n = isObj(s?.buildMetadata) ? s.buildMetadata.minLevel : undefined;
+    return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 100 ? n : undefined;
+  };
+  const min = from(stages[i]);
+  if (min === undefined) return undefined;
+  const next = stages.slice(i + 1).map(from).find((n) => n !== undefined && n > min);
+  return { min, ...(next ? { max: next - 1 } : {}) };
+}
+
 /** One profile's variants: its passive trees, gear sets and skill steps, paired by position. */
 function profileVariants(planner: Obj, items: Obj, label: string | undefined): GuideVariant[] {
   const pv = arr(isObj(planner.passives) ? planner.passives.variants : undefined).filter(isObj);
@@ -240,11 +295,12 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
 
     const gear: GuideItem[] = [];
     const slots = isObj(e.items) ? e.items : {};
+    const priority = isObj(e.priority) ? e.priority : {};
     for (const [key, slot] of Object.entries(SLOTS)) {
       const id = slots[key];
       const raw = id !== undefined ? items[String(id)] : undefined;
       if (!isObj(raw)) continue;
-      const it = itemFrom(raw, slot);
+      const it = itemFrom(raw, slot, rankedStats(priority[key]));
       if (it) gear.push(it);
     }
     const jewels: GuideVariant["jewels"] = [];
@@ -268,6 +324,7 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
           .filter((gem) => gem.ref),
       }))
       .filter((g) => g.gems.length);
+    const levelRange = stageLevels(sv.length >= pv.length ? sv : pv, i);
     // "Campaign · Act 2"; a profile with one variant is named by the profile alone.
     const own = text(named[i]?.name, 80) ?? text(p.name, 80) ?? text(e.name, 80) ?? text(s.name, 80);
     const title = label && (count === 1 || !own || own === label) ? label : label && own ? `${label} · ${own}` : (own ?? `Variant ${i + 1}`);
@@ -276,6 +333,7 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
       ...tree,
       ...(levelingOrder ? { levelingOrder } : {}),
       ...(attributes ? { attributes } : {}),
+      ...(levelRange ? { levelRange } : {}),
       items: gear,
       skills,
       ...(jewels.length ? { jewels } : {}),

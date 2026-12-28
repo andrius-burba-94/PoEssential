@@ -57,7 +57,7 @@ export { gameData, setGameDataDir, tradeStatTypes } from "./stats/data.js";
 export { gemArtPath, itemArtPath, knownArtPaths } from "./art.js";
 export { filterBaseList, type FilterBaseList } from "./filterBases.js";
 export { tierAllowance, tierLadder } from "./stats/tiers.js";
-export { classFromLine, itemContext, normalizeItem, normalizeMod, resolveRanges, type NormalizedItem, type NormalizedMod } from "./stats/normalize.js";
+export { classFromLine, isAnyRoll, itemContext, lowestRoll, normalizeItem, normalizeMod, resolveRanges, type NormalizedItem, type NormalizedMod } from "./stats/normalize.js";
 export { PSEUDO_STATS, pseudoValue, statValue } from "./stats/pseudo.js";
 export type * from "./model.js";
 export { parseBuildXml } from "./parseBuild.js";

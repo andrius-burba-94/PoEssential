@@ -22,7 +22,7 @@ export interface GuideData {
   modTexts: Record<string, string>;
   baseIds: Record<string, string>;
   implicits: Record<string, string[]>;
-  /** Notables an amulet can be anointed with: the tree's numeric id -> name. */
+  /** Notables (and a jewel socket) an amulet can be anointed with: the tree's numeric id -> name. */
   anoints?: Record<string, string>;
 }
 

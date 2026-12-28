@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { encodeBuildCode, equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFile, setGame, guideFromBuildFiles, guideToPobXml, parseBuildXml, repairGuideXml } from "../src/index.js";
-import { attributePicks, formatMod, maxrollFromPlannerHtml, nodeList } from "../src/guides/maxroll.js";
+import { encodeBuildCode, equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFile, setGame, guideFromBuildFiles, guideToPobXml, parseBuildXml, repairGuideXml, targetSetFromLoadout } from "../src/index.js";
+import { attributePicks, formatMod, maxrollFromPlannerHtml, nodeList, rankedStats, stageLevels } from "../src/guides/maxroll.js";
 import { itemText, resolveAttributes } from "../src/guides/toPob.js";
 import { mobalyticsFromHtml } from "../src/guides/mobalytics.js";
 import { splitWeaponSets } from "../src/guides/model.js";
@@ -304,6 +304,141 @@ describe("guide imports (PoE2)", () => {
     expect(nameFromSlug("herald-of-ice")).toBe("Herald of Ice");
     expect(nameFromSlug("shroud")).toBe("Shroud");
     expect(nameFromSlug("Metadata/Items/Gems/SkillGemIceShot")).toBe("Metadata/Items/Gems/SkillGemIceShot");
+  });
+
+  it("reads what Mobalytics says about an item: anoint, runes, level, quality, marks, and the base's own stats", () => {
+    const item = (name: string, more: object = {}, isUnique = false) => ({ name, isUnique, modifiers: null, explicitDescriptions: [], stats: [], ...more });
+    const mod = (description: string, ...modifiers: string[]) => ({ description, modifiers });
+    const equipment = {
+      amulet: { commonItem: item("Fireflower", { stats: [{ name: "Item Level", value: "80" }] }, true), anointment: { slug: "anointment-DeliriumAnoint_MagnumOpus" }, runes: null },
+      leftRing: { commonItem: item("Ruby Ring", { explicitDescriptions: [mod("+39% to Cold Resistance")], stats: null }) },
+      body: {
+        commonItem: item("Warlord Cuirass", {
+          modifiers: ["Corrupted"],
+          explicitDescriptions: [mod("+213 to Stun Threshold", "fractured"), mod("+153 to maximum Life"), mod("+14% to Cold and Chaos Resistances", "desecrated")],
+          stats: [{ name: "Armour", value: "2220" }, { name: "Item Level", value: "82" }, { name: "Quality", value: "20" }],
+        }),
+        runes: [{ slug: "greater-iron-rune" }, { slug: "farruls-rune-of-the-chase" }, null],
+      },
+      boots: { commonItem: item("Sekhema Sandals", { stats: [{ name: "Item Level", value: "n/a" }, { name: "Quality", value: "-5" }] }), anointment: { slug: "anointment-constructor" } },
+    };
+    const data = { name: "Items", buildVariants: { values: [{ id: "v1", equipment, passiveTree: { mainTree: { selectedSlugs: [`node-${guideData().passiveIds.evasion11}`] } } }] } };
+    const res = mobalyticsFromHtml(`<script>window.__PRELOADED_STATE__=${JSON.stringify({ userGeneratedDocumentBySlug: { data: { data } } })}</script>`, "https://mobalytics.gg/poe-2/builds/items");
+    if (res.kind !== "guide") throw new Error("not a guide");
+    const text = (slot: string) => itemText(res.guide.variants[0]!.items.find((i) => i.slot === slot)!).split("\n");
+    expect(text("Amulet")).toEqual(expect.arrayContaining(["Item Level: 80", "{enchant}Allocates Magnum Opus"]));
+    expect(text("Ring 1")).toEqual(["Rarity: RARE", "Ruby Ring", "Ruby Ring", "Implicits: 1", "+(20-30)% to Fire Resistance", "+39% to Cold Resistance"]);
+    expect(text("Body Armour")).toEqual([
+      "Rarity: RARE", "Warlord Cuirass", "Warlord Cuirass", "Item Level: 82", "Quality: 20", "Sockets: S S S", "Rune: Greater Iron Rune", "Rune: Farrul's Rune of the Chase",
+      "Implicits: 1", "+(15-25)% of Armour also applies to Elemental Damage", "{fractured}+213 to Stun Threshold", "+153 to maximum Life", "{desecrated}+14% to Cold and Chaos Resistances", "Corrupted",
+    ]);
+    expect(text("Boots").join("\n")).not.toMatch(/Item Level|Quality|enchant/);
+    // Zarokh's Gift is a jewel socket, not a notable.
+    expect(guideData().anoints![String(guideData().passiveIds["DeliriumAnoint_ZarokhsGift_"])]).toBe("Zarokh's Gift");
+
+    // A real level 82 stays: only guides from before 0.9.27 have a made-up one, on every item.
+    const xml = guideToPobXml({ ...res.guide, className: "Huntress" });
+    expect(repairGuideXml(xml)).toBe(xml);
+    // The base's resistance has no roll in the guide: the total asks for its lowest.
+    const build = parseBuildXml(xml);
+    const total = targetSetFromLoadout(build, build.loadouts[0]!).slots["Ring 1"]!.stats.find((s) => s.key === "pseudo.total_elemental_resistance");
+    expect(total?.min).toBe(59);
+    // Path of Building's tags for the marks are read back.
+    const marked = Object.values(parseBuildXml(xml).items).find((i) => i.raw.includes("Warlord Cuirass"))!.parsed!.mods;
+    expect(marked.filter((m) => m.fractured || m.desecrated).map((m) => [m.text, !!m.desecrated])).toEqual([["+213 to Stun Threshold", false], ["+14% to Cold and Chaos Resistances", true]]);
+  });
+
+  it("asks for the stats Maxroll's author ranks; the item's others are nice to have", () => {
+    const one = (id: string) => rankedStats({ required: [], optional: [{ id }] })!;
+    expect(one("attack_minimum_added_cold_damage")("attack_maximum_added_cold_damage")).toBe(true);
+    expect(one("attack_minimum_added_cold_damage")("local_maximum_added_cold_damage")).toBe(false);
+    expect(one("pseudo.pseudo_total_life")("base_maximum_life")).toBe(true);
+    expect(one("pseudo.pseudo_total_resistance")("base_fire_damage_resistance_%")).toBe(true);
+    // "Required" stats, when the author sets any, are the ones that matter.
+    const both = rankedStats({ required: [{ id: "base_maximum_life" }], optional: [{ id: "additional_dexterity" }] })!;
+    expect([both("base_maximum_life"), both("additional_dexterity")]).toEqual([true, false]);
+    for (const none of [undefined, {}, { required: [], optional: [] }, { optional: "x" }]) expect(rankedStats(none)).toBeUndefined();
+
+    const { baseIds, modTexts, passiveIds } = guideData();
+    const mod = (re: RegExp) => Object.entries(modTexts).find(([, t]) => re.test(t))![0];
+    const life = mod(/^\+\(\d+-\d+\) to maximum Life$/);
+    const dex = mod(/^\+\(\d+-\d+\) to Dexterity$/);
+    const ring = Object.entries(baseIds).find(([, n]) => n === "Iron Ring")![0];
+    const item = { base: ring, rarity: "rare", mods: { explicit: { [dex]: { additional_dexterity: 20 }, [life]: { base_maximum_life: 55 } } } };
+    const planner = {
+      class: "DexFour",
+      equipment: { variants: [{ name: "Maps", items: { Ring: "1", Ring2: "1", Ring3: "1" }, priority: { Ring: { required: [], optional: [{ id: "base_maximum_life" }] }, Ring2: { optional: [{ id: "additional_intelligence" }] } } }] },
+      passives: { variants: [{ history: [passiveIds.evasion11] }] },
+      skills: { steps: [{ name: "Early", buildMetadata: { minLevel: 1 }, skills: [] }, { name: "Later", buildMetadata: { minLevel: 31 }, skills: [] }] },
+    };
+    const ctx = { state: { loaderData: { "poe2-planner-by-id": { profile: { name: "x", data: JSON.stringify({ planner, items: { 1: item } }) } } } } };
+    const xml = guideToPobXml(maxrollFromPlannerHtml(`<script>window.__remixContext = ${JSON.stringify(ctx)};</script>`, "https://maxroll.gg/poe2/planner/abc"));
+    expect(xml).toContain('poessentialNice="1"');
+    const build = parseBuildXml(xml);
+    const want = (slot: string) => targetSetFromLoadout(build, build.loadouts[0]!).slots[slot]!.stats.map((s) => [s.name, s.priority]);
+    expect(want("Ring 1")).toEqual([["Dexterity", "nice"], ["Maximum Life", "must"]]);
+    // A ranking that names nothing the item has, or none at all, leaves every stat required.
+    for (const slot of ["Ring 2", "Ring 3"]) expect(want(slot).map(([, p]) => p)).toEqual(["must", "must"]);
+
+    // Stages without levels in their name take the planner's.
+    expect(build.loadouts.map((l) => [l.name, l.levelRange])).toEqual([["Early", { min: 1, max: 30 }], ["Later", { min: 31 }]]);
+    expect(stageLevels([{ buildMetadata: { minLevel: 0 } }, { buildMetadata: { minLevel: 5 } }, {}, { buildMetadata: { minLevel: 5 } }], 1)).toEqual({ min: 5 });
+    expect(stageLevels([{ buildMetadata: { minLevel: 0 } }], 0)).toBeUndefined();
+  });
+
+  it("reads Mobalytics' must-have stats, gem levels and each skill's weapon set", () => {
+    const mod = (description: string, mustHave: boolean) => ({ description, mustHave });
+    const variant = {
+      id: "v1",
+      equipment: {
+        leftRing: { commonItem: { name: "Iron Ring", isUnique: false, explicitDescriptions: [mod("+55 to maximum Life", true), mod("+20 to Dexterity", false)] } },
+        rightRing: { commonItem: { name: "Iron Ring", isUnique: false, explicitDescriptions: [mod("+55 to maximum Life", false), mod("+20 to Dexterity", false)] } },
+      },
+      skillGems: { gems: [{ activeSkill: { gemSlug: "ice-shot", name: "Ice Shot", level: 17 }, weaponSet: "set2", subSkills: [{ gemSlug: "fork" }] }, { activeSkill: { gemSlug: "snipe", name: "Snipe", level: null }, weaponSet: null, subSkills: [] }] },
+      passiveTree: { mainTree: { selectedSlugs: [`node-${guideData().passiveIds.evasion11}`] } },
+    };
+    const res = mobalyticsFromHtml(`<script>window.__PRELOADED_STATE__=${JSON.stringify({ userGeneratedDocumentBySlug: { data: { data: { name: "x", buildVariants: { values: [variant] } } } } })}</script>`, "https://mobalytics.gg/poe-2/builds/x");
+    if (res.kind !== "guide") throw new Error("not a guide");
+    const build = parseBuildXml(guideToPobXml({ ...res.guide, className: "Ranger" }));
+    const slots = targetSetFromLoadout(build, build.loadouts[0]!).slots;
+    expect(slots["Ring 1"]!.stats.map((s) => s.priority)).toEqual(["must", "nice"]);
+    // Nothing marked: all of them count, as before.
+    expect(slots["Ring 2"]!.stats.map((s) => s.priority)).toEqual(["must", "must"]);
+    expect(build.skillSets[0]!.skills.map((s) => [s.gems[0]!.level, s.weaponSet])).toEqual([[17, 2], [20, undefined]]);
+  });
+
+  it("reads Mobalytics' jewels: their base, stats and unique names", () => {
+    const jewel = (jewelSlug: string, nodeSlug: string, prefixSlugs: unknown[] | null, suffixSlugs: unknown[] | null, isUnique = false) => ({ jewelSlug, nodeSlug, prefixSlugs, suffixSlugs, isUnique });
+    const jewels = [
+      jewel("ruby", "node-34483", ["FireDamagePercent1", "JewelShieldDefences"], ["JewelIgniteChance"]),
+      jewel("time-lost-ruby", "node-16878", ["JewelRadiusFireDamage", "JewelRadiusIgniteEffect"], [""]),
+      jewel("the-adorned", "node-7960", null, null, true),
+      // The game's own ids, as pages before 2026 had them; a mod nobody knows is left out.
+      jewel("jewel-jewelint", "node-24912", ["NoSuchMod", "constructor"], null),
+      // A base newer than the app: its name, never another jewel's.
+      jewel("prismatic-gem", "node-15438", null, null),
+    ];
+    const data = { name: "Jewels", buildVariants: { values: [{ id: "v1", passiveTree: { mainTree: { selectedSlugs: [`node-${guideData().passiveIds.evasion11}`] }, jewels } }] } };
+    const res = mobalyticsFromHtml(`<script>window.__PRELOADED_STATE__=${JSON.stringify({ userGeneratedDocumentBySlug: { data: { data } } })}</script>`, "https://mobalytics.gg/poe-2/builds/jewels");
+    if (res.kind !== "guide") throw new Error("not a guide");
+    expect(res.guide.variants[0]!.jewels!.map((j) => [j.node, j.item.rarity, j.item.base ?? j.item.name, j.item.explicits])).toEqual([
+      [34483, "RARE", "Ruby", ["(8-12)% increased Fire Damage", "(20-30)% increased Armour, Evasion and Energy Shield from Equipped Shield", "(12-18)% increased Flammability Magnitude"]],
+      [16878, "RARE", "Time-Lost Ruby", ["Small Passive Skills in Radius also grant (1-2)% increased Fire Damage", "Notable Passive Skills in Radius also grant (4-6)% increased Ignite Magnitude"]],
+      [7960, "UNIQUE", "The Adorned", []],
+      [24912, "RARE", "Sapphire", []],
+      [15438, "RARE", "Prismatic Gem", []],
+    ]);
+    const xml = guideToPobXml({ ...res.guide, className: "Huntress" });
+    // PoB fills in a unique jewel's mods, and needs a Time-Lost jewel's radius to use its mods.
+    expect(xml).toMatch(/<Item id="\d+" poessentialUnique="1">\nRarity: UNIQUE\nThe Adorned\nDiamond\n/);
+    expect(xml).toContain("Time-Lost Ruby\nRadius: Small\nImplicits: 0\nSmall Passive Skills in Radius");
+    expect(xml.match(/Radius: Small/g)).toHaveLength(1);
+
+    // The guide names the mods, not their rolls: any roll of each counts.
+    const build = parseBuildXml(xml);
+    const stats = targetSetFromLoadout(build, build.loadouts[0]!).slots["Jewel 34483"]!.stats;
+    expect(stats.map((s) => [s.min, s.priority])).toEqual([[8, "must"], [20, "must"], [12, "must"]]);
+    expect(stats.every((s) => !s.key.startsWith("text:"))).toBe(true);
   });
 
   it("uses a Mobalytics guide's own PoB code when it has one", () => {

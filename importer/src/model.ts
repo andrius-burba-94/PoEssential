@@ -11,10 +11,16 @@ export interface ModLine {
   fractured?: boolean;
   /** PoE2: a desecrated affix (revealed with an Abyssal bone). */
   desecrated?: boolean;
+  /** The guide's author doesn't count this stat among the ones that matter: nice to have, not required. */
+  nice?: boolean;
   /** Roll position 0..1 from {range:x}. */
   range?: number;
   /** Variant ids this line belongs to (uniques with variants). Absent = all variants. */
   variants?: number[];
+  /** PoB 0.28+: the versions of the unique this line belongs to ("{version:1,2}"). Absent = all of them. */
+  versions?: number[];
+  /** PoB 0.28+: the groups its `variants` are options of ("{variant:2}{group:1}"): one option per group applies. */
+  groups?: number[];
   tags?: string[];
   /** Other {flag} markers PoB puts on lines (custom, crucible, scourge, mutated, exarch, eater...). */
   flags?: string[];
@@ -50,6 +56,11 @@ export interface ParsedItem {
   /** Names of a unique's variants, in order (1-based ids). */
   variantNames?: string[];
   selectedVariant?: number;
+  /** PoB 0.28+: a unique's versions ("Pre 1.0.0", "Current"), in order (1-based ids); variants are then its options. */
+  versionNames?: string[];
+  selectedVersion?: number;
+  /** PoB 0.28+: the option chosen in each group of variants (group id -> variant id). */
+  selectedVariantGroups?: Record<number, number>;
   /** Which text format the item came in. */
   format: "pob" | "game";
   /** Defences as shown on the item (game copies: "Evasion Rating: 532 (augmented)"). */
@@ -108,6 +119,8 @@ export interface PobSkill {
   enabled: boolean;
   includeInFullDPS: boolean;
   mainActiveSkill?: number;
+  /** PoE2: the one weapon set it's used with; missing when it works with several. */
+  weaponSet?: 1 | 2 | 3;
   /** "Item:<id>:<name>" for skills granted by items. */
   source?: string;
   gems: PobGem[];
@@ -142,6 +155,8 @@ export interface PobTreeSpec {
    * from Maxroll's Leveling Path): allocated ones only, each once. Missing for other builds.
    */
   levelingOrder?: number[];
+  /** The character levels a guide's stage is for, when its source says (Maxroll). */
+  levelRange?: { min: number; max?: number };
 }
 
 export type ConfigValue = number | string | boolean;

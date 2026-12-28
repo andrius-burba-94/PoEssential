@@ -12,7 +12,9 @@ import { WEAPON_SETS, type GuideBuild, type GuideItem, type GuideVariant } from 
  * the PoB bridge fills in their mods from PoB's own unique list when it loads the build.
  *
  * A variant's levelling order (Maxroll's Leveling Path) goes on its <Spec> as
- * poessentialOrder="…": Path of Building ignores the attribute, the tree view reads it.
+ * poessentialOrder="…": Path of Building ignores the attribute, the tree view reads it. The same
+ * goes for poessentialLevels="6-14" (a stage's character levels) and, on an <Item>,
+ * poessentialNice="2,4": the explicit mods, by position, that its author doesn't rank as needed.
  */
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -26,6 +28,15 @@ const line = (s: string, max = 300) => s.replace(/[\u0000-\u001f\u007f]+/g, " ")
  */
 const modLine = (s: string) => line(s).replace(/^#(%?) to /, "+#$1 to ").replace(/#/g, "1");
 
+/** A guide item's explicit mods in the order its text lists them. */
+const explicitMods = (item: GuideItem) => [...(item.fractured ?? []), ...item.explicits, ...(item.crafted ?? []), ...(item.desecrated ?? [])];
+
+/** Which of them are only nice to have, as positions from 1. */
+function nicePositions(item: GuideItem): string {
+  const nice = new Set(item.nice ?? []);
+  return explicitMods(item).flatMap((m, i) => (nice.has(m) ? [i + 1] : [])).join(",");
+}
+
 /** PoB item text for a guide item. */
 export function itemText(item: GuideItem): string {
   const d = guideData();
@@ -38,6 +49,9 @@ export function itemText(item: GuideItem): string {
   // Only what the guide says: the hover card shows it, so a made-up level would mislead.
   if (item.itemLevel) lines.push(`Item Level: ${item.itemLevel}`);
   if (item.quality) lines.push(`Quality: ${item.quality}`);
+  // Path of Building applies a radius jewel's mods only when it knows the radius. Time-Lost jewels
+  // start small; "Upgrades Radius to Medium" is a mod of its own.
+  if (/^Time-Lost /.test(base)) lines.push("Radius: Small");
   if (item.sockets) lines.push(`Sockets: ${Array.from({ length: Math.min(item.sockets, 6) }, () => "S").join(" ")}`);
   for (const r of (item.runes ?? []).slice(0, 6)) lines.push(`Rune: ${line(r, 100)}`);
   // As Path of Building writes them: runes, then enchants, then the implicits, all counted as implicits.
@@ -58,6 +72,7 @@ export function itemText(item: GuideItem): string {
     ...(item.fractured ?? []).map((m) => `{fractured}${modLine(m)}`),
     ...item.explicits.map((m) => modLine(m)),
     ...(item.crafted ?? []).map((m) => `{crafted}${modLine(m)}`),
+    ...(item.desecrated ?? []).map((m) => `{desecrated}${modLine(m)}`),
     ...corrupted,
   );
   return lines.join("\n");
@@ -125,18 +140,21 @@ export function guideToPobXml(g: GuideBuild): string {
     const title = titleOf(v);
     // Items.
     const slots: string[] = [];
-    for (const it of v.items) {
+    const addItem = (it: GuideItem) => {
       itemId++;
-      const mark = it.rarity === "UNIQUE" ? ' poessentialUnique="1"' : "";
+      const nice = nicePositions(it);
+      const mark = it.rarity === "UNIQUE" ? ' poessentialUnique="1"' : nice ? ` poessentialNice="${nice}"` : "";
       items.push(`<Item id="${itemId}"${mark}>\n${esc(itemText(it))}\n</Item>`);
+    };
+    for (const it of v.items) {
+      addItem(it);
       slots.push(`<Slot name="${esc(it.slot)}" itemId="${itemId}"/>`);
     }
     // Jewels in tree sockets; allocated sockets without one still need an entry (PoB2 requires it).
     const sockets: string[] = [];
     const filled = new Set<number>();
     for (const j of v.jewels ?? []) {
-      itemId++;
-      items.push(`<Item id="${itemId}">\n${esc(itemText(j.item))}\n</Item>`);
+      addItem(j.item);
       sockets.push(`<Socket nodeId="${j.node}" itemId="${itemId}"/>`);
       filled.add(j.node);
     }
@@ -152,8 +170,9 @@ export function guideToPobXml(g: GuideBuild): string {
     const taken = new Set(nodes);
     const order = [...new Set(v.levelingOrder ?? [])].filter((n) => taken.has(n));
     const orderAttr = order.length > 1 ? ` poessentialOrder="${order.join(",")}"` : "";
+    const levels = v.levelRange ? ` poessentialLevels="${v.levelRange.min}-${v.levelRange.max ?? ""}"` : "";
     specs.push(
-      `<Spec title="${esc(title)}" treeVersion="${d.treeVersion}" classInternalId="${cls.integerId}" ascendancyInternalId="${esc(cls.ascendancy?.internalId ?? "")}" secondaryAscendClassId="0" nodes="${nodes.join(",")}"${orderAttr} masteryEffects="">\n` +
+      `<Spec title="${esc(title)}" treeVersion="${d.treeVersion}" classInternalId="${cls.integerId}" ascendancyInternalId="${esc(cls.ascendancy?.internalId ?? "")}" secondaryAscendClassId="0" nodes="${nodes.join(",")}"${orderAttr}${levels} masteryEffects="">\n` +
         `${weaponSets.join("\n")}\n<Sockets>${sockets.join("")}</Sockets>\n` +
         `<Overrides><AttributeOverride strNodes="${a.str.join(",")}" dexNodes="${a.dex.join(",")}" intNodes="${a.int.join(",")}"/></Overrides>\n</Spec>`,
     );
@@ -172,7 +191,8 @@ export function guideToPobXml(g: GuideBuild): string {
         });
         const first = s.gems[0]!;
         const label = s.label ?? findGem(first.ref)?.name ?? first.name ?? nameFromSlug(first.ref);
-        return `<Skill enabled="${s.enabled === false ? "false" : "true"}" label="${esc(line(label, 100))}" mainActiveSkill="1" mainActiveSkillCalcs="1">\n${gems.join("\n")}\n</Skill>`;
+        const sets = s.weaponSet ? WEAPON_SETS.map((n) => ` set${n}="${n === s.weaponSet}"`).join("") : "";
+        return `<Skill enabled="${s.enabled === false ? "false" : "true"}"${sets} label="${esc(line(label, 100))}" mainActiveSkill="1" mainActiveSkillCalcs="1">\n${gems.join("\n")}\n</Skill>`;
       });
     skillSets.push(`<SkillSet id="${i + 1}" title="${esc(title)}">\n${skills.join("\n")}\n</SkillSet>`);
   });
@@ -237,9 +257,13 @@ export function repairGuideXml(xml: string): string {
   const itemsOnly = (edit: (body: string) => string) => (s: string) => s.replace(/(<Item id="\d+"[^<>]*>)([^<]*)<\/Item>/g, (_m, head: string, body: string) => `${head}${edit(body)}</Item>`);
   // Before 0.9.27 Maxroll's "(30-20)% reduced" went in as "-30% reduced", which means the opposite.
   if (notes.includes("Imported by PoEssential from Maxroll")) return itemsOnly((b) => b.replace(/^-(\d+(?:\.\d+)?% (?:reduced|less) )/gm, "$1"))(skills);
-  // Mobalytics and Build Planner files don't say item levels: 82 was made up.
-  const levels = itemsOnly((b) => b.replace(/^Item Level: 82\n/m, ""))(skills);
-  if (!notes.includes("Imported by PoEssential from Build Planner file")) return levels;
+  // Before 0.9.27 every item of a Mobalytics guide or Build Planner file got a made-up level 82.
+  // Mobalytics' own levels are read since 0.9.39: a guide with 82 on some items only has real ones.
+  const planner = notes.includes("Imported by PoEssential from Build Planner file");
+  const count = (re: RegExp) => skills.match(re)?.length ?? 0;
+  const madeUp = planner || count(/^Item Level: 82$/gm) === count(/<Item id="/g);
+  const levels = madeUp ? itemsOnly((b) => b.replace(/^Item Level: 82\n/m, ""))(skills) : skills;
+  if (!planner) return levels;
   // Before 0.9.5 Build Planner notes went into items as written (markup, headings, "(Dex/Int
   // Base)", stats without values), which stops PoB loading the build: make such items again.
   // Item bodies are XML-escaped, so a body never holds "<": [^<]* keeps this linear (a lazy

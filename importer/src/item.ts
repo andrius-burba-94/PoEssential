@@ -29,7 +29,7 @@ const KNOWN_SPECS = new Set([
   "Ward", "Requires Level", "Level", "LevelReq", "Has Alt Variant", "Has Alt Variant Two", "Has Alt Variant Three",
   "Has Alt Variant Four", "Has Alt Variant Five", "Selected Version", "Selected Variant Group", "Selected Variant",
   "Selected Alt Variant", "Selected Alt Variant Two", "Selected Alt Variant Three", "Selected Alt Variant Four",
-  "Selected Alt Variant Five", "Allow Duplicate Variants", "Has Variants", "Selected Variants", "League", "Crafted",
+  "Selected Alt Variant Five", "Base Variant", "Selected Base Variant", "Base Type Id", "Allow Duplicate Variants", "Has Variants", "Selected Variants", "League", "Crafted",
   "Scourge", "Crucible", "Implicit", "Prefix", "Suffix", "Implicits", "Unreleased", "Upgrade", "Source",
   "Cluster Jewel Skill", "Cluster Jewel Node Count", "Catalyst", "CatalystQuality", "Intangibility", "Note",
   "Str", "Strength", "Dex", "Dexterity", "Int", "Intelligence", "Critical Strike Range", "Attacks per Second",
@@ -54,6 +54,8 @@ const FLAG_LINES: Record<string, keyof ParsedItem> = {
 /** Real items are a few KB with lines under ~300 characters; anything far larger is not an item. */
 export const MAX_ITEM_TEXT = 64 * 1024;
 const MAX_LINE = 1000;
+/** A PoB line that only some versions or variants of a unique have. */
+const SELECTION_TAG = /\{(?:version|variant|group|base):/;
 
 export function parseItemText(raw: string): ParsedItem {
   if (raw.length > MAX_ITEM_TEXT) throw new Error("The item text is too long to be an item.");
@@ -109,6 +111,9 @@ export function parseItemText(raw: string): ParsedItem {
 
   const pob = item.format === "pob";
   let implicitsLeft = 0;
+  let sawImplicits = false;
+  // PoB: a unique whose base changed lists each one ("{version:1}Rawhide Belt"), before "Implicits:".
+  const bases: ModLine[] = pob && baseType && SELECTION_TAG.test(baseType) ? [parseModLine(baseType, "explicit", null)] : [];
   let sawItemLevel = false;
   let inModSections = false;
   // In-game copies: once a section with explicit mods ends, what follows is flavour text,
@@ -160,17 +165,30 @@ export function parseItemText(raw: string): ParsedItem {
     if (isSpec && specName) {
       applySpec(item, specName, specVal, (n) => {
         implicitsLeft = n;
+        sawImplicits = true;
       });
+      // PoB counts the skill an item grants as one of its implicits.
+      if (specName === "Grants Skill" && implicitsLeft > 0) implicitsLeft--;
       if (specName === "Item Level") sawItemLevel = true;
       continue;
     }
     // In-game copies list properties (e.g. "One Handed Sword") before the mod sections.
     if (!pob && (!inModSections || explicitSectionDone)) continue;
 
+    if (pob && !sawImplicits && SELECTION_TAG.test(line)) {
+      bases.push(parseModLine(line, "explicit", null));
+      continue;
+    }
+
     const mod = parseModLine(line, pob && implicitsLeft > 0 ? "implicit" : "explicit", header);
     item.mods.push(mod);
     if (mod.section === "explicit") sectionHasExplicit = true;
     if (pob && implicitsLeft > 0) implicitsLeft--;
+  }
+  // PoB writes a build's items with the chosen base on its own line; its unique list only has the tagged ones.
+  if (bases.length && baseType && SELECTION_TAG.test(baseType)) {
+    const applies = modFilter(item, item.selectedVariant ?? item.variantNames?.length);
+    item.baseType = (bases.find(applies) ?? bases.at(-1)!).text;
   }
   return item;
 }
@@ -243,6 +261,17 @@ function applySpec(item: ParsedItem, name: string, val: string, setImplicits: (n
     case "Selected Variant":
       item.selectedVariant = num(val);
       break;
+    case "Version":
+      (item.versionNames ??= []).push(val);
+      break;
+    case "Selected Version":
+      item.selectedVersion = num(val);
+      break;
+    case "Selected Variant Group": {
+      const m = /^(\d+)\s*=\s*(\d+)$/.exec(val);
+      if (m) (item.selectedVariantGroups ??= {})[Number(m[1])] = Number(m[2]);
+      break;
+    }
     case "Item Class":
       item.itemClass = val;
       break;
@@ -299,6 +328,8 @@ function parseAdvancedHeader(line: string): Partial<ModLine> {
   return h;
 }
 
+const ids = (s: string) => (s.match(/\d+/g) ?? []).map(Number);
+
 function parseModLine(rawLine: string, section: ModLine["section"], header: Partial<ModLine> | null): ModLine {
   const mod: ModLine = { text: "", section, ...(header ?? {}) };
   if (header?.section) mod.section = header.section;
@@ -313,7 +344,13 @@ function parseModLine(rawLine: string, section: ModLine["section"], header: Part
     const val = isKey ? (colon >= 0 ? inner.slice(colon + 1) : "") : inner;
     switch (key) {
       case "variant":
-        mod.variants = (val.match(/\d+/g) ?? []).map(Number);
+        mod.variants = ids(val);
+        break;
+      case "version":
+        mod.versions = ids(val);
+        break;
+      case "group":
+        mod.groups = ids(val);
         break;
       case "tags":
         mod.tags = (val.match(/[A-Za-z_]+/g) ?? []).map((t) => t.toLowerCase());
@@ -323,6 +360,9 @@ function parseModLine(rawLine: string, section: ModLine["section"], header: Part
         break;
       case "crafted":
         mod.crafted = true;
+        break;
+      case "desecrated":
+        mod.desecrated = true;
         break;
       case "fractured":
         mod.fractured = true;
@@ -369,10 +409,48 @@ function parseModLine(rawLine: string, section: ModLine["section"], header: Part
   return mod;
 }
 
-/** The mods that apply for the item's selected variant (all mods for items without variants). */
+/**
+ * The mods that apply for the item's selected version and variant (all mods for items without
+ * either). As in PoB, a unique with versions is its selected one, else the last.
+ */
 export function activeMods(item: ParsedItem, variant = item.selectedVariant): ModLine[] {
-  if (!item.variantNames?.length || variant === undefined) return item.mods;
-  return item.mods.filter((m) => !m.variants || m.variants.includes(variant));
+  return item.mods.filter(modFilter(item, variant));
+}
+
+/** Which lines apply: PoB's ItemClass:CheckModLineVariant and NormaliseVariantSelections. */
+function modFilter(item: ParsedItem, variant: number | undefined): (m: ModLine) => boolean {
+  const versions = item.versionNames?.length ?? 0;
+  const variants = item.variantNames?.length ?? 0;
+  const version = versions ? Math.min(versions, Math.max(1, item.selectedVersion ?? versions)) : undefined;
+  const inVersion = (m: ModLine) => version === undefined || !m.versions || m.versions.includes(version);
+
+  // Each group's options in this version.
+  const options = new Map<number, Set<number>>();
+  for (const m of item.mods) {
+    if (!m.groups || !m.variants) continue;
+    for (const g of m.groups) {
+      const of = options.get(g) ?? options.set(g, new Set()).get(g)!;
+      if (inVersion(m)) for (const v of m.variants) if (v >= 1 && v <= variants) of.add(v);
+    }
+  }
+  if (options.size) {
+    // The item's own choices first, then the first free option: no two groups share one.
+    const chosen = new Map<number, number>();
+    const used = new Set<number>();
+    const order = [...options.keys()].sort((a, b) => a - b);
+    const choose = (g: number, v: number | undefined) => {
+      if (v === undefined || used.has(v) || !options.get(g)!.has(v)) return;
+      chosen.set(g, v);
+      used.add(v);
+    };
+    for (const g of order) choose(g, item.selectedVariantGroups?.[g]);
+    for (const g of order) if (!chosen.has(g)) choose(g, [...options.get(g)!].sort((a, b) => a - b).find((v) => !used.has(v)));
+    return (m) =>
+      inVersion(m) && (m.groups ? m.groups.some((g) => chosen.has(g) && !!m.variants?.includes(chosen.get(g)!)) : !m.variants);
+  }
+
+  const option = versions && variants ? Math.min(variants, Math.max(1, variant ?? variants)) : variant;
+  return (m) => inVersion(m) && (!variants || option === undefined || !m.variants || m.variants.includes(option));
 }
 
 export function displayName(item: ParsedItem): string {

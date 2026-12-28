@@ -164,9 +164,25 @@ end
 -- Names of the uniques the last load filled in from PoB's list (lower case): their text is the
 -- list's, so a change to the list changes them (the patch impact report needs to know).
 local filledUniques = {}
+-- What the guide itself says about those uniques, by item id (see guideExtras).
+local filledExtras = {}
+
+-- The lines of a guide's unique that PoB's list can't know: quality, sockets and the runes in
+-- them, an anoint or other enchant, corruption. PoB reads them anywhere in the text, so they go
+-- after the list's own lines and its "Implicits: n" count stays right.
+local function guideExtras(body)
+	local out = {}
+	for line in xmlUnescape(body):gmatch("[^\r\n]+") do
+		if line:match("^Quality: %d+$") or line:match("^Sockets: [S ]+$") or line:match("^Rune: ") or line:match("^{enchant}") or line == "Corrupted" then
+			out[#out + 1] = line
+		end
+	end
+	return #out > 0 and ("\n" .. table.concat(out, "\n")) or ""
+end
 
 local function fillUniques(xml)
 	filledUniques = {}
+	filledExtras = {}
 	if not xml:find('poessentialUnique="1"', 1, true) then return xml end
 	local byTitle = uniqueIndex()
 	if not byTitle then return xml end
@@ -179,7 +195,9 @@ local function fillUniques(xml)
 		filledUniques[name:lower()] = true
 		-- Some PoB versions keep the rarity line in the unique list's text, some don't.
 		local raw = it.raw:match("^%s*Rarity:") and it.raw or ("Rarity: UNIQUE\n" .. it.raw)
-		return head .. ">\n" .. xmlEscape(raw) .. "\n</Item>"
+		local extras = guideExtras(body)
+		filledExtras[tonumber(head:match("%d+"))] = extras
+		return head .. ">\n" .. xmlEscape(raw:gsub("%s+$", "") .. extras) .. "\n</Item>"
 	end))
 end
 
@@ -1381,7 +1399,7 @@ local function putBackOne(p, cache)
 		if not filledUniques[want] then return function() end end
 		local text = tostring(p.text or "")
 		local raw = text:match("^%s*Rarity:") and text or ("Rarity: UNIQUE\n" .. text)
-		return (swapItems(function(it) return it.rarity == "UNIQUE" and it.title and it.title:lower() == want end, function() return raw end))
+		return (swapItems(function(it) return it.rarity == "UNIQUE" and it.title and it.title:lower() == want end, function(it) return raw:gsub("%s+$", "") .. (filledExtras[it.id] or "") end))
 	elseif p.kind == "misc" then
 		-- The game's numbers in Data/Misc.lua (life per level, monster tables, constants): that file
 		-- returns a table PoB copies into data at load.
