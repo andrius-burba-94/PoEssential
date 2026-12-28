@@ -99,7 +99,7 @@ const FIVE = [5, 6, 7, 8, 9].map((n) => listing(n, "exalted", n));
 /** The spec's "When it goes wrong", and the other states: what each has to say. */
 const states: [string, () => string, RegExp[]][] = [
   ["no listings", () => gear({ answer: answer([], { total: 0, stats: 4 }) }), [/No listings match all 4 stats\. Untick one or lower a minimum\./]],
-  ["no listings at the item's own values", () => gear({ margin: 0, answer: answer([], { total: 0, stats: 4 }) }), [/with at least the item's own values/, /You can also start 10% below the item\./]],
+  ["no listings at the item's own values", () => gear({ margin: 0, answer: answer([], { total: 0, stats: 4 }) }), [/with these stats Minimums: item's values/, /You can also start 10% below the item\./]],
   ["as a base", () => gear({ by: "base", onlyBase: null, rows: [row("Item level", 82)] }), [/By its stats ?As a base item/, /Sapphire Ring with at least/]],
   // A normal item's name is its base, so the view has no baseType of its own.
   ["a normal item, as a base", () => gear({ by: "base", canChoose: false, onlyBase: null, rows: [row("Item level", 82)] }, { item: { name: "Miracle Turn", rarity: "NORMAL", type: "boots", corrupted: false, mirrored: false } }), [/Miracle Turn with at least/]],
@@ -116,11 +116,11 @@ const states: [string, () => string, RegExp[]][] = [
   ["a repeat search that is refused, with listings", () => gear({ answer: answer(FIVE, { stale: true }), canSearch: false, block: { why: "refused", until: Date.now() + 5 * MIN - 500 } }), [/Trade The site refused\. Search again in 5 min\. Cheapest listings/]],
   ["refused", () => gear({ canSearch: false, block: { why: "refused", until: Date.now() + 5 * MIN - 500 } }), [/The trade site refused the search\. ?Use Trade to open it in your browser/, /again in 5 min/]],
   ["too many stats for one search", () => gear({ state: "complex" }), [/more stats than the trade site takes in one search\. ?Untick one or two/]],
-  ["where the minimums start", () => gear({}), [/Any ring with at least 10% below the item/]],
+  ["where the minimums start", () => gear({}), [/Any ring with these stats Minimums: 10% below/]],
   ["offline", () => gear({ state: "offline" }), [/Couldn't reach the trade site\. ?Check your internet, then search again\. The site may also be down\./]],
   ["couldn't be done", () => gear({ state: "failed" }), [/couldn't do this search\. ?Try other stats/]],
   ["a unique's name couldn't be searched", () => gear({ state: "failed", rows: [row("Dexterity", 9, false)], onlyBase: null }, { kind: "unique" }), [/Check the league, or use Trade to open it in your browser\./]],
-  ["only this base", () => gear({ onlyBase: true }), [/Sapphire Ring with at least/]],
+  ["only this base", () => gear({ onlyBase: true }), [/Sapphire Ring with these stats/]],
   ["league asked for", () => gear({ canSearch: false }, { league: null }), [/Pick your league/]],
   ["live search off", () => gear({ live: false, canSearch: false }), [/Live search is switched off in Settings/]],
   ["out of date", () => gear({ answer: answer(FIVE, { stale: true }) }), [/Search again to update/, /Asking prices, not sales/]],

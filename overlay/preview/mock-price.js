@@ -112,6 +112,14 @@
     leaguesloading: () => gear({ canSearch: false }, {}, { league: null, leagues: [], leaguesLoading: true }),
     // Uniques
     unique: () => unique({ answer: answer(LISTINGS, { stats: 0, total: 214 }), rates }),
+    uniquelong: () => view("unique", { name: "Ashcaller", baseType: "Searing Wand", rarity: "UNIQUE", type: "wand", itemLevel: 69 }, { search: search({ onlyBase: null, canChoose: false, margin: 10, rates, answer: answer(Array.from({ length: 10 }, (_, i) => [1, "chaos", [17, 240, 70, 80, 28, 90, 4, 75, 130, 85][i] * MIN]), { stats: 3, total: 2290, at: ago(2 * MIN) }), rows: [
+      row("Gain 16% of Damage as Extra Fire Damage", 16, 1, false, { ...pct, from: ["rune"] }),
+      row("Gain 50% of Damage as Extra Fire Damage", 50, 3, false, pct),
+      row("More Spell Fire Damage", 50, 3, true, pct),
+      row("The next 3 Fire Spells you cast after gaining a Fire Infusion are Ancestrally Boosted", 3, 1, true),
+      row("Ancestral Boost has 19% increased effect on your skills per summoned Spirit of Ngamahu", 19, 1, true, pct),
+      row("Maximum Fire Infusions", 1, 1),
+    ] }) }),
     uniquesearching: () => unique({ state: "searching", canSearch: false }),
     uniqueclick: () => unique({ clickFirst: true }),
     uniquenone: () => unique({ answer: answer([], { total: 0, stats: 0 }) }),
