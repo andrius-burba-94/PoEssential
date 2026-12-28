@@ -38,8 +38,11 @@ interface RawUnique {
   visual_identity?: { dds_file?: string };
 }
 
-/** Only what a build can wear or socket: gear, flasks, charms, jewels and gems. */
-const KEEP = /^Art\/2DItems\/(Armours|Weapons|Rings|Amulets|Belts|Flasks|Jewels|Gems|Quivers|Offhand|Charms|Trinkets|Relics)\//i;
+/**
+ * What a build can wear or socket (gear, flasks, charms, jewels and gems), and the three orbs
+ * prices are shown in (exalted, chaos, divine).
+ */
+const KEEP = /^Art\/2DItems\/((Armours|Weapons|Rings|Amulets|Belts|Flasks|Jewels|Gems|Quivers|Offhand|Charms|Trinkets|Relics)\/|Currency\/Currency(AddModToRare|RerollRare|ModValues)\.dds$)/i;
 const PATH_OK = /^[A-Za-z0-9_\-/ ']+$/;
 
 async function raw<T>(file: string, refresh: boolean): Promise<T> {

@@ -9,16 +9,16 @@
  *   ... --keep-stats                                 keeps the current stats.json and writes the rest
  *                                                    (when RePoE's stat texts are broken, see below)
  *   ... --allow-fewer                                writes even when a file loses entries
- *   ... --bases-only                                 only rewrites bases.json, from the files already
- *                                                    in data/repoe(-poe2)/ (no download; implicit lines
- *                                                    need mods.min.json there)
- * Output: data/generated/ (PoE1) or data/generated-poe2/ (PoE2): {stats,mods,bases,item-classes}.json
+ *   ... --bases-only                                 only rewrites bases.json and exchange-ids.json, from
+ *                                                    the files already in data/repoe(-poe2)/ (no download;
+ *                                                    implicit lines need mods.min.json there)
+ * Output: data/generated/ (PoE1) or data/generated-poe2/ (PoE2): {stats,mods,bases,item-classes,exchange-ids}.json
  *
  * Nothing is written when an export looks broken: no English stat texts or no trade ids (RePoE's
  * PoE2 1.0.0.2.4 export had neither, repoe-fork/repoe-fork#83), or a file with over 10% fewer
  * stats, mods, bases or base implicit lines than the committed one.
  *
- * The app never downloads game data at runtime, and never calls the trade site's API.
+ * The app never downloads game data at runtime.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -100,6 +100,7 @@ interface RawBase {
   drop_level?: number;
   requirements?: { level: number; strength: number; dexterity: number; intelligence: number } | null;
   properties?: Record<string, unknown>;
+  visual_identity?: { dds_file?: string };
 }
 interface OutBase {
   c: string;
@@ -163,6 +164,26 @@ function buildBases(bases: Record<string, RawBase>, knownClass: (id: string) => 
   return outBases;
 }
 
+/** What the in-game Currency Exchange can hold, never gear: the classes seen in its hourly data. */
+const EXCHANGE_CLASSES = new Set([
+  "StackableCurrency", "MapFragment", "VaultKey", "DivinationCard", "DelveStackableSocketableCurrency",
+  // PoE2
+  "UncutSkillGemStackable", "UncutSupportGemStackable", "UncutReservationGemStackable", "SoulCore", "Omen", "Breachstone",
+  "Expedition2Logbooks", "PinnacleKeyStackable", "PinnacleKey_OLD", "AtlasCurrency", "IncubatorStackable",
+]);
+
+/** exchange-ids.json: name -> the ids the exchange's hourly data may use for it (a name can have several). */
+function buildExchangeIds(bases: Record<string, RawBase>): Record<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const [id, b] of Object.entries(bases)) {
+    // PoE2's lineage supports are the only gems traded there.
+    const lineage = b.item_class === "Support Skill Gem" && /\/Lineage\//.test(b.visual_identity?.dds_file ?? "");
+    if (b.release_state !== "released" || !b.name || !(lineage || EXCHANGE_CLASSES.has(b.item_class))) continue;
+    out.set(b.name, [...(out.get(b.name) ?? []), id]);
+  }
+  return Object.fromEntries([...out].sort(([a], [z]) => a.localeCompare(z)));
+}
+
 interface RawItemClass {
   category?: string | null;
   category_id?: string | null;
@@ -172,6 +193,20 @@ interface RawItemClass {
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const NUM = "([+-]?\\d+(?:\\.\\d+)?)";
+
+/**
+ * PoE2: the caster weapons' "more Spell Damage" lines, whose text RePoE's export leaves out. Text and
+ * trade ids from Exiled Exchange 2 (MIT, see NOTICE.md). Wands, staves and foci each have their own
+ * stat for the same line: the first is listed here, the others in trade-types.json.
+ */
+const CASTER_LINES: [key: string, id: string, text: string][] = [
+  ["stat_1545988421", "wand_mod_cold_spell_damage_+%_final", "#% more Spell Cold Damage"],
+  ["stat_3353271318", "staff_mod_physical_spell_damage_+%_final", "#% more Spell Physical Damage"],
+  ["stat_586295982", "wand_mod_all_spell_damage_+%_final", "#% more Spell Damage"],
+  ["stat_1727490735", "wand_mod_fire_spell_damage_+%_final", "#% more Spell Fire Damage"],
+];
+const casterStats = () =>
+  CASTER_LINES.map(([k, id, tpl]) => ({ k, ids: [id], tpl, item: 1, v: [{ s: tpl, re: `^${escapeRe(tpl).replace("#", NUM)}$`, a: [{ i: 0 }] }] }));
 
 function main(): void {
   const translations = load<RawTranslation[]>("stat_translations");
@@ -188,7 +223,7 @@ function main(): void {
   }
 
   // ---- stats.json ----
-  const stats = [];
+  const stats: object[] = POE2 ? casterStats() : [];
   for (const t of translations) {
     const trade = (t.trade_stats ?? []).filter((x) => x.type !== "pseudo");
     if (trade.length === 0) continue; // not an item stat anyone can search for
@@ -244,6 +279,9 @@ function main(): void {
     const special = m.is_essence_only || (POE2 && (m.domain === "desecrated" || m.domain === "crafted"));
     if (!crafted && !["item", "flask", "jewel", "abyss_jewel", ...(POE2 ? ["desecrated", "crafted"] : [])].includes(m.domain)) continue;
     if (/^Hellscape/.test(id)) continue; // scourge-style rolls, not normal affixes
+    // Mods of the removed Royale mode: only the id tells them from the real ones (same domain,
+    // group and spawn weights), and their wide ranges hide the real tiers.
+    if (/Royale_*$/.test(id)) continue;
     const spawns = m.spawn_weights.filter((w) => w.weight > 0);
     if (!crafted && spawns.length === 0 && !special) continue;
     if (m.stats.length === 0) continue;
@@ -315,6 +353,7 @@ function main(): void {
   write("mods.json", { meta, mods: outMods });
   write("bases.json", { meta, bases: outBases });
   write("item-classes.json", { meta, classes: outClasses });
+  write("exchange-ids.json", { meta, ids: buildExchangeIds(bases) });
   console.log(`${keepStats ? "stats kept" : `${stats.length} stats`}, ${outMods.length} mods, ${Object.keys(outBases).length} bases`);
 }
 
@@ -332,17 +371,20 @@ function committedCounts(): { stats: number; mods: number; bases: number; implic
   };
 }
 
-/** Only bases.json, from the raw files already on disk and the item classes already built. */
+/** Only bases.json and exchange-ids.json, from the raw files already on disk and the item classes already built. */
 function basesOnly(): void {
   const raw = (f: string) => join(RAW, `${f}.min.json`);
   if (!existsSync(raw("base_items"))) throw new Error(`${raw("base_items")} is missing: run without --bases-only once`);
   const { classes } = JSON.parse(readFileSync(join(OUT, "item-classes.json"), "utf8")) as { classes: Record<string, unknown> };
   const mods = existsSync(raw("mods")) ? load<Record<string, RawMod>>("mods") : undefined;
   if (!mods) console.log(`No ${raw("mods")}: bases.json gets no implicit lines`);
-  const outBases = buildBases(load<Record<string, RawBase>>("base_items"), (id) => !!classes[id], mods);
+  const bases = load<Record<string, RawBase>>("base_items");
+  const outBases = buildBases(bases, (id) => !!classes[id], mods);
   const meta = { source: POE2 ? "https://repoe-fork.github.io/poe2/ (PoE2)" : "https://repoe-fork.github.io/ (PoE1)", game: GAME, built: new Date().toISOString().slice(0, 10) };
   writeFileSync(join(OUT, "bases.json"), JSON.stringify({ meta, bases: outBases }));
-  console.log(`bases.json: ${Object.keys(outBases).length} bases`);
+  const ids = buildExchangeIds(bases);
+  writeFileSync(join(OUT, "exchange-ids.json"), JSON.stringify({ meta, ids }));
+  console.log(`bases.json: ${Object.keys(outBases).length} bases, exchange-ids.json: ${Object.keys(ids).length} names`);
 }
 
 if (process.argv.includes("--bases-only")) {

@@ -1,4 +1,4 @@
-import { checkItem, tradeStatTypes, type SlotTarget } from "@poe-build-checker/importer";
+import { checkItem, tradeStatIds, type SlotTarget } from "@poe-build-checker/importer";
 import { DEFAULT_TRADE_STATUS, type TradeStatus } from "../store.js";
 
 /**
@@ -67,18 +67,16 @@ export type TradeStatGroup = { type: "and"; filters: TradeStatFilter[] } | { typ
  */
 export function tradeStatGroups(
   stats: { key: string; min?: number; max?: number }[],
-  types: (key: string) => string[] = tradeStatTypes,
+  idsOf: (key: string) => string[] = tradeStatIds,
 ): TradeStatGroup[] {
   const and: TradeStatFilter[] = [];
   const any: TradeStatGroup[] = [];
   for (const s of stats) {
     const value = { ...(s.min !== undefined ? { min: s.min } : {}), ...(s.max !== undefined ? { max: s.max } : {}) };
     const filter = (id: string): TradeStatFilter => ({ id, ...(Object.keys(value).length ? { value } : {}) });
-    const plain = tradeStatId(s.key);
-    if (!plain) continue;
-    const kinds = /^stat_\d+$/.test(s.key) ? types(s.key) : [];
-    if (kinds.length > 1) any.push({ type: "count", value: { min: 1 }, filters: kinds.map((k) => filter(`${k}.${s.key}`)) });
-    else and.push(filter(kinds.length === 1 ? `${kinds[0]}.${s.key}` : plain));
+    const ids = s.key.startsWith("pseudo.") ? [tradeStatId(s.key)].filter((id) => id !== undefined) : idsOf(s.key);
+    if (ids.length > 1) any.push({ type: "count", value: { min: 1 }, filters: ids.map(filter) });
+    else if (ids.length) and.push(filter(ids[0]!));
   }
   return [...(and.length ? [{ type: "and" as const, filters: and }] : []), ...any];
 }

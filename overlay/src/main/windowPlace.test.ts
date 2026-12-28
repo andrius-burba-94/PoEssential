@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { centredOn, readWindowPrefs, restoreBounds, writeWindowPrefs } from "./windowPlace.js";
+import { centredOn, panelHeight, panelTop, readWindowPrefs, restoreBounds, writeWindowPrefs } from "./windowPlace.js";
 
 // Three monitors side by side, the main one in the middle (like a player with a game screen and two others).
 const LEFT = { x: -1920, y: 0, width: 1920, height: 1040 };
@@ -44,4 +44,20 @@ test("window.json: round trip, bad values dropped", () => {
   assert.deepEqual(readWindowPrefs(file), { main: { x: -1800, y: 10, width: 1200, height: 800, maximized: true } });
   writeFileSync(file, JSON.stringify({ main: { x: "a", y: 0, width: 10, height: 10 } }));
   assert.deepEqual(readWindowPrefs(file), {});
+});
+
+test("a price check opens at the height it may need when growing there would move it", () => {
+  const [height, room] = [360, 707];
+  /** The panel's place as it opens, and once its listings are in. */
+  const place = (cursorY: number, area = MAIN, h = height) => {
+    const open = panelHeight(area, panelTop(area, cursorY, h), h, room);
+    return { top: panelTop(area, cursorY, open), height: open, grown: panelTop(area, cursorY, Math.max(open, room)) };
+  };
+  assert.deepEqual(place(500), { top: 460, height, grown: 460 }); // there's room below
+  assert.deepEqual(place(733), { top: 693, height, grown: 693 }); // just
+  assert.deepEqual(place(734), { top: 693, height: room, grown: 693 });
+  assert.deepEqual(place(1390), { top: 693, height: room, grown: 693 });
+  assert.deepEqual(place(300, { ...MAIN, height: 600 }), { top: 0, height: 600, grown: 0 }); // the screen's height at most
+  assert.deepEqual(place(300, { ...MAIN, height: 600 }, 650).height, 650); // never less than it needs
+  assert.equal(panelHeight(MAIN, 1000, height, 0), height); // no room asked for
 });

@@ -1,5 +1,6 @@
-// Mock window.poeOverlay for the design preview: ?case=keep|rings|rings3|ringskip|skip|weapon|daggers|daggerbow|twins|unique|loading|nopob|jewels|jewel|message
+// Mock window.poeOverlay for the design preview: ?case=keep|rings|rings3|ringskip|skip|weapon|daggers|daggerbow|twins|unique|loading|nopob|jewels|jewel|message|messageprice
 // The panel is drawn 480 px wide over a dim "game" backdrop, like in game.
+// ?case=price-... is the price check, with its own mocks: mock-price.js. &bright puts either over a bright map.
 (() => {
   const q = new URLSearchParams(location.search);
   const which = q.get("case") || "keep";
@@ -249,7 +250,9 @@
         others: [],
       },
     },
-    message: { kind: "message", title: "No item copied", message: "Hover an item in game, then press the hotkey.", hotkey: "Ctrl+D" },
+    message: { kind: "message", title: "No item copied", message: "Hover an item in game, then press Ctrl+D.", hotkey: "Ctrl+D" },
+    // The same after the price check's key.
+    messageprice: { kind: "message", which: "price", title: "No item copied", message: "Hover an item in game, then press Ctrl+G.", hotkey: "Ctrl+G" },
   };
   // A dim, busy "game" backdrop so contrast is judged the way it's seen.
   const html = document.documentElement;
@@ -261,6 +264,9 @@
     r.style.height = "auto";
     document.body.style.overflow = "auto";
   });
+  if (q.has("bright")) html.style.background = "radial-gradient(ellipse at 40% 30%, #fff6dc, #d8c08a 55%, #b9c9cf)";
+  // Before overlay.js runs, which asks for the bridge at once.
+  if (which.startsWith("price")) return void document.write('<script src="/preview/mock-price.js"></script>');
   window.poeOverlay = {
     // window.__show(payload) shows any payload again; window.__cases are the ones above (tour-videos/).
     onShow: (cb) => ((window.__show = cb), (window.__cases = cases), setTimeout(() => cb(cases[which] ?? cases.keep), 0)),

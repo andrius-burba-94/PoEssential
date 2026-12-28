@@ -76,7 +76,25 @@ export interface GameData {
 let cached: GameData | undefined;
 let dataDir: string | undefined;
 /** trade-types.json (scripts/build-trade-types.ts): stat key -> letters; null when the file is missing. */
-let tradeTypes: Record<string, string> | null | undefined;
+interface TradeFile {
+  /** Every stat the site has is in `t`. */
+  all?: true;
+  t: Record<string, string>;
+  a?: Record<string, string[]>;
+  w?: Record<string, [kind: string, key: string][]>;
+  x?: Record<string, string>;
+}
+let tradeTypes: TradeFile | null | undefined;
+function tradeFile(): TradeFile | null {
+  if (tradeTypes === undefined) {
+    try {
+      tradeTypes = read<TradeFile>("trade-types.json");
+    } catch {
+      tradeTypes = null;
+    }
+  }
+  return tradeTypes;
+}
 
 /**
  * Where the current game's data is, when it isn't next to this package (e.g. in an installed
@@ -103,23 +121,40 @@ const read = <T>(file: string): T =>
     readFileSync(dataDir ? join(dataDir, file) : new URL(`../../data/${dataFolderName(currentGame())}/${file}`, import.meta.url), "utf8"),
   ) as T;
 
-const TRADE_TYPE_NAMES: Record<string, string> = { e: "explicit", i: "implicit", f: "fractured", c: "crafted", n: "enchant" };
+const TRADE_TYPE_NAMES: Record<string, string> = { e: "explicit", i: "implicit", f: "fractured", c: "crafted", n: "enchant", r: "rune", d: "desecrated" };
 
 /**
  * The kinds of item line the trade site lists a stat under ("explicit", "implicit", "fractured",
- * "crafted", "enchant"), for searches that should find it on any line. Explicit when not known.
+ * "crafted", "enchant", PoE2 also "rune" and "desecrated"). A stat that isn't in the list is
+ * explicit in PoE1, whose list leaves those out; PoE2's is complete, so there it can't be searched.
  */
 export function tradeStatTypes(key: string): string[] {
-  if (tradeTypes === undefined) {
-    try {
-      tradeTypes = read<{ t: Record<string, string> }>("trade-types.json").t;
-    } catch {
-      tradeTypes = null;
-    }
-  }
-  const letters = tradeTypes && Object.hasOwn(tradeTypes, key) && typeof tradeTypes[key] === "string" ? tradeTypes[key] : "e";
+  const file = tradeFile();
+  const letters = file && Object.hasOwn(file.t, key) && typeof file.t[key] === "string" ? file.t[key] : file?.all ? "" : "e";
   const types = [...letters].map((c) => TRADE_TYPE_NAMES[c]).filter((t): t is string => !!t);
-  return types.length ? types : ["explicit"];
+  return types.length || file?.all ? types : ["explicit"];
+}
+
+/**
+ * The trade site's ids for a stat ("explicit.stat_3299347043"), one for each kind of line it lists it
+ * under. Evasion on armour is another stat there than Evasion on a ring: with `isKind` ("ARMOUR",
+ * "WEAPON", "Wand"…) the one for that item, else all of them. A line of its own ("text:…") is
+ * looked up by its text. `kinds`: only these. By default all but a rune's, which isn't part of the
+ * item; in PoE2 explicit and implicit are enough, since the site turns down a search with too many.
+ */
+export function tradeStatIds(key: string, kinds?: readonly string[], isKind?: (kind: string) => boolean): string[] {
+  const file = tradeFile();
+  const own = <T>(map: Record<string, T> | undefined, k: string): T | undefined => (map && Object.hasOwn(map, k) ? map[k] : undefined);
+  const stat = key.startsWith("text:") ? own(file?.x, key.slice(5)) : key;
+  if (!stat || !/^stat_\d+$/.test(stat)) return [];
+  const keys = [stat, ...(own(file?.a, stat) ?? [])];
+  const idsOf = (list: string[]) => list.flatMap((k) => tradeStatTypes(k).filter((t) => (kinds ? kinds.includes(t) : t !== "rune")).map((t) => `${t}.${k}`));
+  const pairs = isKind && keys.map((k) => own(file?.w, k)).find(Boolean);
+  const pick = pairs && (pairs.find(([kind]) => kind && isKind(kind)) ?? pairs.find(([kind]) => !kind));
+  const usual = file?.all && !kinds ? idsOf(keys).filter((id) => /^(explicit|implicit)\./.test(id)) : [];
+  if (usual.length && !pick) return usual;
+  const picked = pick ? idsOf([pick[1]]) : [];
+  return picked.length ? picked : idsOf(keys);
 }
 
 /** Loads the bundled game data once (about 4 MB of JSON). */

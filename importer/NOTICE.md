@@ -87,6 +87,36 @@ SOFTWARE.
 As RePoE's licence notes, the contents of its generated data files are owned by Grinding Gear
 Games and are used in accordance with GGG's terms of use.
 
+## Exiled Exchange 2
+
+`data/generated-poe2/trade-types.json` and the caster weapon lines in `data/generated-poe2/stats.json`
+are made from the PoE2 stat list of [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2):
+which stats the official trade site has, and under which ids.
+
+```
+MIT License
+
+Copyright (c) 2020 Alexander Drozdov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Path of Exile
 
 `data/*/art.json` only lists which game picture each item uses (from RePoE, above). The pictures

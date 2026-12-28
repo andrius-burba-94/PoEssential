@@ -12,7 +12,7 @@ import { game, gameAtLaunch, GAMES, isGameId, setGame, setTourHidden, tourHidden
 import { paths } from "./paths.js";
 import { answerUpdate, applyInstallerChoices, checkForUpdatesNow, HIDDEN_ARG, installUpdate, migrateSourceSettings, pendingUpdate, setAutoUpdates, setStartup, shellState, startUpdates } from "./appShell.js";
 import { isUpdateChoice } from "./updatePrefs.js";
-import { centredOn, readWindowPrefs, restoreBounds, writeWindowPrefs, type Rect } from "./windowPlace.js";
+import { centredOn, panelHeight, panelTop, readWindowPrefs, restoreBounds, writeWindowPrefs, type Rect } from "./windowPlace.js";
 import { isTreeSource, PassiveTreeService, treeArtPaths } from "./passiveTree.js";
 import { GapStore, GuideGapService } from "./gap/service.js";
 import { tradeUrl, type TradeQuery } from "./gap/actions.js";
@@ -24,8 +24,12 @@ import { GemCards } from "./gemCards.js";
 import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
 import { checkedHands, GuideState, guideFacts, type OverlayPayload } from "./guide.js";
-import { DEFAULT_TRADE_STATUS, SettingsStore, validLeague, validSelection, validTradeStatus } from "./store.js";
+import { DEFAULT_PRICE_MARGIN, DEFAULT_TRADE_STATUS, PRICE_MARGINS, priceHotkey, sameHotkey, SettingsStore, validLeague, validPriceCurrency, validPriceMargin, validSelection, validTradeStatus } from "./store.js";
 import { effectiveLeague, TradeLeagues } from "./tradeLeagues.js";
+import { displayUnit, ExchangePrices } from "./price/exchange.js";
+import { CaughtKeys } from "./price/keys.js";
+import { priceCurrencies, PriceService } from "./price/service.js";
+import { TradeSearch } from "./price/tradeSearch.js";
 import { ART_HOSTS, ART_SCHEME, ART_SOURCES, ItemArt, PASSIVE_ART_HOSTS, PASSIVE_ART_SOURCES } from "./itemArt.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
 import type { PobSection } from "./character.js";
@@ -154,10 +158,50 @@ function schedulePatchNotice(delayMs = 5000): void {
 /** Self-test: the last trade link Trade search made (it isn't opened). */
 let lastTradeUrl: string | undefined;
 
+const TRADE_USER_AGENT = `PoEssential/${app.getVersion()} (+https://github.com/andrius-burba-94/PoEssential)`;
+/** For the trade site and the exchange's hourly files: the app's name, a session of its own in memory, no cookies and no redirects. */
+const tradeFetch = (url: string, init: RequestInit = {}) =>
+  session.fromPartition("trade").fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), "User-Agent": TRADE_USER_AGENT }, credentials: "omit", redirect: "error" });
+
 /** The trade site's league lists (tradeLeagues.ts), made once Electron's network is ready. */
 let tradeLeagueList: TradeLeagues | undefined;
-const tradeLeagues = () =>
-  (tradeLeagueList ??= new TradeLeagues((url, init) => net.fetch(url, init), `PoEssential/${app.getVersion()} (+https://github.com/andrius-burba-94/PoEssential)`, (e, d) => diag.log(e, d)));
+const tradeLeagues = () => (tradeLeagueList ??= new TradeLeagues(tradeFetch, TRADE_USER_AGENT, (e, d) => diag.log(e, d)));
+/** The price check pop-up (price/service.ts). */
+let priceCheck: PriceService | undefined;
+
+function createPriceCheck(): PriceService {
+  const id = game().id;
+  const log = (e: string, d?: unknown) => diag.log(e, d);
+  return new PriceService({
+    game: id,
+    settings: () => {
+      const s = store.get();
+      return { ...(s.tradeLeague ? { league: s.tradeLeague } : {}), status: s.tradeStatus ?? DEFAULT_TRADE_STATUS, currency: s.priceCurrency ?? "any", margin: s.priceMargin ?? DEFAULT_PRICE_MARGIN, live: s.priceSearch !== false };
+    },
+    saveLeague: (tradeLeague) => {
+      store.update({ tradeLeague });
+      pushSettingsState();
+    },
+    saveMargin: (priceMargin) => {
+      store.update({ priceMargin });
+      pushSettingsState();
+    },
+    saveCurrency: (priceCurrency) => {
+      store.update({ priceCurrency });
+      pushSettingsState();
+    },
+    leagues: { peek: () => tradeLeagues().peek(id), get: (retryMs) => tradeLeagues().get(id, retryMs) },
+    exchange: new ExchangePrices({ game: id, dir: join(paths.gameUserData(), "price-hours"), fetch: tradeFetch, log }),
+    search: new TradeSearch({ game: id, file: join(app.getPath("userData"), "trade-limits.json"), fetch: tradeFetch, log }),
+    keys: new CaughtKeys(globalShortcut),
+    send: (requestId, price) => {
+      if (requestId === overlaySeq && overlay && !overlay.isDestroyed()) overlay.webContents.send("overlay:update", { requestId, price });
+    },
+    // Self-tests record the link instead of opening the player's browser.
+    openTrade: (url) => void (SELF_TEST ? (lastTradeUrl = url) : shell.openExternal(url)),
+    front: () => exeName(foregroundWindow()),
+  });
+}
 
 /** The league trade searches use, and the trade site's leagues for the picker (empty when it can't be reached). */
 async function tradeLeagueChoice(): Promise<{ league: string | null; leagues: string[]; current: string | null }> {
@@ -178,6 +222,7 @@ async function tradeLeaguePick(league: unknown): Promise<{ error: string } | Awa
     const valid = validLeague(league);
     if (!valid) return { error: "That doesn't look like a league name." };
     store.update({ tradeLeague: valid });
+    pushSettingsState();
   }
   return tradeLeagueChoice();
 }
@@ -185,8 +230,8 @@ async function tradeLeaguePick(league: unknown): Promise<{ error: string } | Awa
 /**
  * Opens trade site searches in the player's browser, in their league: their pick (remembered per
  * game; `league` is a new pick) while the trade site has it, otherwise the current league from
- * the site's public league list. The app only reads that list and opens the site; it never
- * searches through the trade API. `queries` runs only once a league is known.
+ * the site's public league list. This only reads that list and opens the site; the price check is
+ * what searches it (price/tradeSearch.ts). `queries` runs only once a league is known.
  */
 async function openTradeSearches(league: unknown, queries: () => TradeQuery[] | undefined, nothing: string, tag: string): Promise<{ ok: boolean; needLeague?: boolean; error?: string; league?: string; opened?: number }> {
   if (league !== undefined && league !== null) {
@@ -211,7 +256,9 @@ let updateAskPending = false;
 /** The open update window got an answer (closing it otherwise means "ask me later"). */
 let updateAnswered = false;
 let poeActive = false;
-let hotkeyRegistered = "";
+/** The app's two keys: the item check's and the price check's. */
+type HotkeyName = "check" | "price";
+const hotkeyRegistered: Record<HotkeyName, string> = { check: "", price: "" };
 let busy = false;
 let lastError: string | undefined;
 let overlayAnchor: { x: number; y: number } | null = null;
@@ -407,10 +454,28 @@ function fullState() {
     diag: diag.state,
     character: character.state(),
     shell: shellState(),
+    price: priceState(),
     // The tour opens with the main window once per start, until the player hides it.
     tour: { atStart: !SELF_TEST && !hideTour && !tourOpened, hidden: hideTour },
     itemArt: { available: !!ART_SOURCES[g.id], enabled: store.get().itemArt !== false, host: ART_HOSTS[g.id], passiveHost: PASSIVE_ART_HOSTS[g.id] },
     game: { id: g.id, name: g.name, short: g.short, pob: g.pobName, filterFolder: g.filterFolderName, folderHint: myGamesHint(g), other: otherGame().name },
+  };
+}
+
+/** Settings' Price check section. */
+function priceState() {
+  const s = store.get();
+  return {
+    hotkey: priceHotkey(s),
+    hotkeyRegistered: diag.state.priceHotkeyRegistered === true,
+    hotkeyError: diag.state.priceHotkeyError,
+    search: s.priceSearch !== false,
+    currency: s.priceCurrency ?? "any",
+    margin: s.priceMargin ?? DEFAULT_PRICE_MARGIN,
+    margins: PRICE_MARGINS,
+    currencies: priceCurrencies(game().id),
+    unit: displayUnit(game().id),
+    league: effectiveLeague(s.tradeLeague, tradeLeagues().peek(game().id)) ?? null,
   };
 }
 
@@ -426,6 +491,8 @@ let placed: { x: number; y: number; width: number } | null = null;
 /** Two columns: used when one column would be taller than the screen. */
 let wide = false;
 let shownRequestId: number | undefined;
+/** Price check: the tallest its panel has been. It never gets shorter: the mouse would be off it, which closes it. */
+let priceHeight: number | undefined;
 /** Two-column width, and the narrowest screen worth widening on. */
 const WIDE_WIDTH = 940;
 const MIN_WIDE_AREA = 700;
@@ -451,12 +518,17 @@ const testAnchor = () => {
 
 function showOverlay(payload: OverlayPayload, at?: { x: number; y: number }): void {
   if (!overlay || overlay.isDestroyed()) overlay = createOverlay();
+  const isPrice = payload.kind === "price";
+  // The old panel's watch would close the new item before it shows; placeAndShow starts a new one.
+  if (isPrice) stopCursorWatch();
+  else priceCheck?.close();
+  priceHeight = isPrice ? 0 : undefined;
   overlayAnchor = at ?? screen.getCursorScreenPoint();
   placed = null;
   wide = false;
   shownRequestId = payload.requestId;
-  const shows = store.get().overlayShows ?? 0;
-  if (!SELF_TEST) store.update({ overlayShows: shows + 1 });
+  const shows = (isPrice ? store.get().priceShows : store.get().overlayShows) ?? 0;
+  if (!SELF_TEST) store.update(isPrice ? { priceShows: shows + 1 } : { overlayShows: shows + 1 });
   overlay.webContents.send("overlay:show", { ...payload, showHint: shows < HINT_SHOWS });
   // The renderer answers with its height (overlay:resize); the window is placed and shown then.
   // If that answer doesn't come, show it anyway rather than silently doing nothing.
@@ -489,16 +561,23 @@ function panelX(area: Electron.Rectangle, anchor: { x: number }, width: number):
  *  2. when it grows (Path of Building's numbers arrive), it moves up just enough to fit;
  *  3. if one column is taller than the whole screen, it widens to two columns (guide | character);
  *  4. only if even that doesn't fit does it scroll.
+ * A price check says how tall it may become (`room`), and never widens.
  */
-function placeAndShow(height: number): void {
+function placeAndShow(height: number, room = 0): void {
   if (showFallback) clearTimeout(showFallback);
   showFallback = null;
   if (!overlay || !overlayAnchor) return;
+  // A height that comes in just after the price check closed mustn't open it again.
+  if (priceHeight !== undefined && !priceCheck?.isOpen) return;
   lastHeight = height;
   const area = panelArea(overlayAnchor);
+  if (priceHeight !== undefined) {
+    height = Math.max(priceHeight, height);
+    height = priceHeight = panelHeight(area, placed?.y ?? panelTop(area, overlayAnchor.y, height), height, room);
+  }
   const bottom = area.y + area.height;
 
-  if (!wide && height > area.height && area.width >= MIN_WIDE_AREA) {
+  if (!wide && priceHeight === undefined && height > area.height && area.width >= MIN_WIDE_AREA) {
     // Too tall for one column: widen, and wait for the height of the two-column layout.
     wide = true;
     const width = Math.min(WIDE_WIDTH, area.width);
@@ -513,8 +592,7 @@ function placeAndShow(height: number): void {
   const width = wide ? Math.min(WIDE_WIDTH, area.width) : OVERLAY_WIDTH;
   const h = Math.max(80, Math.min(Math.ceil(height), area.height));
   if (!placed || placed.width !== width) {
-    const y = Math.max(area.y, Math.min(overlayAnchor.y - 40, bottom - h));
-    placed = { x: Math.round(panelX(area, overlayAnchor, width)), y: Math.round(y), width };
+    placed = { x: Math.round(panelX(area, overlayAnchor, width)), y: panelTop(area, overlayAnchor.y, h), width };
   } else if (placed.y + h > bottom) {
     placed.y = Math.round(Math.max(area.y, bottom - h));
   }
@@ -525,7 +603,7 @@ function placeAndShow(height: number): void {
   diag?.log("overlay-shown", { visible: overlay.isVisible(), y: placed.y, height: h, width, wide, scrolls: height > h + 1 });
   if (!SELF_TEST) {
     try {
-      if (!globalShortcut.isRegistered("Escape")) globalShortcut.register("Escape", () => hideOverlay("Esc"));
+      if (!globalShortcut.isRegistered("Escape")) globalShortcut.register("Escape", () => priceCheck?.escape() || hideOverlay("Esc"));
     } catch {
       /* already registered */
     }
@@ -534,14 +612,19 @@ function placeAndShow(height: number): void {
 }
 
 function hideOverlay(reason = "closed"): void {
+  priceCheck?.close();
   if (overlay && overlay.isVisible()) {
     overlay.hide();
     diag?.log("overlay-hidden", reason);
   }
   if (globalShortcut.isRegistered("Escape")) globalShortcut.unregister("Escape");
+  stopCursorWatch();
+  setPanelTakesMouse(false);
+}
+
+function stopCursorWatch(): void {
   if (cursorTimer) clearInterval(cursorTimer);
   cursorTimer = null;
-  setPanelTakesMouse(false);
 }
 
 let panelTakesMouse = false;
@@ -558,7 +641,7 @@ function setPanelTakesMouse(on: boolean): void {
  * moves well away from the item without touching it (see hover.ts).
  */
 function startCursorWatch(): void {
-  if (cursorTimer) clearInterval(cursorTimer);
+  stopCursorWatch();
   const anchor = overlayAnchor!;
   let state = initialHover();
   cursorTimer = setInterval(() => {
@@ -566,11 +649,12 @@ function startCursorWatch(): void {
     const d = decideHover(state, screen.getCursorScreenPoint(), overlay.getBounds(), anchor, Date.now());
     state = d.state;
     setPanelTakesMouse(d.onPanel);
+    if (!d.onPanel) priceCheck?.endTyping();
     if (d.close) hideOverlay(d.close);
   }, 50);
 }
 
-// ---- The hotkey: one Ctrl+C, one clipboard read, per press.
+// ---- The hotkeys: one Ctrl+C, one clipboard read, per press.
 
 /** Linux: KDE's "don't keep this" hint, honoured by Klipper and most clipboard managers. */
 const LINUX_PRIVATE_HINT = 'electron application/osclipboard;format="x-kde-passwordManagerHint"';
@@ -644,17 +728,22 @@ async function readItemFromGame(): Promise<string> {
   return text;
 }
 
-async function onHotkey(): Promise<void> {
+/** Tells a message panel that it answers the price check's key. */
+const pricing = (which: HotkeyName) => (which === "price" ? { which } : {});
+const hotkeyFor = (which: HotkeyName) => (which === "price" ? priceHotkey(store.get()) : store.get().hotkey);
+
+async function onHotkey(which: HotkeyName): Promise<void> {
+  priceCheck?.endTyping();
   if (busy) return;
   // Pressing again shows the item now under the cursor (it replaces the open panel).
   busy = true;
-  const hotkey = store.get().hotkey;
+  const hotkey = hotkeyFor(which);
   try {
     diag.log("hotkey-fired", hotkey);
     const text = await readItemFromGame();
     if (!/^(Item Class:|Rarity:)/m.test(text)) {
       diag.press(text ? "clipboard had text, but not an item" : "nothing was copied (no item under the cursor, or PoE didn't get Ctrl+C)");
-      showOverlay({ kind: "message", title: "No item copied", message: "Hover an item in game, then press the hotkey.", hotkey });
+      showOverlay({ kind: "message", title: "No item copied", message: `Hover an item in game, then press ${hotkey}.`, hotkey, ...pricing(which) });
       return;
     }
     // Developers only: keep each copied item to check parsing against real ones.
@@ -664,12 +753,16 @@ async function onHotkey(): Promise<void> {
       writeFileSync(join(dir, `${Date.now()}.txt`), text);
     }
     const first = text.split(/\r?\n/).slice(0, 3).join(" / ");
+    if (which === "price") {
+      diag.press(`item copied (${first}) -> price: ${showPrice(text)}`);
+      return;
+    }
     const payload = guide.check(text, hotkey);
     diag.press(`item copied (${first}) -> ${payload.kind === "result" ? payload.results.map((r) => `${r.slot}: ${r.verdict.label}`).join(", ") : payload.title}`);
     showItemCheck(text, payload);
   } catch (err) {
     diag.press(`error: ${err instanceof Error ? err.message : String(err)}`);
-    showOverlay({ kind: "message", title: "Something went wrong", message: String(err instanceof Error ? err.message : err), hotkey });
+    showOverlay({ kind: "message", title: "Something went wrong", message: String(err instanceof Error ? err.message : err), hotkey, ...pricing(which) });
   } finally {
     busy = false;
     pushSettingsState();
@@ -677,14 +770,31 @@ async function onHotkey(): Promise<void> {
 }
 
 /** Manual test outside the game: checks whatever item text is in the clipboard (one read per click). */
-async function checkClipboard(): Promise<void> {
-  const hotkey = store.get().hotkey;
+async function checkClipboard(which: HotkeyName): Promise<void> {
+  const hotkey = hotkeyFor(which);
   const text = await clipboard.readText();
   if (!/^(Item Class:|Rarity:)/m.test(text)) {
-    showOverlay({ kind: "message", title: "No item in the clipboard", message: "Copy an item (in game with Ctrl+C, or from PoB/trade), then try again.", hotkey });
+    showOverlay({ kind: "message", title: "No item in the clipboard", message: "Copy an item (in game with Ctrl+C, or from PoB/trade), then try again.", hotkey, ...pricing(which) });
     return;
   }
-  showItemCheck(text, guide.check(text, hotkey));
+  if (which === "check") {
+    showItemCheck(text, guide.check(text, hotkey));
+    return;
+  }
+  try {
+    showPrice(text);
+  } catch (err) {
+    showOverlay({ kind: "message", title: "Something went wrong", message: err instanceof Error ? err.message : String(err), hotkey, which: "price" });
+  }
+}
+
+/** Opens the price check on an item, from what's here already; the network's answers follow as updates. Returns what kind of item it is. */
+function showPrice(text: string, at?: { x: number; y: number }): string {
+  const requestId = ++overlaySeq;
+  const price = priceCheck!.open(requestId, text);
+  showOverlay({ kind: "price", price, requestId, hotkey: hotkeyFor("price") }, at);
+  void priceCheck!.start();
+  return price.kind;
 }
 
 /**
@@ -774,30 +884,36 @@ function showItemCheck(text: string, guidePayload: OverlayPayload, at?: { x: num
   });
 }
 
-function syncHotkey(): void {
-  const wanted = poeActive ? store.get().hotkey : "";
-  if (wanted === hotkeyRegistered) return;
-  if (hotkeyRegistered) globalShortcut.unregister(hotkeyRegistered);
-  hotkeyRegistered = "";
-  diag.state.hotkeyRegistered = false;
-  diag.state.hotkeyError = undefined;
+/** Turns a key on while the game is in front, and off otherwise. Each on its own: one being taken doesn't stop the other. */
+function syncHotkey(which: HotkeyName): void {
+  const wanted = poeActive ? hotkeyFor(which) : "";
+  if (wanted === hotkeyRegistered[which]) return;
+  if (hotkeyRegistered[which]) globalShortcut.unregister(hotkeyRegistered[which]);
+  hotkeyRegistered[which] = "";
+  let error: string | undefined;
   if (wanted) {
     try {
-      if (globalShortcut.register(wanted, () => void onHotkey())) {
-        hotkeyRegistered = wanted;
-        diag.state.hotkeyRegistered = true;
+      if (globalShortcut.register(wanted, () => void onHotkey(which))) {
+        hotkeyRegistered[which] = wanted;
         diag.log("hotkey-registered", wanted);
       } else {
-        diag.state.hotkeyError = `${wanted} is taken: another program (e.g. Awakened PoE Trade) already uses it.`;
+        error = `${wanted} is taken: another program (e.g. Awakened PoE Trade) already uses it.`;
         diag.log("hotkey-register-failed", wanted);
       }
     } catch (err) {
-      diag.state.hotkeyError = `"${wanted}" isn't a valid hotkey.`;
+      error = `"${wanted}" isn't a valid hotkey.`;
       diag.log("hotkey-invalid", { wanted, err: String(err) });
     }
   } else {
     diag.log("hotkey-unregistered");
   }
+  const registered = !!hotkeyRegistered[which];
+  Object.assign(diag.state, which === "price" ? { priceHotkeyRegistered: registered, priceHotkeyError: error } : { hotkeyRegistered: registered, hotkeyError: error });
+}
+
+function syncHotkeys(): void {
+  syncHotkey("check");
+  syncHotkey("price");
 }
 
 /** A guide update was taken: everything that uses the guide catches up. */
@@ -837,6 +953,7 @@ function watchForeground(): void {
     const fg = foregroundWindow();
     const active = isPoe(fg);
     const exe = exeName(fg);
+    priceCheck?.frontIs(exe);
     // Shown live in Troubleshooting, but not written to the log: only the game's focus is.
     if (exe !== lastExe) {
       lastExe = exe;
@@ -850,9 +967,11 @@ function watchForeground(): void {
       if (!active) showUpdatePrompt();
       // Out of the game: a patch report that waited for that can run or show now.
       if (!active) schedulePatchNotice(3000);
-      syncHotkey();
+      syncHotkeys();
       updateTray();
       pushSettingsState();
+      // Read the game data now, so the first key press doesn't wait for it.
+      if (active) setTimeout(() => priceCheck?.warm(), 0);
     }
   }, 300);
 }
@@ -889,7 +1008,7 @@ function updateTray(): void {
       { label: "Start screen…", click: () => openSettings("start") },
       { label: "Loadout", submenu: loadoutItems.length ? loadoutItems : [{ label: "Import a guide first", enabled: false }] },
       { label: "Character", submenu: characterItems.length ? characterItems : [{ label: "Add one in Settings", enabled: false }] },
-      { label: "Check item in clipboard", click: () => void checkClipboard() },
+      { label: "Check item in clipboard", click: () => void checkClipboard("check") },
       { type: "separator" },
       { label: `Switch to ${otherGame().name}`, click: () => switchGame(otherGame().id) },
       { label: "Ask which game at start", type: "checkbox", checked: !rememberGame, click: (mi) => setRememberGame(!mi.checked) },
@@ -902,7 +1021,7 @@ function updateTray(): void {
 
 /** Checks that Windows accepts a hotkey right now (valid and not taken by another program). */
 function tryHotkey(accel: string): string | undefined {
-  if (accel === hotkeyRegistered) return undefined;
+  if (Object.values(hotkeyRegistered).includes(accel)) return undefined;
   try {
     if (!globalShortcut.register(accel, () => undefined)) return `${accel} is already used by another program (e.g. Awakened PoE Trade). Pick another.`;
     globalShortcut.unregister(accel);
@@ -975,22 +1094,41 @@ function registerIpc(): void {
     updateTray();
     return fullState();
   });
-  handleSettings("settings:hotkey", (accel: string) => {
+  // `name`: "price" for the price check's key, which can also be removed (""); otherwise the item check's.
+  handleSettings("settings:hotkey", (accel: string, name: unknown) => {
+    const which: HotkeyName = name === "price" ? "price" : "check";
     const wanted = String(accel || "").trim();
-    const problem = wanted ? tryHotkey(wanted) : "Press a key combination first.";
+    const other = hotkeyFor(which === "price" ? "check" : "price");
+    const taken = wanted && other && sameHotkey(wanted, other) ? `${wanted} is already your ${which === "price" ? "item check" : "price check"} key. Pick another.` : undefined;
+    const problem = taken ?? (wanted ? tryHotkey(wanted) : which === "price" ? undefined : "Press a key combination first.");
     if (problem) {
       diag.log("hotkey-rejected", { wanted, problem });
       return { ...fullState(), hotkeyProblem: problem };
     }
-    store.update({ hotkey: wanted });
+    store.update(which === "price" ? { priceHotkey: wanted } : { hotkey: wanted });
     diag.log("hotkey-changed", wanted);
-    if (hotkeyRegistered) globalShortcut.unregister(hotkeyRegistered);
-    hotkeyRegistered = "";
-    syncHotkey();
+    if (which === "price") diag.state.priceHotkeyError = undefined;
+    if (hotkeyRegistered[which]) globalShortcut.unregister(hotkeyRegistered[which]);
+    hotkeyRegistered[which] = "";
+    syncHotkeys();
     updateTray();
     return fullState();
   });
-  handleSettings("settings:check-clipboard", () => checkClipboard());
+  handleSettings("settings:check-clipboard", (name: unknown) => checkClipboard(name === "price" ? "price" : "check"));
+  handleSettings("settings:price-search", (on: unknown) => {
+    store.update({ priceSearch: on === true });
+    return fullState();
+  });
+  handleSettings("settings:price-currency", (currency: unknown) => {
+    const valid = validPriceCurrency(currency);
+    if (valid) store.update({ priceCurrency: valid });
+    return fullState();
+  });
+  handleSettings("settings:price-margin", (margin: unknown) => {
+    const valid = validPriceMargin(margin);
+    if (valid !== undefined) store.update({ priceMargin: valid });
+    return fullState();
+  });
   const characterAction = async (fn: () => Promise<void>) => {
     try {
       await fn();
@@ -1177,10 +1315,16 @@ function registerIpc(): void {
     setTourHidden(app.getPath("userData"), hideTour);
     return fullState();
   });
-  ipcMain.on("overlay:resize", (e: IpcMainEvent, height: unknown) => {
+  // `room`: how tall a price check may become (left out by the item check).
+  ipcMain.on("overlay:resize", (e: IpcMainEvent, height: unknown, room: unknown) => {
     if (!fromPage(e, overlay, "overlay.html")) return refused("overlay:resize");
-    const h = Number(height);
-    placeAndShow(Number.isFinite(h) && h > 0 ? Math.min(h, 10_000) : 200);
+    const pixels = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.min(Number(v), 10_000) : undefined);
+    placeAndShow(pixels(height) ?? 200, pixels(room));
+  });
+  // The price check: what the player did on the panel (checked against the open item in price/service.ts).
+  ipcMain.on("overlay:price", (e: IpcMainEvent, action: unknown) => {
+    if (!fromPage(e, overlay, "overlay.html")) return refused("overlay:price");
+    priceCheck?.act(action);
   });
 }
 
@@ -1288,10 +1432,12 @@ async function selfTest(): Promise<void> {
       verdicts: payload.kind === "result" ? payload.results.map((r) => `${r.slot}: ${r.verdict.label}`) : payload.message,
     });
   }
+  const priceItems = argv.flatMap((a, i) => (a === "--price-item" ? [argv[i + 1]!] : []));
+  if (priceItems.length) log.push({ price: await priceSelfTest(shots, priceItems) });
   // A plain message panel too (what a miss looks like).
   hideOverlay("self-test");
   await new Promise((r) => setTimeout(r, 300));
-  showOverlay({ kind: "message", title: "No item copied", message: "Hover an item in game, then press the hotkey.", hotkey: store.get().hotkey }, testAnchor());
+  showOverlay({ kind: "message", title: "No item copied", message: `Hover an item in game, then press ${store.get().hotkey}.`, hotkey: store.get().hotkey }, testAnchor());
   await new Promise((r) => setTimeout(r, 700));
   const mOut = join(shots, "overlay-message.png");
   writeFileSync(mOut, (await overlay.webContents.capturePage()).toPNG());
@@ -1435,6 +1581,45 @@ async function capturePng(win: BrowserWindow): Promise<Buffer | undefined> {
     }
   }
   return undefined;
+}
+
+/**
+ * Self-test of the price check (--price-item <file>, repeatable): each item near the top of the
+ * screen and low on it, before and after Search. Point pathofexile.com at a made-up local server
+ * with --host-resolver-rules, so the real trade site isn't asked. Catches no keys.
+ */
+async function priceSelfTest(shots: string, files: string[]): Promise<unknown[]> {
+  const out: unknown[] = [];
+  const page = (js: string) => overlay!.webContents.executeJavaScript(js) as Promise<unknown>;
+  const state = async () => ({
+    bounds: overlay!.getBounds(),
+    // Where Search is on the screen, whether the content is cut off or scrolls, and what it says.
+    ...((await page(`(() => {
+      const p = document.querySelector(".panel"), b = document.querySelector("[data-act=search]")?.getBoundingClientRect();
+      return { searchY: b ? Math.round(window.screenY + b.top) : null, scrolls: p ? p.scrollHeight > p.clientHeight + 1 : null, wide: p ? p.scrollWidth > p.clientWidth + 1 : null, text: p?.innerText.slice(0, 1500) };
+    })()`)) as object),
+  });
+  const top = testAnchor();
+  const area = screen.getDisplayNearestPoint(top).workArea;
+  for (const [n, file] of files.entries()) {
+    const text = readFileSync(file, "utf8");
+    for (const [where, at] of [["top", top], ["low", { x: top.x, y: area.y + area.height - 200 }]] as const) {
+      hideOverlay("self-test");
+      await new Promise((r) => setTimeout(r, 300));
+      const t = performance.now();
+      const kind = showPrice(text, at);
+      while (!overlay!.isVisible() && performance.now() - t < 2000) await new Promise((r) => setTimeout(r, 2));
+      const shownMs = Math.round(performance.now() - t);
+      const opened = await state();
+      writeFileSync(join(shots, `price-${n + 1}-${where}-open.png`), (await overlay!.webContents.capturePage()).toPNG());
+      const clicked = await page(`(() => { const b = document.querySelector("[data-act=search]:not(:disabled)"); b?.click(); return !!b; })()`);
+      // The mock may be slow on purpose: the search gives up after 8 seconds.
+      for (let i = 0; i < 100 && (i < 10 || priceCheck!.busy); i++) await new Promise((r) => setTimeout(r, 100));
+      writeFileSync(join(shots, `price-${n + 1}-${where}-done.png`), (await overlay!.webContents.capturePage()).toPNG());
+      out.push({ item: file, where, kind, shownMs, clicked, opened, done: await state() });
+    }
+  }
+  return out;
 }
 
 /** Self-test of the Patch impact report: each source's outline, and the window. */
@@ -2233,6 +2418,7 @@ app.whenReady().then(async () => {
     const c = character.filterSources();
     return { guide: g?.sources, character: c?.sources, guideLabel: g?.label, characterLabel: c?.label };
   });
+  priceCheck = createPriceCheck();
   registerIpc();
   registerTreeIpc();
   registerGemIpc();

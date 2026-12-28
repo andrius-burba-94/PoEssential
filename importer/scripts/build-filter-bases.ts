@@ -16,7 +16,7 @@
  * Output: data/generated(-poe2)/filter-bases.json: { gear: [...], other: [...] }. "gear" is what
  * the trade site files under accessories, armour, weapons, flasks and jewels.
  *
- * The app never calls the trade site's API: this runs when the data is built.
+ * The app never downloads these lists: this runs when the data is built.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

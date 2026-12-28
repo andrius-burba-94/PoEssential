@@ -1,0 +1,214 @@
+/* The price check pop-up (price.js), in the item check's frame (overlay.css). The strip of stats and
+   the choices stay on top, the listings are the main thing.
+   Currency colours sit where no other meaning lives: away from the frame's gold, the rare yellow and
+   the keep / maybe / skip colours. Each always comes with the currency's written name. */
+.price-check {
+  --exalted: #74d7ec; /* 12.1:1 on the panel */
+  --chaos: #d9a0f5;   /*  9.8:1 */
+  --divine: #ffa3c8;  /* 10.8:1 */
+  display: flex;
+  flex-direction: column;
+  min-height: 100%; /* the window never gets shorter for an item: the frame fills it */
+}
+.price-check.measure { min-height: 0; }
+.price-check > * { flex: none; }
+.price-check .exalted { --cur: var(--exalted); }
+.price-check .chaos { --cur: var(--chaos); }
+.price-check .divine { --cur: var(--divine); }
+.price-check .other { --cur: var(--text); }
+.price-check button { font: inherit; }
+.price-check .btn { font-size: 15px; line-height: 1; }
+.price-check .btn.primary { font-family: var(--display); font-weight: 700; font-size: 16px; }
+.price-check .icon.spin { animation: price-spin 1.1s linear infinite; }
+@keyframes price-spin { to { transform: rotate(360deg); } }
+
+/* ---- A price: picture, amount and name, in the currency's colour ---- */
+.price-check .orb { width: 20px; height: 20px; flex: none; align-self: center; margin-right: 6px; }
+.amount-in { display: inline-flex; align-items: baseline; max-width: 100%; white-space: nowrap; color: var(--cur); }
+.amount-in .amount { font-size: 18px; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+.amount-in .cur-name { margin-left: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+
+/* ---- League and currency: quiet until pointed at, with a chevron that says "opens" ---- */
+.pick-wrap { position: relative; display: flex; flex: none; max-width: 62%; margin-left: auto; }
+.price-check .pick { display: inline-flex; align-items: center; gap: 5px; min-width: 0; margin: 0; white-space: nowrap; cursor: pointer; }
+.pick .icon { width: 12px; height: 12px; stroke-width: 2.2; transform: rotate(90deg); }
+.pick[aria-expanded="true"] .icon { transform: rotate(-90deg); }
+.pick:hover, .pick[aria-expanded="true"] { border-color: var(--frame-hi); color: #f1d9a2; background: var(--panel-3); }
+.pick:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
+.pick:disabled { cursor: default; opacity: 0.6; }
+.pick-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.price-check .where.pick { margin-top: 1px; padding-right: 6px; font-family: var(--display); font-size: 14px; line-height: 1.35; }
+.price-check .where.ask { border-color: var(--select-line); color: #f6e7c1; background: var(--select); }
+.pick.small { height: 26px; padding: 0 6px 0 8px; border: 1px solid #4b3e2a; background: #0b0907; color: var(--text); font-size: 15px; }
+.pick.small > .icon { color: var(--chrome); }
+.pick.small .orb { width: 18px; height: 18px; margin-right: 1px; }
+
+/* What to search by: two halves, as the app's other either-or choices. */
+.by-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 0 0 8px; padding: 2px; background: #0b0907; border: 1px solid #3d3427; box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7); }
+.by-btn { height: 26px; padding: 0 8px; border: 1px solid transparent; background: transparent; color: var(--note); font: inherit; font-size: 15px; cursor: pointer; }
+.by-seg.tight { margin-bottom: 4px; padding: 1px; }
+.by-seg.tight .by-btn { height: 23px; }
+.by-btn:hover { color: var(--text); }
+.by-btn[aria-pressed="true"] { background: linear-gradient(180deg, #3d2f1b, #241b10); border-color: #a88d4a; color: #f6e7c1; }
+.by-btn:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
+/* Part of the heading's sentence: "Any ring with at least … 10% below the item". */
+.price-check .pick.margin { height: 22px; padding: 0 4px; border: 1px solid transparent; background: transparent; font: inherit; font-size: 14px; color: var(--note); }
+.price-check .pick.margin:hover, .price-check .pick.margin[aria-expanded="true"] { border-color: var(--frame-hi); color: #f1d9a2; }
+.price-check .sec-meta.has-menu { overflow: visible; }
+.has-menu > .pick-wrap { max-width: none; }
+.pick-menu { position: absolute; z-index: 5; top: calc(100% + 5px); right: 0; min-width: 100%; max-height: 298px; overflow-y: auto; padding: 4px; background: linear-gradient(180deg, #1c1812, #100d0a); border: 1px solid var(--frame-hi); box-shadow: 0 0 0 1px #000, 0 12px 26px rgb(0 0 0 / 0.75); }
+.pick-menu.upward { top: auto; bottom: calc(100% + 5px); }
+.pick-opt { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 420px; height: 32px; padding: 0 14px 0 8px; border: 0; background: transparent; color: var(--text); font-size: 15px; text-align: left; white-space: nowrap; cursor: pointer; }
+.price-check .pick-opt { font-size: 15px; }
+.pick-opt:hover, .pick-opt:focus-visible { outline: none; background: rgb(201 171 108 / 0.16); }
+.pick-opt .mark { width: 16px; height: 16px; flex: none; color: var(--chrome); }
+.price-check .pick-opt[aria-checked="true"] { font-weight: 700; }
+.pick-opt .opt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pick-opt .orb { margin-right: -2px; }
+.pick-opt .aside { font-size: 14px; font-weight: 400; color: var(--note); }
+
+.head-facts { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.head-facts .facts { min-width: 0; }
+.head-facts .where.pick { margin-top: 2px; }
+
+/* ---- The strip: a ticked stat is lit with the app's own selection tint ---- */
+.price-check .sec-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.price-check .sec-meta .icon { flex: none; }
+.strip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; gap: 6px; }
+.strip:empty { display: none; }
+.strip:not(:empty) + .strip { margin-top: 6px; }
+.cell { display: flex; align-items: center; justify-content: space-between; gap: 2px; min-width: 0; min-height: 36px; padding: 0 5px 0 8px; background: rgb(0 0 0 / 0.45); border: 1px solid #3a3122; font-size: 15px; }
+.cell.whole { grid-column: 1 / -1; }
+.cell.on { background: var(--select); border-color: #6b5a3a; }
+/* Many stats: set closer, so the listings still fit on the screen. */
+.strip.tight { gap: 4px; }
+.strip.tight + .strip.tight { margin-top: 4px; }
+.strip.tight .cell { min-height: 31px; }
+.tick { display: flex; align-items: center; align-self: stretch; flex: 1; gap: 7px; min-width: 0; color: var(--note); }
+label.tick { cursor: pointer; }
+.cell.on .tick { color: var(--text); }
+.tick input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--chrome); cursor: pointer; }
+.tick-words { min-width: 0; line-height: 1.2; }
+.cell.whole .tick-words { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cell:not(.whole) .tick-words { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tick-words .badge { margin-left: 8px; }
+.no-tick { display: grid; place-items: center; width: 18px; height: 18px; flex: none; }
+.cell.off { border-style: dashed; }
+.cell.off .tick { color: var(--dim); }
+.cell-label { color: var(--note); white-space: nowrap; }
+
+/* A minimum between its minus and plus. It looks like a text field where it can be typed in. */
+.stepper { display: inline-flex; align-items: center; flex: none; }
+.step-btn { position: relative; display: grid; place-items: center; width: 23px; height: 26px; padding: 0; border: 1px solid #6b5a3a; background: #0b0907; color: var(--text); cursor: pointer; }
+.step-btn:hover { border-color: var(--frame-hi); color: #fff3dc; background: var(--panel-3); }
+.step-btn:active { background: #000; }
+.step-btn:disabled { opacity: 0.4; cursor: default; }
+.step-btn .icon { stroke-width: 2.2; }
+.field { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 46px; height: 26px; padding: 0 4px; border: 1px solid #6b5a3a; border-inline: 0; background: #0b0907; box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7); color: var(--text); cursor: text; font-variant-numeric: lining-nums tabular-nums; }
+.price-check .field { font-size: 16px; font-weight: 700; }
+.field:not(.plain):hover { background: var(--panel-3); }
+.field.plain { border-color: transparent; background: transparent; box-shadow: none; cursor: default; }
+.field.active { z-index: 1; outline: 2px solid #f2d38c; background: #000; }
+.field .selected { background: var(--chrome); color: #0b0907; }
+.caret { width: 1.5px; height: 17px; margin: 0 1px; background: #f2d38c; animation: caret 1.1s steps(1) infinite; }
+@keyframes caret { 50% { opacity: 0; } }
+/* A click just beside them still counts, instead of reaching the tick. The stat's name stays on top. */
+.step-btn::before, button.field::before { content: ""; position: absolute; inset: -6px 0; }
+.step-btn:first-child::before { left: -9px; }
+.step-btn:last-child::before { right: -6px; }
+.strip.tight .step-btn::before, .strip.tight .field::before { inset-block: -5px; }
+.cell .tick-words { position: relative; z-index: 1; }
+/* Not ticked: its minimum stays readable, without the buttons. */
+.cell:not(.on) .step-btn { visibility: hidden; }
+.cell:not(.on) .field { border-color: transparent; background: transparent; box-shadow: none; font-weight: 400; color: var(--note); }
+
+/* While a minimum is typed, the number keys are the pop-up's and not the game's: the whole frame
+   lights up, and the count gives way to the two keys that matter. Nothing moves. */
+.price-check.typing { border-color: #f2d38c; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgb(242 211 140 / 0.45), 0 12px 32px rgb(0 0 0 / 0.55); }
+.typing-hint { flex: none; max-width: none; font-size: 14px; }
+.typing-hint strong { font-weight: 700; color: #f6e7c1; }
+.price-check .sec-meta.typing-hint { display: block; }
+
+.price-check .actions { display: flex; align-items: center; gap: 8px; }
+.strip + .actions { margin-top: 10px; }
+.actions .again { margin: 0; font-size: 14px; line-height: 1.25; color: var(--note); }
+.foot { margin-top: auto; padding: 10px 16px 12px; border-top: 1px solid var(--line); background: rgb(0 0 0 / 0.3); }
+.price-check .foot + .hint { margin-top: 0; }
+.price-check > .hint { margin-top: auto; }
+.price-check .sec:has(+ .foot) { border-bottom: 0; }
+
+/* ---- Listings ---- */
+.asks td { height: 30px; line-height: 20px; }
+.asks.tight td { height: 28px; }
+.asks .c-ask { width: 180px; }
+.asks .c-value { width: 90px; text-align: right; }
+.asks .c-age { text-align: right; white-space: nowrap; }
+.asks .amount { min-width: 28px; text-align: right; }
+.asks.long .amount { min-width: 46px; }
+.asks.long .c-ask { width: 200px; }
+.asks.long .c-value { width: 80px; }
+.asks.with-orbs .amount-in:not(:has(.orb)) { padding-left: 26px; }
+.asks td.c-value { font-size: 16px; color: var(--note); }
+.asks td.c-value.converted { font-weight: 700; color: var(--text); }
+.about { margin-right: 4px; font-weight: 400; }
+.asks td.c-age { font-size: 15px; color: var(--note); }
+.asks td.c-age.fresh { font-weight: 700; color: var(--text); }
+.asks td.c-age.old { color: var(--dim); }
+.asks .pip { display: inline-block; margin-right: 8px; vertical-align: 1px; }
+.asks .fresh .pip { background: var(--text); border-color: var(--text); }
+.under { padding-top: 8px; border-top: 1px solid #5a4a30; font-size: 15px; line-height: 1.35; color: var(--note); }
+.under p { margin: 0; }
+.under p + p { margin-top: 1px; }
+.under .small { font-size: 14px; }
+.under .rough { display: flex; align-items: center; gap: 6px; color: var(--text); }
+
+/* Something changed since the search: the old answer steps back, and the head says so. */
+.stale .answer { opacity: 0.6; filter: saturate(0.35); }
+.price-check .sec-meta.warn { color: var(--warn); }
+
+/* Room for ten listings while they load. */
+.wait-head { height: 25px; border-bottom: 1px solid #5a4a30; }
+.wait-row { display: flex; align-items: center; justify-content: space-between; height: 30px; border-bottom: 1px solid #2f281d; }
+.waiting.tight .wait-row { height: 28px; }
+.wait-row .sk { width: 110px; }
+.wait-row .sk + .sk { width: 80px; }
+.wait-foot { height: 49px; }
+
+/* ---- Instead of a price ---- */
+.say { display: flex; align-items: flex-start; gap: 9px; padding: 14px 16px 16px; font-size: 16px; line-height: 1.4; color: var(--note); }
+.say p { margin: 0; }
+.say .icon { margin-top: 3px; }
+.say-first { color: var(--text); }
+.say + .say { padding-top: 0; }
+.results .say { padding: 4px 0 12px; }
+
+/* ---- Items sold on the Currency Exchange ---- */
+.price-check .notice .icon { flex: none; }
+.facts-table th { width: 170px; color: var(--note); }
+.facts-table td { font-size: 17px; font-weight: 500; text-align: right; }
+.facts-table .sk { width: 90px; margin-left: auto; }
+.facts-table .none { font-size: 15px; font-weight: 400; color: var(--note); }
+.facts-table .first > * { height: 46px; }
+.facts-table .first th { color: var(--text); font-weight: 500; }
+.facts-table .thin { display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 400; line-height: 1.2; color: var(--note); white-space: nowrap; }
+.facts-table .first .amount { font-size: 26px; }
+.facts-table .first .cur-name { font-size: 19px; }
+.facts-table .first .orb { width: 26px; height: 26px; margin-right: 8px; }
+.change { white-space: nowrap; }
+.change .icon { margin-right: 4px; vertical-align: -1px; stroke-width: 2.4; }
+.change.ok, .change.bad { font-weight: 700; }
+.trend { --t: var(--note); display: block; }
+.trend.ok { --t: var(--ok); }
+.trend.bad { --t: var(--bad); }
+.price-check .trend { color: inherit; }
+.trend-line { fill: none; stroke: var(--t); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend-dot { fill: var(--t); }
+.trend-area { fill: url("#trend-fill"); }
+.trend stop { stop-color: var(--t); }
+.trend-base { stroke: var(--line-2); }
+.trend-text { font-family: var(--body); font-size: 14px; fill: var(--note); }
+.trend-text.now { font-size: 15px; font-weight: 700; fill: var(--text); }
+.graph-wait { height: 124px; border-bottom: 1px solid var(--line-2); }
+.graph-ends { display: flex; justify-content: space-between; margin-top: 2px; font-size: 14px; color: var(--note); }
+
+@media (prefers-reduced-motion: reduce) { .price-check .icon.spin, .caret { animation: none; } }

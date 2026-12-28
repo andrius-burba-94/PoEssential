@@ -1,4 +1,4 @@
-import { spawnWeight } from "./affixes.js";
+import { canRoll } from "./affixes.js";
 import { gameData, type GameData } from "./data.js";
 import { statDefByKey, type ItemContext, type NormalizedMod } from "./normalize.js";
 
@@ -19,7 +19,7 @@ export function tierLadder(statKey: string, ctx: ItemContext, data: GameData = g
   const ids = def?.ids.filter(Boolean) ?? [];
   if (!ids.length) return undefined;
   const mods = (data.modsByStat.get(ids[0]!) ?? []).filter(
-    (m) => !m.c && !m.e && m.st.length === ids.length && ids.every((id) => m.st.some(([s]) => s === id)) && spawnWeight(m, ctx.tags) > 0,
+    (m) => !m.c && !m.e && m.st.length === ids.length && ids.every((id) => m.st.some(([s]) => s === id)) && canRoll(m, ctx),
   );
   if (!mods.length) return undefined;
   // One ladder per mod group: the longest is the normal one.

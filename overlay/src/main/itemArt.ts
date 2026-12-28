@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { knownArtPaths } from "@poe-build-checker/importer";
+import { readBytes } from "./price/fetch.js";
 
 /**
  * Item pictures for the settings window, served on the private scheme "poess-art:"
@@ -57,7 +58,7 @@ export function imageType(body: Buffer): "image/png" | "image/webp" | undefined 
   return undefined;
 }
 
-type Fetch = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{ status: number; arrayBuffer(): Promise<ArrayBuffer> }>;
+type Fetch = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{ status: number; body: ReadableStream<Uint8Array> | null }>;
 
 export interface ArtOptions {
   cacheDir: string;
@@ -164,8 +165,8 @@ export class ItemArt {
         return undefined;
       }
       if (res.status !== 200) return undefined;
-      const body = Buffer.from(await res.arrayBuffer());
-      if (body.length > MAX_BYTES || !imageType(body)) return undefined;
+      const body = await readBytes(res, MAX_BYTES);
+      if (!body || !imageType(body)) return undefined;
       const tmp = `${file}.tmp`;
       writeFileSync(tmp, body);
       renameSync(tmp, file);

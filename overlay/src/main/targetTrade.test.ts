@@ -17,7 +17,7 @@ const ring: SlotTarget = {
   niceAtLeast: 0,
 };
 
-const explicitOnly = () => ["explicit"];
+const explicitOnly = (key: string) => [`explicit.${key}`];
 const statsOf = (q: { query: Record<string, unknown> }) => (q.query.stats as { filters: unknown[] }[] | undefined)?.[0]?.filters;
 
 test("the ticked stats, at the target's minimum and maximum", () => {
@@ -82,7 +82,7 @@ test("never more searches than the cap", () => {
 });
 
 test("a stat the site lists on several kinds of line matches on any of them", () => {
-  const kinds = (key: string) => (key === "stat_3299347043" ? ["explicit", "implicit", "crafted"] : ["explicit"]);
+  const kinds = (key: string) => (key === "stat_3299347043" ? ["explicit", "implicit", "crafted"] : ["explicit"]).map((k) => `${k}.${key}`);
   const [q] = targetTradeQueries(ring, { keys: ["stat_3299347043", "stat_2923486259", "pseudo.total_elemental_resistance"], bases: ["Gold Ring"] }, true, kinds)!;
   assert.deepEqual(q!.query.stats, [
     { type: "and", filters: [{ id: "pseudo.pseudo_total_elemental_resistance", value: { min: 60, max: 90 } }, { id: "explicit.stat_2923486259" }] },

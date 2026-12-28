@@ -44,6 +44,7 @@ import { gemKey, type GemView } from "./gemCards.js";
 import type { GemAsk } from "./pob/engine.js";
 import type { GuideHands } from "./pob/impact.js";
 import type { FilterSources } from "./lootFilter.js";
+import type { PriceView } from "./price/service.js";
 import type { GuideFacts, Verdict } from "./verdict.js";
 import { DEFAULT_TIER_SLACK, type Selection, type SettingsStore, type StoredGuide } from "./store.js";
 import { applyEdits, editorSlots, sanitizeTarget } from "./targets.js";
@@ -51,7 +52,8 @@ import { applyEdits, editorSlots, sanitizeTarget } from "./targets.js";
 /** What the overlay window draws. `pob` is filled in later, when Path of Building answers. */
 export type OverlayPayload = (
   | { kind: "result"; loadout: string; guide: string; results: CheckResult[]; hotkey: string; noGuide?: boolean; guideNote?: string }
-  | { kind: "message"; title: string; message: string; hotkey: string }
+  | { kind: "message"; title: string; message: string; hotkey: string; /** The price check's key was pressed. */ which?: "price" }
+  | { kind: "price"; price: PriceView; hotkey: string }
 ) & {
   requestId?: number;
   pob?: PobSection;
@@ -845,7 +847,7 @@ export class GuideState {
     return this.targets[slot];
   }
 
-  check(itemText: string, hotkey: string): OverlayPayload {
+  check(itemText: string, hotkey: string): Exclude<OverlayPayload, { kind: "price" }> {
     const custom = this.mode() === "custom";
     if (!Object.keys(this.targets).length) {
       return custom && this.store.get().guide === undefined && !Object.keys(this.store.get().customTargets ?? {}).length

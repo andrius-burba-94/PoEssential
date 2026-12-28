@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-<img src="docs/readme/step-3.svg" width="796" alt="3. In game, hover an item and press Ctrl+D. You get an answer: Keep, Craft, Maybe or Skip, and why.">
+<img src="docs/readme/step-3.svg" width="796" alt="3. In game, hover an item and press Ctrl+D. You get an answer: Keep, Craft, Maybe or Skip, and why. Press Ctrl+G instead to see its price.">
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@
 </p>
 
 <p align="center">
-<img src="docs/readme/features.svg" width="796" alt="A straight answer: Keep, Craft, Maybe or Skip, with the reason in one line. Checked against your guide: Which of the guide's stats the item has, which it's missing, and what to craft. Your numbers: Your DPS, life and EHP before and after you equip the item. Your guide at a glance: The guide's gear, weapon sets, flasks, charms, jewels and gems on one screen. Guides stay up to date: Guides added from a link pick up the author's changes. Your own edits stay. Your own rules: Decide what a good item is for each slot, or make your own list without a guide. Passive tree: Your tree and the guide's, side by side. Click passives to see what they change. Guide gap: Why your character is weaker than the guide, and what to fix first. Patch impact: What the latest Path of Exile update changed for your build. Loot filter: Highlights your build's bases and uniques on top of the filter you already use. Path of Exile 2 1.0: The 1.0 passive tree and the new Duelist and Shadow classes.">
+<img src="docs/readme/features.svg" width="796" alt="A straight answer: Keep, Craft, Maybe or Skip, with the reason in one line. What it sells for: A second key shows the Currency Exchange's price, or the cheapest listings. Checked against your guide: Which of the guide's stats the item has, which it's missing, and what to craft. Your numbers: Your DPS, life and EHP before and after you equip the item. Your guide at a glance: The guide's gear, weapon sets, flasks, charms, jewels and gems on one screen. Guides stay up to date: Guides added from a link pick up the author's changes. Your own edits stay. Your own rules: Decide what a good item is for each slot, or make your own list without a guide. Passive tree: Your tree and the guide's, side by side. Click passives to see what they change. Guide gap: Why your character is weaker than the guide, and what to fix first. Patch impact: What the latest Path of Exile update changed for your build. Loot filter: Highlights your build's bases and uniques on top of the filter you already use. Path of Exile 2 1.0: The 1.0 passive tree and the new Duelist and Shadow classes.">
 </p>
 
 <p align="center">
@@ -168,11 +168,15 @@ https://github.com/user-attachments/assets/09f25ccb-0f03-4115-b01e-deedbc8ff4c2
 </p>
 
 <p align="center">
-<img src="docs/readme/safe-1.svg" width="796" alt="It only does what you'd do yourself. One key press sends one item copy (Ctrl+C) to the game and reads the text. That's it. Nothing reads the game's memory or files. The only thing it gets from the game is the item text it copies when you press the key.">
+<img src="docs/readme/safe-1.svg" width="796" alt="It only does what you'd do yourself. One key press sends one item copy (Ctrl+C) to the game and reads the text. Nothing reads the game's memory or files. The only thing it gets from the game is the item text it copies when you press the key.">
 </p>
 
 <p align="center">
-<img src="docs/readme/safe-2.svg" width="796" alt="Your builds stay on your PC. Path of Building runs locally, and your build files are only read, never changed. Item pictures are downloaded once. Item pictures and passive tree icons are saved on your PC. Path of Exile 1's come from GGG's image server and poedb.tw, Path of Exile 2's from poe2db.tw. You can turn them off in Settings.">
+<img src="docs/readme/safe-2.svg" width="796" alt="Your builds stay on your PC. Path of Building runs locally, and your build files are only read, never changed. Live prices use the official trade site. When you price gear, its name (uniques) and the ticked stats go to pathofexile.com, without a login. Grinding Gear Games doesn't document this search for apps. You can turn it off in Settings.">
+</p>
+
+<p align="center">
+<img src="docs/readme/safe-3.svg" width="796" alt="Item pictures are downloaded once. Item pictures and passive tree icons are saved on your PC. Path of Exile 1's come from GGG's image server and poedb.tw, Path of Exile 2's from poe2db.tw. You can turn them off in Settings.">
 </p>
 
 <p align="center">

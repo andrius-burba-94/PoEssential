@@ -7,6 +7,7 @@
 import { fmt, isTreeSocket, rarityClass, rollSpan, slotName, statLabel, weaponSetOf } from "./format.js";
 import { svg } from "./icons.js";
 import { basePlate, identity } from "./item-card.js";
+import { leavePrice, priceSentence, showPrice } from "./price.js";
 import "./smooth-scroll.js";
 
 const root = document.getElementById("root");
@@ -518,7 +519,10 @@ function renderMessage(p) {
   const frame = el("article", "frame panel");
   frame.append(el("header", "head", el("div", "head-line", svg("diamond", "icon sm chrome"), el("span", "item-name", p.title))));
   frame.append(el("p", "message", p.message));
-  frame.append(el("footer", "hint", el("span", "kbd", "Esc"), " or move the mouse away to close"));
+  const kbd = (k) => el("span", "kbd", k);
+  // `which`: "price" when the price check's key was pressed.
+  if (p.which === "price" && p.hotkey) frame.append(el("footer", "hint", kbd("Esc"), " closes", el("span", "sep", "·"), kbd(p.hotkey), " prices another item"));
+  else frame.append(el("footer", "hint", kbd("Esc"), " or move the mouse away to close"));
   return frame;
 }
 
@@ -526,7 +530,13 @@ let current = null;
 /** Two columns (guide | character), when one column would be taller than the screen. */
 let wide = false;
 
-function render() {
+function render(isNew = false) {
+  if (current.kind === "price") {
+    showPrice(root, current, isNew, (height, room) => window.poeOverlay?.resize(height, room));
+    announce(current);
+    return;
+  }
+  leavePrice();
   const frame = current.kind === "result" ? renderResult(current) : renderMessage(current);
   frame.classList.toggle("wide", wide && current.kind === "result");
   root.replaceChildren(frame);
@@ -539,20 +549,20 @@ function render() {
 /** The call in one sentence, in a live region that outlives the panel's redraws. */
 function announce(p) {
   const box = document.getElementById("status");
-  const text = p.kind === "result" ? (p.verdict && p.verdict.action !== "pending" ? `${p.item?.name ?? "Item"}: ${p.verdict.title}. ${p.verdict.reason}` : "") : `${p.title}. ${p.message}`;
+  const text = p.kind === "price" ? priceSentence(p) : p.kind === "result" ? (p.verdict && p.verdict.action !== "pending" ? `${p.item?.name ?? "Item"}: ${p.verdict.title}. ${p.verdict.reason}` : "") : `${p.title}. ${p.message}`;
   if (box && box.textContent !== text) box.textContent = text;
 }
 
 function show(payload) {
   current = payload;
   wide = false; // every new item starts as one column
-  render();
+  render(true);
 }
 
 window.poeOverlay?.onShow(show);
 window.poeOverlay?.onUpdate((u) => {
   if (current && u.requestId === current.requestId) {
-    current = { ...current, pob: u.pob, ...(u.verdict ? { verdict: u.verdict } : {}) };
+    current = u.price ? { ...current, price: u.price } : { ...current, pob: u.pob, ...(u.verdict ? { verdict: u.verdict } : {}) };
     render();
   }
 });

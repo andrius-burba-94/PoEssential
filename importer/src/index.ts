@@ -53,9 +53,10 @@ export {
   type TargetSet,
 } from "./check/targets.js";
 export { craftableAs, identifyAffix, statAffix, summarizeAffixes, textAffix, type AffixInfo, type AffixSummary } from "./stats/affixes.js";
-export { gameData, setGameDataDir, tradeStatTypes } from "./stats/data.js";
+export { gameData, setGameDataDir, tradeStatIds, tradeStatTypes } from "./stats/data.js";
 export { gemArtPath, itemArtPath, knownArtPaths } from "./art.js";
 export { filterBaseList, type FilterBaseList } from "./filterBases.js";
+export { exchangeIds, isExchangeId } from "./exchange.js";
 export { tierAllowance, tierLadder } from "./stats/tiers.js";
 export { classFromLine, isAnyRoll, itemContext, lowestRoll, normalizeItem, normalizeMod, resolveRanges, type NormalizedItem, type NormalizedMod } from "./stats/normalize.js";
 export { PSEUDO_STATS, pseudoValue, statValue } from "./stats/pseudo.js";

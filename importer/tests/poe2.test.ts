@@ -10,6 +10,7 @@ import {
   equippedItems,
   gameData,
   getLoadout,
+  identifyAffix,
   itemContext,
   normalizeItem,
   parseBuildXml,
@@ -53,6 +54,16 @@ describe("Path of Exile 2", () => {
     const ring = parseItemText("Rarity: RARE\nX\nAmethyst Ring\nImplicits: 0\n+22% to Fire Resistance");
     const target = { slot: "Ring 1", source: "guide" as const, niceAtLeast: 0, stats: [{ key: "pseudo.total_elemental_resistance", label: "+#% total Elemental Resistance", min: 40, priority: "must" as const }, { key: "stat_3299347043", label: "+# to maximum Life", min: 50, priority: "must" as const }] };
     expect(checkAgainstTargets(ring, { "Ring 1": target }).best!.rows.map((r) => [r.status, r.affix])).toEqual([["partial", "suffix"], ["missing", "prefix"]]);
+  });
+
+  it("reads the tier when two stats read the same, and leaves a jewel's unknown mods alone", () => {
+    const read = (base: string, line: string) => {
+      const { mods, ctx } = normalizeItem(parseItemText(`Rarity: RARE\nX\n${base}\nImplicits: 0\n${line}`));
+      return identifyAffix(mods[0]!, mods, ctx);
+    };
+    expect(read("Opulent Gloves", "16% increased Attack Speed")).toMatchObject({ affix: "suffix", tier: 1, tierCount: 4 });
+    // Ordinary jewel mods aren't in the data: a prefix, no tier.
+    expect(read("Ruby", "15% increased Armour")).toEqual({ affix: "prefix" });
   });
 
   it("parses an advanced copy with rune sockets, runes and desecrated mods", () => {

@@ -370,6 +370,7 @@
   <div class="modal-body">
     <nav class="modal-nav" role="tablist" aria-label="Settings sections" aria-orientation="vertical">
       <button class="modal-tab" type="button" role="tab" data-pane="general" id="mt-general" aria-controls="pane-general">General</button>
+      <button class="modal-tab" type="button" role="tab" data-pane="price" id="mt-price" aria-controls="pane-price">Price check</button>
       <button class="modal-tab" type="button" role="tab" data-pane="pob" id="mt-pob" aria-controls="pane-pob">Path of Building</button>
       <button class="modal-tab" type="button" role="tab" data-pane="trouble" id="mt-trouble" aria-controls="pane-trouble">Hotkey help</button>
       <button class="modal-tab" type="button" role="tab" data-pane="about" id="mt-about" aria-controls="pane-about">How it works</button>
@@ -380,7 +381,7 @@
         <div class="setting">
           <div class="setting-text">
             <h3 id="hotkey-h">Hotkey</h3>
-            <p class="hint">Hover an item in game and press it. It only works while <span class="game-name">Path of Exile</span> is the active window.</p>
+            <p class="hint">Hover an item in game and press it to check it for your build. It only works while <span class="game-name">Path of Exile</span> is the active window.<span class="with-price-hotkey"> The price check has its own key.</span></p>
           </div>
           <div class="setting-ctl">
             <span id="hotkey-display" class="hotkey-box" aria-labelledby="hotkey-h" aria-live="polite"></span>
@@ -422,6 +423,9 @@
         </div>
       </section>
 
+      <!-- price-settings.js -->
+      <section id="pane-price" class="modal-pane" role="tabpanel" aria-labelledby="mt-price" hidden></section>
+
       <section id="pane-pob" class="modal-pane" role="tabpanel" aria-labelledby="mt-pob" hidden>
         <div class="setting stack">
           <div class="setting-text">
@@ -443,10 +447,10 @@
       <section id="pane-trouble" class="modal-pane" role="tabpanel" aria-labelledby="mt-trouble" hidden>
         <div class="setting stack">
           <div class="setting-text">
-            <h3>When the hotkey does nothing</h3>
+            <h3>When a hotkey does nothing</h3>
             <ol class="steps">
               <li>Run <span class="game-name">Path of Exile</span> in Windowed Fullscreen and click into the game, so it's the active window.</li>
-              <li>Hover an item and press <span class="kbd hotkey-text">Ctrl+D</span> once.</li>
+              <li>Hover an item and press <span class="kbd hotkey-text">Ctrl+D</span> to check it<span class="with-price-hotkey">, or <span class="kbd price-hotkey-text">Ctrl+G</span> to price it</span>. Press it once.</li>
               <li>Come back here and read <strong>Last press</strong> below: it says what happened.</li>
             </ol>
           </div>
@@ -461,9 +465,9 @@
         <div class="setting stack">
           <div class="setting-text">
             <h3>Test without the game</h3>
-            <p class="hint">Copy an item's text (in game, Ctrl+C over an item; or from a trade site), then check it here. The in-game panel opens as if you had pressed the hotkey.</p>
+            <p class="hint">Copy an item's text (in game, Ctrl+C over an item; or from a trade site), then check it here. The in-game panel opens as if you had pressed that hotkey.</p>
           </div>
-          <div class="inline"><button id="check-clipboard" class="btn" type="button">Check the item in my clipboard</button></div>
+          <div class="inline"><button id="check-clipboard" class="btn" type="button">Check the item in my clipboard</button><button id="price-clipboard" class="btn" type="button">Price the item in my clipboard</button></div>
         </div>
       </section>
 
@@ -472,6 +476,12 @@
           <div class="setting-text">
             <h3>Check an item in game</h3>
             <p class="hint">Hover an item and press <span class="kbd hotkey-text">Ctrl+D</span>. A panel opens next to it: whether it's worth keeping for your guide, and what it would do to your character's DPS, life and defences. Move the mouse away or press Esc to close it. <span class="game-name">Path of Exile</span> needs to run in Windowed Fullscreen.</p>
+          </div>
+        </div>
+        <div class="setting stack">
+          <div class="setting-text">
+            <h3>Price an item in game</h3>
+            <p class="hint"><span class="with-price-hotkey">Hover an item and press <span class="kbd price-hotkey-text">Ctrl+G</span>. </span>Items sold on the Currency Exchange show an hour's average price, from Grinding Gear Games' public hourly files (web.poecdn.com). Pricing a unique, or searching for other gear, sends its name (uniques), the ticked stats with their minimums, its type, the league and the currency to the official trade site, pathofexile.com. Pricing an item can also download the site's list of leagues and, once, the pictures of three orbs. While you type a minimum on the pop-up, it catches the number keys, Backspace and Enter. Price check here in Settings says more, and can switch live search off.</p>
           </div>
         </div>
         <div class="setting stack">
@@ -494,7 +504,7 @@
         <div class="setting stack">
           <div class="setting-text">
             <h3>What it touches</h3>
-            <p class="hint">The hotkey sends one item copy (Ctrl+C) to the game, the same as pressing it yourself, and puts your clipboard back after. PoEssential never reads the game's memory or files, and never changes your builds. Its own copy of Path of Building comes from PoB's official releases and is kept up to date.</p>
+            <p class="hint">Each hotkey sends one item copy (Ctrl+C) to the game, the same as pressing it yourself, and puts your clipboard back after. PoEssential never reads the game's memory or files, and never changes your builds. Its own copy of Path of Building comes from PoB's official releases and is kept up to date.</p>
           </div>
           <div class="inline">
             <button id="tour-open" class="btn" type="button">Watch the tour</button>

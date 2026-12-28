@@ -1,5 +1,5 @@
 import { gameData, skeletonKey, type GameData, type ModDef } from "./data.js";
-import type { ItemContext, NormalizedMod } from "./normalize.js";
+import { displayToRaw, type ItemContext, type NormalizedMod } from "./normalize.js";
 
 export interface AffixInfo {
   affix?: "prefix" | "suffix";
@@ -14,9 +14,26 @@ export interface AffixInfo {
 }
 
 /** PoE rule: the first spawn tag the base has decides the weight. */
-export function spawnWeight(mod: ModDef, tags: string[]): number {
+function spawnWeight(mod: ModDef, tags: string[]): number {
   for (const [tag, w] of mod.sw) if (tags.includes(tag)) return w;
   return 0;
+}
+
+/** The domain of the mods an item rolls: abyss jewels, jewels and flasks each have their own. */
+function modDomain(ctx: ItemContext): string {
+  if (ctx.itemClass === "AbyssJewel") return "abyss_jewel";
+  if (ctx.category === "Jewel") return "jewel";
+  return ctx.category === "Flask" ? "flask" : "item";
+}
+
+/**
+ * Whether the mod can roll on this item. The tags alone don't say it: every base has "default", so
+ * ordinary life mods would spawn on an abyss jewel, and jewel mods on a ring. Other domains
+ * (PoE2's desecrated mods) go on several kinds of item, and only the tags count.
+ */
+export function canRoll(mod: ModDef, ctx: ItemContext): boolean {
+  const oneKind = mod.d === "item" || mod.d === "flask" || mod.d === "jewel" || mod.d === "abyss_jewel";
+  return (!oneKind || mod.d === modDomain(ctx)) && spawnWeight(mod, ctx.tags) > 0;
 }
 
 const within = (raw: number, a: number, b: number) => raw >= Math.min(a, b) - 1e-9 && raw <= Math.max(a, b) + 1e-9;
@@ -30,6 +47,28 @@ function fits(mod: ModDef, parts: { statId: string; raw: number }[]): boolean {
 
 const toAffix = (a: "p" | "s") => (a === "p" ? "prefix" : "suffix");
 
+type Parts = NonNullable<NormalizedMod["parts"]>;
+
+/** The mods with all these stats. */
+const modsWith = (parts: Parts, data: GameData) =>
+  (data.modsByStat.get(parts[0]!.statId) ?? []).filter((m) => parts.every((p) => m.st.some(([s]) => s === p.statId)));
+
+/**
+ * The line's stats, as the ones this item can roll. "#% increased Attack Speed" is one stat on
+ * weapons and another on gloves, and a line can be matched to the wrong one of two that read the same.
+ */
+function rollableParts(nm: NormalizedMod, ctx: ItemContext, data: GameData): Parts {
+  const parts = nm.parts ?? [];
+  const rolls = (p: Parts) => p.length > 0 && modsWith(p, data).some((m) => !m.c && !m.e && canRoll(m, ctx));
+  if (parts.length === 0 || rolls(parts)) return parts;
+  for (const { stat, variant, re } of data.bySkeleton.get(skeletonKey(nm.text)) ?? []) {
+    if (!re.test(nm.text)) continue;
+    const same = variant.a.map((arg, i) => ({ statId: stat.ids[arg.i]!, raw: displayToRaw(nm.values[i]!, arg.h) }));
+    if (rolls(same)) return same;
+  }
+  return parts;
+}
+
 /** Works out whether an explicit line is a prefix or a suffix, and its tier. */
 export function identifyAffix(
   nm: NormalizedMod,
@@ -42,10 +81,10 @@ export function identifyAffix(
   // In-game advanced copy already says it.
   if (src.affix) return { affix: src.affix, ...(src.tier ? { tier: src.tier } : {}), ...(src.crafted ? { crafted: true } : {}) };
 
-  const parts = nm.parts ?? [];
+  const parts = rollableParts(nm, ctx, data);
   if (parts.length === 0) return {};
   const ids = parts.map((p) => p.statId);
-  const candidates = (data.modsByStat.get(ids[0]!) ?? []).filter((m) => ids.every((id) => m.st.some(([s]) => s === id)));
+  const candidates = modsWith(parts, data);
   if (candidates.length === 0) return {};
 
   if (src.crafted) {
@@ -54,7 +93,7 @@ export function identifyAffix(
     return pick ? { affix: toAffix(pick.a), crafted: true, modId: pick.id } : { crafted: true };
   }
 
-  const exact = candidates.filter((m) => !m.c && !m.e && m.st.length === ids.length && spawnWeight(m, ctx.tags) > 0);
+  const exact = candidates.filter((m) => !m.c && !m.e && m.st.length === ids.length && canRoll(m, ctx));
   const fit = exact.find((m) => fits(m, parts));
   if (fit) {
     const ladder = exact.filter((m) => m.t === fit.t).sort((a, b) => b.l - a.l);
@@ -69,9 +108,9 @@ export function identifyAffix(
   }
 
   // Hybrid mods: two lines from one affix (e.g. "+# to Armour" and "+# to maximum Life").
-  const allParts = all.flatMap((m) => m.parts ?? []);
+  const allParts = all.flatMap((m) => (m === nm ? parts : (m.parts ?? [])));
   const hybrid = candidates.find(
-    (m) => !m.c && m.st.length > ids.length && spawnWeight(m, ctx.tags) > 0 && fits(m, allParts.filter((p) => m.st.some(([s]) => s === p.statId))),
+    (m) => !m.c && m.st.length > ids.length && canRoll(m, ctx) && fits(m, allParts.filter((p) => m.st.some(([s]) => s === p.statId))),
   );
   if (hybrid) return { affix: toAffix(hybrid.a), hybrid: true, modId: hybrid.id };
 
@@ -96,7 +135,7 @@ export function statAffix(statIds: string[], ctx: ItemContext, data: GameData = 
   // "Adds # to #" is one stat with two ids; a total has the ids of all its parts.
   for (const id of statIds) {
     for (const m of data.modsByStat.get(id) ?? []) {
-      if (m.c || (m.e && ctx.category === "Jewel") || seen.has(m) || (!m.e && spawnWeight(m, ctx.tags) <= 0)) continue;
+      if (m.c || (m.e && ctx.category === "Jewel") || seen.has(m) || (!m.e && !canRoll(m, ctx))) continue;
       seen.add(m);
       // A mod of its own says more than being half of a hybrid one.
       votes += (m.a === "p" ? 1 : -1) * (m.st.length === 1 ? 4 : 1) * (m.e ? 0.1 : 1);

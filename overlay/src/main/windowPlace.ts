@@ -67,6 +67,19 @@ export function centredOn(workArea: Rect, size: { width: number; height: number 
   };
 }
 
+/** Where the in-game panel's top is when it opens: a little above the cursor, or higher when it wouldn't fit. */
+export function panelTop(area: Rect, cursorY: number, height: number): number {
+  return Math.round(Math.max(area.y, Math.min(cursorY - 40, area.y + area.height - height)));
+}
+
+/**
+ * How tall to make a price check's panel, with its top at `top`: its own height, unless growing to
+ * `room` (the most it may need) would move it up. Then it gets that at once and stays where it is.
+ */
+export function panelHeight(area: Rect, top: number, height: number, room: number): number {
+  return top + room > area.y + area.height ? Math.max(height, Math.min(room, area.height)) : height;
+}
+
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 100_000;
 
 export function readWindowPrefs(file: string): WindowPrefs {

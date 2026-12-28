@@ -50,7 +50,8 @@ underneath for when the player wants them.
 - Runs Path of Building headless (its own copy, kept up to date, or the player's own install), so
   the numbers are PoB's.
 - Keeps characters in sync with their PoB build files.
-- Follows GGG's third-party rules: one action per key press, no memory reading.
+- One action per key press, no memory reading. Live price search uses trade site addresses that GGG
+  doesn't document for apps; the player can switch it off.
 
 ## Operating Context
 
@@ -62,9 +63,12 @@ player's Flathub Flatpak). The workflow:
 2. They pick a character (a saved PoB build, a PoB file, or a code).
 3. In game, they hover an item and press the hotkey (default Ctrl+D, user-set).
 4. The panel shows next to the cursor and stays open while hovered. Esc or moving away closes it.
+5. To see what an item sells for, they press the price key instead (default Ctrl+G, user-set).
 
 Surfaces:
 - the in-game overlay panel (Guide Check + "Your character · if equipped"),
+- the in-game price check pop-up, in the same window: the Currency Exchange's average price, or the
+  stats to search by and the ten cheapest listings,
 - the main window: Home (the guide's gear, stage and character), Item targets, Passive tree,
   Guide gap, Patch impact, Loot filter and Settings; the tree, guide gap and patch impact can also
   open in windows of their own,
@@ -75,10 +79,14 @@ Surfaces:
 
 - **Overlay window:** click-through until hovered, never takes keyboard focus, sits above the game,
   about 470 px wide, height follows its content (up to ~1000 px), dark game backdrop behind it.
-- **Hotkey:** one Ctrl+C (no Alt: it pins the item tooltip) and one clipboard read per press. It's registered only while PoE is
-  the active window.
+- **Hotkeys** (item check and price check): one Ctrl+C (no Alt: it pins the item tooltip) per press. They're registered only while PoE is
+  the active window. While a minimum is typed on the price pop-up, the number keys, Backspace and
+  Enter are caught too; the game stays the active window.
 - **PoB numbers:** arrive ~30–150 ms after the guide check. The panel updates in place, so the
   layout must not jump.
+- **Prices** don't come from Path of Building: exchange prices are GGG's public hourly files, listings
+  the official trade site's. Listings are always called asking prices; the app never says what an
+  item is "worth".
 - **Terminology:** follows PoE (prefix/suffix, tier, implicit, crafted, Full DPS, EHP, spell
   suppression, loadout, item set).
 - **Not built yet:** account sign-in of its own (GGG app registration is closed). In Path of

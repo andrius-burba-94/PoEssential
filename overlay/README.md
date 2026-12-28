@@ -29,6 +29,24 @@ everything and starts the app. On Linux: `npm run build:lua-runtime` once, then 
   logged to `%APPDATA%\@poe-build-checker\overlay\overlay.log` (Linux: `~/.config/@poe-build-checker/overlay/`).
   For programs other than PoE only their file name is logged.
 
+## Price check
+
+Hover an item and press **Ctrl+G** (change or remove the key in Settings › Price check).
+- **Items sold on the Currency Exchange** show their average price in the last full hour with trades,
+  how many were traded, and seven days of prices, from GGG's public hourly files.
+- **Uniques** show the ten cheapest listings straight away, by their own rolls when three or fewer can
+  differ. **Rare and magic gear** opens with its best stats ticked, or can be searched **As a base
+  item**, as normal gear always is; nothing is sent until you click **Search**.
+- Minimums start at the item's own values; the pop-up's heading and Settings can start them 10% or 20%
+  below.
+- Change a minimum with minus and plus, or click it and type: Enter searches, Esc cancels. The league
+  and the price currency can be changed on the pop-up.
+- **Trade** opens the same search in your browser. With live search off, that and the exchange prices
+  still work.
+
+Waits the trade site asks for are kept in `trade-limits.json`, and exchange hours in `price-hours`,
+both in the app's settings folder.
+
 ## Your character's DPS / life / EHP (Path of Building)
 
 Under **Characters** in the settings window you can keep several characters (yours, an alt, a
@@ -101,9 +119,9 @@ Files:
 |---|---|
 | Hotkey | Registered only while the chosen game (`PathOfExile*.exe` with the window title "Path of Exile", or "Path of Exile 2" for PoE2) is the active window. This is checked about three times a second by reading the foreground window's title and process name. The other game is ignored: both use the same exe names. |
 | Game | Picked at start in a small chooser (or `--game poe1` / `--game poe2`, or the remembered choice in `%APPDATA%\PoEssential\game.json`). Switching restarts the app. PoE1's settings, log and PoB engine stay in `%APPDATA%\PoEssential`; PoE2's are in its `poe2` subfolder. Tests and `--engine-check` take `--game poe2` too (PoE2 builds in `importer/tests/fixtures/pob-testbuilds-poe2`, items in `importer/examples/items-poe2`). |
-| Item copy | One press sends exactly one **Ctrl+C** to the game (PoE2 copies the full text with tiers and affix names; no Alt, which would pin the tooltip), reads the clipboard once, and then puts back what you had copied before. Nothing is automated or repeated, and the game's memory and files are never touched. |
+| Item copy | One press sends exactly one **Ctrl+C** to the game (PoE2 copies the full text with tiers and affix names; no Alt, which would pin the tooltip), reads the item from the clipboard, and then puts back what you had copied before. Nothing is automated or repeated, and the game's memory and files are never touched. |
 | Overlay | Frameless, transparent, always on top, click-through and never focused, so the game keeps keyboard and mouse. It appears next to the cursor. |
-| Data | Settings and the imported guide (its XML) are saved in `%APPDATA%\@poe-build-checker\overlay\settings.json`. No GGG API calls are made yet; character import comes in a later step. |
+| Data | Settings and the imported guide (its XML) are saved in `%APPDATA%\@poe-build-checker\overlay\settings.json`. Requests to GGG: the trade site's list of leagues, live price searches (undocumented addresses, only when you price a unique or search; can be switched off), and the Currency Exchange's public hourly files. These go without cookies or a login. Path of Exile 1 item pictures also come from GGG's web.poecdn.com. See [SECURITY.md](../SECURITY.md). |
 | Disclaimer | Shown in the settings window and the tray menu: "This product isn't affiliated with or endorsed by Grinding Gear Games in any way." |
 
 ## For development

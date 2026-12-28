@@ -3,7 +3,7 @@
 // Stat names come from the bundled game data (see importer/src/check/catalog.ts).
 import { fmt, rarityClass, rollSpan, slotName, weaponSetOf } from "./format.js";
 import { svg } from "./icons.js";
-import { DEFAULT_TRADE_STATUS, leagueField, statusSelect } from "./trade.js";
+import { DEFAULT_TRADE_STATUS, leagueField, showLeague, statusSelect } from "./trade.js";
 import { el, infoTip, watchScroll } from "./ui.js";
 
 const api = window.poeSettings;
@@ -1129,6 +1129,14 @@ function statusField(id) {
   return select;
 }
 
+/** Brings the League field on the page to `tradeLeague`. */
+let followLeague = null;
+// The price check's pop-up and Settings change it too (settings.js says so with every new state).
+document.addEventListener("trade:league", (e) => {
+  if (!tradeLeague || !e.detail || e.detail === tradeLeague.league) return;
+  tradeLeague = { ...tradeLeague, league: e.detail };
+  followLeague?.();
+});
 /**
  * The league searches use: a list of the trade site's leagues (the current one picked unless the
  * player chose another, see tradeLeagues.ts), or a name to type when the list can't be loaded.
@@ -1155,6 +1163,10 @@ function leagueControl(showMsg, id) {
     wait.disabled = true;
     holder.append(wait);
   }
+  followLeague = () => {
+    const field = holder.firstChild;
+    if (holder.isConnected && !showLeague(field, tradeLeague.league) && field !== document.activeElement) fill(tradeLeague);
+  };
   // The saved pick (Guide gap's dialog can change it too); redrawn only when it changed.
   void api.tradeLeague().then((res) => {
     const l = res ?? { league: null, leagues: [], current: null };
