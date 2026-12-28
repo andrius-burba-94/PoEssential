@@ -153,6 +153,64 @@ for (const game of ["poe1", "poe2"] as const) {
   });
 }
 
+for (const game of ["poe1", "poe2"] as const) {
+  test(`filter file, ${game}: a filter followed online underneath`, () => {
+    const s = setup(game);
+    assert.deepEqual(s.filters.state().followed, [], "no OnlineFilters folder yet");
+    const online = join(s.dir, "OnlineFilters");
+    mkdirSync(online);
+    const text = (name: string, date: string, body = 'Hide\n\tBaseType "Scroll"\nShow\n\tSetFontSize 40\n') =>
+      `#Online Item Filter\n#name:${name}\n#version:1.0.0c\n#realm:poe2\n#errors:\n#lastUpdate:${date}\n#====\n# My notes\n${body}`;
+    const file = join(online, "PjKz_Bt-");
+    const id = "followed~PjKz_Bt-";
+    writeFileSync(file, text("Semi: \"Strict\"", "2026-12-21"));
+    writeFileSync(join(online, "AAAA1111"), "Show\n"); // Not one the game downloaded.
+    writeFileSync(join(online, "BBBB2222"), "#Online Item Filter\r\n#realm:pc\r\nShow\r\n");
+    writeFileSync(join(online, "notes.txt"), "#Online Item Filter\n#name:No\n");
+    assert.deepEqual(s.filters.state().followed, [{ id: "followed~BBBB2222", name: "BBBB2222" }, { id, name: 'Semi: "Strict"', version: "1.0.0c" }]);
+    s.filters.setOptions({ base: id });
+    assert.equal(s.filters.options().base, id);
+    assert.deepEqual(s.filters.state().examples?.maps.hides.map((x) => x.name), ["Scroll of Wisdom"]);
+    s.filters.write();
+    assert.deepEqual([s.file(), s.filters.state().message?.tone], ["current", "ok"]);
+    // What the game loads: PoE2's one file, or PoE1's with the copy it imports. Neither has the online header.
+    const copy = join(s.dir, "PoEssential base - Followed PjKz_Bt-.filter");
+    const main = () => readFileSync(game === "poe1" ? copy : s.path, "utf8");
+    assert.ok(main().includes("# My notes") && main().includes('BaseType "Scroll"') && !main().includes("#Online Item Filter"));
+    assert.equal(existsSync(copy), game === "poe1");
+    if (game === "poe1") assert.ok(readFileSync(s.path, "utf8").includes('Import "PoEssential base - Followed PjKz_Bt-.filter"'));
+    assert.deepEqual(s.filters.state().files, ["Mine.filter"], "our copy isn't one of the player's");
+    // Its look can be changed in both games: the copy is ours.
+    s.filters.setOptions({ adjust: { labels: 75 } });
+    assert.equal(s.filters.state().adjustable, true);
+    s.filters.write();
+    assert.ok(main().includes("SetFontSize 30"));
+    s.filters.setOptions({ adjust: null });
+    s.filters.write();
+    // Only a real change makes our file out of date, not a new date or name.
+    writeFileSync(file, text("Renamed", "2026-12-28"));
+    assert.equal(s.file(), "current");
+    const newer = text("Renamed", "2026-12-28", 'Hide\n\tClass "Rings"\nShow\n');
+    writeFileSync(file, newer);
+    assert.equal(s.file(), "changed");
+    s.filters.write();
+    assert.equal(s.file(), "current");
+    assert.ok(main().includes('Class "Rings"'));
+    assert.equal(readFileSync(file, "utf8"), newer, "the game's file is never changed");
+    // Kept after a restart, and said when it is gone.
+    const kept = mkdtempSync(join(root, "store-"));
+    new SettingsStore(kept).update({ lootFilter: s.settings() });
+    assert.equal(new SettingsStore(kept).get().lootFilter?.base, id);
+    rmSync(file);
+    assert.equal(s.file(), "changed");
+    s.filters.write();
+    assert.match(s.filters.state().message!.text, /isn't in the game's folder any more/);
+    // An id can't reach another folder.
+    s.filters.setOptions({ base: "followed~../Mine" });
+    assert.equal(s.filters.options().base, id);
+  });
+}
+
 test("a main filter saved as UTF-16 is read and copied as text", () => {
   const s = setup("poe2");
   writeFileSync(join(s.dir, "Mine.filter"), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Hide\r\n\tClass "Rings"\r\n', "utf16le")]));

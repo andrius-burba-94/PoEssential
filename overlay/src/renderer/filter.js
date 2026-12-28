@@ -445,7 +445,9 @@ export function mountFilter(root, api, game) {
     if (hideField.hidden) return;
     for (const b of hideBtns) b.setAttribute("aria-pressed", String(b.dataset.by === h.by));
     const p = s.plan;
-    const names = [...p.exact, ...p.similar];
+    // Charms always light up: this choice isn't about them.
+    const own = p.exact.filter((n) => !p.charms.includes(n));
+    const names = [...own, ...p.similar];
     // The chip that had focus gets it back after the chips are drawn again.
     const focused = hidePicks.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
     const groups = [];
@@ -453,7 +455,7 @@ export function mountFilter(root, api, game) {
       const picked = new Set(h.names);
       const flip = (n) => (on) => void setFilter({ levellingHide: { names: on ? [...picked, n] : [...picked].filter((x) => x !== n) } });
       const chips = (list) => list.map((n) => hideChip(`base:${n}`, [n], picked.has(n), flip(n)));
-      if (p.exact.length) groups.push(chipGroup("fb-hide-own", "Your build's bases", chips(p.exact)));
+      if (own.length) groups.push(chipGroup("fb-hide-own", "Your build's bases", chips(own)));
       if (p.similar.length) groups.push(chipGroup("fb-hide-similar", "Similar bases", chips(p.similar)));
     } else if (h.by === "defence") {
       const picked = new Set(h.defences);
@@ -665,7 +667,7 @@ export function mountFilter(root, api, game) {
         el("p", "", el("strong", "", "Your build is only a small part of what drops. "), "The main filter decides how everything else looks and what is hidden. Build uniques, and rares on your bases, light up even where it would hide them. Corrupted and mirrored rares follow the main filter."),
         el("p", "", "The examples are common drops, gear with the same item level as the area. Quality, sockets and a higher item level can make a drop show that is hidden here."),
         el("p", "", "NeverSink's filter comes with PoEssential (MIT licence). ", el("strong", "", "Stricter versions hide more"), ", and Semi-strict is a good start."),
-        el("p", "", "Your own filters are in this list too, if they are files in the game's folder. Filters you follow on the Path of Exile website aren't: download yours from FilterBlade into that folder."),
+        el("p", "", "Your own filters are in this list too: files in the game's folder, from FilterBlade or anywhere else, and filters you follow on the Path of Exile website once the game has downloaded them."),
       ],
       { cls: "fb-tip-wide" },
     ),
@@ -985,7 +987,7 @@ export function mountFilter(root, api, game) {
     // The example matches the game: PoE2's bases, PoE1's.
     similarTip.textContent =
       g.id === "poe2"
-        ? "For example, with a Silk Robe in your build, the next weaker one is Bone Raiment and the next stronger one Keth Raiment. Runeforged bases only go with Runeforged ones. Rings, amulets and belts have no similar bases."
+        ? "For example, with a Silk Robe in your build, the next weaker one is Bone Raiment and the next stronger one Keth Raiment. Runeforged bases only go with Runeforged ones. Rings, amulets, belts and charms have no similar bases."
         : "For example, with a Vaal Regalia in your build, the next weaker one is Widowsilk Robe. Rings, amulets and belts have no similar bases.";
     for (const b of plainBtns) b.setAttribute("aria-pressed", String(b.dataset.plain === o.plain));
     say(plainNow, {
@@ -1001,21 +1003,30 @@ export function mountFilter(root, api, game) {
       ": only in maps, from item level 82. ",
       el("strong", "", "Always"),
       ": everywhere, for your build's own bases.",
+      ...(g.id === "poe2" ? [" Charms light up everywhere whatever you choose."] : []),
     );
     const steps = [o.tiersBelow && `${o.tiersBelow} weaker`, o.tiersAbove && `${o.tiersAbove} stronger`].filter(Boolean).join(" and ");
     moreNow.textContent = `${steps ? `Similar bases: ${steps}` : "No similar bases"} · White and blue: ${{ levelling: "levelling and crafting", crafting: "crafting only", always: "always" }[o.plain] ?? ""}`;
     showMaster(o.colour);
 
-    // Main filter: NeverSink's (included) and the player's own filters in the game's folder.
+    // Main filter: NeverSink's (included), the player's own files in the game's folder and the filters they follow online.
     const included = el("optgroup", "", ...s.bundled.map((b) => opt(b.id, `NeverSink · ${strictnessName(b.label)}`)));
     included.label = "Included: NeverSink's filter";
     const groups = [included];
-    if (s.files.length) {
-      const mine = el("optgroup", "", ...s.files.map((f) => opt(f, shortName(f.replace(/\.filter$/i, "")), f)));
-      mine.label = "Your filters";
-      groups.push(mine);
+    const mine = el("optgroup", "", ...s.files.map((f) => opt(f, shortName(f.replace(/\.filter$/i, "")), f)));
+    mine.label = "Your filter files";
+    if (!s.files.length) {
+      const how = opt("", "None yet: save one in the game's folder");
+      how.disabled = true;
+      mine.append(how);
     }
-    if (![...groups.flatMap((x) => [...x.children])].some((x) => x.value === o.base)) groups.push(opt(o.base, `${shortName(o.base)} (not found)`, o.base));
+    groups.push(mine);
+    if (s.followed.length) {
+      const online = el("optgroup", "", ...s.followed.map((f) => opt(f.id, `${shortName(f.name)}${f.version ? ` · ${f.version}` : ""}`, f.name)));
+      online.label = "Filters you follow online";
+      groups.push(online);
+    }
+    if (![...groups.flatMap((x) => [...x.children])].some((x) => x.value === o.base)) groups.push(opt(o.base, `${o.base.startsWith("followed~") ? "A filter you followed" : shortName(o.base)} (not found)`, o.base));
     // Only a changed list is drawn again: an open one would close.
     const listed = groups.map((x) => x.outerHTML).join("");
     if (base.dataset.listed !== listed) {
@@ -1091,7 +1102,8 @@ export function mountFilter(root, api, game) {
     for (const b of areaBtns) b.setAttribute("aria-pressed", String(b.dataset.area === area));
     const o = s.options;
     const bundled = s.bundled.find((b) => b.id === o.base);
-    const name = bundled ? `NeverSink · ${strictnessName(bundled.label)}` : o.base.replace(/\.filter$/i, "");
+    const online = o.base.startsWith("followed~");
+    const name = bundled ? `NeverSink · ${strictnessName(bundled.label)}` : online ? (s.followed.find((f) => f.id === o.base)?.name ?? "The filter you followed") : o.base.replace(/\.filter$/i, "");
     const e = s.examples?.[area];
     const heading = (verb, says) => {
       const n = el("span", "fb-ex-name", name);
@@ -1137,7 +1149,7 @@ export function mountFilter(root, api, game) {
         ? moved[area]
         : [
             "This filter decides everything that isn't your build's.",
-            bundled ? "Stricter versions hide more." : "Your own file isn't changed.",
+            bundled ? "Stricter versions hide more." : online ? "PoEssential uses a copy: update it here when its author changes it." : "Your own file isn't changed.",
             e?.unsure && !none ? `${e.unsure} more examples can't be read from it.` : "",
           ].filter(Boolean).join(" "),
     );
@@ -1181,10 +1193,12 @@ export function mountFilter(root, api, game) {
     const lv = (name) => (byName.has(name) ? el("span", "fb-lv", String(levelOf(name))) : undefined);
     const group = (title, items, empty) => [el("p", "fb-label", `${title} · ${items.length}`), items.length ? el("ul", "fb-chips", ...items) : el("p", "fb-none", empty)];
     const picked = new Set(p.picked);
+    const own = (names) => [...names].sort(byLevel).map((n) => chip(`b${picked.has(n) ? " mine" : ""}`, n, lv(n), n));
     allBody.replaceChildren(
       el("p", "fb-from", `From ${s.sourceLabel}. Bases that drop early come first. Hover one for its stats.`),
       ...group("Build uniques", p.uniques.map((u) => chip("u", u.base, u.name, " ", el("span", "dim", u.base))), "None."),
-      ...group("Build bases", [...p.exact].sort(byLevel).map((n) => chip(`b${picked.has(n) ? " mine" : ""}`, n, lv(n), n)), "None: import a guide, add a character or pick bases."),
+      ...group("Build bases", own(p.exact.filter((n) => !p.charms.includes(n))), "None: import a guide, add a character or pick bases."),
+      ...(p.charms.length ? group("Charms", own(p.charms)) : []),
       ...group("Similar bases", [...p.similar].sort(byLevel).map((n) => chip("s", n, lv(n), n)), o.tiersBelow || o.tiersAbove ? "None for these bases." : "None: pick how many under More options."),
       ...(p.unknown.length ? [el("p", "fb-none", svg("warn", "icon sm"), `Not real base types, left out: ${p.unknown.join(", ")}.`)] : []),
       ...(p.uniques.length ? [el("p", "fb-none", "Filters can't tell uniques apart by name, so other uniques on the same bases light up too.")] : []),
@@ -1212,7 +1226,7 @@ export function mountFilter(root, api, game) {
     if (first && !pick.cls) pick.cls = shown ? "__on" : (catalogue.classes[0]?.id ?? "");
     if (pick.cls === "__on" && !shown) pick.cls = catalogue.classes[0]?.id ?? "";
 
-    const groups = ["Armour", "Weapons", "Jewellery"].map((name) => {
+    const groups = ["Armour", "Weapons", "Jewellery", "Other"].filter((name) => catalogue.classes.some((c) => c.group === name)).map((name) => {
       const g = el("optgroup", "", ...catalogue.classes.filter((c) => c.group === name).map((c) => opt(c.id, c.name)));
       g.label = name;
       return g;
@@ -1254,8 +1268,8 @@ export function mountFilter(root, api, game) {
           box,
           el("span", "fb-b-n", el("span", "fb-b-name", b.n), st ? el("span", `fb-tag ${st}`, STATE_TAG[st]) : undefined, mixed && b.c ? el("span", "fb-b-c", catalogue.names[b.c] ?? b.c) : undefined),
           el("span", "fb-b-lv", b.lv ? String(b.lv) : "–"),
-          // Jewellery has no numbers of its own: its implicit says what it is.
-          el("span", "fb-b-st", ...(stats.length ? stats.map(([k, v]) => el("span", "", el("i", ATTR_OF[k] ? `attr-${ATTR_OF[k]}` : "", SHORT[k]), ` ${v}`)) : b.i?.length ? [el("span", "imp", b.i.join(", "))] : [])),
+          // Jewellery and charms have no numbers of their own: the implicit says what it is.
+          el("span", "fb-b-st", ...(stats.length ? stats.map(([k, v]) => el("span", "", el("i", ATTR_OF[k] ? `attr-${ATTR_OF[k]}` : "", SHORT[k]), ` ${v}`)) : b.say || b.i?.length ? [el("span", b.say || b.c === "UtilityFlask" ? "imp two" : "imp", b.say ?? b.i.join(", "))] : [])),
           el("span", "fb-b-rq", ...(baseNeeds(b) ? baseNeedsNodes(b) : ["–"])),
         );
         line.dataset.base = b.n;
@@ -1295,7 +1309,8 @@ export function mountFilter(root, api, game) {
     const drops = [];
     const add = (of, name, cap, rule, opts = {}) => drops.push({ of, name, cap, rule, ...opts });
     const uBases = [...new Map(p.uniques.map((u) => [u.base, u])).values()];
-    const exact = [...p.exact].sort(byLevel);
+    const exact = p.exact.filter((n) => !p.charms.includes(n)).sort(byLevel);
+    const charm = [...p.charms].sort(byLevel)[0];
     const similar = [...p.similar].sort(byLevel);
     const picked = new Set(p.picked);
     const own = (n) => (picked.has(n) ? "picked base" : "build base");
@@ -1306,7 +1321,9 @@ export function mountFilter(root, api, game) {
     if (similar[0]) add("similar", similar[0], "Rare, similar base", `A rare ${similar[0]}: ${traits(L.similar)}.`);
     // The rest steps out when there is only room for one row (see filter.css: .minor).
     unique(uBases[1], true);
-    rare(exact[1], true);
+    // A charm instead of a second rare, when there is one: they look different.
+    if (charm) add("base", charm, `White or blue, ${picked.has(charm) ? "picked charm" : "build charm"}`, `A white or blue ${charm} lights up anywhere, with a smaller label and no beam or sound.`, { minor: !!drops.length, plain: true });
+    else rare(exact[1], true);
     const plain = exact[2] ?? exact[0];
     const when = { always: "anywhere", crafting: "from item level 82" }[s.options.plain] ?? "while levelling or from item level 82";
     if (plain) add("base", plain, `White or blue, ${when}`, `A white or blue ${plain} lights up ${when}, with a smaller label and no beam or sound.`, { minor: true, plain: true });
@@ -1372,6 +1389,8 @@ export function mountFilter(root, api, game) {
             needs ? el("p", "fb-card-rq", "Requires ", ...needs) : undefined,
             stats.length ? el("dl", "fb-card-st", ...stats.flatMap(([k, v]) => [el("dt", "", attrWord(k)), el("dd", "", v)])) : undefined,
             ...(b.i ?? []).map((line) => el("p", "fb-card-imp", line)),
+            // Versions that share the name: a filter can't tell them apart, so the card says what each has.
+            ...(b.o ? [el("p", "fb-card-or", b.o.some((v) => !v.length) ? "Some have one of these:" : "Comes with one of these:"), el("ul", "fb-card-vs", ...b.o.filter((v) => v.length).map((v) => el("li", "", v.join(", "))))] : []),
           ]
         : [el("p", "fb-card-rq", "No stats for this base in PoEssential's data.")]),
       st ? el("p", `fb-card-state ${st}`, STATE_SAYS[st]) : undefined,

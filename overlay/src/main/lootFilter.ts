@@ -28,6 +28,8 @@ export interface BaseInfo {
   bl?: number;
   /** The implicits' text. */
   i?: string[];
+  /** Versions that share the name (Two-Stone Ring): the implicits only that one has, [] for none. */
+  o?: string[][];
 }
 
 /** How far "similar bases" reach: tiers of lower-level bases, and of higher-level ones. */
@@ -61,6 +63,8 @@ export interface FilterPlan {
   unknown: string[];
   /** The ones in `exact` that the player added by hand. */
   picked: string[];
+  /** The ones in `exact` that are PoE2 charms: never rare, so they get a rule of their own. */
+  charms: string[];
   /** Bases the build would highlight that the player switched off. */
   skipped: string[];
 }
@@ -75,6 +79,8 @@ const WEAPONS = new Set([
 ]);
 /** Item classes where rare/crafting highlights help; jewels and flasks only get unique highlights. */
 const GEAR = new Set([...ARMOUR, ...WEAPONS, "Ring", "Amulet", "Belt", "Quiver"]);
+/** PoE2's charms. They share a class id with PoE1's utility flasks, which aren't offered; a name the data doesn't have yet counts too. */
+const isCharm = (name: string, b: BaseInfo | undefined) => / Charm$/.test(name) && (!b || b.c === "UtilityFlask");
 const DEFENCE_TAGS = ["str_armour", "dex_armour", "int_armour", "str_dex_armour", "str_int_armour", "dex_int_armour", "str_dex_int_armour"];
 /** Bases with special implicits or that never drop normally: no "similar" ladder for these. */
 const OFF_LADDER = ["atlas_base_type", "demigods"];
@@ -238,7 +244,7 @@ export function planFilter(src: FilterSources, bases: Record<string, BaseInfo>, 
   const exact = new Set<string>();
   // The base data has no PoE1 jewels: those only matter for uniques (rares only cover gear).
   const isJewel = (name: string) => /^[A-Za-z' ]+ Jewel$/.test(name);
-  const isGear = (n: string) => (bases[n] ? GEAR.has(bases[n]!.c) : !!valid?.gear.has(n) && !isJewel(n));
+  const isGear = (n: string) => isCharm(n, bases[n]) || (bases[n] ? GEAR.has(bases[n]!.c) : !!valid?.gear.has(n) && !isJewel(n));
   for (const raw of src.bases) {
     const n = gameBaseName(raw, bases, valid);
     if (n) {
@@ -281,6 +287,7 @@ export function planFilter(src: FilterSources, bases: Record<string, BaseInfo>, 
     similar: [...similar].sort(byName),
     unknown: [...unknown].sort(byName),
     picked: [...picked].sort(byName),
+    charms: [...exact].filter((n) => isCharm(n, bases[n])).sort(byName),
     skipped: [...skipped].sort(byName),
   };
 }
@@ -301,15 +308,41 @@ export interface BaseRow {
   w?: BaseInfo["w"];
   bl?: number;
   i?: string[];
+  o?: string[][];
+  /** With `o`: every version's implicits on one line. */
+  say?: string;
 }
 
 export interface BaseCatalogue {
   /** Gear classes with at least one base, in the picker's order. */
-  classes: { id: string; name: string; group: "Armour" | "Weapons" | "Jewellery" }[];
+  classes: { id: string; name: string; group: "Armour" | "Weapons" | "Jewellery" | "Other" }[];
   /** Every item class a row has, with its name in game ("Body Armours"). */
   names: Record<string, string>;
   /** Every base, by item level. */
   rows: BaseRow[];
+}
+
+/**
+ * The implicits of a base with several versions on one line: "+(12-16)% to Fire and Cold, Fire and
+ * Lightning or Cold and Lightning Resistances". The words every version starts and ends with are
+ * said once, if they have both.
+ */
+export function versionsText(shared: readonly string[] = [], versions: readonly (readonly string[])[]): string {
+  const said = versions.filter((v) => v.length).map((v) => v.join(", "));
+  const or = (list: string[]) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} or ${list.at(-1)}` : (list[0] ?? ""));
+  const words = said.map((s) => s.split(" "));
+  const shortest = Math.min(...words.map((x) => x.length));
+  const same = (at: (x: string[]) => string | undefined) => words.every((x) => at(x) === at(words[0]!));
+  let start = 0;
+  while (start < shortest - 1 && same((x) => x[start])) start++;
+  let end = 0;
+  while (end < shortest - 1 - start && same((x) => x[x.length - 1 - end])) end++;
+  const text =
+    said.length > 1 && start && end
+      ? [...words[0]!.slice(0, start), or(words.map((x) => x.slice(start, x.length - end).join(" "))), ...words[0]!.slice(-end)].join(" ")
+      : or(said);
+  // Some versions have nothing of their own (or an implicit the data has no text for).
+  return [...shared, said.length < versions.length ? `sometimes ${text}` : text].join(", ");
 }
 
 /** Every base a filter can name, for the picker and the tooltips. `className`: an item class's name in game. */
@@ -318,7 +351,7 @@ export function baseCatalogue(bases: Record<string, BaseInfo>, className: (id: s
   const seen = new Set<string>();
   for (const [n, b] of Object.entries(bases)) {
     if ((valid && !valid.all.has(n)) || /["\r\n]/.test(n)) continue;
-    const gear = GEAR.has(b.c);
+    const gear = GEAR.has(b.c) || isCharm(n, b);
     const def = ARMOUR.has(b.c) ? b.t.find((t) => DEFENCE_TAGS.includes(t)) : undefined;
     if (gear) seen.add(b.c);
     rows.push({
@@ -332,11 +365,12 @@ export function baseCatalogue(bases: Record<string, BaseInfo>, className: (id: s
       ...(b.w ? { w: b.w } : {}),
       ...(b.bl ? { bl: b.bl } : {}),
       ...(b.i?.length ? { i: b.i } : {}),
+      ...(b.o?.length ? { o: b.o, say: versionsText(b.i, b.o) } : {}),
     });
   }
   rows.sort((a, b) => a.lv - b.lv || a.n.localeCompare(b.n));
-  const group = (id: string) => (ARMOUR.has(id) ? ("Armour" as const) : WEAPONS.has(id) ? ("Weapons" as const) : ("Jewellery" as const));
-  const classes = [...GEAR].filter((id) => seen.has(id)).map((id) => ({ id, name: className(id), group: group(id) }));
+  const group = (id: string) => (ARMOUR.has(id) ? ("Armour" as const) : WEAPONS.has(id) ? ("Weapons" as const) : GEAR.has(id) ? ("Jewellery" as const) : ("Other" as const));
+  const classes = [...GEAR, "UtilityFlask"].filter((id) => seen.has(id)).map((id) => ({ id, name: className(id), group: group(id) }));
   const names = Object.fromEntries([...new Set(rows.map((b) => b.c))].map((id) => [id, className(id)]));
   return { classes, names, rows };
 }
@@ -695,6 +729,8 @@ export function tiersText(t: number | Tiers): string {
  *     "crafting"` only the second (while levelling, the base filter decides), for similar bases
  *     too. With `plain: "always"` the build's own bases show at any level instead; similar bases
  *     keep the levelling rule.
+ *   - Charms (PoE2): normal and magic, at any item and area level whatever `plain` says. They are
+ *     never rare, and most drop below item level 82.
  *   - With "crafting" and `levellingHide`: Hide blocks for normal and magic items while levelling
  *     (the bases named, or armour of the defence types picked), after our blocks and before the
  *     base filter, so they win over its own Show rules.
@@ -733,13 +769,19 @@ export function renderFilter(plan: FilterPlan, o: RenderOptions): string {
     if (mode !== "crafting") block(`${comment}: normal and magic, while levelling (area level below ${maps})`, ["Rarity Normal Magic", `AreaLevel < ${maps}`, "Mirrored False", `BaseType == ${quote(names)}`, ...look]);
     block(`${comment}: normal and magic, in maps from item level 82 (crafting)`, ["Rarity Normal Magic", "ItemLevel >= 82", "Corrupted False", "Mirrored False", `BaseType == ${quote(names)}`, ...look]);
   };
-  if (plan.exact.length) {
-    block("Build bases: rares", ["Rarity Rare", "Corrupted False", "Mirrored False", `BaseType == ${quote(plan.exact)}`, ...full(looks.base)]);
-    if (mode === "always") {
-      const l = looks.base;
-      block("Build bases: normal and magic, at any level", ["Rarity Normal Magic", "Mirrored False", `BaseType == ${quote(plan.exact)}`, ...labelLines(l.plain!), ...iconLine(l.plain!, l.hue)]);
-    } else normalMagic("Build bases", plan.exact, looks.base);
+  const charms = new Set(plan.charms);
+  const exact = plan.exact.filter((n) => !charms.has(n));
+  /** Normal and magic items at any level: the smaller label, no beam or sound. */
+  const anyLevel = (comment: string, names: string[]) => {
+    const l = looks.base;
+    block(comment, ["Rarity Normal Magic", "Mirrored False", `BaseType == ${quote(names)}`, ...labelLines(l.plain!), ...iconLine(l.plain!, l.hue)]);
+  };
+  if (exact.length) {
+    block("Build bases: rares", ["Rarity Rare", "Corrupted False", "Mirrored False", `BaseType == ${quote(exact)}`, ...full(looks.base)]);
+    if (mode === "always") anyLevel("Build bases: normal and magic, at any level", exact);
+    else normalMagic("Build bases", exact, looks.base);
   }
+  if (plan.charms.length) anyLevel("Charms: normal and magic, at any level", plan.charms);
   if (plan.similar.length) {
     const tiers = tiersText(o.tiers);
     block(`Similar bases (${tiers}): rares`, ["Rarity Rare", "Corrupted False", "Mirrored False", `BaseType == ${quote(plan.similar)}`, ...full(looks.similar)]);

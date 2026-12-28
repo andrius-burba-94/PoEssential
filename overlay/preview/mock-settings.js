@@ -331,6 +331,7 @@
     if (!filterFiles.has(url)) filterFiles.set(url, fetch(url).then((r) => (r.ok ? r.text() : undefined)));
     return filterFiles.get(url);
   };
+  const FOLLOWED = [{ id: "followed~PjKzQBtL", name: "Default Semi-Strict", version: "1.0.0c" }, { id: "followed~nANRyvTR", name: "Starter", version: "4.5.2" }];
   const mainFilter = async (L) => {
     const b = L.lf.BUNDLED_FILTERS[poe2 ? "poe2" : "poe1"].find((x) => x.id === filterOptions.base);
     if (!b) return OWN_FILTER;
@@ -341,7 +342,7 @@
   const oursNow = (L) =>
     L.lf.renderFilter(filterPlan(L), { source: "", generatedAt: "", tiers: { below: filterOptions.tiersBelow, above: filterOptions.tiersAbove }, colour: filterOptions.colour, looks: filterOptions.looks, endgameAreaLevel: poe2 ? 65 : 68, plain: filterOptions.plain, levellingHide: filterOptions.levellingHide });
   /** PoE1 loads the player's own filter by name, so its look can't be changed. */
-  const adjustable = () => poe2 || /^neversink-\d$/.test(filterOptions.base);
+  const adjustable = () => poe2 || /^(neversink-\d$|followed~)/.test(filterOptions.base);
   const examplesNow = async (L, adjust = filterOptions.adjust) => {
     const text = await mainFilter(L);
     return L.ex.filterExamples(poe2 ? "poe2" : "poe1", adjustable() ? L.adj.adjustFilter(text, adjust) : text, oursNow(L), L.bases);
@@ -359,7 +360,9 @@
       mapsAreaLevel: poe2 ? 65 : 68,
       bundled: (poe2 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3]).map((n) => ({ id: `neversink-${n}`, label: `NeverSink's filter: ${strictness[n]}` })),
       styles: filterStyles,
-      files: filterRun.folderOk ? ["My FilterBlade.filter", "NeverSink's filter - 3-STRICT (Cobalt) my own changes for the new league, version 12.filter"] : [],
+      files: filterRun.folderOk && !q.has("noown") ? ["My FilterBlade.filter", "NeverSink's filter - 3-STRICT (Cobalt) my own changes for the new league, version 12.filter"] : [],
+      // ?noown=1: no filter files of the player's; ?nofollowed=1: none followed online.
+      followed: filterRun.folderOk && !q.has("nofollowed") ? FOLLOWED : [],
       folderLooksRight: filterRun.folderOk,
       folder: filterRun.folderOk ? `C:/Users/you/Documents/My Games/Path of Exile${poe2 ? " 2" : ""}` : "C:/Users/you/Documents/My Games/Path of Exile Old",
       plan: filterPlan(L),

@@ -109,11 +109,16 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   how they look and which ones it hides, in the campaign and in maps. Add or leave out bases
   (your picks are kept for each guide and character), choose how each kind of drop looks (colours,
   label size, beam, minimap icon, sound) and name the file. The page says when your filter file is
-  out of date.
+  out of date. In Path of Exile 2 it does the same for charms: your build's own light up at any
+  level, and you can add or leave out others.
+- **Your own filter underneath.** The main filter can be NeverSink's (included), a filter file of
+  your own, from FilterBlade or anywhere else, or one you follow on the Path of Exile website.
+  Your filter itself is never changed. When a filter you follow gets a new version, the page says
+  your file is out of date.
 - **Look and sound of everything else.** **Change look and sound** makes the rest of your filter calmer or
   clearer: smaller, bigger or no map icons, smaller labels, fewer beams and quieter drop sounds.
-  What your filter hides stays hidden. In Path of Exile 1 this works with NeverSink's filters,
-  not with a filter file of your own.
+  What your filter hides stays hidden. In Path of Exile 1 this works with NeverSink's filters and
+  the ones you follow, not with a filter file of your own.
 - **Less clutter while levelling.** White (normal) and blue (magic) items on your build's bases
   are useful while you level, and later only as something to craft on. Under **More options**,
   choose when they light up: **Levelling and crafting**, **Crafting only** or
