@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="item-card.css">
 <link rel="stylesheet" href="gem-card.css">
 <link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="notes.css">
 <link rel="stylesheet" href="tree.css">
 <link rel="stylesheet" href="targets.css">
 <link rel="stylesheet" href="filter.css">
@@ -280,6 +281,8 @@
             <button id="notes-btn" class="notes-btn" type="button" hidden aria-describedby="gear-tip"></button>
             <div id="weapon-sets" class="seg small weapon-sets" role="radiogroup" aria-label="Weapon set shown" hidden></div>
           </header>
+          <!-- What the guide's author says about this stage (notes.js) -->
+          <div id="author-strip" class="author-strip" hidden></div>
           <div class="pane-body gear-body">
             <div class="doll-wrap">
               <div id="doll" class="doll" aria-label="Guide items by slot"></div>
@@ -335,6 +338,14 @@
             <div id="skills-list" class="skills-list scroll-panel" tabindex="0" aria-labelledby="skills-h"></div>
           </section>
         </div>
+
+        <!-- The author's longer notes, over the panels beside the gear -->
+        <section id="author-panel" class="pane plate author-panel" aria-labelledby="author-h" hidden>
+          <header class="pane-head"><h2 id="author-h">Author's notes</h2><span id="author-stage" class="pane-meta"></span><button id="author-close" class="btn square" type="button" aria-label="Close notes" title="Close (Esc)"></button></header>
+          <div id="author-jumps" class="note-jumps" role="group" aria-label="Jump to"></div>
+          <div id="author-body" class="note-body scroll-panel" tabindex="0" aria-labelledby="author-h"></div>
+          <div id="author-foot" class="note-foot"></div>
+        </section>
       </div>
     </div>
   </main>

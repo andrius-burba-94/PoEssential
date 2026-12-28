@@ -1,4 +1,5 @@
 import type { ImportWarning } from "./errors.js";
+import type { NoteSection } from "./guides/notes.js";
 
 export type Rarity = "NORMAL" | "MAGIC" | "RARE" | "UNIQUE" | "RELIC" | "GEM" | "CURRENCY" | string;
 
@@ -155,6 +156,8 @@ export interface PobTreeSpec {
    * from Maxroll's Leveling Path): allocated ones only, each once. Missing for other builds.
    */
   levelingOrder?: number[];
+  /** What the guide's author says about this stage (Mobalytics, Maxroll). */
+  guideNotes?: NoteSection[];
   /** The character levels a guide's stage is for, when its source says (Maxroll). */
   levelRange?: { min: number; max?: number };
 }
@@ -207,6 +210,8 @@ export interface PobBuild {
   activeSpecIndex: number;
   configSets: PobConfigSet[];
   activeConfigSetId: number;
+  /** Who wrote the guide's notes, when its page says. */
+  guideAuthor?: string;
   notes?: string;
   loadouts: Loadout[];
   activeLoadoutKey?: string;

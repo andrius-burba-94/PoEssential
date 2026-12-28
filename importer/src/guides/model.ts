@@ -1,3 +1,5 @@
+import type { NoteSection } from "./notes.js";
+
 /**
  * A build guide in a source-neutral shape: what in-game .build files, Mobalytics and Maxroll
  * guides have in common. Each variant (Early, Midgame, Endgame…) becomes one Path of Building
@@ -67,6 +69,8 @@ export interface GuideVariant {
   attributes?: { str: number[]; dex: number[]; int: number[] };
   items: GuideItem[];
   skills: GuideSkill[];
+  /** What the author says about this stage. */
+  notes?: NoteSection[];
   /** Jewels in passive tree sockets: node id -> item. */
   jewels?: { node: number; item: GuideItem }[];
   /** Character level the variant is meant for, when the guide says. */

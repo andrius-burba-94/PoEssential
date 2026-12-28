@@ -1,6 +1,7 @@
 import { BuildImportError } from "../errors.js";
 import { gemSlug, guideData, nameFromSlug } from "./data.js";
 import { splitWeaponSets, WEAPON_SETS, weaponSetSlot, type GuideBuild, type GuideItem, type GuideSkill, type GuideVariant } from "./model.js";
+import { noteBlocks, noteSection, type NoteSection } from "./notes.js";
 import { arr, embeddedJson, findKey, isObj, text, type Obj } from "./pageData.js";
 
 /**
@@ -210,6 +211,21 @@ function tabLabel(html: string, id: string): string | undefined {
   return undefined;
 }
 
+/** The author's note on each variant, by the variant's id (the page keeps them with its tabs). */
+function variantNotes(content: unknown, ids: Set<string>): Map<string, NoteSection[]> {
+  const out = new Map<string, NoteSection[]>();
+  for (const w of arr(content).slice(0, 500).filter(isObj)) {
+    const tabs = arr(isObj(w.data) ? w.data.childrenVariants : undefined).slice(0, MAX_VARIANTS).filter(isObj);
+    // Other widgets have tabs too: the build's are the ones with the variants' ids.
+    if (!tabs.length || !tabs.every((t) => ids.has(String(t.id)))) continue;
+    for (const t of tabs) {
+      const notes = noteSection("stage", noteBlocks(isObj(t.description) ? t.description.value : undefined));
+      if (notes.length && !out.has(String(t.id))) out.set(String(t.id), notes);
+    }
+  }
+  return out;
+}
+
 /** Asc. nodes vote for the ascendancy (Mobalytics doesn't name it). */
 function detectAscendancy(variants: GuideVariant[]): string | undefined {
   const votes = new Map<string, number>();
@@ -243,8 +259,15 @@ export function mobalyticsFromHtml(html: string, url: string): MobalyticsResult 
   // Guides have a handful; a page with thousands would make each one scan the page (audit 2026-12-19).
   const raw = arr(data.buildVariants.values).filter(isObj).slice(0, MAX_VARIANTS);
   const variants = raw.map((v, i) => variantFrom(v, text(v.title, 80) ?? text(v.name, 80) ?? (text(v.id, 80) ? tabLabel(html, String(v.id)) : undefined) ?? `Variant ${i + 1}`));
+  const page = isObj(doc) && isObj(doc.data) ? doc.data : {};
+  const notes = variantNotes(page.content, new Set(raw.map((v) => String(v.id))));
+  variants.forEach((v, i) => {
+    const own = notes.get(String(raw[i]!.id));
+    if (own) v.notes = own;
+  });
   const usable = variants.filter((v) => v.items.length || v.passives.length || v.skills.length);
-  const author = isObj(data.author) ? text(data.author.name, 100) : text(data.author, 100);
+  const by = page.author ?? data.author;
+  const author = isObj(by) ? text(by.name, 100) : text(by, 100);
   const ascendancy = detectAscendancy(usable);
   const guide: GuideBuild | undefined = usable.length
     ? { name, ...(author ? { author } : {}), link: url, source: "Mobalytics", ...(ascendancy ? { ascendancy } : {}), variants: usable }

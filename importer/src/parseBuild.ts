@@ -1,5 +1,6 @@
 import { BuildImportError, type ImportWarning } from "./errors.js";
 import { currentGame } from "./game.js";
+import { readNotes } from "./guides/notes.js";
 import { parseItemText } from "./item.js";
 import { resolveLoadouts } from "./loadouts.js";
 import type {
@@ -59,6 +60,12 @@ export function parseBuildXml(xml: string): PobBuild {
   const { skillSets, activeSkillSetId } = parseSkills(child(root, "Skills"));
   const { treeSpecs, activeSpecIndex } = parseTree(child(root, "Tree"), warnings);
   const { configSets, activeConfigSetId } = parseConfig(child(root, "Config"));
+  const guideNotesEl = child(root, "PoEssentialNotes");
+  const guideAuthor = guideNotesEl?.attrs.author?.trim().slice(0, 100) || undefined;
+  for (const el of guideNotesEl ? childrenNamed(guideNotesEl, "Stage").slice(0, 60) : []) {
+    const said = readNotes(el.text);
+    if (said) for (const n of el.attrs.trees?.match(/\d+/g) ?? []) if (treeSpecs[Number(n) - 1]) treeSpecs[Number(n) - 1]!.guideNotes = said;
+  }
 
   const base = {
     meta,
@@ -72,6 +79,7 @@ export function parseBuildXml(xml: string): PobBuild {
     activeSpecIndex,
     configSets,
     activeConfigSetId,
+    ...(guideAuthor ? { guideAuthor } : {}),
     notes,
   };
   const resolved = resolveLoadouts(base);

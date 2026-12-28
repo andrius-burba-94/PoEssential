@@ -1,6 +1,7 @@
 import { BuildImportError } from "../errors.js";
 import { itemNote } from "./buildFile.js";
 import { findClass, findGem, gemSlug, guideData, isGemSlug, nameFromSlug } from "./data.js";
+import { runeEffects } from "./runes.js";
 import { WEAPON_SETS, type GuideBuild, type GuideItem, type GuideVariant } from "./model.js";
 
 /**
@@ -15,6 +16,7 @@ import { WEAPON_SETS, type GuideBuild, type GuideItem, type GuideVariant } from 
  * poessentialOrder="…": Path of Building ignores the attribute, the tree view reads it. The same
  * goes for poessentialLevels="6-14" (a stage's character levels) and, on an <Item>,
  * poessentialNice="2,4": the explicit mods, by position, that its author doesn't rank as needed.
+ * The author's notes on each stage go in a section of their own, <PoEssentialNotes>.
  */
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -55,7 +57,7 @@ export function itemText(item: GuideItem): string {
   if (item.sockets) lines.push(`Sockets: ${Array.from({ length: Math.min(item.sockets, 6) }, () => "S").join(" ")}`);
   for (const r of (item.runes ?? []).slice(0, 6)) lines.push(`Rune: ${line(r, 100)}`);
   // As Path of Building writes them: runes, then enchants, then the implicits, all counted as implicits.
-  const enchants = [...(item.runeMods ?? []).map((m) => `{enchant}{rune}${modLine(m)}`), ...(item.enchants ?? []).map((e) => `{enchant}${modLine(e)}`)];
+  const enchants = [...(item.runeMods ?? runeEffects((item.runes ?? []).slice(0, 6), base)).map((m) => `{enchant}{rune}${modLine(m)}`), ...(item.enchants ?? []).map((e) => `{enchant}${modLine(e)}`)];
   const corrupted = item.corrupted ? ["Corrupted"] : [];
   if (unique) {
     // Mods come from PoB's unique list (see the bridge); only one it doesn't have brings its own.
@@ -197,6 +199,16 @@ export function guideToPobXml(g: GuideBuild): string {
     skillSets.push(`<SkillSet id="${i + 1}" title="${esc(title)}">\n${skills.join("\n")}\n</SkillSet>`);
   });
 
+  // The author's notes, each once with the trees (stages) it's about: a Maxroll profile's notes go
+  // for all its stages. Path of Building skips sections it doesn't know.
+  const noted = new Map<string, number[]>();
+  g.variants.forEach((v, i) => {
+    if (!v.notes?.length) return;
+    const json = JSON.stringify(v.notes);
+    noted.set(json, [...(noted.get(json) ?? []), i + 1]);
+  });
+  const guideNotes = [...noted].map(([json, trees]) => `<Stage trees="${trees.join(",")}">${esc(json)}</Stage>`);
+
   const level = Math.max(1, Math.min(100, Math.round(g.variants.at(-1)?.level ?? 90)));
   const notes = [g.name, g.author ? `by ${g.author}` : "", g.link ?? "", `Imported by PoEssential from ${g.source}.`, g.notes ?? ""].filter(Boolean).join("\n");
   return [
@@ -209,6 +221,7 @@ export function guideToPobXml(g: GuideBuild): string {
     `<Items activeItemSet="1">\n${items.join("\n")}\n${itemSets.join("\n")}\n</Items>`,
     `<Notes>${esc(notes.slice(0, 20_000))}</Notes>`,
     "<Config/>",
+    ...(guideNotes.length ? [`<PoEssentialNotes${g.author ? ` author="${esc(line(g.author, 100))}"` : ""}>\n${guideNotes.join("\n")}\n</PoEssentialNotes>`] : []),
     "</PathOfBuilding2>",
   ].join("\n");
 }

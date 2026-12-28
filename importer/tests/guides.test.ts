@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { encodeBuildCode, equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFile, setGame, guideFromBuildFiles, guideToPobXml, parseBuildXml, repairGuideXml, targetSetFromLoadout } from "../src/index.js";
 import { attributePicks, formatMod, maxrollFromPlannerHtml, nodeList, rankedStats, stageLevels } from "../src/guides/maxroll.js";
+import { noteBlocks, readNotes } from "../src/guides/notes.js";
+import { runeEffects } from "../src/guides/runes.js";
 import { itemText, resolveAttributes } from "../src/guides/toPob.js";
 import { mobalyticsFromHtml } from "../src/guides/mobalytics.js";
 import { splitWeaponSets } from "../src/guides/model.js";
@@ -328,9 +330,12 @@ describe("guide imports (PoE2)", () => {
     const text = (slot: string) => itemText(res.guide.variants[0]!.items.find((i) => i.slot === slot)!).split("\n");
     expect(text("Amulet")).toEqual(expect.arrayContaining(["Item Level: 80", "{enchant}Allocates Magnum Opus"]));
     expect(text("Ring 1")).toEqual(["Rarity: RARE", "Ruby Ring", "Ruby Ring", "Implicits: 1", "+(20-30)% to Fire Resistance", "+39% to Cold Resistance"]);
+    // What the runes give in body armour (one stat from two runes would be one line).
+    const { runeMods } = guideData();
+    const runes = [...runeMods!["Greater Iron Rune"]!.armour!, ...runeMods!["Farrul's Rune of the Chase"]!["body armour"] ?? []].map((m) => `{enchant}{rune}${m}`);
     expect(text("Body Armour")).toEqual([
       "Rarity: RARE", "Warlord Cuirass", "Warlord Cuirass", "Item Level: 82", "Quality: 20", "Sockets: S S S", "Rune: Greater Iron Rune", "Rune: Farrul's Rune of the Chase",
-      "Implicits: 1", "+(15-25)% of Armour also applies to Elemental Damage", "{fractured}+213 to Stun Threshold", "+153 to maximum Life", "{desecrated}+14% to Cold and Chaos Resistances", "Corrupted",
+      `Implicits: ${runes.length + 1}`, ...runes, "+(15-25)% of Armour also applies to Elemental Damage", "{fractured}+213 to Stun Threshold", "+153 to maximum Life", "{desecrated}+14% to Cold and Chaos Resistances", "Corrupted",
     ]);
     expect(text("Boots").join("\n")).not.toMatch(/Item Level|Quality|enchant/);
     // Zarokh's Gift is a jewel socket, not a notable.
@@ -405,6 +410,99 @@ describe("guide imports (PoE2)", () => {
     // Nothing marked: all of them count, as before.
     expect(slots["Ring 2"]!.stats.map((s) => s.priority)).toEqual(["must", "must"]);
     expect(build.skillSets[0]!.skills.map((s) => [s.gems[0]!.level, s.weaponSet])).toEqual([[17, 2], [20, undefined]]);
+  });
+
+  /** Rich text as both sites save it (Lexical). */
+  const T = (text: string) => ({ type: "text", text });
+  const node = (type: string, children: unknown[], more: object = {}) => ({ type, children, ...more });
+  const doc = (...children: unknown[]) => ({ root: node("root", children) });
+
+  it("reads an author's rich text: paragraphs, headings, lists, linked names and rotations", () => {
+    const embed = (text: string) => ({ type: "embed", text, embedType: "poe2-item" });
+    const skill = (name: string, descriptionId: string) => ({ entity: { name }, descriptionId });
+    expect(
+      noteBlocks(
+        doc(
+          node("heading", [T("Main  skill")]),
+          node("paragraph", [T("Use "), embed("Ice Shot"), T(" on\npacks."), node("link", [T(" See more")])]),
+          node("list", [node("listitem", [T("One"), node("list", [node("listitem", [T("Under one")])], { listType: "bullet" })]), node("listitem", [node("list", [node("listitem", [T("Two")])], { listType: "bullet" })])], { listType: "bullet" }),
+          node("list", [node("listitem", [T("First")])], { listType: "number" }),
+          node("rotation-container", [
+            node("rotation-title", [T("Bosses")]),
+            { type: "rotation", data: { opener: [skill("Snipe", "a"), skill("Barrage", "none")], loop: [skill("Ice Shot", "b")] } },
+            node("rotation-description", [node("paragraph", [T("when frozen")])], { id: "a" }),
+            node("rotation-description", [], { id: "b" }),
+          ]),
+          node("paragraph", []),
+          node("heading", [T("Nothing under this")]),
+        ),
+      ),
+    ).toEqual([
+      { kind: "h", text: ["Main skill"] },
+      { kind: "p", text: ["Use ", { name: "Ice Shot" }, " on packs. See more"] },
+      { kind: "li", text: ["One"] },
+      { kind: "li", sub: true, text: ["Under one"] },
+      { kind: "li", text: ["Two"] },
+      { kind: "step", text: ["First"] },
+      { kind: "h", text: ["Bosses"] },
+      { kind: "step", text: [{ name: "Snipe" }, ": ", "when frozen"] },
+      { kind: "step", text: [{ name: "Barrage" }] },
+      { kind: "h", text: ["Then repeat"] },
+      { kind: "step", text: [{ name: "Ice Shot" }] },
+    ]);
+    for (const none of [undefined, null, "x", {}, { root: null }, doc()]) expect(noteBlocks(none)).toEqual([]);
+    // Page text is anyone's: bounded in length and depth.
+    expect(noteBlocks(doc(...Array.from({ length: 5000 }, () => node("paragraph", [T("word ".repeat(50))])))).length).toBeLessThan(60);
+    let deep: unknown = T("deep");
+    for (let i = 0; i < 5000; i++) deep = node("paragraph", [deep]);
+    expect(noteBlocks(doc(deep))).toEqual([]);
+  });
+
+  it("keeps the author's notes with the stage they're about", () => {
+    const tree = { mainTree: { selectedSlugs: [`node-${guideData().passiveIds.evasion11}`] } };
+    const tab = (id: string, value: unknown) => ({ id, title: id, description: { value } });
+    const widget = { label: "Radiant <Grief>", type: "static-data-widget" };
+    const page = {
+      author: { name: 'Po"hx' },
+      content: [
+        { data: { childrenVariants: [tab("other", doc(node("paragraph", [T("Not the build's tabs")])))] } },
+        { data: { childrenVariants: [tab("v1", doc(node("paragraph", [T("Start with "), widget]))), tab("v2", null)] } },
+      ],
+      data: { name: "Noted", buildVariants: { values: [{ id: "v1", passiveTree: tree }, { id: "v2", passiveTree: tree }] } },
+    };
+    const res = mobalyticsFromHtml(`<script>window.__PRELOADED_STATE__=${JSON.stringify({ userGeneratedDocumentBySlug: { data: page } })}</script>`, "https://mobalytics.gg/poe-2/builds/noted");
+    if (res.kind !== "guide") throw new Error("not a guide");
+    expect(res.guide.author).toBe('Po"hx');
+    const xml = guideToPobXml({ ...res.guide, className: "Huntress" });
+    expect(repairGuideXml(xml)).toBe(xml);
+    const build = parseBuildXml(xml);
+    expect(build.guideAuthor).toBe('Po"hx');
+    expect(build.treeSpecs.map((t) => t.guideNotes)).toEqual([[{ id: "stage", title: "This stage", blocks: [{ kind: "p", text: ["Start with ", { name: "Radiant <Grief>" }] }] }], undefined]);
+
+    // Maxroll: a profile's notes are for all its stages, and saved once; a slot's note goes under Gear.
+    const planner = {
+      class: "DexFour",
+      equipment: { variants: [{ name: "Set", items: {}, slotMetadata: { BodyArmour: { notes: doc(node("paragraph", [T("Any with life")])) }, Helm: { notes: doc(node("paragraph", [])) } } }] },
+      passives: { variants: [{ history: [guideData().passiveIds.evasion11] }] },
+      skills: { steps: [{ name: "Early", skills: [] }, { name: "Later", skills: [] }] },
+      widgetNotes: { skills: doc(node("paragraph", [T("Shoot")])), equipment: doc(node("paragraph", [T("Bow first")])), passives: doc() },
+    };
+    const ctx = { state: { loaderData: { "poe2-planner-by-id": { profile: { name: "x", data: JSON.stringify({ planner, items: {} }) } } } } };
+    const max = guideToPobXml(maxrollFromPlannerHtml(`<script>window.__remixContext = ${JSON.stringify(ctx)};</script>`, "https://maxroll.gg/poe2/planner/abc"));
+    expect(max.match(/<Stage /g)).toHaveLength(1);
+    expect(max).toContain('<Stage trees="1,2">');
+    for (const t of parseBuildXml(max).treeSpecs)
+      expect(t.guideNotes!.map((s) => [s.title, s.blocks.map((b) => b.text.join(""))])).toEqual([["Skills", ["Shoot"]], ["Gear", ["Bow first", "Body Armour", "Any with life"]]]);
+
+    // A saved file someone edited: what isn't a note is dropped.
+    for (const bad of ["", "{", "null", "[]", '[{"id":"constructor","blocks":[{"kind":"p","text":["x"]}]}]', '[{"id":"stage","blocks":[{"kind":"script","text":["x"]},{"kind":"p","text":[5]}]}]']) expect(readNotes(bad)).toBeUndefined();
+  });
+
+  it("says what named runes give, by the kind of item they're in", () => {
+    expect(runeEffects(["Greater Iron Rune", "Greater Iron Rune"], "Warmonger Bow")).toEqual(["36% increased Physical Damage"]);
+    expect(runeEffects(["Greater Iron Rune"], "Searing Wand")).toEqual(["50% increased Spell Damage"]);
+    expect(runeEffects(["Greater Iron Rune"], "Warlord Cuirass")[0]).toMatch(/increased Armour, Evasion and Energy Shield$/);
+    for (const [runes, base] of [[["Greater Iron Rune"], "Ruby Ring"], [["No Such Rune", "constructor"], "Warmonger Bow"], [["Greater Iron Rune"], "No Such Base"]] as const) expect(runeEffects([...runes], base)).toEqual([]);
   });
 
   it("reads Mobalytics' jewels: their base, stats and unique names", () => {

@@ -14,7 +14,7 @@
  *    GGG pushes the next game version there (a preview) before the approved PoB knows its tree.
  *  - Path of Building (PoE2) at the approved version (overlay/pob/engines-poe2.json): its class
  *    table (classId / ascendancy ids as PoB reads them), gems (game ids, names, skill ids) and
- *    unique items (name -> base type, and their stats), and the full text of radius jewel mods.
+ *    unique items (name -> base type, and their stats), the full text of radius jewel mods and what runes give.
  *  - RePoE's PoE2 mods and base items (already downloaded by build-data.ts): mod texts for
  *    Maxroll's mod ids, base metadata paths and their implicit mods.
  *
@@ -193,6 +193,24 @@ for (const m of jewelLua.matchAll(/^\t\["(\w+)"\] = \{(.*)$/gm)) {
   radiusMods++;
 }
 if (radiusMods < 100) throw new Error(`Only ${radiusMods} radius jewel mods found in ModJewel.lua; its layout changed.`);
+// ---- Path of Building: what runes, soul cores and idols give in each kind of item. Their "bonded"
+// effects only work for some characters, so they're left out.
+const runeLua = await cached(`pob-${TAG}/ModRunes.lua`, `${POB}/src/Data/ModRunes.lua`);
+const runeMods: Record<string, Record<string, string[]>> = {};
+{
+  let rune: Record<string, string[]> | undefined;
+  let lines: string[] | undefined;
+  for (const l of runeLua.split(/\r?\n/)) {
+    const name = /^\t\["(.+)"\] = \{$/.exec(l)?.[1];
+    const type = /^\t\t\["(.+)"\] = \{$/.exec(l)?.[1];
+    // An effect is a line of its own at this depth; bonded ones are one level deeper.
+    const effect = /^\t\t\t\t"(.+)",$/.exec(l)?.[1];
+    if (name) rune = runeMods[name] = {};
+    else if (type && rune) lines = rune[type] = [];
+    else if (effect && lines) lines.push(effect);
+  }
+  if (Object.values(runeMods).filter((r) => Object.values(r).some((x) => x.length)).length < 200) throw new Error("Too few runes found in ModRunes.lua; its layout changed.");
+}
 const baseIds: Record<string, string> = {};
 const implicits: Record<string, string[]> = {};
 for (const [path, b] of Object.entries(baseItems)) {
@@ -228,6 +246,7 @@ const out = {
   uniqueMods,
   uniqueIds,
   modTexts,
+  runeMods,
   baseIds,
   implicits,
   anoints,

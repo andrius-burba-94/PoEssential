@@ -536,10 +536,16 @@ What we changed:
   `<Item poessentialNice="2,4">` and a stage's levels as `<Spec poessentialLevels="6-14">`.
 - PoB-PoE2 0.28 tags lines of its uniques with `{version:n}` and option groups (`{group:n}`);
   `item.ts` picks the newest version, as PoB does. Before that, a rebuild mixed old and new mods.
+- Author's notes: both sites save Lexical rich text (`{ root: { children } }`), read by
+  `guides/notes.ts`. Mobalytics has one per variant, in `content[].data.childrenVariants[].description`
+  (the tabs with the variants' ids), usually none or under 50 words; the author is the document's
+  `author.name`. Maxroll has `widgetNotes` per profile (skills, equipment, passives, ascendancy; about
+  1,000 words) and `slotMetadata[slot].notes`; its planner page names no author. They're saved as
+  `<PoEssentialNotes>` in the guide's XML, which PoB skips. The long sections of a guide's page stay
+  on the page.
 - Still not read from guides. Mobalytics: ascendancy choices (`choiceNodes` says "option 2" of two, and
-  nothing on the page says which effect that is), charms 4 to 6 (PoB has three slots; they look like
-  swaps), the author's text. Maxroll: `slotMetadata` and `widgetNotes` (notes, skill rotation),
-  `gemOrder`.
+  nothing on the page says which effect that is) and charms 4 to 6 (PoB has three slots; they look
+  like swaps). Maxroll: `gemOrder`.
 - PoE2 item jewel sockets (`Ring 1 Jewel Socket 1`, already in PoB-PoE2 v0.24.0) now count as sockets in
   their item, like PoE1's abyssal sockets.
 

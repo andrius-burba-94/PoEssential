@@ -417,6 +417,41 @@ test("guide updates: Maxroll and Mobalytics guides are only checked by hand, and
   }
 });
 
+test("author's notes: matched with the stage's gear and gems, short ones for the strip", async () => {
+  const { guideNotes } = await import("./guide.js");
+  const { parseBuildXml, setGame } = await import("@poe-build-checker/importer");
+  setGame("poe2");
+  try {
+    const notes = (sections: unknown) => `<Stage trees="1">${JSON.stringify(sections).replace(/"/g, "&quot;")}</Stage>`;
+    const view = (sections: unknown, author = ' author="Pohx"') => {
+      const b = parseBuildXml(`<PathOfBuilding2><Build level="1"/><Tree activeSpec="1"><Spec title="Maps" nodes=""/><Spec title="Later" nodes=""/></Tree><PoEssentialNotes${author}>${notes(sections)}</PoEssentialNotes></PathOfBuilding2>`);
+      const slots = [{ slot: "Ring 1", item: "Ruby Ring", rarity: "RARE", art: "Rings/Ruby" }, { slot: "Ring 2", item: "Ruby Ring", rarity: "RARE" }, { slot: "Amulet", item: "Fireflower, Solar Amulet", rarity: "UNIQUE" }];
+      const gem = { name: "Living Lightning I", key: "k", support: true, enabled: true };
+      const skills = [{ label: "x", gems: [gem] }] as unknown as Parameters<typeof guideNotes>[3];
+      return [guideNotes(b, b.loadouts[0]!, slots, skills), guideNotes(b, { ...b.loadouts[0]!, treeSpecIndex: 2 }, slots, skills)] as const;
+    };
+    const p = (...text: unknown[]) => ({ kind: "p", text });
+    const [short, none] = view([{ id: "stage", blocks: [p("Wear ", { name: "Ruby Ring" }, { name: "fireflower" }, { name: "Living Lightning" }, { name: "No Such Thing" })] }]);
+    assert.equal(none, undefined);
+    assert.deepEqual([short!.author, short!.stage, short!.short], ["Pohx", "Maps", true]);
+    const names = short!.sections[0]!.blocks[0]!.text.filter((t) => typeof t !== "string");
+    assert.deepEqual(names.map((n) => [n.name, n.slots, n.rarity, n.gem?.name]), [
+      ["Ruby Ring", ["Ring 1", "Ring 2"], "RARE", undefined],
+      ["fireflower", ["Amulet"], "UNIQUE", undefined],
+      ["Living Lightning", undefined, undefined, "Living Lightning I"],
+      ["No Such Thing", undefined, undefined, undefined],
+    ]);
+    assert.equal(names[0]!.art, "Rings/Ruby");
+    // Long text, lists or several sections open in the panel instead.
+    assert.equal(view([{ id: "stage", blocks: [p("word ".repeat(100))] }])[0]!.short, false);
+    assert.equal(view([{ id: "stage", blocks: [{ kind: "li", text: ["x"] }] }])[0]!.short, false);
+    const two = view([{ id: "skills", blocks: [p("a")] }, { id: "gear", blocks: [p("b")] }], "")[0]!;
+    assert.deepEqual([two.short, two.author, two.sections.map((s) => s.title)], [false, undefined, ["Skills", "Gear"]]);
+  } finally {
+    setGame("poe1");
+  }
+});
+
 test("guides read before the third ring was: only Ritualist ones are worth another download", () => {
   const guide = (input: string, ascendancy: string, reader?: number) => ({
     input, sourceLabel: "", hash: "h", importedAt: "2026-12-01T00:00:00.000Z", ...(reader ? { reader } : {}),

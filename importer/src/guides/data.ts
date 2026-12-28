@@ -21,6 +21,8 @@ export interface GuideData {
   uniqueIds?: Record<string, string>;
   modTexts: Record<string, string>;
   baseIds: Record<string, string>;
+  /** What each rune, soul core and idol gives, by the kind of item it's in ("weapon", "body armour"…). */
+  runeMods?: Record<string, Record<string, string[]>>;
   implicits: Record<string, string[]>;
   /** Notables (and a jewel socket) an amulet can be anointed with: the tree's numeric id -> name. */
   anoints?: Record<string, string>;

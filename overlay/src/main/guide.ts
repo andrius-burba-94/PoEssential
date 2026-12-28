@@ -18,6 +18,7 @@ import {
   mainWeaponSlot,
   makeLoadout,
   normalizeMod,
+  noteLength,
   parseBuildXml,
   repairGuideXml,
   resolveRanges,
@@ -32,6 +33,7 @@ import {
   type ItemFacts,
   type Loadout,
   type ModLine,
+  type NoteSection,
   type ParsedItem,
   type PobBuild,
   type PobGem,
@@ -130,6 +132,54 @@ export function skillGroups(b: PobBuild, l: Loadout): SkillGroupView[] {
       return { label: cleanLabel(s.label ?? "").slice(0, 80) || main.name, ...(s.slot ? { slot: s.slot } : {}), ...(s.weaponSet ? { weaponSet: s.weaponSet } : {}), gems };
     })
     .slice(0, 12);
+}
+
+/** A name the author links in a note, matched with the loadout: the slots that hold it, or its gem. */
+export interface NoteName {
+  name: string;
+  art?: string;
+  /** Slots of the guide's gear with this item. */
+  slots?: string[];
+  rarity?: string;
+  gem?: GemView;
+}
+
+/** The author's notes on the chosen stage, for Home. */
+export interface GuideNotesView {
+  author?: string;
+  stage: string;
+  /** Few enough words to show in the strip over the gear, with no panel to open. */
+  short: boolean;
+  sections: { id: NoteSection["id"]; title: string; blocks: { kind: NoteSection["blocks"][number]["kind"]; sub?: true; text: (string | NoteName)[] }[] }[];
+}
+
+/** A note this long still fits the strip (three lines at the usual window size). */
+const SHORT_NOTE = 320;
+
+export function guideNotes(b: PobBuild, l: Loadout, slots: { slot: string; item: string; rarity: string; art?: string }[], skills: SkillGroupView[]): GuideNotesView | undefined {
+  const notes = b.treeSpecs.find((t) => t.index === l.treeSpecIndex)?.guideNotes;
+  if (!notes?.length) return undefined;
+  const gems = new Map(skills.flatMap((s) => s.gems).map((g) => [g.name.toLowerCase(), g]));
+  const seen = new Map<string, NoteName>();
+  const known = (name: string): NoteName => {
+    const key = name.toLowerCase();
+    let hit = seen.get(key);
+    if (hit) return hit;
+    // "Goldrim, Leather Cap": a unique by its name, a rare by its base.
+    const held = slots.filter((s) => s.item.split(", ")[0]!.toLowerCase() === key);
+    const gem = gems.get(key) ?? gems.get(`${key} i`);
+    const art = held.find((s) => s.art)?.art ?? gem?.art ?? gemArtPath(name) ?? itemArtPath({ name, rarity: "UNIQUE" });
+    hit = { name, ...(art ? { art } : {}), ...(held.length ? { slots: held.map((s) => s.slot), rarity: held[0]!.rarity } : gem ? { gem } : {}) };
+    seen.set(key, hit);
+    return hit;
+  };
+  const blocks = notes.flatMap((s) => s.blocks);
+  return {
+    ...(b.guideAuthor ? { author: b.guideAuthor } : {}),
+    stage: cleanLabel(l.label),
+    short: notes.length === 1 && blocks.every((x) => x.kind === "p") && blocks.length <= 3 && blocks.reduce((n, x) => n + noteLength(x), 0) <= SHORT_NOTE,
+    sections: notes.map((s) => ({ id: s.id, title: s.title, blocks: s.blocks.map((x) => ({ ...x, text: x.text.map((r) => (typeof r === "string" ? r : known(r.name))) })) })),
+  };
 }
 
 /**
@@ -451,6 +501,8 @@ export interface SettingsState {
     slots: { slot: string; item: string; rarity: string; art?: string; card?: ItemCard; target?: TargetSummary }[];
     /** The loadout's gem groups, drawn under the flasks in the gear view. */
     skills: SkillGroupView[];
+    /** What its author says about the chosen stage. */
+    notes?: GuideNotesView;
     warnings: string[];
   };
   lastError?: string;
@@ -896,6 +948,16 @@ export class GuideState {
     const edits = this.edits();
     const guideSet = applyEdits(this.guideTargets, edits);
     const custom = this.mode() === "custom";
+    const slots = equippedItems(b, l, { includeSwap: true }).map(({ slot, item }) => ({
+      slot,
+      item: item.parsed ? gearName(item.parsed) : "(unreadable)",
+      rarity: item.parsed?.rarity ?? "?",
+      ...(item.parsed && itemArtPath(item.parsed) ? { art: itemArtPath(item.parsed) } : {}),
+      ...(item.parsed ? { card: itemCard(item.parsed, guideSet[slot]) } : {}),
+      ...(guideSet[slot] ? { target: { ...targetSummary(guideSet[slot]!, slot in edits), ...(custom ? { reference: true } : {}) } } : {}),
+    }));
+    const skills = skillGroups(b, l);
+    const notes = guideNotes(b, l, slots, skills);
     return {
       ...base,
       guide: {
@@ -916,15 +978,9 @@ export class GuideState {
         },
         selection: s.selection ?? { kind: "loadout", key: l.key },
         current: { key: l.key, label: cleanLabel(l.label), treeSpecIndex: l.treeSpecIndex, itemSetId: l.itemSetId, skillSetId: l.skillSetId, configSetId: l.configSetId },
-        slots: equippedItems(b, l, { includeSwap: true }).map(({ slot, item }) => ({
-          slot,
-          item: item.parsed ? gearName(item.parsed) : "(unreadable)",
-          rarity: item.parsed?.rarity ?? "?",
-          ...(item.parsed && itemArtPath(item.parsed) ? { art: itemArtPath(item.parsed) } : {}),
-          ...(item.parsed ? { card: itemCard(item.parsed, guideSet[slot]) } : {}),
-          ...(guideSet[slot] ? { target: { ...targetSummary(guideSet[slot]!, slot in edits), ...(custom ? { reference: true } : {}) } } : {}),
-        })),
-        skills: skillGroups(b, l),
+        slots,
+        skills,
+        ...(notes ? { notes } : {}),
         warnings: b.warnings.map((w) => w.message),
       },
     };

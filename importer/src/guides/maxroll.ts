@@ -2,6 +2,7 @@ import { BuildImportError } from "../errors.js";
 import { gameData } from "../stats/data.js";
 import { statTexts } from "../stats/statText.js";
 import { findClass, guideData } from "./data.js";
+import { noteBlocks, noteSection, type NoteBlock, type NoteSection } from "./notes.js";
 import { splitWeaponSets, WEAPON_SETS, type GuideBuild, type GuideItem, type GuideSkill, type GuideVariant } from "./model.js";
 import { arr, embeddedJson, isObj, text, type Obj } from "./pageData.js";
 
@@ -274,6 +275,22 @@ export function stageLevels(stages: Obj[], i: number): GuideVariant["levelRange"
   return { min, ...(next ? { max: next - 1 } : {}) };
 }
 
+/** What the author wrote next to the planner: on its skills, gear, passives and ascendancy, and on single slots. */
+function stageNotes(planner: Obj, equipment: Obj): NoteSection[] {
+  const said = isObj(planner.widgetNotes) ? planner.widgetNotes : {};
+  const slots = isObj(equipment.slotMetadata) ? equipment.slotMetadata : {};
+  const onSlots = Object.entries(SLOTS).flatMap(([key, slot]): NoteBlock[] => {
+    const blocks = isObj(slots[key]) ? noteBlocks((slots[key] as Obj).notes) : [];
+    return blocks.length ? [{ kind: "h", text: [slot] }, ...blocks] : [];
+  });
+  return [
+    ...noteSection("skills", noteBlocks(said.skills)),
+    ...noteSection("gear", [...noteBlocks(said.equipment), ...onSlots]),
+    ...noteSection("passives", noteBlocks(said.passives)),
+    ...noteSection("ascendancy", noteBlocks(said.ascendancy)),
+  ];
+}
+
 /** One profile's variants: its passive trees, gear sets and skill steps, paired by position. */
 function profileVariants(planner: Obj, items: Obj, label: string | undefined): GuideVariant[] {
   const pv = arr(isObj(planner.passives) ? planner.passives.variants : undefined).filter(isObj);
@@ -324,6 +341,7 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
           .filter((gem) => gem.ref),
       }))
       .filter((g) => g.gems.length);
+    const notes = stageNotes(planner, e);
     const levelRange = stageLevels(sv.length >= pv.length ? sv : pv, i);
     // "Campaign · Act 2"; a profile with one variant is named by the profile alone.
     const own = text(named[i]?.name, 80) ?? text(p.name, 80) ?? text(e.name, 80) ?? text(s.name, 80);
@@ -334,6 +352,7 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
       ...(levelingOrder ? { levelingOrder } : {}),
       ...(attributes ? { attributes } : {}),
       ...(levelRange ? { levelRange } : {}),
+      ...(notes.length ? { notes } : {}),
       items: gear,
       skills,
       ...(jewels.length ? { jewels } : {}),
