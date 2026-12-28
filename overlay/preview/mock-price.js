@@ -141,7 +141,10 @@
   Object.assign(cases, { room: cases.rare, roomunique: cases.uniqueclick, roomnone: cases.none });
   window.__priceCases = Object.keys(cases);
 
-  const v = (cases[which] ?? cases.rare)();
+  // The name comes from the address bar: only one of these, never something every object has.
+  const known = new Map(Object.entries(cases));
+  const make = known.has(which) ? known.get(which) : undefined;
+  const v = typeof make === "function" ? make() : cases.rare();
   if (q.has("long")) {
     v.league = "HC Conquerors of Wraeclast";
     v.item.name = v.kind === "exchange" ? "Uncut Spirit Gem of the Forgotten Conquerors (Level 19)" : "Vaporous Transcendent Tourmaline Ring of the Conquering Archmage";
