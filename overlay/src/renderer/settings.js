@@ -1342,7 +1342,7 @@ function showSlotTip(anchor, s) {
         "section",
         "mods",
         el("h3", "mods-label", "Also checked"),
-        el("ul", "mods-list", ...card.rest.map((r) => el("li", `mod wanted${r.need ? "" : " whole"}`, wantMark(r.want), r.need ? el("span", "mod-value asked", r.need) : null, el("span", "mod-text", r.text.replace(/#%?\s?/, ""))))),
+        el("ul", "mods-list", ...card.rest.map((r) => el("li", "mod wanted", wantMark(r.want), el("span", "mod-text", r.need ? el("span", "mod-asked", r.need) : null, r.need ? " " : null, r.text.replace(/#%?\s?/, ""))))),
       ),
     );
   }

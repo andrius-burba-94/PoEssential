@@ -1,6 +1,6 @@
 // What an item is, drawn the same way on Home's hover card and in the hotkey panel: a plate with
-// the item's own numbers (defences, or damage), kept apart from its mods, which are a list with
-// the numbers in a column of their own. Data: ItemFacts (importer) and ItemCard (main/guide.ts).
+// the item's own numbers (defences, or damage), kept apart from its mods, which are a list
+// of sentences that all start at the same edge. Data: ItemFacts (importer) and ItemCard (main/guide.ts).
 // Item text comes from guides and the clipboard, so everything is inserted with textContent.
 
 function el(tag, cls, ...children) {
@@ -77,16 +77,13 @@ export function basePlate(facts, { withNeeds = true } = {}) {
 }
 
 /**
- * A mod's number and the rest of it: "+129 to maximum Life" -> ["+129", "to maximum Life"],
- * "Adds 2 to 3 Cold Damage" -> ["2–3", "added Cold Damage"]. A mod that doesn't start with its
- * number keeps its sentence whole.
+ * A mod as the game words it, with its numbers standing out wherever they are in the sentence.
+ * A unique's range loses its brackets: "+(10–20)% to Fire Resistance" -> "+10–20% to Fire Resistance".
  */
-export function splitMod(text) {
-  const adds = /^Adds (\(?[\d.–]+\)?) to (\(?[\d.–]+\)?) (.+)$/.exec(text);
-  if (adds) return [`${adds[1]}${/[(–]/.test(adds[1] + adds[2]) ? " to " : "–"}${adds[2]}`, `added ${adds[3]}`];
-  const lead = /^([+-]?)(\([\d.–-]+\)|[\d.]+)(%?) (.+)$/.exec(text);
-  if (!lead) return ["", text];
-  return [`${lead[1]}${lead[2].replace(/^\(([\d.]+–[\d.]+)\)$/, "$1")}${lead[3]}`, lead[4]];
+function modText(text) {
+  const words = el("span", "mod-text");
+  for (const part of text.replace(/\(([\d.]+–[\d.]+)\)/g, "$1").split(/([+-]?\d[\d.–]*%?)/)) words.append(/^[+-]?\d/.test(part) ? el("strong", "", part) : part);
+  return words;
 }
 
 /** The mark in front of a wanted stat: filled when the item must have it, hollow when it's optional. */
@@ -98,13 +95,9 @@ export function wantMark(want) {
 }
 
 function modRow(line) {
-  const [value, rest] = splitMod(line.text);
-  // Numbers inside a sentence stand out like the ones in the column.
-  const words = el("span", "mod-text");
-  if (value) words.append(rest);
-  else for (const part of rest.split(/([+-]?\d[\d.–]*%?)/)) words.append(/^[+-]?\d/.test(part) ? el("strong", "", part) : part);
+  const words = modText(line.text);
   if (line.mark) words.append(" ", el("span", "mod-mark", line.mark));
-  return el("li", `mod${value ? "" : " whole"}${line.want ? " wanted" : ""}`, line.want ? wantMark(line.want) : null, value ? el("span", "mod-value", value) : null, words, line.need ? el("span", "mod-need", `needs ${line.need}`) : null);
+  return el("li", `mod${line.want ? " wanted" : ""}`, line.want ? wantMark(line.want) : null, words, line.need ? el("span", "mod-need", `needs ${line.need}`) : null);
 }
 
 /** A labelled list of mods, or null when there are none. */
