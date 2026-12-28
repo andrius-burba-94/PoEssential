@@ -1,3 +1,4 @@
+import { currentUniqueName } from "../guides/data.js";
 import { currentGame } from "../game.js";
 import { parseItemText } from "../item.js";
 import type { Loadout, ParsedItem, PobBuild } from "../model.js";
@@ -104,7 +105,7 @@ export function checkItem(itemOrText: ParsedItem | string, target: SlotTarget, d
 
   // Unique targets: right item or not, then roll quality.
   if (target.unique) {
-    const uniqueMatch = item.name.toLowerCase() === target.unique.toLowerCase();
+    const uniqueMatch = item.name.toLowerCase() === currentUniqueName(target.unique).toLowerCase();
     const rolls = rows.map((r) => r.rollQuality).filter((q): q is number => q !== undefined);
     const quality = rolls.length ? rolls.reduce((a, b) => a + b, 0) / rolls.length : 1;
     return {
