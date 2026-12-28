@@ -146,6 +146,8 @@ label.fb-label { cursor: pointer; }
 .fb-b-st i.attr-dex { color: var(--dex); }
 .fb-b-st i.attr-int { color: var(--int); }
 .fb-b-st .imp { color: var(--magic); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Several versions of a base, or what sets off a charm: two lines before it is cut (the card has it all). */
+.fb-b-st .imp.two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.3; white-space: normal; }
 .fb-b-rq { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Two lines, always: what is said here changes, the list above it doesn't move. */
 .fb-p-note { flex: none; height: 38px; margin: 7px 0 0; overflow: hidden; font-size: 14px; line-height: 19px; color: var(--note); }
@@ -163,6 +165,8 @@ label.fb-label { cursor: pointer; }
 .fb-card-st dd { margin: 0; color: var(--text); font-variant-numeric: lining-nums tabular-nums; }
 .fb-card-imp { margin-top: 6px !important; color: var(--magic); }
 .fb-card-imp + .fb-card-imp { margin-top: 0 !important; }
+.fb-card-or { margin-top: 6px !important; color: var(--dim); }
+.fb-card-vs { margin: 0; padding-left: 16px; color: var(--magic); }
 .fb-card-state { margin-top: 8px !important; padding-top: 6px; border-top: 1px solid #2b251c; font-size: 13px; color: var(--chrome); }
 .fb-card-state.off { color: var(--dim); }
 

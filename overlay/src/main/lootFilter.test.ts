@@ -28,6 +28,7 @@ import {
   resolveLooks,
   similarBases,
   strictnessLevel,
+  versionsText,
   tiersText,
 } from "./lootFilter.js";
 import { restyleFilter } from "./filterStyles.js";
@@ -88,7 +89,7 @@ test("filter text: marker first, exact matches, our blocks before the import", (
 });
 
 test("names with quotes or newlines can't break out of the filter syntax", () => {
-  const plan = { uniques: [], exact: ['Bad" Show', "Ok Base"], similar: [], unknown: [], picked: [], skipped: [] };
+  const plan = { uniques: [], exact: ['Bad" Show', "Ok Base"], similar: [], unknown: [], picked: [], charms: [], skipped: [] };
   const text = renderFilter(plan, { source: "x\r\nShow", generatedAt: "now", tiers: 0 });
   assert.ok(!text.includes('Bad"'));
   assert.ok(!/\r\nShow\r\n\tRarity Rare[\s\S]*Bad/.test(text));
@@ -326,6 +327,22 @@ test("base catalogue: gear by item level, with what the tooltips show", () => {
   // With the game's list, only names a filter accepts.
   const few = baseCatalogue(bases, (id) => id, { gear: new Set(["Vaal Regalia"]), all: new Set(["Vaal Regalia"]) });
   assert.deepEqual(few.rows.map((b) => b.n), ["Vaal Regalia"]);
+});
+
+test("bases that share a name: one row that says every version", () => {
+  const cat = baseCatalogue(bases, (id) => id);
+  const ring = cat.rows.find((b) => b.n === "Two-Stone Ring")!;
+  assert.equal(cat.rows.filter((b) => b.n === "Two-Stone Ring").length, 1);
+  assert.equal(ring.o?.length, 3);
+  assert.equal(ring.say, "+(12-16)% to Fire and Lightning, Cold and Lightning or Fire and Cold Resistances");
+  assert.equal(cat.rows.find((b) => b.n === "Amethyst Ring")!.say, undefined);
+  // A quiver the game no longer drops gives way to the current one of that name.
+  const quiver = cat.rows.find((b) => b.n === "Broadhead Arrow Quiver")!;
+  assert.deepEqual([quiver.lv, quiver.i], [49, ["(8-10)% increased Attack Speed"]]);
+  // Nothing in common: each in full. Lines all versions have come first; one with none says "sometimes".
+  assert.equal(versionsText(["Stun"], [["A b"], ["C d"], ["E f"]]), "Stun, A b, C d or E f");
+  assert.equal(versionsText(undefined, [["Has 1 Socket"], []]), "sometimes Has 1 Socket");
+  assert.equal(versionsText([], [["10% a Power Charge"], ["10% a Frenzy Charge"]]), "10% a Power or Frenzy Charge");
 });
 
 test("looks: automatic unless picked, and only values a filter accepts", () => {

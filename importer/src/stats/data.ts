@@ -52,6 +52,8 @@ export interface BaseDef {
   g?: number;
   /** The implicits' text, as the game shows it (ranges as "(20-30)"). */
   i?: string[];
+  /** Versions of the base that share its name (Two-Stone Ring): the implicits only that one has, [] for none. */
+  o?: string[][];
 }
 export interface ItemClassDef {
   n: string;

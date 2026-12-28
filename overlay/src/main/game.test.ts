@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { filterBaseList, gameData, setGame as setImporterGame } from "@poe-build-checker/importer";
 import { gameAtLaunch, gameDataDir, GAMES, game, pobGameOf, readGameChoice, setGame, setTourHidden, tourHidden, writeGameChoice } from "./game.js";
-import { planFilter, renderFilter } from "./lootFilter.js";
+import { baseCatalogue, planFilter, renderFilter } from "./lootFilter.js";
 import { impactFor } from "./pob/impact.js";
 import { isPoe } from "./platform/poe.js";
 
@@ -134,6 +134,41 @@ test("PoE2's loot filter only names bases the game accepts", () => {
   } finally {
     setImporterGame("poe1");
   }
+});
+
+test("PoE2's charms: the build's and picked ones light up at any level, in a rule of their own", () => {
+  setImporterGame("poe2");
+  try {
+    const bases = gameData().bases;
+    const valid = filterBaseList()!;
+    const src = { bases: ["Thawing Charm", "Gold Ring", "Ruby Charm"], uniques: [] };
+    const plan = planFilter(src, bases, 2, valid, { extra: ["Silver Charm"], skipped: ["Ruby Charm"] });
+    assert.deepEqual([plan.exact, plan.charms, plan.picked, plan.skipped, plan.similar], [["Gold Ring", "Silver Charm", "Thawing Charm"], ["Silver Charm", "Thawing Charm"], ["Silver Charm"], ["Ruby Charm"], []]);
+    for (const plain of ["levelling", "crafting", "always"] as const) {
+      const blocks = renderFilter(plan, { source: "Test", generatedAt: "now", tiers: 2, plain }).split("\r\n\r\n").filter((b) => b.includes("Charm"));
+      assert.equal(blocks.length, 1, plain);
+      assert.ok(blocks[0]!.includes('BaseType == "Silver Charm" "Thawing Charm"') && blocks[0]!.includes("Rarity Normal Magic"));
+      assert.ok(!/AreaLevel|ItemLevel|Rare\b|PlayEffect|PlayAlertSound/.test(blocks[0]!));
+    }
+    // Charms alone: no empty rule for other bases.
+    const only = renderFilter(planFilter({ bases: ["Stone Charm"], uniques: [] }, bases, 2, valid), { source: "Test", generatedAt: "now", tiers: 2 });
+    assert.equal(only.match(/^Show/gm)?.length, 1);
+    // In the picker: a type of its own, only names the game accepts, and no flasks.
+    const cat = baseCatalogue(bases, (id) => gameData().classes[id]?.n ?? id, valid);
+    assert.deepEqual(cat.classes.at(-1), { id: "UtilityFlask", name: "Charms", group: "Other" });
+    const rows = cat.rows.filter((b) => b.gear && b.c === "UtilityFlask");
+    assert.equal(rows.length, 12);
+    assert.ok(rows.every((b) => b.i?.length && valid.all.has(b.n)));
+  } finally {
+    setImporterGame("poe1");
+  }
+});
+
+test("PoE1's utility flasks aren't offered as charms", () => {
+  const cat = baseCatalogue(gameData().bases, (id) => id, filterBaseList());
+  assert.ok(!cat.classes.some((c) => c.group === "Other"));
+  assert.ok(!cat.rows.some((b) => b.gear && b.c === "UtilityFlask"));
+  assert.deepEqual(planFilter({ bases: ["Granite Flask"], uniques: [] }, gameData().bases, 1).exact, []);
 });
 
 test("PoE1's loot filter only names bases the game accepts", () => {

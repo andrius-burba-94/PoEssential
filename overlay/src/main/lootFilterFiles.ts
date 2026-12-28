@@ -48,6 +48,7 @@ import {
 import { adjustFilter, adjustText, cleanAdjust, isAdjusted, mergeAdjust, type Adjust } from "./filterAdjust.js";
 import { filterExamples, type FilterExamples } from "./filterExamples.js";
 import { filterVersion } from "./filterReader.js";
+import { followedCopyName, followedFile, followedFilters, isFollowed, withoutHeader, type FollowedFilter } from "./followedFilters.js";
 import { game } from "./game.js";
 import { myGamesHint } from "./gameFolders.js";
 import { paths } from "./paths.js";
@@ -66,7 +67,7 @@ const MAPS_AREA_LEVEL = { poe1: 68, poe2: 65 } as const;
 
 export interface LootFilterOptions {
   folder?: string;
-  /** A bundled id ("neversink-2") or the name of a .filter file in the folder. */
+  /** A bundled id ("neversink-2"), the name of a .filter file in the folder, or a followed filter ("followed~<code>"). */
   base: string;
   /** The colour style of a bundled base (FILTER_STYLES); the player's own filters keep their own colours. */
   style: string;
@@ -98,6 +99,8 @@ export interface LootFilterState {
   folderLooksRight: boolean;
   /** The player's own filters there (not ours). */
   files: string[];
+  /** The filters followed on the Path of Exile website, as the game downloaded them. */
+  followed: FollowedFilter[];
   bundled: { id: string; label: string }[];
   /** The colour styles this game bundles (only "default" when there's no choice). */
   styles: { id: string; label: string }[];
@@ -398,6 +401,7 @@ export class LootFilters {
       folder,
       folderLooksRight: existsSync(join(folder, CONFIG_FILE())),
       files,
+      followed: followedFilters(folder),
       bundled: BUNDLED_FILTERS[game().id].map(({ id, label: l }) => ({ id, label: l })),
       styles: FILTER_STYLES[game().id].map(({ id, label: l }) => ({ id, label: l })),
       options: o,
@@ -439,9 +443,9 @@ export class LootFilters {
     });
   }
 
-  /** Whether the main filter's text ends up in a file we write: always, except the player's own on PoE1 (imported by name). */
+  /** Whether the main filter's text ends up in a file we write: always, except the player's own file on PoE1 (imported by name). */
   private adjustable(o: LootFilterOptions): boolean {
-    return game().id === "poe2" || BUNDLED_FILTERS[game().id].some((b) => b.id === o.base);
+    return game().id === "poe2" || isFollowed(o.base) || BUNDLED_FILTERS[game().id].some((b) => b.id === o.base);
   }
 
   /** The included filter `b` in the chosen style. */
@@ -459,7 +463,8 @@ export class LootFilters {
    */
   private readMain(o: LootFilterOptions, folder: string, plan: FilterPlan): MainRead {
     const bundled = BUNDLED_FILTERS[game().id].find((b) => b.id === o.base);
-    const file = bundled ? join(paths.filtersDir(), bundled.file) : join(folder, basename(o.base));
+    const followed = followedFile(folder, o.base);
+    const file = bundled ? join(paths.filtersDir(), bundled.file) : (followed ?? join(folder, basename(o.base)));
     const ours = this.ours(plan, o, { source: "", when: "" });
     let stamp = "missing";
     let readable = false;
@@ -471,12 +476,12 @@ export class LootFilters {
       // Not there any more: no examples, and the file can't be up to date.
     }
     // PoE1's file imports the main filter by name (the player's own, or our copy of an included one): without it, ours is broken.
-    const imported = game().id === "poe2" ? "" : existsSync(join(folder, bundled ? bundled.copyAs : basename(o.base))) ? "there" : "missing";
+    const imported = game().id === "poe2" ? "" : existsSync(join(folder, bundled ? bundled.copyAs : followed ? followedCopyName(o.base) : basename(o.base))) ? "there" : "missing";
     const key = [game().id, file, stamp, bundled ? o.style : "", imported, JSON.stringify(o.adjust), ours].join("\n");
     if (this.read?.key === key) return this.read;
     let text: string | undefined;
     try {
-      if (readable) text = bundled ? this.bundledText(bundled, o.style) : readFilter(file);
+      if (readable) text = bundled ? this.bundledText(bundled, o.style) : followed ? withoutHeader(readFilter(file)) : readFilter(file);
     } catch {
       text = undefined;
     }
@@ -503,6 +508,7 @@ export class LootFilters {
 
     let importFile: string;
     const bundled = BUNDLED_FILTERS[game().id].find((b) => b.id === o.base);
+    const followed = followedFile(folder, o.base);
     // PoE2: one self-contained file (our blocks + a copy of the base filter), no Import.
     const inlineBase = game().id === "poe2";
     let inline: { name: string; text: string } | undefined;
@@ -524,6 +530,18 @@ export class LootFilters {
         const text = this.bundledText(bundled, o.style);
         writeAtomic(target, `${COPY_MARKER} from ${named(bundled, text)}. Don't edit: it's replaced.\r\n${adjustFilter(text, o.adjust)}`);
         importFile = bundled.copyAs;
+      } else if (followed) {
+        if (!existsSync(followed)) return fail("The filter you followed isn't in the game's folder any more. Pick another.");
+        const f = followedFilters(folder).find((x) => x.id === o.base);
+        const name = `${f?.name ?? "a filter"}${f?.version ? ` ${f.version}` : ""} (followed on the Path of Exile website)${changes}`;
+        const text = adjustFilter(withoutHeader(readFilter(followed)), o.adjust);
+        importFile = followedCopyName(o.base);
+        if (inlineBase) inline = { name, text };
+        else {
+          const target = join(folder, importFile);
+          if (!ours(target)) return fail(`"${importFile}" already exists and wasn't made by PoEssential, so it was left alone.`);
+          writeAtomic(target, `${COPY_MARKER} from ${name}. Don't edit: it's replaced.\r\n${text}`);
+        }
       } else {
         const name = basename(o.base);
         if (!name.toLowerCase().endsWith(".filter") || !existsSync(join(folder, name))) return fail("Your main filter isn't in that folder any more. Pick another.");

@@ -112,6 +112,7 @@ interface OutBase {
   bl?: number;
   g?: number;
   i?: string[];
+  o?: string[][];
 }
 
 /** Base defence ranges ({min, max} in RePoE) as [min, max]. */
@@ -134,21 +135,36 @@ function weaponNumbers(props: Record<string, unknown> | undefined): [number, num
 /**
  * bases.json: every released base with its class, tags, requirements, drop level, defences,
  * weapon numbers and range, block chance and the text of its implicits (those the game shows).
+ *
+ * The game has bases that share a name. One it no longer drops (PoE1's old quivers) gives way to the
+ * current one. Versions that differ only in their implicits (Two-Stone Ring's three pairs of
+ * resistances) are one entry: `i` has the lines they all have, `o` each version's own lines.
  */
 function buildBases(bases: Record<string, RawBase>, knownClass: (id: string) => boolean, mods: Record<string, RawMod> | undefined): Record<string, OutBase> {
   const outBases: Record<string, OutBase> = {};
-  for (const b of Object.values(bases)) {
+  const byName = new Map<string, { b: RawBase; old: boolean }[]>();
+  for (const [id, b] of Object.entries(bases)) {
     if (b.domain !== "item" && b.domain !== "flask" && b.domain !== "abyss_jewel" && b.domain !== "misc") continue;
-    if (b.release_state !== "released" || !b.name || outBases[b.name]) continue;
+    if (b.release_state !== "released" || !b.name) continue;
     if (!knownClass(b.item_class)) continue;
+    // Royale's bases (a removed mode) are only told apart by their id.
+    const old = b.tags.includes("trade_market_legacy_item") || /Royale/.test(id);
+    byName.set(b.name, [...(byName.get(b.name) ?? []), { b, old }]);
+  }
+  // Hidden implicits (a weapon's built-in damage type, a granted skill) have no text.
+  const linesOf = (b: RawBase) => (b.implicits ?? []).flatMap((id) => (mods?.[id]?.text ? stripMarkup(mods[id]!.text!).split("\n") : [])).filter((l) => l.trim());
+  for (const [name, all] of byName) {
+    const current = all.some((x) => !x.old) ? all.filter((x) => !x.old) : all;
+    const b = current[0]!.b;
     const r = b.requirements;
     const p = defenceRanges(b.properties);
     const w = weaponNumbers(b.properties);
     const block = b.properties?.block;
     const range = b.properties?.range;
-    // Hidden implicits (a weapon's built-in damage type, a granted skill) have no text.
-    const implicits = (b.implicits ?? []).flatMap((id) => (mods?.[id]?.text ? stripMarkup(mods[id]!.text!).split("\n") : [])).filter((l) => l.trim());
-    outBases[b.name] = {
+    const versions = current.filter((x) => x.b.item_class === b.item_class).map((x) => linesOf(x.b));
+    const implicits = versions[0]!.filter((l) => versions.every((v) => v.includes(l)));
+    const own = [...new Map(versions.map((v) => v.filter((l) => !implicits.includes(l))).map((v) => [v.join("\n"), v])).values()];
+    outBases[name] = {
       c: b.item_class,
       t: b.tags,
       ...(r ? { r: [r.level, r.strength, r.dexterity, r.intelligence] } : {}),
@@ -159,6 +175,7 @@ function buildBases(bases: Record<string, RawBase>, knownClass: (id: string) => 
       // Melee weapons only: the exports give ranged weapons 120 or so, which no tooltip shows.
       ...(w && typeof range === "number" && range > 0 && range < 60 ? { g: range } : {}),
       ...(implicits.length ? { i: implicits } : {}),
+      ...(own.length > 1 ? { o: own } : {}),
     };
   }
   return outBases;
@@ -325,7 +342,7 @@ function main(): void {
     else if (stats.length === 0) problems.push("stats.json would be empty");
   }
   const previous = committedCounts();
-  const fresh = { stats: stats.length, mods: outMods.length, bases: Object.keys(outBases).length, implicitLines: Object.values(outBases).filter((b) => b.i?.length).length };
+  const fresh = { stats: stats.length, mods: outMods.length, bases: Object.keys(outBases).length, implicitLines: Object.values(outBases).filter((b) => b.i || b.o).length };
   for (const [what, n] of Object.entries(fresh) as [keyof typeof fresh, number][]) {
     if (what === "stats" && keepStats) continue;
     const was = previous?.[what];
@@ -367,7 +384,7 @@ function committedCounts(): { stats: number; mods: number; bases: number; implic
     stats: read<{ stats: unknown[] }>("stats.json").stats.length,
     mods: read<{ mods: unknown[] }>("mods.json").mods.length,
     bases: bases.length,
-    implicitLines: bases.filter((b) => b.i?.length).length,
+    implicitLines: bases.filter((b) => b.i || b.o).length,
   };
 }
 
