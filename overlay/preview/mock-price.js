@@ -76,8 +76,8 @@
   const cases = {
     base: () => gear({ by: "base", onlyBase: null, rows: base().slice(0, 1) }),
     basefound: () => found({ by: "base", onlyBase: null, rows: base().slice(0, 1) }),
-    basenone: () => gear({ by: "base", onlyBase: null, rows: base(), answer: answer([], { total: 0, stats: 2 }) }, { name: "Stone Greaves", baseType: "Stone Greaves", type: "boots", rarity: "NORMAL" }),
-    normal: () => gear({ by: "base", canChoose: false, onlyBase: null, rows: base() }, { name: "Stone Greaves", baseType: "Stone Greaves", type: "boots", rarity: "NORMAL", itemLevel: 84 }),
+    basenone: () => gear({ by: "base", onlyBase: null, rows: base(), answer: answer([], { total: 0, stats: 2 }) }, { name: "Stone Greaves", baseType: undefined, type: "boots", rarity: "NORMAL" }),
+    normal: () => gear({ by: "base", canChoose: false, onlyBase: null, rows: base() }, { name: "Stone Greaves", baseType: undefined, type: "boots", rarity: "NORMAL", itemLevel: 84 }),
     // Gear
     rare: () => gear(),
     found: () => found(),

@@ -239,7 +239,7 @@ function strip(v, { fits, tight }) {
   const gear = v.kind === "gear";
   const n = ticks(s);
   const base = s.by === "base";
-  const title = base ? `${v.item.baseType}${n ? " with at least" : ""}` : gear ? `${s.onlyBase && v.item.baseType ? v.item.baseType : `Any ${v.item.type ?? "item"}`} with at least` : n ? "With at least" : "Any rolls";
+  const title = base ? `${v.item.baseType ?? v.item.name}${n ? " with at least" : ""}` : gear ? `${s.onlyBase && v.item.baseType ? v.item.baseType : `Any ${v.item.type ?? "item"}`} with at least` : n ? "With at least" : "Any rolls";
   const again = s.answer !== null;
   return h("section", "sec", { key: "strip" },
     s.canChoose && h("div", `by-seg${tight ? " tight" : ""}`, { key: "by", role: "group", "aria-label": "Search by" },
