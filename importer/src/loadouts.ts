@@ -63,7 +63,7 @@ export function resolveLoadouts(
   // Tree specs: tagged ones go to treeLinks, the rest are matched by title.
   const treeLinks = new Map<string, { specIndex: number; name: string }>();
   const treeLinkOrder: string[] = [];
-  const untaggedSpecs: { index: number; title: string }[] = [];
+  const untaggedSpecs: { index: number; title: string; levelRange?: Loadout["levelRange"] }[] = [];
   for (const spec of build.treeSpecs) {
     const tagged = splitLinkTitle(spec.title);
     if (tagged) {
@@ -80,7 +80,7 @@ export function resolveLoadouts(
         treeLinks.set(id, { specIndex: spec.index, name: tagged.name });
       }
     } else {
-      untaggedSpecs.push({ index: spec.index, title: spec.title });
+      untaggedSpecs.push({ index: spec.index, title: spec.title, levelRange: spec.levelRange });
     }
   }
 
@@ -119,7 +119,7 @@ export function resolveLoadouts(
         itemSetId: items.one ? items.first! : firstWithTitle(build.itemSets, t)!,
         skillSetId: skills.one ? skills.first! : firstWithTitle(build.skillSets, t)!,
         configSetId: configs.one ? configs.first! : firstWithTitle(build.configSets, t)!,
-        levelRange: parseLevelRange(t),
+        levelRange: parseLevelRange(t) ?? spec.levelRange,
       });
     }
   }

@@ -185,6 +185,29 @@
     for (let i = 0; i < 12; i++) slots.push({ slot: `Jewel ${1000 + i}`, item: i % 4 === 0 ? "Watcher's Eye, Prismatic Jewel" : i % 3 ? "Crimson Jewel" : "Large Cluster Jewel", rarity: i % 4 === 0 ? "UNIQUE" : "RARE", target: target(["Maximum Life 7%+"], []) });
     for (let i = 0; i < 6; i++) skills.push({ label: `Group ${i}`, slot: ["Helmet", "Gloves", "Boots", "Weapon 2", undefined, "Amulet"][i], gems: [gem(["Blade Flurry", "Precision", "Dash", "Berserk", "Blood and Sand", "Vaal Ancestral Warchief"][i], false, 21, 20), gem("Faster Attacks"), gem("Brutality"), gem("Ruthless", true, 20, 0)] });
   }
+  // Sample notes in the shape of guideNotes (guide.ts), short (Mobalytics) or long (Maxroll).
+  const authorNotes = (short) => {
+    const item = (name) => {
+      const held = slots.filter((x) => x.item.split(", ")[0] === name);
+      return { name, ...(held.length ? { slots: held.map((x) => x.slot), rarity: held[0].rarity, art: held[0].art } : {}) };
+    };
+    const skill = skills[0].gems[0];
+    const gem = { name: skill.name, art: skill.art, gem: skill };
+    const p = (...text) => ({ kind: "p", text });
+    const li = (...text) => ({ kind: "li", text });
+    const step = (...text) => ({ kind: "step", text });
+    const base = { author: "Fubgun", stage: loadouts[2].label };
+    if (short) return { ...base, short: true, sections: [{ id: "stage", title: "This stage", blocks: [p("Fill your resistances first, then look for a better bow. ", item("The Covenant"), " can wait until you have the mana for it.")] }] };
+    return {
+      ...base,
+      short: false,
+      sections: [
+        { id: "skills", title: "Skills", blocks: [{ kind: "h", text: ["Main skill"] }, li(gem, " clears packs from off screen. Keep moving between shots."), li("Add quality to ", gem, " before anything else."), { kind: "li", sub: true, text: ["Twenty percent is enough for now."] }, { kind: "h", text: ["Bosses"] }, step("Curse the boss as it appears."), step(gem, ": shoot until it's frozen."), step("Step away while the freeze ends, then start again.")] },
+        { id: "gear", title: "Gear", blocks: [p("Damage comes from the bow, so spend there first."), li(item("The Covenant"), " is worth it once your mana holds."), li("Get cold resistance on the ", item("Sapphire Ring"), "."), li("Take the ", item("Emerald"), " jewel before the ", item("Sapphire"), ".")] },
+        { id: "passives", title: "Passives", blocks: [li("Take the projectile damage passives before the second jewel socket."), li("Swap attribute passives freely to wear new gear.")] },
+      ],
+    };
+  };
   const guide = empty
     ? undefined
     : {
@@ -202,6 +225,8 @@
         current: { key: "3", label: loadouts[2].label, treeSpecIndex: 1, itemSetId: 1, skillSetId: 1, configSetId: 1 },
         slots,
         skills,
+        // ?notes=short or ?notes=none for the other lengths of an author's notes.
+        ...(!poe2 || q.get("notes") === "none" ? {} : { notes: authorNotes(q.get("notes") === "short") }),
         warnings: ["The \"Campaign\" passive tree doesn't say which class it's for, so Path of Building may not load it.", "The guide has no loadouts, so each of its gear sets is offered on its own, with the guide's main tree and skills."],
       };
   const custom = q.has("custom");

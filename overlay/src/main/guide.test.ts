@@ -43,6 +43,30 @@ test("hover card: a unique's own stats with their ranges, for the guide's varian
   });
 });
 
+test("hover card: a rare whose guide gives mods without rolls shows their ranges, checked from the lowest", async () => {
+  const { setGame, targetFromGuideItem } = await import("@poe-build-checker/importer");
+  setGame("poe2");
+  try {
+    const mods = ["(8-12)% increased Fire Damage", "(12-18)% increased Flammability Magnitude"];
+    const ruby = parseItemText(["Rarity: RARE", "Ruby", "Ruby", "Implicits: 0", ...mods].join("\n"));
+    assert.deepEqual(itemStats(ruby)!.explicit, ["(8–12)% increased Fire Damage", "(12–18)% increased Flammability Magnitude"]);
+    const target = targetFromGuideItem("Jewel 1", ruby);
+    assert.deepEqual(target.stats.map((s) => s.min), [8, 12]);
+    const card = itemCard(ruby, target);
+    assert.deepEqual(card.mods.map((m) => [m.text, m.want, m.need]), [
+      ["(8–12)% increased Fire Damage", "must", undefined],
+      ["(12–18)% increased Flammability Magnitude", "must", undefined],
+    ]);
+    assert.deepEqual(card.rest, []);
+    // A roll Path of Building knows stays that roll.
+    const rolled = parseItemText("Rarity: RARE\nRuby\nRuby\nImplicits: 0\n{range:1}(8-12)% increased Fire Damage");
+    assert.deepEqual(itemStats(rolled)!.explicit, ["12% increased Fire Damage"]);
+    assert.equal(targetFromGuideItem("Jewel 1", rolled).stats[0]!.min, 12);
+  } finally {
+    setGame("poe1");
+  }
+});
+
 test("hover card: a PoE2 unique named without its mods (Mobalytics, Maxroll) takes them from PoB's unique list", async () => {
   const { setGame } = await import("@poe-build-checker/importer");
   const coil = parseItemText("Rarity: UNIQUE\nRyslatha's Coil\nOrnate Belt\nItem Level: 82\nImplicits: 0");
@@ -50,7 +74,7 @@ test("hover card: a PoE2 unique named without its mods (Mobalytics, Maxroll) tak
   setGame("poe2");
   try {
     const stats = itemStats(coil)!;
-    assert.deepEqual(stats.implicit, ["Has (1–3) Charm Slot", "(10–15)% reduced Charm Charges used"]);
+    assert.deepEqual(stats.implicit, ["Has (1–2) Charm Slot", "(10–15)% reduced Charm Charges used"]);
     assert.ok(stats.explicit.includes("+(80–100) to maximum Life"));
     assert.equal(itemStats(parseItemText("Rarity: UNIQUE\nNo Such Unique\nOrnate Belt\nImplicits: 0")), undefined);
   } finally {
@@ -62,7 +86,8 @@ test("hover card: a rare's own stats with the guide's rolls, crafted mods includ
   const belt = parseItemText(
     ["Rarity: RARE", "Dire Cord", "Heavy Belt", "Implicits: 1", "+(25-35) to Strength", "{range:0.5}+(70-79) to maximum Life", "{crafted}{range:1}+(20-25)% to Fire Resistance"].join("\n"),
   );
-  assert.deepEqual(itemStats(belt), { implicit: ["+30 to Strength"], explicit: ["+75 to maximum Life", "+25% to Fire Resistance"] });
+  // The base's own stat, which this text gives no roll for, keeps its range.
+  assert.deepEqual(itemStats(belt), { implicit: ["+(25–35) to Strength"], explicit: ["+75 to maximum Life", "+25% to Fire Resistance"] });
   assert.equal(itemStats(parseItemText("Rarity: NORMAL\nIron Ring\nImplicits: 0")), undefined);
 });
 
@@ -367,8 +392,8 @@ test("guide updates: Maxroll and Mobalytics guides are only checked by hand, and
       assert.equal((await guide.refetch(false, later)).status, "unavailable", input);
       const view = guide.settingsState("Ctrl+D", false).guide!.update;
       assert.deepEqual([view.available, view.manualOnly, view.site, view.page], [true, true, site, input]);
-      // Saved before PoEssential read all of a Maxroll item: the card says a check brings it in.
-      assert.equal(view.outdated, site === "Maxroll" ? "quality, runes, anoints and crafted mods were missed before" : undefined, input);
+      // Saved before PoEssential read all of the site's items: the card says a check brings it in.
+      assert.equal(view.outdated, site === "Maxroll" ? "quality, runes, anoints and crafted mods were missed before" : "jewel stats, anoints, runes and base stats were missed before", input);
     }
     assert.deepEqual(urls, [], "no automatic download");
 
@@ -376,7 +401,7 @@ test("guide updates: Maxroll and Mobalytics guides are only checked by hand, and
     assert.equal((await use("https://maxroll.gg/poe/pob/abc123", "Maxroll").refetch(true, later)).status, "updated");
     assert.deepEqual(urls, ["https://maxroll.gg/poe/api/pob/abc123"]);
     // Downloaded again by this version: read in full, and that's kept across restarts.
-    assert.equal(new SettingsStore(dir).get().guide?.reader, 3);
+    assert.equal(new SettingsStore(dir).get().guide?.reader, 4);
     assert.equal(new GuideState(new SettingsStore(dir), { fetch }).settingsState("Ctrl+D", false).guide!.update.outdated, undefined);
 
     // Other sites keep their automatic checks; their page opens too.
@@ -392,6 +417,41 @@ test("guide updates: Maxroll and Mobalytics guides are only checked by hand, and
   }
 });
 
+test("author's notes: matched with the stage's gear and gems, short ones for the strip", async () => {
+  const { guideNotes } = await import("./guide.js");
+  const { parseBuildXml, setGame } = await import("@poe-build-checker/importer");
+  setGame("poe2");
+  try {
+    const notes = (sections: unknown) => `<Stage trees="1">${JSON.stringify(sections).replace(/"/g, "&quot;")}</Stage>`;
+    const view = (sections: unknown, author = ' author="Pohx"') => {
+      const b = parseBuildXml(`<PathOfBuilding2><Build level="1"/><Tree activeSpec="1"><Spec title="Maps" nodes=""/><Spec title="Later" nodes=""/></Tree><PoEssentialNotes${author}>${notes(sections)}</PoEssentialNotes></PathOfBuilding2>`);
+      const slots = [{ slot: "Ring 1", item: "Ruby Ring", rarity: "RARE", art: "Rings/Ruby" }, { slot: "Ring 2", item: "Ruby Ring", rarity: "RARE" }, { slot: "Amulet", item: "Fireflower, Solar Amulet", rarity: "UNIQUE" }];
+      const gem = { name: "Living Lightning I", key: "k", support: true, enabled: true };
+      const skills = [{ label: "x", gems: [gem] }] as unknown as Parameters<typeof guideNotes>[3];
+      return [guideNotes(b, b.loadouts[0]!, slots, skills), guideNotes(b, { ...b.loadouts[0]!, treeSpecIndex: 2 }, slots, skills)] as const;
+    };
+    const p = (...text: unknown[]) => ({ kind: "p", text });
+    const [short, none] = view([{ id: "stage", blocks: [p("Wear ", { name: "Ruby Ring" }, { name: "fireflower" }, { name: "Living Lightning" }, { name: "No Such Thing" })] }]);
+    assert.equal(none, undefined);
+    assert.deepEqual([short!.author, short!.stage, short!.short], ["Pohx", "Maps", true]);
+    const names = short!.sections[0]!.blocks[0]!.text.filter((t) => typeof t !== "string");
+    assert.deepEqual(names.map((n) => [n.name, n.slots, n.rarity, n.gem?.name]), [
+      ["Ruby Ring", ["Ring 1", "Ring 2"], "RARE", undefined],
+      ["fireflower", ["Amulet"], "UNIQUE", undefined],
+      ["Living Lightning", undefined, undefined, "Living Lightning I"],
+      ["No Such Thing", undefined, undefined, undefined],
+    ]);
+    assert.equal(names[0]!.art, "Rings/Ruby");
+    // Long text, lists or several sections open in the panel instead.
+    assert.equal(view([{ id: "stage", blocks: [p("word ".repeat(100))] }])[0]!.short, false);
+    assert.equal(view([{ id: "stage", blocks: [{ kind: "li", text: ["x"] }] }])[0]!.short, false);
+    const two = view([{ id: "skills", blocks: [p("a")] }, { id: "gear", blocks: [p("b")] }], "")[0]!;
+    assert.deepEqual([two.short, two.author, two.sections.map((s) => s.title)], [false, undefined, ["Skills", "Gear"]]);
+  } finally {
+    setGame("poe1");
+  }
+});
+
 test("guides read before the third ring was: only Ritualist ones are worth another download", () => {
   const guide = (input: string, ascendancy: string, reader?: number) => ({
     input, sourceLabel: "", hash: "h", importedAt: "2026-12-01T00:00:00.000Z", ...(reader ? { reader } : {}),
@@ -402,10 +462,19 @@ test("guides read before the third ring was: only Ritualist ones are worth anoth
   const ring = "the third ring was missed before";
   assert.equal(readByOlderVersion(guide(mobalytics, "Ritualist")), ring);
   assert.equal(readByOlderVersion(guide(mobalytics, "Ritualist", readerFor(mobalytics))), undefined);
-  assert.equal(readByOlderVersion(guide(mobalytics, "Amazon")), undefined);
+  const missed = "jewel stats, anoints, runes and base stats were missed before";
+  assert.equal(readByOlderVersion(guide(mobalytics, "Amazon")), missed);
+  assert.equal(readByOlderVersion(guide(mobalytics, "Amazon", readerFor(mobalytics))), undefined);
   assert.equal(readByOlderVersion(guide(maxroll, "Ritualist", 2)), ring);
-  assert.equal(readByOlderVersion(guide(maxroll, "Amazon", 2)), undefined);
+  const ranks = "which stats matter most and the stages' levels were missed before";
+  assert.equal(readByOlderVersion(guide(maxroll, "Amazon", 2)), ranks);
   assert.match(readByOlderVersion(guide(maxroll, "Amazon", 1))!, /^quality, runes/);
+  // Read before 0.9.39: Mobalytics' items missed much, Maxroll's Time-Lost jewels had the wrong stats.
+  const jewel = (g: ReturnType<typeof guide>, base: string, mods = "") => ({ ...g, xml: `${g.xml}<Item id="1">\nRarity: RARE\n${base}\n${base}\nImplicits: 0\n${mods}</Item>` });
+  assert.equal(readByOlderVersion(jewel(guide(mobalytics, "Ritualist", 1), "Diamond")), missed);
+  assert.equal(readByOlderVersion(jewel(guide(mobalytics, "Ritualist", readerFor(mobalytics)), "Diamond")), undefined);
+  assert.equal(readByOlderVersion(guide(maxroll, "Amazon", 3)), ranks);
+  assert.equal(readByOlderVersion(guide(maxroll, "Amazon", readerFor(maxroll))), undefined);
 });
 
 test("guide updates: guides from a code or XML have no link to download", async () => {

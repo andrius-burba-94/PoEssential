@@ -9,6 +9,7 @@ import { infoTip, watchScroll } from "./ui.js";
 import { mountTree } from "./tree.js";
 import { mountFilter } from "./filter.js";
 import { mountTour } from "./tour.js";
+import { mountNotes } from "./notes.js";
 
 const api = window.poeSettings;
 const $ = (id) => document.getElementById(id);
@@ -145,7 +146,10 @@ function setHomeTab(tab) {
     b.tabIndex = on ? 0 : -1;
   }
 }
-for (const b of homeTabs) b.addEventListener("click", () => setHomeTab(b.dataset.homeTab));
+for (const b of homeTabs) b.addEventListener("click", () => {
+  notesView.close();
+  setHomeTab(b.dataset.homeTab);
+});
 setHomeTab("gear");
 
 // ---- Explanations, in tooltips
@@ -1112,6 +1116,16 @@ function renderWeaponSets(sets) {
   );
 }
 
+/** The author's notes: names in them point at the guide's gear and gems. */
+const notesView = mountNotes({
+  gemCards: api.gemCards,
+  artOn: () => artOn,
+  slotCard: (anchor, slot) => {
+    const s = lastGear?.[0]?.slots.find((x) => x.slot === slot);
+    if (s?.target) showSlotTip(anchor, s);
+  },
+});
+
 function renderGear(g, state) {
   lastGear = [g, state];
   const bySlot = new Map((g?.slots ?? []).map((s) => [s.slot, s]));
@@ -1188,6 +1202,8 @@ function renderGear(g, state) {
       : "Import a guide to see its gear here.";
 
   renderSkills(g, state);
+  const from = g?.update;
+  notesView.render(g?.notes, from?.page ? { url: from.page, site: from.site } : undefined);
   importNotes = g?.warnings ?? [];
   $("notes-btn").hidden = !importNotes.length;
   // Quiet: item checks still work, so it's a note on the import, not an alarm.
@@ -1207,7 +1223,7 @@ const gemGroupName = (grp) => grp.gems.filter((x) => !x.support).map((x) => x.na
 function skillCard(grp, mainSkill, at) {
   const main = !!mainSkill && grp.gems.some((x) => !x.support && x.name === mainSkill);
   const card = el("article", `skill-card${main ? " main" : ""}${grp.gems.every((x) => !x.enabled) ? " off" : ""}`);
-  const head = el("div", "skill-head", el("span", "skill-where", grp.slot ? (SHORT[grp.slot] ?? slotLabel(grp.slot)) : "No item slot"));
+  const head = el("div", "skill-head", el("span", "skill-where", grp.slot ? (SHORT[grp.slot] ?? slotLabel(grp.slot)) : grp.weaponSet ? `Weapon set ${grp.weaponSet}` : "No item slot"));
   if (main) head.append(el("span", "skill-main", "Main skill"));
   card.append(head);
   const list = el("ul", "skill-gems");

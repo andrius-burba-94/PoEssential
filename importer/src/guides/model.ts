@@ -1,3 +1,5 @@
+import type { NoteSection } from "./notes.js";
+
 /**
  * A build guide in a source-neutral shape: what in-game .build files, Mobalytics and Maxroll
  * guides have in common. Each variant (Early, Midgame, Endgame…) becomes one Path of Building
@@ -17,6 +19,10 @@ export interface GuideItem {
   /** Explicit mods added by crafting (PoE2: essences), and fractured ones (they can't change). */
   crafted?: string[];
   fractured?: string[];
+  /** Mods added by desecrating the item (PoE2: abyssal bones). */
+  desecrated?: string[];
+  /** The mods above that the author doesn't rank among the ones that matter (none: all matter alike). */
+  nice?: string[];
   /** Augment sockets (PoE2 runes / soul cores), the augments in them, and what those give together. */
   sockets?: number;
   runes?: string[];
@@ -42,6 +48,8 @@ export interface GuideSkill {
   label?: string;
   gems: GuideGem[];
   enabled?: boolean;
+  /** The one weapon set the skill is used with, when the guide ties it to one. */
+  weaponSet?: WeaponSetNumber;
 }
 
 export interface GuideVariant {
@@ -61,10 +69,14 @@ export interface GuideVariant {
   attributes?: { str: number[]; dex: number[]; int: number[] };
   items: GuideItem[];
   skills: GuideSkill[];
+  /** What the author says about this stage. */
+  notes?: NoteSection[];
   /** Jewels in passive tree sockets: node id -> item. */
   jewels?: { node: number; item: GuideItem }[];
   /** Character level the variant is meant for, when the guide says. */
   level?: number;
+  /** The levels a levelling stage covers; no max for the last one. */
+  levelRange?: { min: number; max?: number };
 }
 
 export interface GuideBuild {

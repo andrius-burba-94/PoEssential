@@ -46,6 +46,9 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   are checked only when you click, and **Open on Maxroll** (or Mobalytics, pobb.in…) takes you
   to the guide's page. Your picked stage and gear edits stay, and **Undo** puts the earlier
   version back.
+- **The author's notes, next to the gear.** When a Mobalytics or Maxroll guide has notes on the
+  stage you picked, they show above its gear. Longer ones open in a panel beside it: point at an
+  item's name there to find it in the gear, or at a gem's to read what it does.
 - **Your rules, per slot.** Click a slot to change what counts as a good item there: must-have
   and nice-to-have stats, the base, or a specific unique. No guide? Make your own wishlist.
 - **Any of several bases.** A slot can accept up to ten bases, and an item on any of them

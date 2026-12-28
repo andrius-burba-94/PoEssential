@@ -1,7 +1,7 @@
 import type { Loadout, ParsedItem, PobBuild } from "../model.js";
 import { equippedItems } from "../slots.js";
 import { gameData, type GameData } from "../stats/data.js";
-import { normalizeItem, type NormalizedMod } from "../stats/normalize.js";
+import { isAnyRoll, lowestRoll, normalizeItem, type NormalizedMod } from "../stats/normalize.js";
 import { ELEMENTAL_RES_IDS, PSEUDO_STATS, pseudoValue } from "../stats/pseudo.js";
 import { baseRolls, type BaseRoll } from "../stats/baseRoll.js";
 import { statName } from "../stats/names.js";
@@ -95,7 +95,9 @@ export function targetFromGuideItem(
 
   const combine = options.combineResistances ?? true;
   const tol = options.tolerance ?? 1;
-  const explicit = n.mods.filter((m) => m.source.section === "explicit");
+  // Mods the guide gives no number for (Mobalytics' jewels, a base's implicits) count from their lowest roll.
+  const mods = n.mods.map((m) => (isAnyRoll(m.source) ? lowestRoll(m.source, n.ctx, data) : m));
+  const explicit = mods.filter((m) => m.source.section === "explicit");
   const stats: StatRequirement[] = [];
   const resLines = combine ? explicit.filter((m) => m.parts?.some((p) => ELEMENTAL_RES_IDS.has(p.statId))) : [];
   for (const m of explicit) {
@@ -107,7 +109,8 @@ export function targetFromGuideItem(
         label: m.label,
         min: roundDown(m.value * tol),
         // Bench crafts are something the player adds, not something the item needs to roll.
-        priority: m.source.crafted ? "nice" : "must",
+        // The same for stats the guide's author doesn't rank (unless another line of the stat is).
+        priority: m.source.crafted || explicit.every((x) => x.key !== m.key || x.source.nice) ? "nice" : "must",
         guideValue: m.value,
       }),
     );
@@ -115,13 +118,13 @@ export function targetFromGuideItem(
   if (resLines.length > 0) {
     // The item's total counts every line (implicits too), so the guide's total does as well. Not its
     // runes: the player sockets those later, so a drop with empty sockets isn't short of them.
-    const total = pseudoValue("pseudo.total_elemental_resistance", n.mods.filter((m) => m.source.section !== "rune")) ?? 0;
+    const total = pseudoValue("pseudo.total_elemental_resistance", mods.filter((m) => m.source.section !== "rune")) ?? 0;
     stats.push(
       named({
         key: "pseudo.total_elemental_resistance",
         label: PSEUDO_STATS["pseudo.total_elemental_resistance"]!.label,
         min: roundDown(total * tol),
-        priority: "must",
+        priority: resLines.every((m) => m.source.nice) ? "nice" : "must",
         guideValue: total,
       }),
     );

@@ -1,3 +1,4 @@
+import { activeMods } from "../item.js";
 import type { DefenceKind, ParsedItem } from "../model.js";
 import { itemBaseDefences } from "./baseDefences.js";
 import { DEFENCE_FLAT, DEFENCE_INC, DEFENCE_LABEL, DEFENCE_RANGE_KEY } from "./baseRoll.js";
@@ -60,7 +61,7 @@ export function itemFacts(item: ParsedItem, extraMods: string[] = [], data: Game
   const ctx = itemContext(item, data);
   const base = ctx.base;
   const lines = [
-    ...item.mods.filter((m) => !m.variants || item.selectedVariant === undefined || m.variants.includes(item.selectedVariant)),
+    ...activeMods(item),
     ...extraMods.map((text) => ({ text, section: "explicit" as const })),
   ];
   // Unique items show their roll ranges, so their totals are ranges too.

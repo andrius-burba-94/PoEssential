@@ -11,11 +11,14 @@ import {
   identifyAffix,
   importBuild,
   importBuildFiles,
+  isAnyRoll,
   itemContext,
   itemFacts,
+  lowestRoll,
   mainWeaponSlot,
   makeLoadout,
   normalizeMod,
+  noteLength,
   parseBuildXml,
   repairGuideXml,
   resolveRanges,
@@ -30,6 +33,7 @@ import {
   type ItemFacts,
   type Loadout,
   type ModLine,
+  type NoteSection,
   type ParsedItem,
   type PobBuild,
   type PobGem,
@@ -92,6 +96,8 @@ export const cleanLabel = (s: string) => s.slice(0, 300).replace(/\{[\w,]+\}/g, 
 export interface SkillGroupView {
   label: string;
   slot?: string;
+  /** The one weapon set it's used with. */
+  weaponSet?: 1 | 2 | 3;
   /** skillId, gemId and key: which gem it is, for its hover card (gemCards.ts). */
   gems: GemView[];
 }
@@ -123,9 +129,57 @@ export function skillGroups(b: PobBuild, l: Loadout): SkillGroupView[] {
           ...(gemArtPath(cleanLabel(g.nameSpec), g.skillId) ? { art: gemArtPath(cleanLabel(g.nameSpec), g.skillId) } : {}),
         }));
       const main = gems.find((g) => !g.support) ?? gems[0]!;
-      return { label: cleanLabel(s.label ?? "").slice(0, 80) || main.name, ...(s.slot ? { slot: s.slot } : {}), gems };
+      return { label: cleanLabel(s.label ?? "").slice(0, 80) || main.name, ...(s.slot ? { slot: s.slot } : {}), ...(s.weaponSet ? { weaponSet: s.weaponSet } : {}), gems };
     })
     .slice(0, 12);
+}
+
+/** A name the author links in a note, matched with the loadout: the slots that hold it, or its gem. */
+export interface NoteName {
+  name: string;
+  art?: string;
+  /** Slots of the guide's gear with this item. */
+  slots?: string[];
+  rarity?: string;
+  gem?: GemView;
+}
+
+/** The author's notes on the chosen stage, for Home. */
+export interface GuideNotesView {
+  author?: string;
+  stage: string;
+  /** Few enough words to show in the strip over the gear, with no panel to open. */
+  short: boolean;
+  sections: { id: NoteSection["id"]; title: string; blocks: { kind: NoteSection["blocks"][number]["kind"]; sub?: true; text: (string | NoteName)[] }[] }[];
+}
+
+/** A note this long still fits the strip (three lines at the usual window size). */
+const SHORT_NOTE = 320;
+
+export function guideNotes(b: PobBuild, l: Loadout, slots: { slot: string; item: string; rarity: string; art?: string }[], skills: SkillGroupView[]): GuideNotesView | undefined {
+  const notes = b.treeSpecs.find((t) => t.index === l.treeSpecIndex)?.guideNotes;
+  if (!notes?.length) return undefined;
+  const gems = new Map(skills.flatMap((s) => s.gems).map((g) => [g.name.toLowerCase(), g]));
+  const seen = new Map<string, NoteName>();
+  const known = (name: string): NoteName => {
+    const key = name.toLowerCase();
+    let hit = seen.get(key);
+    if (hit) return hit;
+    // "Goldrim, Leather Cap": a unique by its name, a rare by its base.
+    const held = slots.filter((s) => s.item.split(", ")[0]!.toLowerCase() === key);
+    const gem = gems.get(key) ?? gems.get(`${key} i`);
+    const art = held.find((s) => s.art)?.art ?? gem?.art ?? gemArtPath(name) ?? itemArtPath({ name, rarity: "UNIQUE" });
+    hit = { name, ...(art ? { art } : {}), ...(held.length ? { slots: held.map((s) => s.slot), rarity: held[0]!.rarity } : gem ? { gem } : {}) };
+    seen.set(key, hit);
+    return hit;
+  };
+  const blocks = notes.flatMap((s) => s.blocks);
+  return {
+    ...(b.guideAuthor ? { author: b.guideAuthor } : {}),
+    stage: cleanLabel(l.label),
+    short: notes.length === 1 && blocks.every((x) => x.kind === "p") && blocks.length <= 3 && blocks.reduce((n, x) => n + noteLength(x), 0) <= SHORT_NOTE,
+    sections: notes.map((s) => ({ id: s.id, title: s.title, blocks: s.blocks.map((x) => ({ ...x, text: x.text.map((r) => (typeof r === "string" ? r : known(r.name))) })) })),
+  };
 }
 
 /**
@@ -138,6 +192,10 @@ export function gearName(p: { name: string; baseType?: string; rarity: string })
   return p.baseType ?? (placeholder ? "Item" : p.name);
 }
 
+const withRanges = (s: string) => s.replace(/\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g, "($1–$2)").slice(0, 200);
+/** A rare or magic item's mod as the card shows it: its roll, or the range when the guide gives none. */
+const rolled = (m: ModLine) => (isAnyRoll(m) ? withRanges(m.text) : resolveRanges(m.text, m.range ?? 0.5).text.slice(0, 200));
+
 /**
  * The guide item's own stats for the hover card, as the game's tooltip lists them: implicits,
  * then explicits.
@@ -146,12 +204,12 @@ export function gearName(p: { name: string; baseType?: string; rarity: string })
  *    Guides from Mobalytics and Maxroll name a unique without its mods: PoE2 uniques then take
  *    them from Path of Building's unique list.
  *  - Rare and magic items: the guide's own rolls ("+72 to maximum Life"), crafted mods included.
+ *    A mod the guide gives no roll for shows its range ("(8–12)% increased Ignite Magnitude").
  * Enchants (an anoint, a corruption) and what socketed runes give come separately, when there are any.
  */
 export function itemStats(p: ParsedItem): { implicit: string[]; explicit: string[]; enchant?: string[]; rune?: string[] } | undefined {
   const unique = p.rarity === "UNIQUE" || p.rarity === "RELIC";
-  const ranges = (s: string) => s.replace(/\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g, "($1–$2)").slice(0, 200);
-  const text = (m: ModLine) => (unique ? ranges(m.text) : resolveRanges(m.text, m.range ?? 0.5).text.slice(0, 200));
+  const text = (m: ModLine) => (unique ? withRanges(m.text) : rolled(m));
   const mods = activeMods(p).filter((m) => m.text && !(unique && m.crafted));
   let implicit = mods.filter((m) => m.section === "implicit").map(text);
   let explicit = mods.filter((m) => m.section === "explicit").map(text);
@@ -160,8 +218,8 @@ export function itemStats(p: ParsedItem): { implicit: string[]; explicit: string
   if (unique && !implicit.length && !explicit.length) {
     const known = uniqueStatLines(p.name);
     if (known) {
-      implicit = known.implicit.map(ranges);
-      explicit = known.explicit.map(ranges);
+      implicit = known.implicit.map(withRanges);
+      explicit = known.explicit.map(withRanges);
     }
   }
   return implicit.length || explicit.length || enchant.length || rune.length
@@ -211,12 +269,13 @@ export function itemCard(p: ParsedItem, target?: SlotTarget): ItemCard {
   const marks = new Map<string, CardLine["mark"]>();
   for (const m of p.mods) {
     const mark = m.crafted ? "crafted" : m.fractured ? "fractured" : m.desecrated ? "desecrated" : undefined;
-    if (mark && m.section === "explicit") marks.set(resolveRanges(m.text, m.range ?? 0.5).text.slice(0, 200), mark);
+    if (mark && m.section === "explicit") marks.set(rolled(m), mark);
   }
   const mods: (CardLine & { key: string; value: number })[] = [];
   const one = /^([+-]?)(\d+(?:\.\d+)?)(\D+)$/;
   const unique = p.rarity === "UNIQUE" || p.rarity === "RELIC";
-  const lines = stats.explicit.map((text) => normalizeMod({ text, section: "explicit" }, ctx));
+  // A range on a rare item means any roll of the mod: checked from its lowest, as the target is.
+  const lines = stats.explicit.map((text) => (unique ? normalizeMod({ text, section: "explicit" }, ctx) : lowestRoll({ text: text.replace(/(\d)–(-?\d)/g, "$1-$2"), section: "explicit" }, ctx)));
   for (const [i, text] of stats.explicit.entries()) {
     const n = lines[i]!;
     const mark = marks.get(text);
@@ -331,6 +390,10 @@ export function guidePage(g: StoredGuide | undefined): string | undefined {
  * maxroll.gg 1: uniques stored only by the game's id (Blackheart, Mageblood…), 0.9.12.
  * maxroll.gg 2: quality, runes, crafted mods, anoints and corruption; leech and "reduced" values, 0.9.27.
  * maxroll.gg 3, mobalytics.gg 1: the third ring slot, 0.9.35 (Ritualist guides only: `when`).
+ * mobalytics.gg 2: jewels were all "Diamond" with no stats; anoints, runes, the bases' own stats,
+ * quality, item level and corrupted / fractured / desecrated marks weren't read, 0.9.39.
+ * maxroll.gg 4: which stats the author ranks and the stages' levels weren't read, and Time-Lost
+ * jewels' mods counted everywhere, not on the passives around the jewel, 0.9.39.
  */
 interface ReaderFix {
   version: number;
@@ -343,8 +406,12 @@ const GUIDE_READER: Record<string, ReaderFix[]> = {
   "maxroll.gg": [
     { version: 2, missed: "quality, runes, anoints and crafted mods were missed before" },
     { version: 3, ...THIRD_RING },
+    { version: 4, missed: "which stats matter most and the stages' levels were missed before" },
   ],
-  "mobalytics.gg": [{ version: 1, ...THIRD_RING }],
+  "mobalytics.gg": [
+    { version: 1, ...THIRD_RING },
+    { version: 2, missed: "jewel stats, anoints, runes and base stats were missed before" },
+  ],
 };
 
 function fixesFor(input: string): ReaderFix[] {
@@ -434,6 +501,8 @@ export interface SettingsState {
     slots: { slot: string; item: string; rarity: string; art?: string; card?: ItemCard; target?: TargetSummary }[];
     /** The loadout's gem groups, drawn under the flasks in the gear view. */
     skills: SkillGroupView[];
+    /** What its author says about the chosen stage. */
+    notes?: GuideNotesView;
     warnings: string[];
   };
   lastError?: string;
@@ -879,6 +948,16 @@ export class GuideState {
     const edits = this.edits();
     const guideSet = applyEdits(this.guideTargets, edits);
     const custom = this.mode() === "custom";
+    const slots = equippedItems(b, l, { includeSwap: true }).map(({ slot, item }) => ({
+      slot,
+      item: item.parsed ? gearName(item.parsed) : "(unreadable)",
+      rarity: item.parsed?.rarity ?? "?",
+      ...(item.parsed && itemArtPath(item.parsed) ? { art: itemArtPath(item.parsed) } : {}),
+      ...(item.parsed ? { card: itemCard(item.parsed, guideSet[slot]) } : {}),
+      ...(guideSet[slot] ? { target: { ...targetSummary(guideSet[slot]!, slot in edits), ...(custom ? { reference: true } : {}) } } : {}),
+    }));
+    const skills = skillGroups(b, l);
+    const notes = guideNotes(b, l, slots, skills);
     return {
       ...base,
       guide: {
@@ -899,15 +978,9 @@ export class GuideState {
         },
         selection: s.selection ?? { kind: "loadout", key: l.key },
         current: { key: l.key, label: cleanLabel(l.label), treeSpecIndex: l.treeSpecIndex, itemSetId: l.itemSetId, skillSetId: l.skillSetId, configSetId: l.configSetId },
-        slots: equippedItems(b, l, { includeSwap: true }).map(({ slot, item }) => ({
-          slot,
-          item: item.parsed ? gearName(item.parsed) : "(unreadable)",
-          rarity: item.parsed?.rarity ?? "?",
-          ...(item.parsed && itemArtPath(item.parsed) ? { art: itemArtPath(item.parsed) } : {}),
-          ...(item.parsed ? { card: itemCard(item.parsed, guideSet[slot]) } : {}),
-          ...(guideSet[slot] ? { target: { ...targetSummary(guideSet[slot]!, slot in edits), ...(custom ? { reference: true } : {}) } } : {}),
-        })),
-        skills: skillGroups(b, l),
+        slots,
+        skills,
+        ...(notes ? { notes } : {}),
         warnings: b.warnings.map((w) => w.message),
       },
     };

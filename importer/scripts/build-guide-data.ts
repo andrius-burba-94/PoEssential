@@ -4,6 +4,7 @@
  *   npx tsx scripts/build-guide-data.ts            (downloads missing sources into data/repoe-poe2/)
  *   npx tsx scripts/build-guide-data.ts --refresh  (downloads them again)
  *   ... --tree-tag 1.0.0                           (a different tree export release, see below)
+ *   ... --pob-tag v0.26.0                          (a Path of Building other than the newest approved)
  *
  * Sources:
  *  - GGG's PoE2 passive tree export (https://github.com/grindinggear/poe2-skilltree-export):
@@ -13,7 +14,7 @@
  *    GGG pushes the next game version there (a preview) before the approved PoB knows its tree.
  *  - Path of Building (PoE2) at the approved version (overlay/pob/engines-poe2.json): its class
  *    table (classId / ascendancy ids as PoB reads them), gems (game ids, names, skill ids) and
- *    unique items (name -> base type, and their stats).
+ *    unique items (name -> base type, and their stats), the full text of radius jewel mods and what runes give.
  *  - RePoE's PoE2 mods and base items (already downloaded by build-data.ts): mod texts for
  *    Maxroll's mod ids, base metadata paths and their implicit mods.
  *
@@ -21,7 +22,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { activeMods, parseItemText } from "../src/item.js";
+import { readPobUnique, readRenamedUniques } from "./pobUniques.js";
 
 const ROOT = join(import.meta.dirname, "..");
 const RAW = join(ROOT, "data", "repoe-poe2");
@@ -32,7 +33,9 @@ const engines = JSON.parse(readFileSync(join(ROOT, "..", "overlay", "pob", "engi
 // The newest approved version (numeric order: 0.24.0 > 0.9.0).
 const num = (t: string) => t.replace(/^v/, "").split(".").map(Number);
 const newer = (a: number[], b: number[]) => { for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0); return false; };
-const TAG = engines.engines.map((e) => e.tag).reduce((best, t) => (newer(num(t), num(best)) ? t : best));
+const pobTagArg = process.argv.includes("--pob-tag") ? process.argv[process.argv.indexOf("--pob-tag") + 1] : undefined;
+if (process.argv.includes("--pob-tag") && !engines.engines.some((e) => e.tag === pobTagArg)) throw new Error("--pob-tag needs an approved version, such as v0.26.0");
+const TAG = pobTagArg ?? engines.engines.map((e) => e.tag).reduce((best, t) => (newer(num(t), num(best)) ? t : best));
 const POB = `https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/${TAG}`;
 const TREE_REPO = "grindinggear/poe2-skilltree-export";
 const treeTagArg = process.argv.includes("--tree-tag") ? process.argv[process.argv.indexOf("--tree-tag") + 1] : undefined;
@@ -74,6 +77,7 @@ interface ExportNode {
   skill?: number;
   name?: string;
   isNotable?: boolean;
+  isJewelSocket?: boolean;
   /** The distilled emotions that anoint it. */
   recipe?: string[];
   ascendancyId?: string;
@@ -99,7 +103,8 @@ for (const n of Object.values(treeExport.nodes)) {
   if (n.id) passiveIds[n.id] = n.skill;
   if (n.ascendancyId) ascendancyNodes[String(n.skill)] = n.ascendancyId;
   if (n.isGenericAttribute) attributeNodes.push(n.skill);
-  if (n.isNotable && n.name && n.recipe?.length) anoints[String(n.skill)] = n.name;
+  // Notables, and the jewel socket an amulet can be anointed with (Zarokh's Gift).
+  if ((n.isNotable || n.isJewelSocket) && n.name && n.recipe?.length) anoints[String(n.skill)] = n.name;
 }
 
 // ---- Path of Building (PoE2): classes, gems, uniques.
@@ -145,31 +150,27 @@ const uniqueBases: Record<string, string> = {};
 /**
  * Each unique's own stats, for guides that name a unique without its mods (Mobalytics, Maxroll):
  * [implicits, explicits] as PoB writes them, ranges included ("+(80-100) to maximum Life"), for
- * its newest variant.
+ * its newest version.
  */
 const uniqueMods: Record<string, [string[], string[]]> = {};
+const baseItems = JSON.parse(readFileSync(join(RAW, "base_items.min.json"), "utf8")) as Record<string, { name: string; release_state: string; implicits: string[]; domain?: string }>;
+const baseNames = new Set(Object.values(baseItems).map((b) => b.name));
 for (const f of uniqueFiles) {
   const text = await cached(`pob-${TAG}/${f.replace(/\//g, "_")}`, `${POB}/src/${f}`);
-  for (const m of text.matchAll(/\[\[\r?\n([^\r\n]+)\r?\n([^\r\n]+)/g)) {
-    const name = m[1]!.trim();
-    const base = m[2]!.trim();
-    if (!uniqueBases[name] && !/^(Variant|League|Source|Implicits|Requires)/.test(base)) uniqueBases[name] = base;
-  }
   for (const m of text.matchAll(/\[\[\r?\n([\s\S]*?)\]\]/g)) {
-    let item;
-    // PoB leaves out "Implicits: 0" when a unique has none; the parser reads mods after it.
-    const [name, base, ...rest] = m[1]!.trim().split(/\r?\n/);
-    if (!rest.some((l) => /^Implicits: \d+$/.test(l))) rest.unshift("Implicits: 0");
-    try {
-      item = parseItemText(["Rarity: UNIQUE", name, base, ...rest].join("\n"));
-    } catch {
-      continue;
-    }
-    if (uniqueMods[item.name] || uniqueBases[item.name] !== item.baseType) continue;
-    const mods = activeMods(item, item.variantNames?.length || undefined);
-    const lines = (section: string) => mods.filter((x) => x.section === section && x.text).map((x) => x.text);
-    if (mods.length) uniqueMods[item.name] = [lines("implicit"), lines("explicit")];
+    const u = readPobUnique(m[1]!, (name) => baseNames.has(name));
+    if (!u || uniqueBases[u.name]) continue;
+    if (/[{}:]/.test(u.base)) throw new Error(`${u.name}: "${u.base}" isn't a base; the unique list's layout changed.`);
+    uniqueBases[u.name] = u.base;
+    if (u.implicit.length || u.explicit.length) uniqueMods[u.name] = [u.implicit, u.explicit];
   }
+}
+// Guides written before the game renamed a unique still use its old name.
+const renamed = readRenamedUniques(await cached(`pob-${TAG}/Data.lua`, `${POB}/src/Modules/Data.lua`));
+for (const [old, now] of Object.entries(renamed)) {
+  if (uniqueBases[old] || !uniqueBases[now]) continue;
+  uniqueBases[old] = uniqueBases[now];
+  if (uniqueMods[now]) uniqueMods[old] = uniqueMods[now];
 }
 
 // ---- RePoE: mod texts (Maxroll stores mod ids), base metadata paths and implicits.
@@ -180,7 +181,36 @@ for (const [id, m] of Object.entries(mods)) {
   if (!m.text || !["item", "flask", "crafted", "desecrated", "misc"].includes(m.domain)) continue;
   modTexts[id] = stripMarkup(m.text);
 }
-const baseItems = JSON.parse(readFileSync(join(RAW, "base_items.min.json"), "utf8")) as Record<string, { name: string; release_state: string; implicits: string[]; domain?: string }>;
+// A Time-Lost jewel's mods work on the passives around it. RePoE gives only what they grant
+// ("(1-2)% increased Fire Damage"); PoB has the line as the game shows it ("Small Passive Skills
+// in Radius also grant (1-2)% increased Fire Damage").
+const jewelLua = await cached(`pob-${TAG}/ModJewel.lua`, `${POB}/src/Data/ModJewel.lua`);
+let radiusMods = 0;
+for (const m of jewelLua.matchAll(/^\t\["(\w+)"\] = \{(.*)$/gm)) {
+  const lines = [...m[2]!.matchAll(/"((?:Small|Notable) Passive Skills in Radius also grant [^"]+)"/g)].map((x) => x[1]!);
+  if (!lines.length || !modTexts[m[1]!]) continue;
+  modTexts[m[1]!] = [...new Set(lines)].join("\n");
+  radiusMods++;
+}
+if (radiusMods < 100) throw new Error(`Only ${radiusMods} radius jewel mods found in ModJewel.lua; its layout changed.`);
+// ---- Path of Building: what runes, soul cores and idols give in each kind of item. Their "bonded"
+// effects only work for some characters, so they're left out.
+const runeLua = await cached(`pob-${TAG}/ModRunes.lua`, `${POB}/src/Data/ModRunes.lua`);
+const runeMods: Record<string, Record<string, string[]>> = {};
+{
+  let rune: Record<string, string[]> | undefined;
+  let lines: string[] | undefined;
+  for (const l of runeLua.split(/\r?\n/)) {
+    const name = /^\t\["(.+)"\] = \{$/.exec(l)?.[1];
+    const type = /^\t\t\["(.+)"\] = \{$/.exec(l)?.[1];
+    // An effect is a line of its own at this depth; bonded ones are one level deeper.
+    const effect = /^\t\t\t\t"(.+)",$/.exec(l)?.[1];
+    if (name) rune = runeMods[name] = {};
+    else if (type && rune) lines = rune[type] = [];
+    else if (effect && lines) lines.push(effect);
+  }
+  if (Object.values(runeMods).filter((r) => Object.values(r).some((x) => x.length)).length < 200) throw new Error("Too few runes found in ModRunes.lua; its layout changed.");
+}
 const baseIds: Record<string, string> = {};
 const implicits: Record<string, string[]> = {};
 for (const [path, b] of Object.entries(baseItems)) {
@@ -216,11 +246,13 @@ const out = {
   uniqueMods,
   uniqueIds,
   modTexts,
+  runeMods,
   baseIds,
   implicits,
   anoints,
 };
 const text = JSON.stringify(out);
+if (text.includes("{version")) throw new Error("Unread {version} tags are left in the data.");
 writeFileSync(join(OUT, "guide-data.json"), text);
 console.log(
   `guide-data.json ${(text.length / 1024).toFixed(0)} KB: ${Object.keys(passiveIds).length} passives, ${classes.length} classes, ${gems.length} gems, ` +

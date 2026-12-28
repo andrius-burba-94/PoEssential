@@ -1,8 +1,10 @@
 import { BuildImportError, type ImportWarning } from "./errors.js";
 import { currentGame } from "./game.js";
+import { readNotes } from "./guides/notes.js";
 import { parseItemText } from "./item.js";
 import { resolveLoadouts } from "./loadouts.js";
 import type {
+  ParsedItem,
   ConfigValue,
   PobBuild,
   PobConfigSet,
@@ -58,6 +60,12 @@ export function parseBuildXml(xml: string): PobBuild {
   const { skillSets, activeSkillSetId } = parseSkills(child(root, "Skills"));
   const { treeSpecs, activeSpecIndex } = parseTree(child(root, "Tree"), warnings);
   const { configSets, activeConfigSetId } = parseConfig(child(root, "Config"));
+  const guideNotesEl = child(root, "PoEssentialNotes");
+  const guideAuthor = guideNotesEl?.attrs.author?.trim().slice(0, 100) || undefined;
+  for (const el of guideNotesEl ? childrenNamed(guideNotesEl, "Stage").slice(0, 60) : []) {
+    const said = readNotes(el.text);
+    if (said) for (const n of el.attrs.trees?.match(/\d+/g) ?? []) if (treeSpecs[Number(n) - 1]) treeSpecs[Number(n) - 1]!.guideNotes = said;
+  }
 
   const base = {
     meta,
@@ -71,6 +79,7 @@ export function parseBuildXml(xml: string): PobBuild {
     activeSpecIndex,
     configSets,
     activeConfigSetId,
+    ...(guideAuthor ? { guideAuthor } : {}),
     notes,
   };
   const resolved = resolveLoadouts(base);
@@ -107,6 +116,15 @@ function weaponSetAttrs(el: XmlElement): Pick<PobItemSet, "weaponSet" | "useSeco
   return { weaponSet, useSecondWeaponSet: weaponSet === 2 };
 }
 
+/** The explicit mods a guide's author doesn't rank as needed (poessentialNice: positions from 1). */
+function markNice(item: ParsedItem, raw: string | undefined): void {
+  if (!raw) return;
+  const at = new Set((raw.match(/\d+/g) ?? []).slice(0, 40).map(Number));
+  item.mods.filter((m) => m.section === "explicit").forEach((m, i) => {
+    if (at.has(i + 1)) m.nice = true;
+  });
+}
+
 function parseItems(itemsEl: XmlElement | undefined, warnings: ImportWarning[]) {
   const items: Record<number, PobItem> = {};
   const itemSets: PobItemSet[] = [];
@@ -134,6 +152,7 @@ function parseItems(itemsEl: XmlElement | undefined, warnings: ImportWarning[]) 
     try {
       item.parsed = parseItemText(raw);
       if (item.variant !== undefined) item.parsed.selectedVariant = item.variant;
+      markNice(item.parsed, el.attrs.poessentialNice);
     } catch (err) {
       item.parseError = err instanceof Error ? err.message : String(err);
       warnings.push({ code: "ITEM_PARSE_FAILED", message: "One of the guide's items couldn't be read, so it isn't checked.", detail: `Item ${id}: ${item.parseError}` });
@@ -189,6 +208,13 @@ function parseItems(itemsEl: XmlElement | undefined, warnings: ImportWarning[]) 
   return { items, itemSets, activeItemSetId };
 }
 
+/** PoE2: the one weapon set a skill is used with ("set1" to "set3"); nothing when it works with several. */
+function onlyWeaponSet(el: XmlElement): Pick<PobSkill, "weaponSet"> {
+  if (el.attrs.set1 === undefined) return {};
+  const on = ([1, 2, 3] as const).filter((n) => boolAttr(el, `set${n}`, false));
+  return on.length === 1 ? { weaponSet: on[0]! } : {};
+}
+
 function parseSkill(el: XmlElement): PobSkill {
   return {
     slot: el.attrs.slot || undefined,
@@ -196,6 +222,7 @@ function parseSkill(el: XmlElement): PobSkill {
     enabled: boolAttr(el, "enabled", true),
     includeInFullDPS: boolAttr(el, "includeInFullDPS", false),
     mainActiveSkill: intAttr(el, "mainActiveSkill"),
+    ...onlyWeaponSet(el),
     source: el.attrs.source || undefined,
     gems: childrenNamed(el, "Gem").map((g) => ({
       nameSpec: g.attrs.nameSpec ?? "",
@@ -267,6 +294,8 @@ function parseTree(treeEl: XmlElement | undefined, warnings: ImportWarning[]) {
     };
     const order = levelingOrder(el.attrs.poessentialOrder, spec.nodes);
     if (order) spec.levelingOrder = order;
+    const levels = /^(\d{1,3})-(\d{0,3})$/.exec(el.attrs.poessentialLevels ?? "");
+    if (levels) spec.levelRange = { min: Number(levels[1]), ...(levels[2] ? { max: Number(levels[2]) } : {}) };
     // PoB reads the class either way: classId/ascendClassId, or PoE2's classInternalId/ascendancyInternalId.
     const hasClass = spec.classId !== undefined || spec.classInternalId !== undefined;
     const hasAscendancy = spec.ascendClassId !== undefined || spec.ascendancyInternalId !== undefined;

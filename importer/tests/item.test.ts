@@ -42,6 +42,39 @@ describe("parseItemText: PoB format", () => {
     expect(item.mods.find((m) => m.text.startsWith("+(30-40)"))!.range).toBe(0.6);
   });
 
+  it("PoB 0.28 versions: only the selected version's mods and base, the last one when none is selected", () => {
+    const lines = (selected: string[], base = "Linen Belt") => ["Rarity: UNIQUE", "Midnight Braid", base, "Version: Pre 1.0.0", "Version: Current", ...selected];
+    const mods = ["Implicits: 2", "{version:1}{tags:charm}Has (1-3) Charm Slot", "{version:2}{tags:charm}Has (1-2) Charm Slot", "{version:1,2}+(40-60) to maximum Life", "{version:2}Zealot's Oath", "Unbreakable"];
+    const bases = ["{version:1}Rawhide Belt", "{version:2}Linen Belt"];
+    const texts = (item: ReturnType<typeof parseItemText>) => activeMods(item).map((m) => [m.section, m.text]);
+    const current = [["implicit", "Has (1-2) Charm Slot"], ["explicit", "+(40-60) to maximum Life"], ["explicit", "Zealot's Oath"], ["explicit", "Unbreakable"]];
+    const old = [["implicit", "Has (1-3) Charm Slot"], ["explicit", "+(40-60) to maximum Life"], ["explicit", "Unbreakable"]];
+
+    // As a build has it: the chosen base on its own line, all of them before "Implicits:".
+    const item = parseItemText([...lines(["Selected Version: 2", ...bases]), ...mods].join("\n"));
+    expect(item.versionNames).toEqual(["Pre 1.0.0", "Current"]);
+    expect(item.baseType).toBe("Linen Belt");
+    expect(texts(item)).toEqual(current);
+    expect(item.mods.map((m) => m.text)).not.toContain("Rawhide Belt");
+    expect(texts(parseItemText([...lines(["Selected Version: 1", ...bases], "Rawhide Belt"), ...mods].join("\n")))).toEqual(old);
+    expect(texts(parseItemText([...lines([]), ...mods].join("\n")))).toEqual(current);
+  });
+
+  it("PoB 0.28 groups of variants: one option each, in the selected version", () => {
+    const text = (extra: string[]) =>
+      ["Rarity: UNIQUE", "Byrnabas", "Wide Belt", "Version: Pre 1.0.0", "Version: Current", "Variant: Lightning", "Variant: Cold", ...extra, "Implicits: 0",
+        "{version:1}Cannot be Shocked or Chilled", "{version:2}{variant:1}{group:1}Cannot be Shocked", "{version:2}{variant:2}{group:1}Cannot be Chilled"].join("\n");
+    const active = (extra: string[]) => activeMods(parseItemText(text(extra))).map((m) => m.text);
+    expect(active([])).toEqual(["Cannot be Shocked"]);
+    expect(active(["Selected Variant Group: 1=2"])).toEqual(["Cannot be Chilled"]);
+    expect(active(["Selected Version: 1"])).toEqual(["Cannot be Shocked or Chilled"]);
+  });
+
+  it("counts a granted skill as one of PoB's implicits", () => {
+    const item = parseItemText("Rarity: UNIQUE\nAshcaller\nSearing Wand\nImplicits: 1\nGrants Skill: Level (1-20) Burning Effigy\n(49-59)% more Spell Fire Damage");
+    expect(item.mods.map((m) => [m.section, m.text])).toEqual([["explicit", "(49-59)% more Spell Fire Damage"]]);
+  });
+
   it("reads influences and status lines", () => {
     const item = parseItemText(`Rarity: RARE\nDoom Visor\nLion Pelt\nShaper Item\nHunter Item\nImplicits: 0\n+94 to maximum Life\nCorrupted`);
     expect(item.influences).toEqual(["shaper", "hunter"]);
