@@ -101,6 +101,8 @@ const states: [string, () => string, RegExp[]][] = [
   ["no listings", () => gear({ answer: answer([], { total: 0, stats: 4 }) }), [/No listings match all 4 stats\. Untick one or lower a minimum\./]],
   ["no listings at the item's own values", () => gear({ margin: 0, answer: answer([], { total: 0, stats: 4 }) }), [/with at least the item's own values/, /You can also start 10% below the item\./]],
   ["as a base", () => gear({ by: "base", onlyBase: null, rows: [row("Item level", 82)] }), [/By its stats ?As a base item/, /Sapphire Ring with at least/]],
+  // A normal item's name is its base, so the view has no baseType of its own.
+  ["a normal item, as a base", () => gear({ by: "base", canChoose: false, onlyBase: null, rows: [row("Item level", 82)] }, { item: { name: "Miracle Turn", rarity: "NORMAL", type: "boots", corrupted: false, mirrored: false } }), [/Miracle Turn with at least/]],
   ["no listings for a base", () => gear({ by: "base", onlyBase: null, rows: [row("Item level", 82)], answer: answer([], { total: 0, stats: 1 }) }), [/No listings for this base right now\. ?Untick a line, or lower its minimum\./]],
   ["no listings in one currency", () => gear({ answer: answer([], { total: 0, stats: 4, currency: "divine" }) }), [/allow any currency/]],
   ["one listing", () => gear({ answer: answer(FIVE.slice(0, 1), { total: 1 }) }), [/Only 1 listing, so this is a rough guide/, /Asking prices, not sales\. It may sell for less\./]],

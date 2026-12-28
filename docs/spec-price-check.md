@@ -1,6 +1,6 @@
 # Price check: spec
 
-**Status:** built (0.9.42). **Games:** PoE1 and PoE2. **Systems:** Windows and
+**Status:** built (0.9.43). **Games:** PoE1 and PoE2. **Systems:** Windows and
 Linux.
 
 ## Problem
