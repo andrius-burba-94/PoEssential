@@ -1,4 +1,4 @@
-// Settings, Price check: its key, live search, and the league and currency prices are looked up in.
+// Settings, Price check: live search, and the league and currency prices are looked up in.
 // The pop-up changes the league and the currency too; both places show the same saved choice.
 import { leagueField, showLeague } from "./trade.js";
 import { el, infoTip } from "./ui.js";
@@ -30,19 +30,15 @@ function dropdown(label) {
 }
 
 /**
- * Fills the section. Returns `recorder` (the parts settings.js records a key with), `render(state,
- * recording)` for every new state, and `shown()` for when the section opens: only then is the
- * trade site's league list asked for.
+ * Fills the section. Returns `render(state)` for every new state, and `shown()` for when the section
+ * opens: only then is the trade site's league list asked for. The key is set under General, next
+ * to the item check's: `openKeys` goes there.
  */
-export function mountPriceSettings(pane, api, onState) {
-  const recorder = { pane: "price", box: el("span", "hotkey-box"), button: button("Change"), problem: problemLine() };
-  recorder.box.setAttribute("aria-live", "polite");
-  const remove = button("Remove", "btn ghost");
-  remove.title = "Go without a price check key";
-  remove.addEventListener("click", async () => {
-    if (recorder.box.classList.contains("recording")) recorder.button.click(); // stops waiting for keys
-    onState(await api.setHotkey("", "price"));
-  });
+export function mountPriceSettings(pane, api, onState, openKeys) {
+  const key = el("span", "hotkey-box");
+  const toKeys = button("Change");
+  toKeys.setAttribute("aria-label", "Change the price check key, under General");
+  toKeys.addEventListener("click", openKeys);
 
   const live = el("input");
   live.type = "checkbox";
@@ -99,11 +95,11 @@ export function mountPriceSettings(pane, api, onState) {
   holder.addEventListener("focusout", () => setTimeout(followLeague));
 
   pane.replaceChildren(
-    setting("Hotkey", "Hover an item in game and press this key to see its price.", [recorder.box, recorder.button, remove], { problem: recorder.problem }),
+    setting("Key", "Hover an item in the game and press this to see what it sells for.", [key, toKeys]),
     setting(
       "Live search",
       ["Looks up uniques and other gear on the official trade site, pathofexile.com.", "It sends the item's details, never your account. Sometimes the site makes you wait or refuses a search."],
-      [el("label", "check", live, el("span", "", "On"))],
+      [el("label", "check", live, el("span", "on-off"))],
       { info: about },
     ),
     setting("League", "The league you play in. Item targets and Guide gap search in it too.", [holder], { problem: leagueProblem }),
@@ -113,15 +109,9 @@ export function mountPriceSettings(pane, api, onState) {
   drawLeague();
 
   return {
-    recorder,
-    render({ price: p }, recording) {
+    render({ price: p }) {
       if (!p) return;
-      if (!recording) {
-        recorder.box.textContent = p.hotkey || "None";
-        recorder.box.className = "hotkey-box";
-        recorder.problem.textContent = p.hotkeyError ?? "";
-      }
-      remove.hidden = !p.hotkey || recording;
+      key.textContent = p.hotkey || "None";
       live.checked = p.search;
       const names = p.currencies.map((c) => (c === "any" ? "Any currency" : capital(c)));
       if (currency.options.length !== names.length || p.currencies.some((c, i) => currency.options[i].value !== c))

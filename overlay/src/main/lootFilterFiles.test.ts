@@ -42,6 +42,43 @@ function setup(game: "poe1" | "poe2") {
   return { dir, store, filters, stage, settings: () => settings.lootFilter!, file: () => filters.state().file, path: join(dir, "PoEssential.filter") };
 }
 
+test("rarities to highlight: saved, kept, and the file is out of date after a change", () => {
+  const s = setup("poe2");
+  assert.deepEqual(s.filters.options().rarities, ["Normal", "Magic", "Rare", "Unique"]);
+  s.filters.write();
+  s.filters.setOptions({ rarities: ["Rare", "Unique"] });
+  assert.equal(s.file(), "changed");
+  s.filters.write();
+  assert.equal(s.file(), "current");
+  // Our blocks come before the copy of the main filter.
+  const ours = readFileSync(s.path, "utf8").split("# The rest of the filter")[0]!;
+  assert.ok(/\tRarity Rare/.test(ours) && !/Normal|Magic/.test(ours));
+  // Not a list: nothing changes. An empty list is none, and survives a restart.
+  s.filters.setOptions({ rarities: "Rare" });
+  assert.deepEqual(s.filters.options().rarities, ["Rare", "Unique"]);
+  s.filters.setOptions({ rarities: [] });
+  assert.deepEqual(s.filters.options().rarities, []);
+  const kept = join(root, "rarities.json");
+  new SettingsStore(kept).update({ lootFilter: s.settings() });
+  assert.deepEqual(new SettingsStore(kept).get().lootFilter?.rarities, []);
+});
+
+test("a look for blue items alone: saved, kept, reset, and in the file", () => {
+  const s = setup("poe2");
+  s.filters.write();
+  s.filters.setOptions({ look: { kind: "baseMagic", set: { border: "#5577ff" } } });
+  assert.equal(s.file(), "changed");
+  s.filters.write();
+  const ours = readFileSync(s.path, "utf8").split("# The rest of the filter")[0]!;
+  assert.match(ours, /\tRarity Magic\r\n[^#]*SetBorderColor 85 119 255 255/);
+  assert.doesNotMatch(ours, /\tRarity Normal\r\n[^#]*SetBorderColor 85 119 255/);
+  const kept = join(root, "looks.json");
+  new SettingsStore(kept).update({ lootFilter: s.settings() });
+  assert.deepEqual(new SettingsStore(kept).get().lootFilter?.looks, { baseMagic: { border: "#5577ff" } });
+  s.filters.setOptions({ look: { kind: "baseMagic", reset: true } });
+  assert.deepEqual(s.filters.options().looks, {});
+});
+
 for (const game of ["poe1", "poe2"] as const) {
   test(`filter file, ${game}: says when it is out of date, whatever changed`, () => {
     const s = setup(game);

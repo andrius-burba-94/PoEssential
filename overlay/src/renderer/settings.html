@@ -150,7 +150,7 @@
         <span id="pob-chip-tip" class="tip right" role="tooltip"></span>
       </span>
       <span class="has-tip">
-        <button id="hotkey-chip" class="ctx-chip" type="button" aria-describedby="hotkey-chip-tip"><span class="lbl">Hotkey</span><span id="hotkey-chip-v" class="kbd"></span></button>
+        <button id="hotkey-chip" class="ctx-chip" type="button" aria-describedby="hotkey-chip-tip"><span class="chip-key">Check <span id="hotkey-chip-v" class="kbd"></span></span><span class="chip-key with-price-hotkey">Price <span class="kbd price-hotkey-text"></span></span></button>
         <span id="hotkey-chip-tip" class="tip right" role="tooltip"></span>
       </span>
     </div>
@@ -207,7 +207,7 @@
     <section id="view-tree" class="view tree-view" aria-labelledby="tree-h" hidden>
       <div class="page-head">
         <h1 id="tree-h" class="page-title">Passive tree</h1>
-        <p class="purpose">Try passives on your tree and see what Path of Building says they change. <strong>Nothing is saved to your build.</strong></p>
+        <p class="purpose">Try passives on the guide's tree or yours and see what Path of Building says they change. <strong>Nothing is saved to your build.</strong></p>
       </div>
       <div id="tree-root"></div>
     </section>
@@ -252,8 +252,14 @@
     <div id="view-setup" class="view home">
       <div class="home-top">
         <div class="page-head">
-          <h1 class="page-title">Your guide's gear</h1>
-          <p class="purpose">PoEssential checks every item you find against this gear. <strong>In game: hover an item, press <span class="kbd hotkey-text">Ctrl+D</span>, and see if it's worth keeping.</strong></p>
+          <h1 id="home-h" class="page-title">Your guide's gear</h1>
+          <p id="home-purpose" class="purpose" hidden>PoEssential compares the items you find with a build guide.</p>
+          <!-- The two keys: one sentence, with each key next to what it does -->
+          <p id="home-keys" class="home-keys">
+            <span>Hover an item in the game and press</span>
+            <span class="home-key"><span class="kbd hotkey-text">Ctrl+D</span> to see if it's worth keeping</span>
+            <span class="home-key with-price-hotkey"><span class="kbd price-hotkey-text">Ctrl+G</span> to see its price</span>
+          </p>
         </div>
         <!-- Reports: each opens its own window, with Path of Building's numbers -->
         <div class="reports" role="group" aria-label="Reports">
@@ -278,6 +284,7 @@
             <h2 id="gear-h">Guide gear</h2>
             <span id="gear-loadout" class="pane-meta"></span>
             <span id="gear-info"></span>
+            <span id="gear-hint" class="gear-hint">Click a slot to change what counts</span>
             <button id="notes-btn" class="notes-btn" type="button" hidden aria-describedby="gear-tip"></button>
             <div id="weapon-sets" class="seg small weapon-sets" role="radiogroup" aria-label="Weapon set shown" hidden></div>
           </header>
@@ -288,15 +295,34 @@
               <div id="doll" class="doll" aria-label="Guide items by slot"></div>
               <div id="gear-empty" class="gear-empty" hidden>
                 <p id="gear-empty-text"></p>
-                <button id="gear-import" class="btn primary" type="button">Import a guide</button>
               </div>
+              <!-- Before the first guide: what to do, in order -->
+              <section id="first-steps" class="first-steps" aria-labelledby="first-steps-h" hidden>
+                <h3 id="first-steps-h">Three steps to your first item check</h3>
+                <ol>
+                  <li>
+                    <span class="step-n" aria-hidden="true">1</span>
+                    <span class="step-text">Import a build guide<small>A link or a Path of Building code</small></span>
+                    <button id="gear-import" class="btn primary" type="button">Import a guide</button>
+                  </li>
+                  <li>
+                    <span class="step-n" aria-hidden="true">2</span>
+                    <span class="step-text">Add your character<small id="step-char">Optional: shows what items do to your damage and life</small></span>
+                    <button id="gear-char" class="btn" type="button">Add</button>
+                  </li>
+                  <li>
+                    <span class="step-n" aria-hidden="true">3</span>
+                    <span class="step-text">Hover an item in the game<small><span class="kbd hotkey-text">Ctrl+D</span> checks it<span class="with-price-hotkey">, <span class="kbd price-hotkey-text">Ctrl+G</span> shows its price</span></small></span>
+                  </li>
+                </ol>
+              </section>
             </div>
             <div id="extras" class="extras" hidden></div>
           </div>
         </section>
 
         <section class="pane plate pane-equip" aria-labelledby="equip-h">
-          <header class="pane-head"><h2 id="equip-h">Flasks · charms · jewels</h2></header>
+          <header class="pane-head"><h2 id="equip-h">Other slots</h2></header>
           <div id="equip" class="equip scroll-panel" tabindex="0" aria-labelledby="equip-h">
             <h3 class="sec-h"><span id="flasks-k">Flasks</span> <b id="flasks-n"></b></h3>
             <div id="flasks" class="equip-list"></div>
@@ -380,8 +406,8 @@
       <section id="pane-general" class="modal-pane" role="tabpanel" aria-labelledby="mt-general">
         <div class="setting">
           <div class="setting-text">
-            <h3 id="hotkey-h">Hotkey</h3>
-            <p class="hint">Hover an item in game and press it to check it for your build. It only works while <span class="game-name">Path of Exile</span> is the active window.<span class="with-price-hotkey"> The price check has its own key.</span></p>
+            <h3 id="hotkey-h">Check an item</h3>
+            <p class="hint">Hover an item in the game and press this to see if it's worth keeping.</p>
           </div>
           <div class="setting-ctl">
             <span id="hotkey-display" class="hotkey-box" aria-labelledby="hotkey-h" aria-live="polite"></span>
@@ -391,10 +417,22 @@
         </div>
         <div class="setting">
           <div class="setting-text">
-            <h3>Pictures</h3>
+            <h3 id="price-hotkey-h">Price an item</h3>
+            <p class="hint">Hover an item in the game and press this to see what it sells for. Both keys only work while <span class="game-name">Path of Exile</span> is the active window.</p>
+          </div>
+          <div class="setting-ctl">
+            <button id="remove-price-hotkey" class="btn ghost" type="button" title="Go without a price check key">Remove</button>
+            <span id="price-hotkey-display" class="hotkey-box" aria-labelledby="price-hotkey-h" aria-live="polite"></span>
+            <button id="record-price-hotkey" class="btn" type="button">Change</button>
+          </div>
+          <p id="price-hotkey-problem" class="status bad" role="alert"></p>
+        </div>
+        <div class="setting">
+          <div class="setting-text">
+            <h3 id="item-art-h">Pictures</h3>
             <p id="item-art-hint" class="hint">Item pictures and passive tree icons are downloaded once and kept on this PC.</p>
           </div>
-          <div class="setting-ctl"><label class="check"><input id="item-art" type="checkbox"><span>On</span></label></div>
+          <div class="setting-ctl"><label class="check"><input id="item-art" type="checkbox" aria-labelledby="item-art-h"><span class="on-off"></span></label></div>
         </div>
         <div class="setting">
           <div class="setting-text">
@@ -402,7 +440,7 @@
             <p class="hint">Starts quietly in the tray.</p>
             <p id="startup-hint" class="hint" hidden>Available in the installed app.</p>
           </div>
-          <div class="setting-ctl"><label class="check"><input id="startup" type="checkbox"><span>On</span></label></div>
+          <div class="setting-ctl"><label class="check"><input id="startup" type="checkbox" aria-labelledby="startup-title"><span class="on-off"></span></label></div>
         </div>
         <div class="setting">
           <div class="setting-text">
@@ -416,10 +454,10 @@
         </div>
         <div class="setting">
           <div class="setting-text">
-            <h3>Look for updates automatically</h3>
+            <h3 id="auto-updates-h">Look for updates automatically</h3>
             <p class="hint">When a new version is out, PoEssential asks before it downloads anything. Switched off, it only looks when you press Check for updates.</p>
           </div>
-          <div class="setting-ctl"><label class="check"><input id="auto-updates" type="checkbox"><span>On</span></label></div>
+          <div class="setting-ctl"><label class="check"><input id="auto-updates" type="checkbox" aria-labelledby="auto-updates-h"><span class="on-off"></span></label></div>
         </div>
       </section>
 

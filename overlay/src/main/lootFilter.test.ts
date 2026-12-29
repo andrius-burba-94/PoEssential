@@ -20,6 +20,7 @@ import {
   defenceOf,
   hiddenWhileLevelling,
   ladderKey,
+  highlightRarities,
   levellingHide,
   mergeLook,
   plainMode,
@@ -228,6 +229,37 @@ test("filter text: crafting only leaves normal and magic bases to the base filte
   assert.ok(text.split("\r\n\r\n").some((b) => b.includes("\tRarity Rare") && b.includes('"Vaal Regalia"')));
 });
 
+test("filter text: only the rarities picked get blocks of ours", () => {
+  const plan = planFilter({ bases: ["Vaal Regalia"], uniques: [{ name: "Goldrim", base: "Leather Cap" }] }, bases, 1);
+  const render = (rarities?: unknown, plain?: unknown, hide?: unknown) =>
+    renderFilter(plan, { source: "Test", importFile: "Base.filter", generatedAt: "now", tiers: 1, endgameAreaLevel: 65, plain: plainMode(plain), levellingHide: levellingHide(hide), ...(rarities ? { rarities: highlightRarities(rarities) } : {}) });
+  /** The Rarity condition of every Show block, in order. */
+  const shown = (text: string) => text.split("\r\n\r\n").filter((b) => /^Show/m.test(b)).map((b) => b.match(/^\tRarity (.*)$/m)![1]);
+  // Every rarity is what the filter did before there was a choice.
+  assert.equal(render(["Normal", "Magic", "Rare", "Unique"]), render());
+  assert.deepEqual(shown(render()), ["Unique", "Rare", "Normal Magic", "Normal Magic", "Rare", "Normal Magic", "Normal Magic"]);
+  assert.deepEqual(shown(render(["Rare"])), ["Rare", "Rare"]);
+  assert.deepEqual(shown(render(["Unique"])), ["Unique"]);
+  for (const one of ["Normal", "Magic"]) {
+    assert.deepEqual(shown(render([one])), [one, one, one, one]);
+    assert.deepEqual(shown(render([one], "crafting")), [one, one]);
+    assert.deepEqual(shown(render([one], "always")), [one, one, one]);
+  }
+  // None: no blocks of ours, the main filter still follows, and nothing is hidden for it.
+  const none = render([]);
+  assert.deepEqual(shown(none), []);
+  assert.ok(none.includes('Import "Base.filter"') && !/^Hide/m.test(none));
+  // Hiding while levelling is a choice of its own: it stays, for white and blue both.
+  assert.match(render(["Rare"], "crafting", { by: "names", names: ["Vaal Regalia"] }), /Hide\r\n\tRarity Normal Magic\r\n\tAreaLevel < 65/);
+});
+
+test("rarities to highlight: every one when left out, only known ones, none is a choice", () => {
+  const all = ["Normal", "Magic", "Rare", "Unique"];
+  for (const raw of [undefined, null, "Rare", {}]) assert.deepEqual(highlightRarities(raw), all);
+  assert.deepEqual(highlightRarities(["Unique", "Magic", "Magic", "Gem", 7]), ["Magic", "Unique"]);
+  assert.deepEqual(highlightRarities([]), []);
+});
+
 test("defence types: seven, armour only", () => {
   assert.equal(DEFENCES.length, 7);
   assert.equal(defenceOf(bases["Vaal Regalia"]), "int_armour");
@@ -351,17 +383,47 @@ test("looks: automatic unless picked, and only values a filter accepts", () => {
     [auto.unique.text, auto.unique.border, auto.unique.size, auto.unique.beam, auto.unique.icon, auto.unique.iconSize, auto.unique.sound, auto.unique.hue],
     ["#af6025", DEFAULT_HIGHLIGHT, 45, "on", "Star", 0, 6, "Cyan"],
   );
-  assert.deepEqual([auto.base.size, auto.base.beam, auto.base.icon, auto.base.plain?.size, auto.similar.borderAlpha, auto.similar.plain?.bg], [42, "temp", "Diamond", 38, 170, undefined]);
+  assert.deepEqual([auto.base.size, auto.base.beam, auto.base.icon, auto.baseMagic.size, auto.similar.borderAlpha, auto.similarNormal.bg], [42, "temp", "Diamond", 38, 170, undefined]);
   const own = resolveLooks("#ff8800", { base: { text: "#ffffff", border: "#00ff00", bg: "#101010", bgAlpha: 128, size: 30, beam: "on", hue: "Pink", icon: "Moon", iconSize: 0, sound: 9, volume: 300 } });
   assert.deepEqual([own.base.text, own.base.border, own.base.bg, own.base.bgAlpha, own.base.hue, own.base.icon, own.base.sound], ["#ffffff", "#00ff00", "#101010", 128, "Pink", "Moon", 9]);
-  assert.deepEqual([own.base.plain?.text, own.base.plain?.bg, own.base.plain?.size, own.base.plain?.icon], ["#ffffff", "#101010", 26, "Moon"]);
+  assert.deepEqual([own.baseNormal.text, own.baseNormal.bg, own.baseNormal.size, own.baseNormal.icon], ["#ffffff", "#101010", 26, "Moon"]);
   // The other kinds still follow the highlight colour.
   assert.deepEqual([own.unique.border, own.unique.hue], ["#ff8800", "Orange"]);
+  // White and blue items: a rare's look on a smaller label, without a beam or sound, until theirs is changed.
+  assert.deepEqual(own.baseMagic, own.baseNormal);
+  assert.deepEqual([own.baseMagic.hue, own.baseMagic.beam, own.baseMagic.sound, own.baseMagic.iconSize], ["Pink", "off", 0, 2]);
+  const blue = resolveLooks(undefined, { baseMagic: { border: "#0000ff", beam: "temp", sound: 3 }, similarNormal: { bgAlpha: 100 } });
+  assert.deepEqual([blue.baseMagic.border, blue.baseMagic.bg, blue.baseMagic.hue, blue.baseMagic.beam, blue.baseMagic.sound, blue.baseMagic.size], ["#0000ff", "#000021", "Blue", "temp", 3, 38]);
+  assert.deepEqual([blue.base, blue.baseNormal, blue.similar, blue.similarMagic], [auto.base, auto.baseNormal, auto.similar, auto.similarMagic]);
+  assert.deepEqual([blue.similarNormal.bg, blue.similarNormal.bgAlpha], ["#001616", 100]);
   // A patch: bad values and null take a choice back to automatic, unknown keys are dropped.
   const merged = mergeLook({ text: "#ffffff", size: 30, icon: "Moon" }, { text: null, size: 99, icon: "Banana", beam: "off", sound: 0, hue: "Teal", junk: 1 });
   assert.deepEqual(merged, { beam: "off", sound: 0 });
   assert.deepEqual(mergeLook({ size: 30 }, { size: 18, bgAlpha: 0, iconSize: 2, volume: 0, icon: "none" }), { size: 18, bgAlpha: 0, iconSize: 2, volume: 0, icon: "none" });
-  assert.deepEqual(cleanLooks({ base: { text: "#FFAA00", size: 3 }, similar: {}, boss: { text: "#ffffff" } }), { base: { text: "#ffaa00" } });
+  assert.deepEqual(cleanLooks({ base: { text: "#FFAA00", size: 3 }, similar: {}, similarMagic: { size: 20 }, boss: { text: "#ffffff" } }), { base: { text: "#ffaa00" }, similarMagic: { size: 20 } });
+});
+
+test("filter text: white and blue with a look each", () => {
+  const plan = planFilter({ bases: ["Vaal Regalia"], uniques: [] }, bases, 1);
+  const blocks = (looks: Parameters<typeof resolveLooks>[1], more: object = {}) =>
+    renderFilter(plan, { source: "Test", importFile: "Base.filter", generatedAt: "now", tiers: 1, looks, ...more })
+      .split("\r\n\r\n")
+      .filter((b) => b.includes("\nShow"));
+  const of = (all: string[], rarity: string) => all.filter((b) => b.includes(`\tRarity ${rarity}\r`));
+  // The same look: one rule for both.
+  assert.equal(of(blocks({}), "Normal Magic").length, 4);
+  // Blue changed: the build's bases get a rule for each, similar ones keep one for both.
+  const apart = blocks({ baseMagic: { border: "#0000ff", sound: 3 } });
+  assert.deepEqual(["Normal", "Magic", "Normal Magic", "Rare"].map((r) => of(apart, r).length), [2, 2, 2, 2]);
+  for (const b of of(apart, "Magic")) {
+    assert.match(b, /SetBorderColor 0 0 255 255/);
+    assert.match(b, /PlayAlertSound 3 150/);
+  }
+  for (const b of [...of(apart, "Normal"), ...of(apart, "Rare")]) assert.doesNotMatch(b, /SetBorderColor 0 0 255/);
+  // Only one of the two highlighted: just its rule.
+  const white = blocks({ baseMagic: { border: "#0000ff" } }, { rarities: ["Normal"] });
+  assert.equal(of(white, "Magic").length, 0);
+  assert.equal(of(white, "Normal").length, 4);
 });
 
 test("filter text: each kind's own look", () => {

@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from
 import { basename, dirname, isAbsolute, join, posix, win32 } from "node:path";
 import type { SetChoice, SlotTarget } from "@poe-build-checker/importer";
 import { cleanAdjust, isAdjusted, type Adjust } from "./filterAdjust.js";
-import { cleanLooks, filterFileName, levellingHide, plainMode, type LevellingHide, type Looks, type PlainMode } from "./lootFilter.js";
+import { cleanLooks, filterFileName, highlightRarities, levellingHide, plainMode, type LevellingHide, type Looks, type PlainMode, type Rarity } from "./lootFilter.js";
 import { sanitizeTarget } from "./targets.js";
 
 export interface StoredGuide {
@@ -89,6 +89,8 @@ export interface Settings {
     picks?: Record<string, FilterPicks>;
     /** The filter file's name, without ".filter". */
     fileName?: string;
+    /** The rarities to highlight; every one when left out. */
+    rarities?: Rarity[];
     /** When normal and magic build bases show (lootFilter.ts's PlainMode); "levelling" when left out. */
     plain?: PlainMode;
     /** With plain "crafting": which bases lose their levelling highlight (all when left out). */
@@ -354,6 +356,7 @@ export function validateSettings(raw: unknown): Settings {
     if (Object.keys(picks).length) lf.picks = picks;
     const fileName = filterFileName(l.fileName);
     if (fileName) lf.fileName = fileName;
+    if (Array.isArray(l.rarities)) lf.rarities = highlightRarities(l.rarities);
     if (plainMode(l.plain) !== "levelling") lf.plain = plainMode(l.plain);
     if (isObj(l.levellingHide)) lf.levellingHide = levellingHide(l.levellingHide);
     if (typeof l.colour === "string" && /^#[0-9a-f]{6}$/i.test(l.colour)) lf.colour = l.colour.toLowerCase();

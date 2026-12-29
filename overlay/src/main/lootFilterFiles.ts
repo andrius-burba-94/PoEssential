@@ -25,6 +25,7 @@ import {
   HIDE_BY,
   levellingHide,
   hiddenWhileLevelling,
+  highlightRarities,
   defenceOf,
   DEFENCES,
   plainMode,
@@ -40,6 +41,7 @@ import {
   type LookKind,
   type Looks,
   type PlainMode,
+  type Rarity,
   type LevellingHide,
   type DefenceId,
   type ResolvedLook,
@@ -87,6 +89,8 @@ export interface LootFilterOptions {
   adjust: Adjust;
   /** The filter file's name, without ".filter". */
   fileName: string;
+  /** Which rarities of the build's items to highlight; the main filter decides about the others. */
+  rarities: Rarity[];
   /** When normal and magic items on the build's own bases show: while levelling and as crafting bases, as crafting bases only, or always. */
   plain: PlainMode;
   /** With "crafting": which bases lose their levelling highlight (all, by name, or by armour type). */
@@ -216,6 +220,7 @@ export class LootFilters {
       extra: [...(picks?.extra ?? [])],
       skipped: [...(picks?.skipped ?? [])],
       fileName: filterFileName(s.fileName) ?? DEFAULT_FILTER_NAME,
+      rarities: highlightRarities(s.rarities),
       plain: plainMode(s.plain),
       levellingHide: levellingHide(s.levellingHide),
     };
@@ -253,6 +258,7 @@ export class LootFilters {
     if (typeof r.style === "string" && FILTER_STYLES[game().id].some((st) => st.id === r.style)) next.style = r.style;
     if (typeof r.fromGuide === "boolean") next.fromGuide = r.fromGuide;
     if (typeof r.fromCharacter === "boolean") next.fromCharacter = r.fromCharacter;
+    if (Array.isArray(r.rarities)) next.rarities = highlightRarities(r.rarities);
     if (PLAIN_MODES.some((m) => m === r.plain)) next.plain = plainMode(r.plain);
     // levellingHide: { by?, names?, defences? }, each part replacing the saved one.
     if (r.levellingHide && typeof r.levellingHide === "object") {
@@ -438,6 +444,7 @@ export class LootFilters {
       colour: o.colour,
       looks: o.looks,
       endgameAreaLevel: MAPS_AREA_LEVEL[game().id],
+      rarities: o.rarities,
       plain: o.plain,
       levellingHide: o.levellingHide,
     });

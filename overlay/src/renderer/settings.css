@@ -120,6 +120,10 @@ input[type="number"] { width: 84px; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 15px; color: var(--text); cursor: pointer; }
 .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--chrome); cursor: pointer; }
 .check input:disabled, .check input:disabled + span { cursor: default; opacity: 0.55; }
+/* A switch's word follows its box: On, or a quieter Off. */
+.on-off { min-width: 24px; }
+.on-off::after { content: "Off"; color: var(--dim); }
+input:checked + .on-off::after { content: "On"; color: var(--text); }
 .btn.wide { width: 100%; }
 
 
@@ -196,6 +200,7 @@ input[type="number"] { width: 84px; }
 }
 .pane-head h2::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); background: var(--frame-hi); }
 .pane-meta { min-width: 0; font-size: 14px; color: var(--note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane-meta:empty { display: none; }
 .pane-head .btn.ghost { margin-left: auto; height: 28px; font-size: 14px; }
 /* Weapon set switch (Set 1 / Set 2 / Set 3) at the end of the gear head. */
 .pane-head .weapon-sets { flex: none; margin-left: auto; }
@@ -293,16 +298,34 @@ input[type="number"] { width: 84px; }
   pointer-events: none;
 }
 .gslot.filled .gslot-glyph { opacity: 0.14; }
-.gslot-name { position: relative; font-family: var(--display); font-weight: 500; font-size: 12px; letter-spacing: 0.05em; color: var(--dim); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gslot-name { position: relative; font-family: var(--display); font-weight: 500; font-size: 13px; letter-spacing: 0.03em; color: var(--note); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gslot-item { position: relative; font-family: var(--display); font-weight: 500; font-size: clamp(12px, 0.55vw + 7px, 14px); line-height: 1.15; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 1px 0 #000; }
-.gslot-base { position: relative; font-size: 12px; color: var(--note); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gslot-meta { position: relative; margin-top: auto; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gslot.compact .gslot-item { -webkit-line-clamp: 2; font-size: 12.5px; line-height: 1.1; }
+.gslot-base { position: relative; font-size: 13px; color: var(--note); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gslot-meta { position: relative; margin-top: auto; font-size: 13px; color: var(--note); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gslot.compact .gslot-item { -webkit-line-clamp: 2; font-size: 12.5px; letter-spacing: 0; line-height: 1.1; }
 .gslot.compact .gslot-base, .gslot.compact .gslot-meta { display: none; }
 .gslot.mini .gslot-item { -webkit-line-clamp: 2; }
 .gslot.mini .gslot-meta { display: none; }
 .gslot.empty .gslot-name { color: #6f6758; }
 .gslot.has-card { cursor: pointer; }
+/* Pointed at or reached with Tab: a tag that says the slot can be changed. */
+.gslot.has-card::before {
+  content: "Edit";
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  right: 4px;
+  padding: 0 7px;
+  border: 1px solid #a88d4a;
+  background: #2a2215;
+  color: #f2d38c;
+  font-family: var(--body);
+  font-size: 13px;
+  line-height: 17px;
+  opacity: 0;
+  pointer-events: none;
+}
+.gslot.has-card:hover::before, .gslot.has-card:focus-visible::before { opacity: 1; }
 .gslot.has-card:hover, .gslot.has-card:focus-visible, .gslot.linked {
   border-color: #a88d4a;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.8), inset 0 0 18px rgb(201 150 70 / 0.18);
@@ -550,7 +573,7 @@ svg.brand-mark.sm { height: 15px; }
 .gem.active .gem-name { color: var(--text); font-weight: 500; }
 .gem.support .gem-name { color: var(--note); }
 .gem.off .gem-name { color: var(--dim); text-decoration: line-through; text-decoration-color: rgb(154 146 130 / 0.5); }
-.gem-lq { font-size: 12px; color: var(--dim); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.gem-lq { font-size: 13px; color: var(--dim); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 
 /* ---- Gear slots: the picture and the words in separate boxes, never on top of each other.
    .gslot-frame holds the picture (or the outline icon when there's none); .gslot-text the slot
@@ -618,15 +641,21 @@ img.gslot-art { width: 100%; height: 100%; }
 /* A narrower pane (the window's first size): the rings and the amulet are too narrow for a picture
    beside the name, so the name goes on top and the picture under it. */
 @container doll (max-width: 940px) {
-  .gslot.compact { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); align-content: stretch; padding: 4px 6px; }
-  .gslot.compact :is(.gslot-name, .gslot-base) { display: none; }
-  .gslot.compact .gslot-item { grid-column: 1; grid-row: 1; -webkit-line-clamp: 2; font-size: 12.5px; line-height: 1.1; }
-  .gslot.compact .gslot-frame { grid-column: 1; grid-row: 2; height: auto; aspect-ratio: auto; margin-top: 2px; }
+  .gslot.compact { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); align-content: stretch; padding: 3px 6px 4px; }
+  .gslot.compact .gslot-base { display: none; }
+  .gslot.compact .gslot-name { grid-column: 1; grid-row: 1; line-height: 1; }
+  .gslot.compact .gslot-item { grid-column: 1; grid-row: 2; -webkit-line-clamp: 1; line-height: 1.1; }
+  .gslot.compact .gslot-frame { grid-column: 1; grid-row: 3; height: auto; aspect-ratio: auto; margin-top: 1px; }
 }
 /* A short pane (windows under ~800px tall): one-line names in the small slots keep room for the picture. */
 @container gear (max-height: 560px) {
-  .gslot.compact .gslot-item { -webkit-line-clamp: 1; font-size: 12px; }
+  .gslot.compact .gslot-item { -webkit-line-clamp: 1; }
   .gslot.mini .gslot-name { display: none; }
+}
+/* Very short: one line for the item's name, and its stats stay on the slot's card. */
+@container gear (max-height: 400px) {
+  .gslot-item { -webkit-line-clamp: 1; }
+  .gslot-meta { display: none; }
 }
 /* The belt: a wide, short slot with a wide picture. "Belt" and the item share one line, and the
    picture gets the whole width under them (beside the words it was squeezed into a square). */
@@ -635,10 +664,6 @@ img.gslot-art { width: 100%; height: 100%; }
 .gslot.compact.wide .gslot-item { grid-row: 1; grid-column: 2; -webkit-line-clamp: 1; }
 .gslot.compact.wide .gslot-base { display: none; }
 .gslot.compact.wide .gslot-frame { grid-row: 2; grid-column: 1 / -1; height: auto; aspect-ratio: auto; margin-top: 3px; align-self: stretch; }
-@container doll (max-width: 940px) {
-  .gslot.compact.wide .gslot-name { display: none; }
-  .gslot.compact.wide .gslot-item { grid-column: 1 / -1; }
-}
 
 /* ==== The frame every page shares ============================================================= */
 /* Pages fit the window; if one ever doesn't, the main area scrolls rather than clipping it. */
@@ -693,7 +718,7 @@ img.gslot-art { width: 100%; height: 100%; }
 .game-pick:hover, .game-pick[aria-expanded="true"] { border-color: var(--frame); }
 .game-pick:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
 
-/* Context bar: Guide ▾ · Your character ▾ · Path of Building · Hotkey */
+/* Context bar: Guide ▾ · Your character ▾ · Path of Building · the two keys */
 .ctx { position: relative; z-index: 2; display: flex; align-items: stretch; height: 50px; margin: 10px var(--gutter) 0; }
 .ctx-slot { flex: 1 1 320px; border-right: 1px solid #2b251c; }
 .ctx-slot + .ctx-slot { flex-basis: 280px; }
@@ -735,12 +760,22 @@ img.gslot-art { width: 100%; height: 100%; }
 .ctx-chip:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
 .ctx-chip.bad { border-color: rgb(236 123 98 / 0.6); color: var(--bad); }
 .ctx-chip .kbd { font-size: 13px; }
+.chip-key { display: inline-flex; align-items: center; gap: 7px; }
+.chip-key + .chip-key { margin-left: 5px; }
+.chip-key[hidden] { display: none; }
 #pob-chip-v { min-width: 6ch; font-variant-numeric: lining-nums tabular-nums; }
 
 /* ==== Home: gear | flasks, charms & jewels | in-game numbers + skill gems ===================== */
 /* Home's top line: the page head, and the reports on the right. */
 .home-top { display: flex; align-items: center; gap: 8px 16px; min-width: 0; }
 .home-top > .page-head { flex: 1 1 auto; }
+/* The keys: a quiet lead-in, then each key as a keycap beside what it does, with a hairline between. */
+.home-keys { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; font-size: 16px; line-height: 24px; color: var(--note); }
+.home-keys[hidden] { display: none; }
+.home-key { display: inline-flex; align-items: center; gap: 8px; color: var(--text); white-space: nowrap; }
+.home-key[hidden] { display: none; }
+.home-key + .home-key { padding-left: 12px; border-left: 1px solid #4b3e2a; }
+.home-key .kbd { padding: 0 8px; border-color: #7a6640; background: linear-gradient(180deg, #2a2215, #14100b); color: #f6e7c1; font-size: 15px; line-height: 21px; }
 /* Reports (Guide gap, Patch impact): each opens its own window. Same build as the context bar's
    pickers (diamond icon, name over a line that says what it's for), so they read as part of
    the app rather than links. */
@@ -748,6 +783,9 @@ img.gslot-art { width: 100%; height: 100%; }
 .reports:not(:has(.report:not([hidden]))) { display: none; }
 .report { display: flex; align-items: center; gap: 10px; height: 44px; max-width: 300px; padding: 0 14px 0 10px; border: 1px solid #3d3427; background: linear-gradient(180deg, rgb(26 22 17 / 0.9), rgb(11 10 8 / 0.92)); box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgb(255 222 160 / 0.05); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
 .report[hidden] { display: none; }
+/* A build is missing: quieter, and its line says which one. */
+.report.needs .report-k { color: var(--note); }
+.report.needs .report-v { color: var(--warn); }
 .report:hover { border-color: var(--frame); background: linear-gradient(180deg, rgb(48 39 27 / 0.95), rgb(17 14 10 / 0.95)); }
 .report:hover .ctx-icon { border-color: var(--frame-hi); }
 .report:focus-visible { outline: 2px solid var(--select-line); outline-offset: 1px; }
@@ -775,16 +813,32 @@ img.gslot-art { width: 100%; height: 100%; }
 .gear-body { container: gear / size; overflow: hidden; padding: 12px 14px; }
 /* The slots' layout follows the doll's own width (container "doll"), not the pane's: on a wide
    window the pane is far wider than the doll, which is sized by the pane's height. */
-.doll-wrap { --u: clamp(36px, calc((100cqh - 30px) / 6), 130px); --unit: var(--u); position: relative; width: min(100%, calc(var(--u) * 11)); margin: 0 auto; container: doll / inline-size; }
+.doll-wrap { --u: clamp(36px, calc((100cqh - 30px) / 6), 130px); --unit: var(--u); position: relative; width: min(100%, max(calc(var(--u) * 11), 580px)); margin: 0 auto; container: doll / inline-size; }
 .doll { grid-template-rows: repeat(6, var(--u)); }
 .gear-empty { gap: 12px; align-content: center; pointer-events: auto; }
-.gear-empty p { margin: 0; }
-.gear-empty .btn[hidden] { display: none; }
+/* On a panel of its own: over the slots, their edges ran through the words. */
+.gear-empty p { max-width: 440px; margin: 0; padding: 16px 20px; border: 1px solid #6b5a3a; background: #100d0a; font-family: var(--body); line-height: 1.45; color: var(--text); }
+/* Before the first guide: the steps on a panel of their own, over the empty slots. */
+.first-steps { position: absolute; z-index: 3; inset: 0; margin: auto; width: min(500px, 100%); height: max-content; padding: 16px 20px 8px; border: 1px solid #a88d4a; background: #100d0a; box-shadow: 0 0 0 1px #000, 0 18px 40px rgb(0 0 0 / 0.8); }
+.first-steps[hidden] { display: none; }
+.first-steps h3 { margin: 0 0 10px; font-family: var(--display); font-weight: 500; font-size: 21px; line-height: 1.2; color: #f6e7c1; }
+.first-steps ol { margin: 0; padding: 0; list-style: none; }
+.first-steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid #2b251c; }
+.step-n { display: grid; place-items: center; height: 28px; border: 1px solid #a88d4a; background: #1c1812; color: #f6e7c1; font-weight: 700; }
+.step-text { font-size: 16px; line-height: 1.3; color: var(--text); }
+.step-text small { display: block; font-size: 14px; color: var(--note); overflow: hidden; text-overflow: ellipsis; }
+.step-text .kbd { font-size: 13px; }
+.doll-wrap:has(.first-steps:not([hidden])) .doll { opacity: 0.4; }
+/* The hint gives way before the guide stage's name does. */
+.pane-gear { container: gear-pane / inline-size; }
+.gear-hint { flex: none; font-size: 14px; color: var(--dim); }
+.gear-hint[hidden] { display: none; }
+@container gear-pane (max-width: 700px) { .gear-hint { display: none; } }
 
 /* Flasks, charms and jewels: one panel, a row per item; it scrolls when a build has many jewels. */
 .equip { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 0 10px 12px 12px; }
-.sec-h { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: 6px; margin: 0 -10px 0 -12px; padding: 10px 12px 4px; background: linear-gradient(180deg, #110e0b 72%, rgb(17 14 11 / 0)); font-family: var(--display); font-weight: 500; font-size: 13px; letter-spacing: 0.05em; color: var(--dim); }
-.sec-h b { font-weight: 500; color: var(--note); }
+.sec-h { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: 6px; margin: 0 -10px 0 -12px; padding: 10px 12px 4px; background: linear-gradient(180deg, #110e0b 72%, rgb(17 14 11 / 0)); font-family: var(--display); font-weight: 500; font-size: 14px; letter-spacing: 0.04em; color: var(--note); }
+.sec-h b { font-weight: 500; color: var(--text); }
 .sec-h[hidden], .equip-list[hidden] { display: none; }
 .equip-list { display: flex; flex-direction: column; gap: 6px; }
 .gslot.row { flex: none; height: 54px; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; align-content: center; padding: 4px 10px 4px 6px; }
@@ -841,6 +895,10 @@ img.gslot-art { width: 100%; height: 100%; }
   .doll .gslot :is(.gslot-name, .gslot-item) { grid-column: 1 !important; text-align: left; }
   .doll .gslot-name { grid-row: 1 !important; display: block !important; }
   .doll .gslot-item { grid-row: 2 !important; }
+  /* No room for the steps over the slots, so they take their place. */
+  .doll-wrap:has(.first-steps:not([hidden])) .doll { display: none; }
+  .first-steps { position: static; }
+  .home-grid:has(.first-steps:not([hidden])) > .pane-equip { display: none; }
   .ctx { height: 44px; margin-top: 8px; }
   .ctx-icon { display: none; }
   .ctx-pick { padding: 0 10px; }

@@ -9,6 +9,7 @@
  * cyan, which no common filter uses).
  * Pure functions: no Electron, no file system (see lootFilterFiles.ts for writing).
  */
+import { RARITIES } from "./filterReader.js";
 import { restyleFilter, type StyleTable } from "./filterStyles.js";
 
 export interface BaseInfo {
@@ -433,8 +434,11 @@ export const GAME_COLOUR_TABLE: readonly (readonly [string, number, number, numb
 /** What a filter can set on a label: SetFontSize takes 1 to 45 (under 18 is unreadable), sounds are numbered 1 to 16, volume goes to 300. */
 export const LOOK_LIMITS = { sizeMin: 18, sizeMax: 45, sounds: 16, volumeMax: 300 } as const;
 
-/** The three kinds of build drop a filter styles: build uniques, the build's bases, and similar bases. */
-export const LOOK_KINDS = ["unique", "base", "similar"] as const;
+/**
+ * The kinds of build drop a filter styles: build uniques, the build's bases and similar bases. "base"
+ * and "similar" are their rares; magic and normal items have a look each, which copies the rares'.
+ */
+export const LOOK_KINDS = ["unique", "base", "baseMagic", "baseNormal", "similar", "similarMagic", "similarNormal"] as const;
 export type LookKind = (typeof LOOK_KINDS)[number];
 
 /**
@@ -480,18 +484,14 @@ export interface LabelLook {
   iconSize: 0 | 1 | 2;
 }
 
-/** A kind's look with every automatic choice filled in: what rares (or uniques) of that kind get. */
+/** A kind's look with every automatic choice filled in. */
 export interface ResolvedLook extends LabelLook {
-  text: string;
-  bg: string;
   beam: "off" | "temp" | "on";
   /** The game colour of the beam and the icon, and roughly how it looks. */
   hue: string;
   hueRgb: [number, number, number];
   sound: number;
   volume: number;
-  /** Normal and magic items of that kind (uniques have none): quieter, no beam or sound. */
-  plain?: LabelLook;
 }
 
 const isHex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
@@ -522,7 +522,7 @@ export function mergeLook(cur: KindLook | undefined, patch: unknown): KindLook {
   return next;
 }
 
-/** Saved looks read back: only the three kinds, only values a filter accepts. */
+/** Saved looks read back: only the known kinds, only values a filter accepts. */
 export function cleanLooks(raw: unknown): Looks {
   const out: Looks = {};
   if (!raw || typeof raw !== "object") return out;
@@ -545,50 +545,72 @@ const KIND_DEFAULTS = {
 /**
  * Every kind's look as the filter writes it: the player's choices, and for the rest the highlight
  * colour (border), a dark tint of the border (background) and the game colour closest to it (beam
- * and minimap icon).
+ * and minimap icon). Magic and normal items take what's left out from their base's rares, on a
+ * smaller label without a beam or sound.
  */
 export function resolveLooks(colour: string | undefined, looks: Looks = {}): Record<LookKind, ResolvedLook> {
   const master = highlightColour(colour);
-  const one = (kind: LookKind): ResolvedLook => {
+  const shade = (hex: string, f: number) => {
+    const [r, g, b] = rgb(hex);
+    return hexOf(r * f, g * f, b * f);
+  };
+  const hueOf = (name: string) => {
+    const [, r, g, b] = GAME_COLOURS.find(([n]) => n === name)!;
+    return { hue: name, hueRgb: [r, g, b] as [number, number, number] };
+  };
+  const one = (kind: "unique" | "base" | "similar"): ResolvedLook => {
     const d = KIND_DEFAULTS[kind];
     const own = looks[kind] ?? {};
     const border = own.border ?? master;
-    const [r, g, b] = rgb(border);
-    const shade = (f: number) => hexOf(r * f, g * f, b * f);
-    const hue = own.hue ?? gameColourName(border);
-    const [, hr, hg, hb] = GAME_COLOURS.find(([name]) => name === hue)!;
-    const size = own.size ?? d.size;
-    const icon = own.icon ?? d.icon;
-    const iconSize = own.iconSize ?? d.iconSize;
-    const borderAlpha = own.border ? 255 : d.borderAlpha;
-    const bgAlpha = own.bgAlpha ?? d.bgAlpha;
-    const smaller = (by: number) => Math.max(LOOK_LIMITS.sizeMin, size - by);
-    // Normal and magic items: build bases keep a small icon and a fainter background; similar
-    // bases only a border (and the player's own text and background colours, if any).
-    const plain: LabelLook | undefined =
-      kind === "base"
-        ? { size: smaller(4), ...(own.text ? { text: own.text } : {}), border, borderAlpha, bg: own.bg ?? shade(0.13), bgAlpha: own.bgAlpha ?? 220, icon, iconSize: 2 }
-        : kind === "similar"
-          ? { size: smaller(3), ...(own.text ? { text: own.text } : {}), border, borderAlpha, ...(own.bg ? { bg: own.bg } : {}), bgAlpha, icon: "none", iconSize: 2 }
-          : undefined;
     return {
-      size,
+      size: own.size ?? d.size,
       text: own.text ?? d.text,
       border,
-      borderAlpha,
-      bg: own.bg ?? shade(d.shade),
-      bgAlpha,
+      borderAlpha: own.border ? 255 : d.borderAlpha,
+      bg: own.bg ?? shade(border, d.shade),
+      bgAlpha: own.bgAlpha ?? d.bgAlpha,
       beam: own.beam ?? d.beam,
-      hue,
-      hueRgb: [hr, hg, hb],
-      icon,
-      iconSize,
+      ...hueOf(own.hue ?? gameColourName(border)),
+      icon: own.icon ?? d.icon,
+      iconSize: own.iconSize ?? d.iconSize,
       sound: own.sound ?? d.sound,
       volume: own.volume ?? d.volume,
-      ...(plain ? { plain } : {}),
     };
   };
-  return { unique: one("unique"), base: one("base"), similar: one("similar") };
+  /** Magic or normal items: build bases keep a small icon and a fainter background, similar bases only a border. */
+  const plain = (of: "base" | "similar", rare: ResolvedLook, own: KindLook = {}): ResolvedLook => {
+    const picked = looks[of] ?? {};
+    const isBase = of === "base";
+    const border = own.border ?? rare.border;
+    const text = own.text ?? picked.text;
+    // How solid a background is only shows on one we set.
+    const bg = own.bg ?? picked.bg ?? (isBase || own.bgAlpha !== undefined ? shade(border, isBase ? 0.13 : 0.1) : undefined);
+    return {
+      size: own.size ?? Math.max(LOOK_LIMITS.sizeMin, rare.size - (isBase ? 4 : 3)),
+      ...(text ? { text } : {}),
+      border,
+      borderAlpha: own.border ? 255 : rare.borderAlpha,
+      ...(bg ? { bg } : {}),
+      bgAlpha: own.bgAlpha ?? picked.bgAlpha ?? 220,
+      beam: own.beam ?? "off",
+      ...hueOf(own.hue ?? (own.border ? gameColourName(own.border) : rare.hue)),
+      icon: own.icon ?? (isBase ? rare.icon : "none"),
+      iconSize: own.iconSize ?? 2,
+      sound: own.sound ?? 0,
+      volume: own.volume ?? rare.volume,
+    };
+  };
+  const base = one("base");
+  const similar = one("similar");
+  return {
+    unique: one("unique"),
+    base,
+    baseMagic: plain("base", base, looks.baseMagic),
+    baseNormal: plain("base", base, looks.baseNormal),
+    similar,
+    similarMagic: plain("similar", similar, looks.similarMagic),
+    similarNormal: plain("similar", similar, looks.similarNormal),
+  };
 }
 
 /** The file PoEssential writes when the player gave it no name of their own. */
@@ -620,6 +642,10 @@ export function filterFileName(raw: unknown): string | undefined {
 export const PLAIN_MODES = ["levelling", "crafting", "always"] as const;
 export type PlainMode = (typeof PLAIN_MODES)[number];
 export const plainMode = (raw: unknown): PlainMode => PLAIN_MODES.find((m) => m === raw) ?? "levelling";
+
+export type Rarity = (typeof RARITIES)[number];
+/** The rarities to highlight, as saved or sent: every one unless it's a list (an empty list is none). */
+export const highlightRarities = (raw: unknown): Rarity[] => RARITIES.filter((r) => !Array.isArray(raw) || raw.includes(r));
 
 /**
  * Armour bases' defence types (their tags), in the game's words, with which base defences each has
@@ -691,6 +717,8 @@ export interface RenderOptions {
   looks?: Looks;
   /** Area level where maps start (PoE1 68, PoE2 65): below it, normal and magic build bases show at any item level. */
   endgameAreaLevel?: number;
+  /** The rarities to highlight (default all). The others get no block of ours: the base filter decides, and may hide them. */
+  rarities?: readonly Rarity[];
   /** When normal and magic items on the build's own bases show (default "levelling"). Similar bases follow it, except that "always" is "levelling" for them. */
   plain?: PlainMode;
   /** With "crafting": normal and magic items hidden while levelling (see LevellingHide). Left out: none. */
@@ -722,7 +750,7 @@ export function tiersText(t: number | Tiers): string {
 /**
  * The filter text: our blocks, then the base filter (`Import` of a file in the same folder, or a
  * copy of it). PoE uses the first block an item matches, so our blocks win over the base filter's
- * own rules, its strictness hiders included: build items always show.
+ * own rules, its strictness hiders included: build items always show, in the `rarities` picked.
  *   - Build uniques, and rares on the build's bases: border, beam and minimap icon in the chosen colour.
  *   - Normal and magic items on the build's bases: shown while levelling (any item level, for
  *     upgrades and crafting), and in maps from item level 82 (crafting bases). With `plain:
@@ -735,8 +763,8 @@ export function tiersText(t: number | Tiers): string {
  *     (the bases named, or armour of the defence types picked), after our blocks and before the
  *     base filter, so they win over its own Show rules.
  *   - Similar bases (the same, a tier or more away): a thinner, dimmer version of the same look.
- * Each kind's look can be changed (`looks`): text, border and background colours, font size,
- * beam, minimap icon and drop sound.
+ * Each kind's look can be changed (`looks`), and that of its magic and normal items apart: text,
+ * border and background colours, font size, beam, minimap icon and drop sound.
  */
 export function renderFilter(plan: FilterPlan, o: RenderOptions): string {
   const looks = resolveLooks(o.colour, o.looks);
@@ -750,42 +778,51 @@ export function renderFilter(plan: FilterPlan, o: RenderOptions): string {
     "",
   ];
   const block = (comment: string, body: string[]) => lines.push(`# ${comment}`, "Show", ...body.map((l) => `\t${l}`), "");
-  /** Rares and uniques of a kind: label, beam, icon and sound. */
+  /** A kind's look: label, beam, icon and sound. */
   const full = (l: ResolvedLook) => [
     ...labelLines(l),
     ...(l.beam === "off" ? [] : [`PlayEffect ${l.hue}${l.beam === "temp" ? " Temp" : ""}`]),
     ...iconLine(l, l.hue),
     ...(l.sound ? [`PlayAlertSound ${l.sound} ${l.volume}`] : []),
   ];
+  const lit = highlightRarities(o.rarities);
   const uniqueBases = [...new Set(plan.uniques.map((u) => u.base))];
-  if (uniqueBases.length) {
+  if (uniqueBases.length && lit.includes("Unique")) {
     lines.push(`# Build uniques: ${plan.uniques.map((u) => u.name).join(", ").replace(/[\r\n]/g, " ")}`);
     lines.push("# (filters can't tell uniques apart by name: other uniques on these bases light up too)");
     block("Build uniques", ["Rarity Unique", `BaseType == ${quote(uniqueBases)}`, ...full(looks.unique)]);
   }
+  const rares = lit.includes("Rare");
   const mode = plainMode(o.plain);
-  const normalMagic = (comment: string, names: string[], l: ResolvedLook) => {
-    const look = [...labelLines(l.plain!), ...iconLine(l.plain!, l.hue)];
-    if (mode !== "crafting") block(`${comment}: normal and magic, while levelling (area level below ${maps})`, ["Rarity Normal Magic", `AreaLevel < ${maps}`, "Mirrored False", `BaseType == ${quote(names)}`, ...look]);
-    block(`${comment}: normal and magic, in maps from item level 82 (crafting)`, ["Rarity Normal Magic", "ItemLevel >= 82", "Corrupted False", "Mirrored False", `BaseType == ${quote(names)}`, ...look]);
+  /** The normal and magic items picked: together where they look the same, else each with its own look. */
+  const plains = lit.filter((r): r is "Normal" | "Magic" => r === "Normal" || r === "Magic");
+  const plainLooks = (kind: "base" | "similar") => {
+    const each = plains.map((r) => ({ rarity: `Rarity ${r}`, name: r.toLowerCase(), look: full(looks[`${kind}${r}`]) }));
+    const [a, b] = each;
+    return a && b && a.look.join() === b.look.join() ? [{ rarity: `Rarity ${plains.join(" ")}`, name: `${a.name} and ${b.name}`, look: a.look }] : each;
+  };
+  const normalMagic = (comment: string, names: string[], kind: "base" | "similar") => {
+    for (const { rarity, name, look } of plainLooks(kind)) {
+      if (mode !== "crafting") block(`${comment}: ${name}, while levelling (area level below ${maps})`, [rarity, `AreaLevel < ${maps}`, "Mirrored False", `BaseType == ${quote(names)}`, ...look]);
+      block(`${comment}: ${name}, in maps from item level 82 (crafting)`, [rarity, "ItemLevel >= 82", "Corrupted False", "Mirrored False", `BaseType == ${quote(names)}`, ...look]);
+    }
   };
   const charms = new Set(plan.charms);
   const exact = plan.exact.filter((n) => !charms.has(n));
-  /** Normal and magic items at any level: the smaller label, no beam or sound. */
+  /** Normal and magic items at any level. */
   const anyLevel = (comment: string, names: string[]) => {
-    const l = looks.base;
-    block(comment, ["Rarity Normal Magic", "Mirrored False", `BaseType == ${quote(names)}`, ...labelLines(l.plain!), ...iconLine(l.plain!, l.hue)]);
+    for (const { rarity, name, look } of plainLooks("base")) block(`${comment}: ${name}, at any level`, [rarity, "Mirrored False", `BaseType == ${quote(names)}`, ...look]);
   };
   if (exact.length) {
-    block("Build bases: rares", ["Rarity Rare", "Corrupted False", "Mirrored False", `BaseType == ${quote(exact)}`, ...full(looks.base)]);
-    if (mode === "always") anyLevel("Build bases: normal and magic, at any level", exact);
-    else normalMagic("Build bases", exact, looks.base);
+    if (rares) block("Build bases: rares", ["Rarity Rare", "Corrupted False", "Mirrored False", `BaseType == ${quote(exact)}`, ...full(looks.base)]);
+    if (mode === "always") anyLevel("Build bases", exact);
+    else normalMagic("Build bases", exact, "base");
   }
-  if (plan.charms.length) anyLevel("Charms: normal and magic, at any level", plan.charms);
+  if (plan.charms.length) anyLevel("Charms", plan.charms);
   if (plan.similar.length) {
     const tiers = tiersText(o.tiers);
-    block(`Similar bases (${tiers}): rares`, ["Rarity Rare", "Corrupted False", "Mirrored False", `BaseType == ${quote(plan.similar)}`, ...full(looks.similar)]);
-    normalMagic(`Similar bases (${tiers})`, plan.similar, looks.similar);
+    if (rares) block(`Similar bases (${tiers}): rares`, ["Rarity Rare", "Corrupted False", "Mirrored False", `BaseType == ${quote(plan.similar)}`, ...full(looks.similar)]);
+    normalMagic(`Similar bases (${tiers})`, plan.similar, "similar");
   }
   const hide = mode === "crafting" && o.levellingHide ? o.levellingHide : undefined;
   const hideBlock = (comment: string, body: string[]) => lines.push(`# ${comment}`, "Hide", ...body.map((l) => `\t${l}`), "");

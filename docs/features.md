@@ -71,8 +71,9 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   trade site, without a login. Grinding Gear Games doesn't document this search for apps, so the site
   may refuse it or ask for a wait. Switch it off under **Price check** in Settings; exchange prices and
   **Trade** keep working.
-- **Shop for it on the trade site.** On a slot's rules, tick the stats and item bases you want
-  and click **Open the search**: the official trade site opens in your browser, already
+- **Shop for it on the trade site.** The bar under a slot's rules says what a search looks for:
+  press **Change** to pick the stats and item bases,
+  and click **Open the trade site**: the official trade site opens in your browser, already
   searching for items that have every stat you ticked, wherever the stat sits on the item: a
   normal roll, a crafted one, or one that comes with the base. It looks in the current league
   and shows items you can buy straight away (Instant Buyout); change **Status** or **League** if
@@ -111,11 +112,18 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   label size, beam, minimap icon, sound) and name the file. The page says when your filter file is
   out of date. In Path of Exile 2 it does the same for charms: your build's own light up at any
   level, and you can add or leave out others.
+- **Only the rarities you want.** Tick **White**, **Blue**, **Rare** and **Unique** under
+  **Highlight** to pick what lights up on your build's bases. Your main filter decides about the
+  ones you leave out: it may show them its own way, or hide them.
+- **A look for each rarity.** With **Edit look** under each rarity, rare, blue and white items on your
+  bases can each have their own colours, label size, beam, minimap icon and sound, and so can
+  similar bases. Blue and white ones copy the rare look on a smaller label, without a beam or
+  sound, until you change them.
 - **Your own filter underneath.** The main filter can be NeverSink's (included), a filter file of
   your own, from FilterBlade or anywhere else, or one you follow on the Path of Exile website.
   Your filter itself is never changed. When a filter you follow gets a new version, the page says
   your file is out of date.
-- **Look and sound of everything else.** **Change look and sound** makes the rest of your filter calmer or
+- **Look and sound of everything else.** **Change how everything else looks** makes the rest of your filter calmer or
   clearer: smaller, bigger or no map icons, smaller labels, fewer beams and quieter drop sounds.
   What your filter hides stays hidden. In Path of Exile 1 this works with NeverSink's filters and
   the ones you follow, not with a filter file of your own.
@@ -123,7 +131,7 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   are useful while you level, and later only as something to craft on. Under **More options**,
   choose when they light up: **Levelling and crafting**, **Crafting only** or
   **Always**. Crafting bases light up from item level 82, the level that makes them worth
-  crafting on. Rare and unique items on your bases still stand out (corrupted and mirrored rares follow
+  crafting on. This doesn't change rare and unique items (corrupted and mirrored rares follow
   your main filter). With **Crafting only** you can also hide white and blue items while levelling: tick the bases, or the armour types (say, every evasion
   helmet, gloves and boots), that you don't want to see in the campaign. They're hidden even if
   your usual filter would show them, and nothing is hidden once you reach maps.
@@ -145,8 +153,8 @@ Everything PoEssential does, in more detail than the [README](../README.md).
 - **Path of Exile 1 and 2.** Each game keeps its own guides, characters and settings. Switch
   from the tray icon's menu; tick **Ask which game at start** there if you'd rather choose each
   time PoEssential starts. Switching restarts PoEssential.
-- **Your own keys.** Ctrl+D or Ctrl+G not right for you? In Settings, click **Change** next to the hotkey
-  and press the keys you want. PoEssential won't take keys the game already uses or another
+- **Your own keys.** Ctrl+D or Ctrl+G not right for you? Both are under Settings › **General**:
+  click **Change** next to one and press the keys you want. PoEssential won't take keys the game already uses or another
   program (such as a trade tool) has claimed.
 - **Check an item without the game.** Copy an item's text (Ctrl+C over an item in game, or the
   copy button on a trade site), then click **Check the item in my clipboard** in Settings ›

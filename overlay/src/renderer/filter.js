@@ -45,6 +45,10 @@ const KINDS = [
   ["similar", "Similar bases"],
 ];
 const kindName = (id) => (KINDS.find((k) => k[0] === id)?.[1] ?? id).toLowerCase();
+/** The rarities a base's look can be picked for: [the filter's name, button]. Magic and normal items copy the rare look until theirs is changed. */
+const LOOK_RARITIES = [["Rare", "Rare"], ["Magic", "Blue"], ["Normal", "White"]];
+/** The look of a kind and rarity, as lootFilter.ts's LOOK_KINDS names it: "base", "baseMagic"... */
+const lookKey = (kind, rarity) => (kind === "unique" || rarity === "Rare" ? kind : kind + rarity);
 /** Armour's defence types, by the base's tag. */
 const DEFENCES = [
   ["str_armour", "Armour"],
@@ -68,6 +72,21 @@ const defenceList = (labels) => labels.flatMap((l, i) => [...(i ? [i === labels.
 const rgbaCss = (c) => (c ? `rgb(${c[0]} ${c[1]} ${c[2]} / ${((c[3] ?? 255) / 255).toFixed(2)})` : undefined);
 /** The game's own text colours, for what a filter leaves alone. */
 const RARITY_TEXT = { Normal: "#c8c8c8", Magic: "#8888ff", Rare: "#ffff77", Unique: "#af6025" };
+/** The rarities to highlight, by what players call them: [the filter's name, chip label]. */
+const RARITY_CHIPS = [["Normal", "White"], ["Magic", "Blue"], ["Rare", "Rare"], ["Unique", "Unique"]];
+/** The white and blue ones among the rarities picked, in words: "White and blue", "Blue" or "" (`or` for one item: "White or blue"). */
+const plainWords = (rarities, joint = "and") => ["Normal", "Magic"].filter((r) => rarities.includes(r)).map((r, i) => (r === "Normal" ? "White" : i ? "blue" : "Blue")).join(` ${joint} `);
+/** The part of the plan that lights up with the rarities picked: charms are only ever white or blue. */
+function litPlan({ plan: p, options: { rarities } }) {
+  const plain = !!plainWords(rarities);
+  const gear = plain || rarities.includes("Rare");
+  return {
+    uniques: rarities.includes("Unique") ? p.uniques : [],
+    exact: p.exact.filter((n) => (p.charms.includes(n) ? plain : gear)),
+    charms: plain ? p.charms : [],
+    similar: gear ? p.similar : [],
+  };
+}
 /** 45 is the game's biggest label: the page draws it at about 16.5px. */
 const labelSize = (size) => `${(size * 0.366).toFixed(2)}px`;
 /** The game's three map icon sizes (0 large, 1 medium, 2 small), as the page draws them. */
@@ -173,6 +192,8 @@ export function mountFilter(root, api, game) {
   let catalogueGame;
   let byName = new Map();
   let kind = "base";
+  /** The rarity whose look is open, for bases; one that isn't highlighted gives way (see rarityNow). */
+  let rarity = "Rare";
   /** A look control that is being dragged: it reads as the player's own before it is saved. */
   let dragging;
   const pick = { cls: "", def: "", q: "" };
@@ -324,8 +345,34 @@ export function mountFilter(root, api, game) {
     ]),
     picks,
   );
+  // Which rarities of them light up (the main filter decides about the others): a card each, with
+  // how the build's items of that rarity look and the button to change it.
+  const rarityBoxes = RARITY_CHIPS.map(([id, text]) => {
+    const input = el("input");
+    input.type = "checkbox";
+    input.id = `filter-rarity-${id.toLowerCase()}`;
+    input.value = id;
+    const sample = el("span", "gl", "Item name");
+    sample.setAttribute("aria-hidden", "true");
+    const edit = button("btn sm fb-card-edit", svg("edit", "icon sm"), el("span", "", "Edit look"));
+    edit.setAttribute("aria-label", `Edit the look of ${text.toLowerCase()} items`);
+    edit.addEventListener("click", () => openLook(id === "Unique" ? "unique" : kind === "unique" ? "base" : kind, id));
+    return { id, text, input, sample, edit, card: el("div", "fb-rcard", el("label", "fb-rcard-k", input, el("span", `fb-r-${id.toLowerCase()}`, text)), sample, edit) };
+  });
+  const rarityLabel = el("span", "fb-label", "Highlight");
+  rarityLabel.id = "fb-rarity-l";
+  const rarityPicks = el("div", "fb-rcards", ...rarityBoxes.map((c) => c.card));
+  rarityPicks.setAttribute("role", "group");
+  rarityPicks.setAttribute("aria-labelledby", "fb-rarity-l");
+  const rarityCharms = el("p", "", "Charms are only ever white or blue, so they need White or Blue ticked.");
+  const rarityTip = infoTip("About the rarities to highlight", [
+    el("p", "", el("strong", "", "Only the rarities you tick light up"), ", on your bases and on similar ones. Normal items have white names, magic items blue ones."),
+    el("p", "", "Your main filter decides about the others: it may show them its own way, or hide them."),
+    el("p", "", el("strong", "", "Edit look"), " changes the colours, label size, beam, map icon and sound of that rarity. Similar bases have a look of their own there."),
+    rarityCharms,
+  ]);
+  const rarityRow = el("div", "fb-rarity-row", el("div", "fb-field-k", rarityLabel, rarityTip), rarityPicks);
   const basesBtn = button("btn sm", svg("search", "icon sm"), "Add or remove bases");
-  const lookBtn = button("btn sm", "Change how they look");
 
   // Similar bases: weaker and stronger ones are picked apart.
   const weaker = select("filter-weaker");
@@ -370,7 +417,7 @@ export function mountFilter(root, api, game) {
     "White and blue items on your bases",
     undefined,
     infoTip("About white and blue items on your bases", [
-      el("p", "", el("strong", "", "Normal items have white names, magic items blue ones. "), "Rare items on your bases light up whatever you choose here, unless they are corrupted or mirrored: those follow your main filter."),
+      el("p", "", el("strong", "", "Normal items have white names, magic items blue ones. "), "This only matters for the ones ticked under Highlight. Rare items have no such limit, but corrupted and mirrored ones follow your main filter."),
       el("p", "", plainTipText),
       el("p", "", el("strong", "", "Item level 82 or higher"), " is what makes a base worth crafting on, so that's when white and blue ones light up in maps."),
     ]),
@@ -496,7 +543,7 @@ export function mountFilter(root, api, game) {
     );
   }
 
-  const moreNow = el("span", "fb-more-now");
+  const moreNow = el("span", "fb-more-now", "Similar bases, white and blue items");
   // Opens over the panel, at a fixed size: nothing under it moves, and neither do the choices in it.
   const moreBtn = button("fb-more", svg("chevron", "icon sm fb-chev"), el("span", "fb-more-t", "More options"), moreNow);
   moreBtn.setAttribute("aria-expanded", "false");
@@ -506,7 +553,7 @@ export function mountFilter(root, api, game) {
   morePop.hidden = true;
   morePop.setAttribute("role", "group");
   morePop.setAttribute("aria-label", "More options");
-  const paneMain = el("div", "fb-pane-main", fromRow, el("div", "fb-links", basesBtn, lookBtn), moreBtn);
+  const paneMain = el("div", "fb-pane-main", fromRow, rarityRow, el("div", "fb-links fb-own-links", basesBtn, moreBtn));
 
   // The look of a kind of drop: everything a filter can set on a label.
   const row = (key, ...body) => el("div", "fb-row", key, el("div", "fb-row-v", ...body));
@@ -516,7 +563,7 @@ export function mountFilter(root, api, game) {
     return l;
   };
   /** A colour swatch with what it is now: the automatic choice by name, or the player's own as hex with a Reset. */
-  const colourPick = (id, autoText, resetLabel) => {
+  const colourPick = (id, resetLabel) => {
     const input = el("input");
     input.type = "color";
     input.id = id;
@@ -528,7 +575,7 @@ export function mountFilter(root, api, game) {
       input,
       reset,
       nodes: [input, text, reset],
-      show(hexValue, auto) {
+      show(hexValue, auto, autoText = "") {
         if (input.value.toLowerCase() !== hexValue) input.value = hexValue;
         text.textContent = auto ? autoText : hexValue.toUpperCase();
         text.classList.toggle("auto", auto);
@@ -550,7 +597,7 @@ export function mountFilter(root, api, game) {
     i.step = String(step);
     return i;
   };
-  const master = colourPick("filter-colour", "", "Reset the highlight colour to cyan");
+  const master = colourPick("filter-colour", "Reset the highlight colour to cyan");
   const colourField = row(
     rowKey("Colour for all", "filter-colour"),
     ...master.nodes,
@@ -559,7 +606,7 @@ export function mountFilter(root, api, game) {
       [
         el("p", "", el("strong", "", "The border colour of every item PoEssential highlights"), ", with a dark tint of it behind the name. Each kind of drop below can have its own colours instead."),
         el("p", "", "Beams and minimap icons only come in the game's own eleven colours. Left on Match the border, they take the one nearest the border colour."),
-        el("p", "", "White and blue items on your bases get the same colours on a smaller label, without a beam or sound."),
+        el("p", "", el("strong", "", "White and blue items copy the look of the rare ones"), ", on a smaller label without a beam or sound. Pick White or Blue under Rarity to give them their own."),
       ],
       { side: "right", cls: "fb-tip-wide" },
     ),
@@ -568,9 +615,23 @@ export function mountFilter(root, api, game) {
   const kindTabs = tabs("Which drops to style", KINDS.map(([id, label]) => [id, label]), (id) => showKind(id));
   kindTabs.seg.classList.add("fill", "fb-kinds");
   for (const b of kindTabs.btns) b.setAttribute("aria-controls", "fb-look-rows");
-  const lText = colourPick("fb-l-text", "Rarity colour", "Back to the rarity's own text colour");
-  const lBorder = colourPick("fb-l-border", "Highlight colour", "Back to the highlight colour");
-  const lBg = colourPick("fb-l-bg", "Dark tint", "Back to a dark tint of the border");
+  // Bases have a look for each rarity. Uniques have one: the row stays, so nothing under it moves.
+  const rarityKey = el("span", "fb-row-k", "Rarity");
+  rarityKey.id = "fb-l-rarity-l";
+  const lRarity = el("div", "seg fill small");
+  lRarity.setAttribute("role", "group");
+  lRarity.setAttribute("aria-labelledby", rarityKey.id);
+  const lookRarityBtns = LOOK_RARITIES.map(([id, text]) => {
+    const b = button("seg-btn", el("span", `fb-r-${id.toLowerCase()}`, text));
+    b.dataset.rarity = id;
+    b.addEventListener("click", () => showKind(kind, id));
+    return b;
+  });
+  lRarity.append(...lookRarityBtns);
+  const lUnique = el("span", "fb-hex fb-r-unique", "Unique");
+  const lText = colourPick("fb-l-text", "Reset the text colour");
+  const lBorder = colourPick("fb-l-border", "Reset the border colour");
+  const lBg = colourPick("fb-l-bg", "Reset the background");
   const lBgAlpha = range("fb-l-bga", 0, 255, 5);
   lBgAlpha.setAttribute("aria-label", "How solid the background is");
   lBgAlpha.title = "How solid the background is";
@@ -610,6 +671,7 @@ export function mountFilter(root, api, game) {
   const lookRows = el(
     "div",
     "fb-rows",
+    row(rarityKey, lRarity, lUnique),
     row(rowKey("Text", "fb-l-text"), ...lText.nodes),
     row(rowKey("Border", "fb-l-border"), ...lBorder.nodes),
     row(rowKey("Background", "fb-l-bg"), ...lBg.nodes, lBgAlpha),
@@ -664,7 +726,7 @@ export function mountFilter(root, api, game) {
     infoTip(
       "About the main filter",
       [
-        el("p", "", el("strong", "", "Your build is only a small part of what drops. "), "The main filter decides how everything else looks and what is hidden. Build uniques, and rares on your bases, light up even where it would hide them. Corrupted and mirrored rares follow the main filter."),
+        el("p", "", el("strong", "", "Your build is only a small part of what drops. "), "The main filter decides how everything else looks and what is hidden. The rarities you highlight light up on your bases even where it would hide them. Corrupted and mirrored rares follow the main filter."),
         el("p", "", "The examples are common drops, gear with the same item level as the area. Quality, sockets and a higher item level can make a drop show that is hidden here."),
         el("p", "", "NeverSink's filter comes with PoEssential (MIT licence). ", el("strong", "", "Stricter versions hide more"), ", and Semi-strict is a good start."),
         el("p", "", "Your own filters are in this list too: files in the game's folder, from FilterBlade or anywhere else, and filters you follow on the Path of Exile website once the game has downloaded them."),
@@ -677,7 +739,7 @@ export function mountFilter(root, api, game) {
   const baseRow = el("div", "fb-base", baseField, styleField);
   const restNote = el("p", "fb-note fb-rest-note");
   restNote.setAttribute("aria-live", "polite");
-  const restLookBtn = button("btn sm", "Change look and sound");
+  const restLookBtn = button("btn sm", "Change how everything else looks");
   restLookBtn.setAttribute("aria-describedby", "fb-rest-look-now");
   const restLookNow = el("span", "fb-more-now");
   restLookNow.id = "fb-rest-look-now";
@@ -786,7 +848,16 @@ export function mountFilter(root, api, game) {
   status.setAttribute("role", "status");
   const findBtn = button("btn sm fb-find", "Choose folder");
   const howName = el("strong");
-  const inGame = el("p", "fb-note fb-in-game", "In the game, open ", el("strong", "", "Options › Game › Item Filter"), ", choose ", howName, " and press ", el("strong", "", "Reload"), ".");
+  // How the filter gets into the game: there from the start, so nobody has to save first to find out.
+  const stepSave = el("span");
+  const stepMark = el("b");
+  const inGame = el(
+    "ol",
+    "fb-steps",
+    el("li", "fb-step-save", stepMark, stepSave),
+    el("li", "", el("b", "", "2"), el("span", "", "In the game: ", el("strong", "", "Options › Game › Item Filter"), ", choose ", howName)),
+    el("li", "", el("b", "", "3"), el("span", "", "Press ", el("strong", "", "Reload"))),
+  );
   const create = button("btn primary fb-create", "Create loot filter");
   const fileName = el("input");
   fileName.type = "text";
@@ -846,13 +917,30 @@ export function mountFilter(root, api, game) {
     leftOut = undefined;
     ownBody.scrollTop = 0;
     if (next === "bases") renderPicker(true);
-    if (back && was !== "main" && next === "main") (was === "bases" ? basesBtn : lookBtn).focus();
+    // While the look is changed, the drops are the ones it is about.
+    if (state && was !== next && (was === "look" || next === "look")) renderScene(state);
+    if (back && was !== "main" && next === "main") (was === "bases" ? basesBtn : (rarityBoxes.find((c) => c.id === (kind === "unique" ? "Unique" : rarityNow()) && !c.edit.disabled)?.edit ?? basesBtn)).focus();
   }
-  function showKind(id) {
+  /** Opens the looks at one kind of drop and rarity. */
+  function openLook(id, of) {
+    show("look");
+    showKind(id, of === "Unique" ? rarity : of);
+    kindTabs.btns.find((b) => b.dataset.id === id)?.focus();
+  }
+  function showKind(id, of = rarity) {
     kind = id;
+    rarity = of;
     kindTabs.show(id);
-    if (state) renderLook();
+    if (!state) return;
+    renderLook();
+    renderScene(state);
   }
+  /** The rarity whose look is open: the one picked, or the first one that lights up. */
+  const rarityNow = () => {
+    const lit = LOOK_RARITIES.map(([id]) => id).filter((id) => state.options.rarities.includes(id));
+    return lit.includes(rarity) ? rarity : (lit[0] ?? "Rare");
+  };
+  const keyNow = () => lookKey(kind, rarityNow());
   kindTabs.show(kind);
   show("main");
   /** The right half: its settings, or how everything else looks. */
@@ -877,23 +965,53 @@ export function mountFilter(root, api, game) {
   function applyLooks(looks) {
     looksNow = looks;
     renderLook();
+    renderCards();
     renderScene(state);
+  }
+  /** A label as the filter's block draws it. Normal and magic items keep the game's own text colour unless the player picked one. */
+  function paintLabel(label, look, of) {
+    label.style.fontSize = labelSize(look.size);
+    label.style.color = look.text ?? RARITY_TEXT[of];
+    label.style.borderColor = rgba(look.border, look.borderAlpha);
+    label.style.background = look.bg ? `linear-gradient(${rgba(look.bg, look.bgAlpha)}, ${rgba(look.bg, look.bgAlpha)}), #000` : "rgb(0 0 0 / 0.72)";
+  }
+  /** The rarity cards: each with the look of the build's items of that rarity. */
+  function renderCards() {
+    for (const { id, text, sample, edit, card } of rarityBoxes) {
+      const on = state.options.rarities.includes(id);
+      card.classList.toggle("off", !on);
+      edit.disabled = !on;
+      edit.title = on ? "" : `Tick ${text} to give it a look`;
+      paintLabel(sample, looksNow[id === "Unique" ? "unique" : lookKey("base", id)], id);
+    }
   }
   function renderLook() {
     const o = state.options;
-    const own = o.looks[kind] ?? {};
-    const l = looksNow[kind];
-    const custom = (key) => own[key] !== undefined || dragging === key;
-    lText.show(l.text, !custom("text"));
-    lBorder.show(l.border, !custom("border"));
-    lBg.show(l.bg, !custom("bg"));
+    const of = rarityNow();
+    const key = keyNow();
+    const own = o.looks[key] ?? {};
+    const l = looksNow[key];
+    /** For white and blue items: what the rare ones have of the player's own, which they copy. */
+    const copied = key === kind ? undefined : (o.looks[kind] ?? {});
+    for (const b of lookRarityBtns) {
+      const on = o.rarities.includes(b.dataset.rarity);
+      b.setAttribute("aria-pressed", String(b.dataset.rarity === of));
+      b.disabled = !on;
+      b.title = on ? "" : `${b.textContent} isn't ticked under Highlight`;
+    }
+    lRarity.hidden = kind === "unique";
+    lUnique.hidden = !lRarity.hidden;
+    const custom = (part) => own[part] !== undefined || dragging === part;
+    lText.show(l.text ?? RARITY_TEXT[of], !custom("text"), copied?.text ? "Same as rare" : "Rarity colour");
+    lBorder.show(l.border, !custom("border"), copied?.border ? "Same as rare" : "Highlight colour");
+    lBg.show(l.bg ?? "#000000", !custom("bg"), copied?.bg ? "Same as rare" : l.bg ? "Dark tint" : "The game's own");
     lBgAlpha.value = String(l.bgAlpha);
     lSize.value = String(l.size);
     lSizeNow.textContent = String(l.size);
     for (const b of beamBtns) b.setAttribute("aria-pressed", String(b.dataset.beam === l.beam));
     const auto = state.palette.colours.find((c) => c[0] === l.hue);
     // Default: the game colour nearest the border, named so it's clear what it is.
-    lHue.replaceChildren(opt("", `Match the border${own.hue ? "" : ` (${auto?.[0] ?? l.hue})`}`), ...state.palette.colours.map((c) => opt(c[0], c[0])));
+    lHue.replaceChildren(opt("", `${copied && !own.border ? "Same as rare" : "Match the border"}${own.hue ? "" : ` (${auto?.[0] ?? l.hue})`}`), ...state.palette.colours.map((c) => opt(c[0], c[0])));
     lHue.value = own.hue ?? "";
     lIcon.replaceChildren(opt("none", "None"), ...state.palette.shapes.map((s) => opt(s, shapeLabel(s))));
     lIcon.value = l.icon;
@@ -980,6 +1098,8 @@ export function mountFilter(root, api, game) {
     fromGuide.input.checked = o.fromGuide;
     fromChar.input.checked = o.fromCharacter;
     sourceNow.textContent = s.sourceLabel;
+    for (const { input } of rarityBoxes) input.checked = o.rarities.includes(input.value);
+    rarityCharms.hidden = g.id !== "poe2";
     for (const [sel, value] of [[weaker, o.tiersBelow], [stronger, o.tiersAbove]]) {
       if (sel.options.length !== s.maxTiers + 1) sel.replaceChildren(...Array.from({ length: s.maxTiers + 1 }, (_, i) => opt(String(i), i > 1 ? `The next ${i}` : i ? "The next one" : "None")));
       sel.value = String(value);
@@ -990,10 +1110,13 @@ export function mountFilter(root, api, game) {
         ? "For example, with a Silk Robe in your build, the next weaker one is Bone Raiment and the next stronger one Keth Raiment. Runeforged bases only go with Runeforged ones. Rings, amulets, belts and charms have no similar bases."
         : "For example, with a Vaal Regalia in your build, the next weaker one is Widowsilk Robe. Rings, amulets and belts have no similar bases.";
     for (const b of plainBtns) b.setAttribute("aria-pressed", String(b.dataset.plain === o.plain));
-    say(plainNow, {
-      levelling: `They light up while levelling (areas below level ${s.mapsAreaLevel}), and in maps from item level 82.`,
-      crafting: "They light up only in maps, from item level 82. While levelling, your main filter decides, unless you hide them below.",
-      always: "Your build's bases light up everywhere. Similar bases only while levelling and from item level 82.",
+    const plainOn = plainWords(o.rarities);
+    // One of the two alone is named: "Blue ones light up...".
+    const they = plainOn.includes(" ") ? "They" : `${plainOn} ones`;
+    say(plainNow, !plainOn ? `White and Blue aren't ticked under Highlight, so your main filter decides${o.plain === "crafting" ? ", unless you hide them below" : ""}.` : {
+      levelling: `${they} light up while levelling (areas below level ${s.mapsAreaLevel}), and in maps from item level 82.`,
+      crafting: `${they} light up only in maps, from item level 82. While levelling, your main filter decides, unless you hide them below.`,
+      always: "Your build's own bases light up everywhere. Similar bases only while levelling and from item level 82.",
     }[o.plain] ?? "");
     renderHide(s);
     plainTipText.replaceChildren(
@@ -1003,10 +1126,11 @@ export function mountFilter(root, api, game) {
       ": only in maps, from item level 82. ",
       el("strong", "", "Always"),
       ": everywhere, for your build's own bases.",
-      ...(g.id === "poe2" ? [" Charms light up everywhere whatever you choose."] : []),
+      ...(g.id === "poe2" ? [" Charms light up everywhere whatever you choose here."] : []),
     );
     const steps = [o.tiersBelow && `${o.tiersBelow} weaker`, o.tiersAbove && `${o.tiersAbove} stronger`].filter(Boolean).join(" and ");
-    moreNow.textContent = `${steps ? `Similar bases: ${steps}` : "No similar bases"} · White and blue: ${{ levelling: "levelling and crafting", crafting: "crafting only", always: "always" }[o.plain] ?? ""}`;
+    // Its line names what is in there; what it's set to shows on hover and to screen readers.
+    moreBtn.title = `${steps ? `Similar bases: ${steps}` : "No similar bases"} · ${plainOn || "White and blue"}: ${plainOn ? ({ levelling: "levelling and crafting", crafting: "crafting only", always: "always" }[o.plain] ?? "") : "not highlighted"}`;
     showMaster(o.colour);
 
     // Main filter: NeverSink's (included), the player's own files in the game's folder and the filters they follow online.
@@ -1062,8 +1186,12 @@ export function mountFilter(root, api, game) {
     const g = game();
     create.disabled = nothing;
     create.textContent = s.file === "none" ? "Create loot filter" : "Update loot filter";
-    // The steps for the game only make sense for a file that is there and has everything in it.
-    inGame.hidden = s.file === "none" || s.file === "changed" || s.message?.tone === "bad" || !s.folderLooksRight;
+    const saved = s.file === "current";
+    stepSave.textContent = saved ? "Saved" : `${s.file === "none" ? "Create" : "Update"} the filter here`;
+    stepMark.replaceChildren(saved ? svg("check", "icon sm") : "1");
+    save.dataset.file = s.file;
+    // Something to fix first: the steps would only get in its way.
+    inGame.hidden = s.message?.tone === "bad" || !s.folderLooksRight;
     const [tone, icon, text] =
       s.message?.tone === "bad" ? ["bad", "warn", s.message.text]
       : s.file === "current" && !s.folderLooksRight ? ["warn", "warn", `The filter is saved, but this doesn't look like ${g.name}'s folder, so the game may not list it.`]
@@ -1156,7 +1284,7 @@ export function mountFilter(root, api, game) {
   }
 
   function renderCounts(s) {
-    const p = s.plan;
+    const p = { ...litPlan(s), unknown: s.plan.unknown };
     const n = (num, cls, word) => el("span", "fb-count", el("b", cls, String(num)), word);
     const parts = [n(p.uniques.length, "unique", "uniques"), n(p.exact.length, "", "bases"), n(p.similar.length, "", "similar")];
     if (p.unknown.length) {
@@ -1180,8 +1308,11 @@ export function mountFilter(root, api, game) {
   const byLevel = (a, b) => levelOf(a) - levelOf(b) || a.localeCompare(b);
 
   function renderList(s) {
-    const p = s.plan;
+    const p = { ...s.plan, ...litPlan(s) };
     const o = s.options;
+    const all = s.plan;
+    /** Why a list is empty: its rarities aren't ticked, or there's nothing to list. */
+    const why = (off, empty) => (off ? "Not ticked under Highlight: your main filter decides how they look." : empty);
     /** A name that opens the base's card on hover or keyboard focus. */
     const chip = (cls, baseName, ...content) => {
       const li = el("li", cls, ...content);
@@ -1196,10 +1327,10 @@ export function mountFilter(root, api, game) {
     const own = (names) => [...names].sort(byLevel).map((n) => chip(`b${picked.has(n) ? " mine" : ""}`, n, lv(n), n));
     allBody.replaceChildren(
       el("p", "fb-from", `From ${s.sourceLabel}. Bases that drop early come first. Hover one for its stats.`),
-      ...group("Build uniques", p.uniques.map((u) => chip("u", u.base, u.name, " ", el("span", "dim", u.base))), "None."),
-      ...group("Build bases", own(p.exact.filter((n) => !p.charms.includes(n))), "None: import a guide, add a character or pick bases."),
+      ...group("Build uniques", p.uniques.map((u) => chip("u", u.base, u.name, " ", el("span", "dim", u.base))), why(all.uniques.length && !p.uniques.length, "None.")),
+      ...group("Build bases", own(p.exact.filter((n) => !p.charms.includes(n))), why(all.exact.length > all.charms.length && p.exact.length === p.charms.length, "None: import a guide, add a character or pick bases.")),
       ...(p.charms.length ? group("Charms", own(p.charms)) : []),
-      ...group("Similar bases", [...p.similar].sort(byLevel).map((n) => chip("s", n, lv(n), n)), o.tiersBelow || o.tiersAbove ? "None for these bases." : "None: pick how many under More options."),
+      ...group("Similar bases", [...p.similar].sort(byLevel).map((n) => chip("s", n, lv(n), n)), why(all.similar.length && !p.similar.length, o.tiersBelow || o.tiersAbove ? "None for these bases." : "None: pick how many under More options.")),
       ...(p.unknown.length ? [el("p", "fb-none", svg("warn", "icon sm"), `Not real base types, left out: ${p.unknown.join(", ")}.`)] : []),
       ...(p.uniques.length ? [el("p", "fb-none", "Filters can't tell uniques apart by name, so other uniques on the same bases light up too.")] : []),
     );
@@ -1231,7 +1362,7 @@ export function mountFilter(root, api, game) {
       g.label = name;
       return g;
     });
-    pClass.replaceChildren(...(shown ? [opt("__on", `Standing out now (${p.exact.length + p.similar.length})`)] : []), ...groups);
+    pClass.replaceChildren(...(shown ? [opt("__on", `${state.options.rarities.some((r) => r !== "Unique") ? "Standing out now" : "Your build's bases"} (${p.exact.length + p.similar.length})`)] : []), ...groups);
     pClass.value = pick.cls;
     const cls = catalogue.classes.find((c) => c.id === pick.cls);
     const inClass = catalogue.rows.filter((b) => b.gear && b.c === pick.cls);
@@ -1304,39 +1435,71 @@ export function mountFilter(root, api, game) {
 
   /** Draws a sample of the plan on the ground, each drop the way the filter's blocks show it. */
   function renderScene(s) {
-    const p = s.plan;
+    const p = litPlan(s);
+    const rares = s.options.rarities.includes("Rare");
     const L = looksNow;
     const drops = [];
-    const add = (of, name, cap, rule, opts = {}) => drops.push({ of, name, cap, rule, ...opts });
+    /** `of`: unique, base or similar. `rarity`: which of its looks. */
+    const add = (of, rarity, name, cap, rule, minor) => drops.push({ of, rarity, name, cap, rule, minor });
+    /** The white and blue drops to draw: one for both while they look the same, else one each. */
+    const plains = (of) => {
+      const on = ["Normal", "Magic"].filter((r) => s.options.rarities.includes(r));
+      const same = on.length === 2 && JSON.stringify(L[of + "Normal"]) === JSON.stringify(L[of + "Magic"]);
+      return same ? [["Normal", "White or blue"]] : on.map((r) => [r, r === "Normal" ? "White" : "Blue"]);
+    };
     const uBases = [...new Map(p.uniques.map((u) => [u.base, u])).values()];
     const exact = p.exact.filter((n) => !p.charms.includes(n)).sort(byLevel);
     const charm = [...p.charms].sort(byLevel)[0];
     const similar = [...p.similar].sort(byLevel);
     const picked = new Set(p.picked);
     const own = (n) => (picked.has(n) ? "picked base" : "build base");
-    const unique = (u, minor) => u && add("unique", u.base, "Any unique on this base", `${u.name} (${u.base}): ${traits(L.unique)}. A filter can't tell uniques on the same base apart.`, { minor });
-    const rare = (n, minor) => n && add("base", n, `Rare, ${own(n)}`, `A rare ${n}: ${traits(L.base)}.`, { minor });
-    unique(uBases[0]);
-    rare(exact[0]);
-    if (similar[0]) add("similar", similar[0], "Rare, similar base", `A rare ${similar[0]}: ${traits(L.similar)}.`);
-    // The rest steps out when there is only room for one row (see filter.css: .minor).
-    unique(uBases[1], true);
-    // A charm instead of a second rare, when there is one: they look different.
-    if (charm) add("base", charm, `White or blue, ${picked.has(charm) ? "picked charm" : "build charm"}`, `A white or blue ${charm} lights up anywhere, with a smaller label and no beam or sound.`, { minor: !!drops.length, plain: true });
-    else rare(exact[1], true);
-    const plain = exact[2] ?? exact[0];
-    const when = { always: "anywhere", crafting: "from item level 82" }[s.options.plain] ?? "while levelling or from item level 82";
-    if (plain) add("base", plain, `White or blue, ${when}`, `A white or blue ${plain} lights up ${when}, with a smaller label and no beam or sound.`, { minor: true, plain: true });
+    const unique = (u, minor) => u && add("unique", "Unique", u.base, "Any unique on this base", `${u.name} (${u.base}): ${traits(L.unique)}. A filter can't tell uniques on the same base apart.`, minor);
+    const rare = (n, minor) => rares && n && add("base", "Rare", n, `Rare, ${own(n)}`, `A rare ${n}: ${traits(L.base)}.`, minor);
+    const rareSimilar = (minor) => rares && similar[0] && add("similar", "Rare", similar[0], "Rare, similar base", `A rare ${similar[0]}: ${traits(L.similar)}.`, minor);
+    /** A white or blue drop; `where` it lights up is in its caption, or `what` it is. */
+    const plain = (of, [r, word], name, where, what, minor) => add(of, r, name, `${word}, ${what ?? where}`, `A ${word.toLowerCase()} ${name} lights up ${where}: ${traits(L[of + r])}.`, minor);
+    const levelling = "while levelling or from item level 82";
+    const whenSimilar = s.options.plain === "crafting" ? "from item level 82" : levelling;
+    const when = s.options.plain === "always" ? "anywhere" : whenSimilar;
+    // What steps out when there is only room for one row is minor (see filter.css).
+    if (mode === "look" && kind !== "unique") {
+      // The look of a base is open: each of its rarities by itself, next to the other kinds.
+      const each = ["Magic", "Normal"].filter((r) => s.options.rarities.includes(r)).map((r) => [r, r === "Magic" ? "Blue" : "White"]);
+      const isBase = kind === "base";
+      unique(uBases[0], true);
+      rare(exact[0], !isBase);
+      rareSimilar(isBase);
+      const name = isBase ? (exact[0] ?? charm) : similar[0];
+      const where = !isBase ? whenSimilar : exact.length ? when : "anywhere";
+      if (name) for (const x of each) plain(kind, x, name, where, isBase ? (exact.length ? own(name) : "build charm") : "similar base");
+    } else {
+      const bases = plains("base");
+      unique(uBases[0]);
+      rare(exact[0]);
+      rareSimilar();
+      // White and blue apart take the place of a second unique.
+      if (bases.length < 2) unique(uBases[1], true);
+      // A charm instead of a second rare, when there is one: they look different.
+      if (charm && bases.length) plain("base", bases.at(-1), charm, "anywhere", picked.has(charm) ? "picked charm" : "build charm", !!drops.length);
+      else rare(exact[1], true);
+      // Without rares, white and blue ones are all there is to see: they stay when there is room for one row only.
+      const name = exact[2] ?? exact[0];
+      if (name) for (const x of bases) plain("base", x, name, when, undefined, rares);
+      const [x] = plains("similar");
+      if (x && !rares && similar[0]) plain("similar", x, similar[0], whenSimilar, "similar base");
+    }
 
     if (!drops.length) {
       const neither = !s.options.fromGuide && !s.options.fromCharacter;
+      // There are items, but none in the rarities ticked.
+      const off = s.plan.exact.length || s.plan.uniques.length;
       ground.setAttribute("aria-label", "Nothing stands out yet");
       ground.replaceChildren(
         el(
           "div",
           "fb-empty",
           el("p", "fb-empty-h", "Nothing stands out yet"),
-          el("p", "", neither ? "Tick The guide's gear or My character's gear below, or add bases yourself." : "Import a guide or add a character in the bar above, or add bases yourself."),
+          el("p", "", off ? (s.options.rarities.length ? "Your build has nothing in the rarities ticked under Highlight. Tick another one." : `${mode === "look" ? "Press Back and tick" : "Tick"} at least one rarity under Highlight${mode === "look" ? "" : " below"}.`) : neither ? "Tick The guide's gear or My character's gear below, or add bases yourself." : "Import a guide or add a character in the bar above, or add bases yourself."),
         ),
       );
       return;
@@ -1346,26 +1509,17 @@ export function mountFilter(root, api, game) {
     const at = [...ground.children].indexOf(document.activeElement);
     ground.replaceChildren(
       ...drops.map((d) => {
-        const look = d.plain ? L[d.of].plain : L[d.of];
+        const look = L[lookKey(d.of, d.rarity)];
         const label = el("span", "gl", d.name);
-        label.style.fontSize = labelSize(look.size);
-        // Normal and magic items keep the game's own text colour unless the player picked one.
-        label.style.color = look.text ?? "#d8d4cc";
-        label.style.borderColor = rgba(look.border, look.borderAlpha);
-        label.style.background = look.bg ? `linear-gradient(${rgba(look.bg, look.bgAlpha)}, ${rgba(look.bg, look.bgAlpha)}), #000` : "rgb(0 0 0 / 0.72)";
-        const hasBeam = !d.plain && look.beam !== "off";
+        paintLabel(label, look, d.rarity);
+        const hasBeam = look.beam !== "off";
         const beam = el("span", `beam${hasBeam ? "" : " none"}${look.beam === "temp" ? " short" : ""}`);
         if (hasBeam) beam.style.setProperty("--beam", look.hueRgb.join(" "));
-        const icon = (d.plain ? (look.icon ?? L[d.of].icon) : look.icon) ?? "none";
-        const mark = icon === "none" ? undefined : mapIcon(icon, look.iconSize, `rgb(${L[d.of].hueRgb.join(" ")})`);
+        const mark = look.icon === "none" ? undefined : mapIcon(look.icon, look.iconSize, `rgb(${look.hueRgb.join(" ")})`);
         const node = button(`drop${d.minor ? " minor" : ""}`, beam, label, el("span", "cap", mark, el("span", "", d.cap)));
         node.setAttribute("aria-label", `${d.rule} Change how ${kindName(d.of)} look.`);
         node.title = d.rule;
-        node.addEventListener("click", () => {
-          show("look");
-          showKind(d.of);
-          kindTabs.btns.find((b) => b.dataset.id === d.of)?.focus();
-        });
+        node.addEventListener("click", () => openLook(d.of, d.rarity));
         return node;
       }),
     );
@@ -1487,7 +1641,7 @@ export function mountFilter(root, api, game) {
     node()?.focus();
   };
   const kindTab = () => kindTabs.btns.find((b) => b.dataset.id === kind);
-  const lookPatch = (set) => ({ look: { kind, set } });
+  const lookPatch = (set) => ({ look: { kind: keyNow(), set } });
   /** A control that is dragged (a colour, a slider): the scene follows, and it is saved when let go. */
   const dragged = (input, key, patch) => {
     input.addEventListener("input", () => {
@@ -1511,10 +1665,11 @@ export function mountFilter(root, api, game) {
   lIcon.addEventListener("change", () => void setFilter(lookPatch({ icon: lIcon.value })));
   lIconSize.addEventListener("change", () => void setFilter(lookPatch({ iconSize: Number(lIconSize.value) })));
   lSound.addEventListener("change", () => void setFilter(lookPatch({ sound: Number(lSound.value) })));
-  lReset.addEventListener("click", () => void resetTo(kindTab, { look: { kind, reset: true } }));
+  lReset.addEventListener("click", () => void resetTo(kindTab, { look: { kind: keyNow(), reset: true } }));
 
   fromGuide.input.addEventListener("change", () => void setFilter({ fromGuide: fromGuide.input.checked }));
   fromChar.input.addEventListener("change", () => void setFilter({ fromCharacter: fromChar.input.checked }));
+  for (const { input } of rarityBoxes) input.addEventListener("change", () => void setFilter({ rarities: rarityBoxes.filter((c) => c.input.checked).map((c) => c.input.value) }));
   weaker.addEventListener("change", () => void setFilter({ tiersBelow: Number(weaker.value) }));
   stronger.addEventListener("change", () => void setFilter({ tiersAbove: Number(stronger.value) }));
   base.addEventListener("change", () => void setFilter({ base: base.value }));
@@ -1560,10 +1715,6 @@ export function mountFilter(root, api, game) {
   basesBtn.addEventListener("click", () => {
     show("bases");
     pSearch.focus();
-  });
-  lookBtn.addEventListener("click", () => {
-    show("look");
-    kindTab()?.focus();
   });
   aLabels.addEventListener("input", () => {
     dragging = "a-labels";

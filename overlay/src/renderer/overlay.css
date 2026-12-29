@@ -107,6 +107,7 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .ruled .ok { color: var(--ok); }
 .ruled .warn { color: var(--warn); }
 .ruled .bad { color: var(--bad); }
+.ruled .dim { color: var(--dim); }
 
 .list .col-icon { width: 24px; }
 .list .col-icon .icon { display: block; }
