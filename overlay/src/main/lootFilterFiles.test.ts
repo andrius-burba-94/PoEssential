@@ -42,6 +42,96 @@ function setup(game: "poe1" | "poe2") {
   return { dir, store, filters, stage, settings: () => settings.lootFilter!, file: () => filters.state().file, path: join(dir, "PoEssential.filter") };
 }
 
+test("rarities to highlight: saved, kept, and the file is out of date after a change", () => {
+  const s = setup("poe2");
+  assert.deepEqual(s.filters.options().rarities, ["Normal", "Magic", "Rare", "Unique"]);
+  s.filters.write();
+  s.filters.setOptions({ rarities: ["Rare", "Unique"] });
+  assert.equal(s.file(), "changed");
+  s.filters.write();
+  assert.equal(s.file(), "current");
+  // Our blocks come before the copy of the main filter.
+  const ours = readFileSync(s.path, "utf8").split("# The rest of the filter")[0]!;
+  assert.ok(/\tRarity Rare/.test(ours) && !/Normal|Magic/.test(ours));
+  // Not a list: nothing changes. An empty list is none, and survives a restart.
+  s.filters.setOptions({ rarities: "Rare" });
+  assert.deepEqual(s.filters.options().rarities, ["Rare", "Unique"]);
+  s.filters.setOptions({ rarities: [] });
+  assert.deepEqual(s.filters.options().rarities, []);
+  const kept = join(root, "rarities.json");
+  new SettingsStore(kept).update({ lootFilter: s.settings() });
+  assert.deepEqual(new SettingsStore(kept).get().lootFilter?.rarities, []);
+});
+
+test("a look for blue items alone: saved, kept, reset, and in the file", () => {
+  const s = setup("poe2");
+  s.filters.write();
+  s.filters.setOptions({ look: { kind: "baseMagic", set: { border: "#5577ff" } } });
+  assert.equal(s.file(), "changed");
+  s.filters.write();
+  const ours = readFileSync(s.path, "utf8").split("# The rest of the filter")[0]!;
+  assert.match(ours, /\tRarity Magic\r\n[^#]*SetBorderColor 85 119 255 255/);
+  assert.doesNotMatch(ours, /\tRarity Normal\r\n[^#]*SetBorderColor 85 119 255/);
+  const kept = join(root, "looks.json");
+  new SettingsStore(kept).update({ lootFilter: s.settings() });
+  assert.deepEqual(new SettingsStore(kept).get().lootFilter?.looks, { baseMagic: { border: "#5577ff" } });
+  s.filters.setOptions({ look: { kind: "baseMagic", reset: true } });
+  assert.deepEqual(s.filters.options().looks, {});
+});
+
+test("reset all: takes back what was changed by hand, keeps what was chosen, and can be undone", () => {
+  const s = setup("poe2");
+  const use = (p: object) => s.store.update(p);
+  const byHand = () => (({ colour, looks, adjust, extra, skipped }) => ({ colour, looks, adjust, extra, skipped }))(s.filters.options());
+  const reset = () => s.filters.state().reset;
+  use({ characters: [{ id: "a" }, { id: "b" }], activeCharacterId: "b" });
+  s.filters.setBase("Hexed Blade", true);
+  use({ activeCharacterId: "a" });
+  const fresh = byHand();
+  // Choices on the page aren't changes by hand.
+  s.filters.setOptions({ base: "neversink-3", rarities: ["Rare"], tiersBelow: 1, tiersAbove: 0, plain: "crafting", levellingHide: { by: "names", names: ["Gold Ring"] }, fileName: "Bow", fromCharacter: true });
+  assert.equal(reset(), "none");
+  s.filters.write();
+  const plain = readFileSync(s.path.replace("PoEssential", "Bow"), "utf8");
+  const { colour: _c, looks: _l, adjust: _a, extra: _e, skipped: _s, ...chosen } = s.filters.options();
+
+  s.filters.setOptions({ colour: "#ff0000", look: { kind: "baseMagic", set: { border: "#5577ff" } } });
+  s.filters.setOptions({ adjust: { sound: 50 } });
+  s.filters.setBase("Winged Dagger", true);
+  s.filters.setBase("Gauze Wraps", false);
+  const mine = byHand();
+  assert.equal(reset(), "ready");
+  s.filters.resetAll();
+  assert.deepEqual(byHand(), fresh);
+  assert.partialDeepStrictEqual(s.filters.options(), chosen);
+  // The file is the one from before the changes again.
+  assert.deepEqual([reset(), s.file()], ["undo", "current"]);
+  s.filters.write();
+  const undated = (text: string) => text.replace(/^#.*$/gm, "");
+  assert.equal(undated(readFileSync(s.path.replace("PoEssential", "Bow"), "utf8")), undated(plain));
+
+  // Undo after other choices: only what was reset comes back.
+  s.filters.setOptions({ rarities: ["Rare", "Unique"] });
+  s.filters.undoReset();
+  assert.deepEqual(byHand(), mine);
+  assert.deepEqual([reset(), s.filters.options().rarities, s.filters.options().base], ["ready", ["Rare", "Unique"], "neversink-3"]);
+
+  // Undone while another character is open: the picks go back to theirs, and the other's stay.
+  s.filters.resetAll();
+  use({ activeCharacterId: "b" });
+  assert.deepEqual(s.filters.options().extra, ["Hexed Blade"]);
+  s.filters.undoReset();
+  assert.deepEqual(s.filters.options().extra, ["Hexed Blade"]);
+  use({ activeCharacterId: "a" });
+  assert.deepEqual(byHand(), mine);
+
+  // A new change by hand ends the undo, and it can't bring anything back over it.
+  s.filters.resetAll();
+  s.filters.setOptions({ colour: "#00ff00" });
+  s.filters.undoReset();
+  assert.deepEqual(byHand(), { ...fresh, colour: "#00ff00" });
+});
+
 for (const game of ["poe1", "poe2"] as const) {
   test(`filter file, ${game}: says when it is out of date, whatever changed`, () => {
     const s = setup(game);

@@ -49,7 +49,7 @@ export const weaponSetOf = (slot) => (/^Weapon [12] ?Swap/.test(slot) ? 2 : /^We
 /** PoB names passive tree jewel sockets by node id: "Jewel 61666". */
 export const isTreeSocket = (slot) => /^Jewel \d+$/.test(slot ?? "");
 
-/** A slot as players say it: "Weapon 1 Swap" -> "Weapon 1 (set 2)", PoB's tree sockets ("Jewel 61666") -> "Tree jewel", "Ring 1" -> "Left ring". */
+/** A slot as players say it: "Weapon 1 Swap" -> "Main hand (set 2)", PoB's tree sockets ("Jewel 61666") -> "Tree jewel", "Ring 1" -> "Left ring". */
 export function slotName(slot) {
   if (isTreeSocket(slot)) return "Tree jewel";
   // PoB's Ring 1 / Ring 2 are the game's left and right ring.
@@ -57,7 +57,6 @@ export function slotName(slot) {
   if (slot === "Ring 2") return "Right ring";
   if (slot === "Ring 3") return "Third ring";
   const set = weaponSetOf(slot);
-  if (set === 1) return slot;
-  const plain = slot.replace(/^(Weapon [12])(?: ?Swap| Set 3)/, "$1");
-  return plain === slot ? slot : `${plain} (set ${set})`;
+  const plain = slot.replace(/^Weapon ([12])(?: ?Swap| Set 3)?/, (_, hand) => (hand === "1" ? "Main hand" : "Off hand"));
+  return set === 1 ? plain : `${plain} (set ${set})`;
 }

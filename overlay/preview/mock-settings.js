@@ -287,7 +287,7 @@
   // own logic (dist/main/lootFilter.js, served by the preview at /app-logic/: `npm run build`
   // first) over the importer's base data, so the preview shows what the app would.
   // ?filterskip=1 adds names that aren't base types; ?nofolder=1 a wrong folder.
-  const filterOptions = { fromGuide: true, fromCharacter: false, tiersBelow: 2, tiersAbove: 2, base: "neversink-2", style: "default", colour: "#00dcdc", looks: {}, adjust: { icons: "same", beams: "same", labels: 100, sound: 100 }, extra: [], skipped: [], fileName: "PoEssential", plain: "levelling", levellingHide: { by: "none", names: [], defences: [] } };
+  const filterOptions = { fromGuide: true, fromCharacter: false, tiersBelow: 2, tiersAbove: 2, base: "neversink-2", style: "default", colour: "#00dcdc", looks: {}, adjust: { icons: "same", beams: "same", labels: 100, sound: 100 }, extra: [], skipped: [], fileName: "PoEssential", rarities: ["Normal", "Magic", "Rare", "Unique"], plain: "levelling", levellingHide: { by: "none", names: [], defences: [] } };
   const strictness = ["Soft", "Regular", "Semi-strict", "Strict", "Very strict", "Uber strict", "Uber plus strict"];
   const filterStyles = poe2
     ? ["Default", "Aura", "Cobalt", "Dark mode", "Mythic", "Nebula", "Sunprism", "Vaal", "Zen"].map((label) => ({ id: label.toLowerCase().replace(" ", ""), label }))
@@ -340,7 +340,7 @@
   };
   /** Our own part of the file, as LootFilters.readMain has it: what makes the file out of date. */
   const oursNow = (L) =>
-    L.lf.renderFilter(filterPlan(L), { source: "", generatedAt: "", tiers: { below: filterOptions.tiersBelow, above: filterOptions.tiersAbove }, colour: filterOptions.colour, looks: filterOptions.looks, endgameAreaLevel: poe2 ? 65 : 68, plain: filterOptions.plain, levellingHide: filterOptions.levellingHide });
+    L.lf.renderFilter(filterPlan(L), { source: "", generatedAt: "", tiers: { below: filterOptions.tiersBelow, above: filterOptions.tiersAbove }, colour: filterOptions.colour, looks: filterOptions.looks, endgameAreaLevel: poe2 ? 65 : 68, rarities: filterOptions.rarities, plain: filterOptions.plain, levellingHide: filterOptions.levellingHide });
   /** PoE1 loads the player's own filter by name, so its look can't be changed. */
   const adjustable = () => poe2 || /^(neversink-\d$|followed~)/.test(filterOptions.base);
   const examplesNow = async (L, adjust = filterOptions.adjust) => {
@@ -378,6 +378,7 @@
       // ?noexamples=1: a main filter that can't be read.
       ...(q.has("noexamples") ? {} : { examples: await examplesNow(L) }),
       adjustable: adjustable(),
+      reset: filterOptions.colour !== "#00dcdc" || Object.keys(filterOptions.looks).length || L.adj.isAdjusted(filterOptions.adjust) || filterOptions.extra.length || filterOptions.skipped.length ? "ready" : filterRun.beforeReset ? "undo" : "none",
       file: !filterRun.lastAt ? "none" : filterRun.print === printNow(L) ? "current" : "changed",
       ...(filterRun.lastAt ? { lastAt: filterRun.lastAt } : {}),
       ...(filterRun.message ? { message: filterRun.message } : {}),
@@ -386,6 +387,7 @@
   /** A patch as LootFilters.patched applies it (lootFilterFiles.ts): tiers, colour, one kind's look, the file's name. */
   const patchFilter = (L, target, patch) => {
     for (const key of ["fromGuide", "fromCharacter", "base", "style", "tiersBelow", "tiersAbove", "colour"]) if (key in patch) target[key] = patch[key];
+    if (patch.rarities) target.rarities = L.lf.highlightRarities(patch.rarities);
     if ("plain" in patch) target.plain = L.lf.plainMode(patch.plain);
     if (patch.levellingHide) target.levellingHide = L.lf.levellingHide({ ...target.levellingHide, ...patch.levellingHide });
     if (patch.adjust !== undefined) target.adjust = L.adj.mergeAdjust(patch.adjust ? target.adjust : L.adj.NO_ADJUST, patch.adjust);
@@ -604,6 +606,16 @@
       clearFilterPicks: async () => {
         filterOptions.extra = [];
         filterOptions.skipped = [];
+        filterRun.message = undefined;
+        return filterMock();
+      },
+      // Mirrors LootFilters.resetAll and undoReset (without telling guides apart).
+      resetFilter: async (undo) => {
+        const L = await loadFilterLogic();
+        const { colour, looks, adjust, extra, skipped } = filterOptions;
+        const back = filterRun.beforeReset;
+        filterRun.beforeReset = undo ? undefined : { colour, looks, adjust, extra, skipped };
+        Object.assign(filterOptions, undo ? back : { colour: "#00dcdc", looks: {}, adjust: { ...L.adj.NO_ADJUST }, extra: [], skipped: [] });
         filterRun.message = undefined;
         return filterMock();
       },

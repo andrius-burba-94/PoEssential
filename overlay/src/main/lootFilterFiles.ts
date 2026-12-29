@@ -25,6 +25,7 @@ import {
   HIDE_BY,
   levellingHide,
   hiddenWhileLevelling,
+  highlightRarities,
   defenceOf,
   DEFENCES,
   plainMode,
@@ -40,6 +41,7 @@ import {
   type LookKind,
   type Looks,
   type PlainMode,
+  type Rarity,
   type LevellingHide,
   type DefenceId,
   type ResolvedLook,
@@ -87,6 +89,8 @@ export interface LootFilterOptions {
   adjust: Adjust;
   /** The filter file's name, without ".filter". */
   fileName: string;
+  /** Which rarities of the build's items to highlight; the main filter decides about the others. */
+  rarities: Rarity[];
   /** When normal and magic items on the build's own bases show: while levelling and as crafting bases, as crafting bases only, or always. */
   plain: PlainMode;
   /** With "crafting": which bases lose their levelling highlight (all, by name, or by armour type). */
@@ -133,6 +137,8 @@ export interface LootFilterState {
   examples?: FilterExamples;
   /** Whether the filter file matches what would be written now. */
   file: FileState;
+  /** Reset all: "ready" when there are changes made by hand, "undo" right after it, else "none". */
+  reset: "ready" | "undo" | "none";
 }
 
 /** The game's own folder: Documents\My Games\Path of Exile (or "Path of Exile 2"); on Linux, inside its Proton prefix. */
@@ -186,12 +192,16 @@ interface MainRead {
   print: string;
 }
 
+type SavedFilter = NonNullable<ReturnType<SettingsStore["get"]>["lootFilter"]>;
+
 export class LootFilters {
   private message?: LootFilterState["message"];
   /** The base catalogue of one game: it only changes with the game. */
   private catalogue?: { game: string; data: BaseCatalogue };
   /** The main filter's examples and the would-be file's fingerprint, for the last settings asked about. */
   private read?: MainRead & { key: string };
+  /** What Reset all took away, until something is changed by hand again (or the app closes). */
+  private beforeReset?: { saved: Pick<SavedFilter, "colour" | "looks" | "adjust">; picks: FilterPicks; picksFor: string };
 
   constructor(
     private readonly store: SettingsStore,
@@ -216,6 +226,7 @@ export class LootFilters {
       extra: [...(picks?.extra ?? [])],
       skipped: [...(picks?.skipped ?? [])],
       fileName: filterFileName(s.fileName) ?? DEFAULT_FILTER_NAME,
+      rarities: highlightRarities(s.rarities),
       plain: plainMode(s.plain),
       levellingHide: levellingHide(s.levellingHide),
     };
@@ -253,6 +264,7 @@ export class LootFilters {
     if (typeof r.style === "string" && FILTER_STYLES[game().id].some((st) => st.id === r.style)) next.style = r.style;
     if (typeof r.fromGuide === "boolean") next.fromGuide = r.fromGuide;
     if (typeof r.fromCharacter === "boolean") next.fromCharacter = r.fromCharacter;
+    if (Array.isArray(r.rarities)) next.rarities = highlightRarities(r.rarities);
     if (PLAIN_MODES.some((m) => m === r.plain)) next.plain = plainMode(r.plain);
     // levellingHide: { by?, names?, defences? }, each part replacing the saved one.
     if (r.levellingHide && typeof r.levellingHide === "object") {
@@ -269,13 +281,14 @@ export class LootFilters {
     else if (r.adjust) next.adjust = mergeAdjust(cleanAdjust(next.adjust), r.adjust);
     this.store.update({ lootFilter: this.patched(next, r) });
     this.message = undefined;
+    if ("adjust" in r || "colour" in r || "look" in r) this.beforeReset = undefined;
     // A name the game can't use is said, not silently dropped.
     if ("fileName" in r && r.fileName !== "" && filterFileName(r.fileName) === undefined)
       this.message = { text: 'That name can\'t be used for a file. Leave out \\ / : * ? " < > | and keep it under 60 characters.', tone: "bad" };
   }
 
   /** The saved settings with the look, tier and colour parts of a patch applied (what a preview needs too). */
-  private patched(saved: NonNullable<ReturnType<SettingsStore["get"]>["lootFilter"]>, r: Record<string, unknown>) {
+  private patched(saved: SavedFilter, r: Record<string, unknown>) {
     const next = { ...saved };
     const tier = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_TIERS ? v : undefined);
     const [below, above] = [tier(r.tiersBelow), tier(r.tiersAbove)];
@@ -336,18 +349,50 @@ export class LootFilters {
       return;
     }
     this.savePicks({ extra: [...extra], skipped: [...skipped] });
+    this.beforeReset = undefined;
   }
 
   /** Back to what the build gives: nothing added or switched off by hand for this guide and character. */
   clearPicks(): void {
     this.savePicks({ extra: [], skipped: [] });
+    this.beforeReset = undefined;
   }
 
-  /** Saves the hand-picked bases of the guide and character in use; the others keep theirs. */
-  private savePicks(p: FilterPicks): void {
+  /** Whether anything was changed by hand: the looks, the bases picked, or how everything else looks. */
+  private changedByHand(o: LootFilterOptions): boolean {
+    return o.colour !== highlightColour(undefined) || Object.keys(o.looks).length > 0 || isAdjusted(o.adjust) || o.extra.length > 0 || o.skipped.length > 0;
+  }
+
+  /**
+   * Takes back everything changed by hand: the looks and their colour, the bases picked for the
+   * guide and character in use, and how everything else looks. What is chosen from the page's lists
+   * and ticks (main filter, style, rarities, similar bases, the file) stays.
+   */
+  resetAll(): void {
+    const o = this.options();
+    if (!this.changedByHand(o)) return;
+    const { colour, looks, adjust, ...rest } = this.store.get().lootFilter ?? {};
+    this.beforeReset = { saved: { colour, looks, adjust }, picks: { extra: o.extra, skipped: o.skipped }, picksFor: picksKey(this.store.get()) };
+    this.store.update({ lootFilter: rest });
+    this.savePicks({ extra: [], skipped: [] });
+  }
+
+  /** Puts back what Reset all took away; the picks go to the guide and character they were for. */
+  undoReset(): void {
+    const b = this.beforeReset;
+    if (!b) return;
+    this.beforeReset = undefined;
+    const saved = Object.fromEntries(Object.entries(b.saved).filter(([, v]) => v !== undefined));
+    this.store.update({ lootFilter: { ...(this.store.get().lootFilter ?? {}), ...saved } });
+    if (b.picks.extra.length || b.picks.skipped.length) this.savePicks(b.picks, b.picksFor);
+    this.message = undefined;
+  }
+
+  /** Saves the hand-picked bases of a guide and character (the ones in use); the others keep theirs. */
+  private savePicks(p: FilterPicks, key = picksKey(this.store.get())): void {
     const s = this.store.get();
-    const { [picksKey(s)]: _old, ...others } = s.lootFilter?.picks ?? {};
-    const picks = p.extra.length || p.skipped.length ? { ...others, [picksKey(s)]: p } : others;
+    const { [key]: _old, ...others } = s.lootFilter?.picks ?? {};
+    const picks = p.extra.length || p.skipped.length ? { ...others, [key]: p } : others;
     this.store.update({ lootFilter: { ...(s.lootFilter ?? {}), picks } });
     this.message = undefined;
   }
@@ -425,6 +470,7 @@ export class LootFilters {
       ...(this.message ? { message: this.message } : {}),
       ...(now.examples ? { examples: now.examples } : {}),
       file,
+      reset: this.changedByHand(o) ? "ready" : this.beforeReset ? "undo" : "none",
     };
   }
 
@@ -438,6 +484,7 @@ export class LootFilters {
       colour: o.colour,
       looks: o.looks,
       endgameAreaLevel: MAPS_AREA_LEVEL[game().id],
+      rarities: o.rarities,
       plain: o.plain,
       levellingHide: o.levellingHide,
     });

@@ -61,6 +61,8 @@ export type OverlayPayload = (
   item?: { name: string; baseType?: string; rarity: string; itemLevel?: number; quality?: number; sockets?: string; flags?: string[]; facts?: ItemFacts };
   /** Show the key hints (only for the first few uses). */
   showHint?: boolean;
+  /** The price check's key, for that line; "" when the player removed it. */
+  priceHotkey?: string;
   /** The item is for a slot the player is hunting (Guide gap): how many of the hunted stats it has. */
   hunt?: { title: string; worth: string; matched: number; total: number };
 };

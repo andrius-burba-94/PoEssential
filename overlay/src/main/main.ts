@@ -529,7 +529,7 @@ function showOverlay(payload: OverlayPayload, at?: { x: number; y: number }): vo
   shownRequestId = payload.requestId;
   const shows = (isPrice ? store.get().priceShows : store.get().overlayShows) ?? 0;
   if (!SELF_TEST) store.update(isPrice ? { priceShows: shows + 1 } : { overlayShows: shows + 1 });
-  overlay.webContents.send("overlay:show", { ...payload, showHint: shows < HINT_SHOWS });
+  overlay.webContents.send("overlay:show", { ...payload, showHint: shows < HINT_SHOWS, priceHotkey: hotkeyFor("price") });
   // The renderer answers with its height (overlay:resize); the window is placed and shown then.
   // If that answer doesn't come, show it anyway rather than silently doing nothing.
   if (showFallback) clearTimeout(showFallback);
@@ -1061,6 +1061,11 @@ function registerIpc(): void {
     lootFilters.clearPicks();
     return lootFilters.state();
   });
+  handleSettings("filter:reset", (undo: unknown) => {
+    if (undo === true) lootFilters.undoReset();
+    else lootFilters.resetAll();
+    return lootFilters.state();
+  });
   handleSettings("filter:write", () => {
     lootFilters.write();
     return lootFilters.state();
@@ -1497,10 +1502,26 @@ async function selfTest(): Promise<void> {
     const size = () => [".fb-own", ".fb-rest", ".fb-save"].map((s) => { const r = $(s).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(","); }).join(" ");
     const before = size();
     const said = [$(".fb-status").textContent];
-    if (${arg("--filter-folder") ? "true" : "false"}) { $(".fb-create").click(); await new Promise((r) => setTimeout(r, 600)); said.push($(".fb-status").textContent); }
+    if (${arg("--filter-folder") ? "true" : "false"}) {
+      const press = async (s) => { $(s).click(); await new Promise((r) => setTimeout(r, 600)); said.push($(".fb-status").textContent); };
+      await press(".fb-create");
+      // Without rares: the file is out of date until it is updated, and then has no rule of ours for them.
+      await press("#filter-rarity-rare");
+      await press(".fb-create");
+      // Blue items get a look of their own: a rule apart from the white ones.
+      $("[data-rarity=Magic]").click();
+      $("#fb-l-border").value = "#5577ff";
+      $("#fb-l-border").dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 600));
+      said.push($(".fb-status").textContent);
+      // Reset all takes that look back and leaves Rare unticked; pressed again, it undoes itself.
+      await press(".fb-reset-all");
+      await press(".fb-reset-all");
+      await press(".fb-create");
+    }
     return { shows: document.querySelectorAll(".fb-ex-shows li").length, hides: document.querySelectorAll(".fb-ex-hides li").length, said, sameSize: before === size() };
   })()`, true);
-  log.push({ shot: fOut, filterPage, filterFile: lootFilters.state().file });
+  log.push({ shot: fOut, filterPage, filterFile: lootFilters.state().file, rarities: lootFilters.options().rarities, looks: lootFilters.options().looks });
   // The other views: the slot editor and the start screen.
   for (const view of ["targets", "start"] as const) {
     settings!.webContents.send("settings:view", view);

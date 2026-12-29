@@ -462,7 +462,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
   const hintMain = el("span", "");
   hintMain.append(el("strong", "", "Click a passive"), " to try it");
   const hintMore = el("span", "hint-more");
-  for (const [i, t] of ["drag to move", "scroll to zoom"].entries()) hintMore.append(el("span", "sep", "·"), t, ...(i === 1 ? [el("span", "sep", "·"), el("span", "kbd", "0"), " fits"] : []));
+  for (const [i, t] of ["drag to move", "scroll to zoom"].entries()) hintMore.append(el("span", "sep", "·"), t, ...(i === 1 ? [el("span", "sep", "·"), el("span", "kbd", "0"), " shows the whole tree"] : []));
   hint.append(glyph(MOUSE, "icon sm"), hintMain, hintMore);
   corner.append(keyWrap, hint);
 
@@ -508,7 +508,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     const canvas = el("canvas", "tree-canvas");
     canvas.tabIndex = 0;
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", `${src === "guide" ? "The guide's" : "Your character's"} passive tree. Drag to move, scroll to zoom, 0 fits${editable ? ", click a passive to allocate or remove it" : ""}.`);
+    canvas.setAttribute("aria-label", `${src === "guide" ? "The guide's" : "Your character's"} passive tree. Drag to move, scroll to zoom, press 0 to see the whole tree${editable ? ", click a passive to allocate or remove it" : ""}.`);
     const tip = el("div", "tree-tip");
     tip.hidden = true;
     wrap.append(canvas, tip);

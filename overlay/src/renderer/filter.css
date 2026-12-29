@@ -87,6 +87,9 @@
 .fb-own-body { flex: 0 1 auto; min-height: 0; padding: 12px 6px 12px 14px; }
 .fb-pane-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .fb-own[data-mode="bases"] .fb-ground { flex: none; height: 92px; }
+/* Add or remove bases, with More options beside it. */
+.fb-own-links { flex-wrap: nowrap; }
+.fb-own-links > .fb-more { flex: 1; min-width: 0; height: 34px; }
 .fb-from-row, .fb-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fb-label { margin: 0; font-size: 14.5px; font-weight: 500; line-height: 1.3; color: var(--text); }
 label.fb-label { cursor: pointer; }
@@ -193,6 +196,24 @@ label.fb-label { cursor: pointer; }
 .fb-pick input { width: 15px; height: 15px; margin: 0; accent-color: var(--chrome); cursor: pointer; }
 .fb-pick:has(input:checked) { border-color: var(--select-line); background: var(--select); color: var(--text); }
 .fb-pick:has(input:focus-visible) { outline: 2px solid var(--select-line); outline-offset: 1px; }
+/* The rarities to highlight, in the colours the game names items with. */
+.fb-r-normal { color: var(--normal); }
+.fb-r-magic { color: var(--magic); }
+.fb-r-rare { color: var(--rare); }
+.fb-r-unique { color: var(--unique); }
+/* A card for each rarity: whether it lights up, how its items look, and the way to change that. */
+.fb-rarity-row { display: flex; flex-direction: column; gap: 6px; }
+.fb-rcards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.fb-rcard { display: grid; grid-template-rows: auto 32px auto; gap: 5px; min-width: 0; padding: 7px 9px 9px; border: 1px solid #6b5a3a; background: #14110d; }
+.fb-rcard:hover { border-color: #a88d4a; }
+.fb-rcard-k { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; line-height: 22px; cursor: pointer; }
+.fb-rcard-k input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--chrome); cursor: pointer; }
+.fb-rcard-k input:focus-visible { outline: 2px solid var(--select-line); outline-offset: 2px; }
+.fb-rcard > .gl { place-self: center; }
+.fb-rcard > .btn.sm { width: 100%; padding: 0 4px; gap: 6px; }
+.fb-rcard.off { border-color: #3a3023; background: #0d0b08; }
+.fb-rcard.off > .gl { opacity: 0.35; }
+.fb-rcard.off .fb-rcard-k > span { opacity: 0.8; }
 .fb-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .fb-name input { flex: 1; min-width: 0; }
 .fb-ext { flex: none; font-size: 14px; color: var(--dim); }
@@ -282,7 +303,7 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
 
 /* ---- below: the file */
 .fb-save { position: relative; display: flex; align-items: center; gap: 12px 24px; padding: 10px 14px; min-width: 0; }
-.fb-save-say { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.fb-save-say { flex: 1 1 auto; min-width: 0; min-height: 48px; display: flex; flex-direction: column; justify-content: center; gap: 7px; }
 .fb-status-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .fb-status { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; line-height: 1.35; color: var(--note); min-width: 0; }
 .fb-status.ok { color: var(--ok); }
@@ -290,7 +311,14 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
 .fb-status.bad { color: var(--text); }
 .fb-status.bad > .icon { color: var(--bad); }
 .fb-find { flex: none; }
-.fb-in-game strong { color: var(--text); font-weight: 500; }
+.fb-steps { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 20px; color: var(--note); }
+.fb-steps li { display: flex; align-items: center; gap: 7px; }
+.fb-steps b { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid #a88d4a; background: #1c1812; color: #f6e7c1; font-size: 13px; line-height: 1; }
+.fb-steps strong { color: var(--text); font-weight: 500; }
+.fb-steps b .icon { color: var(--ok); }
+/* As wide as its longer words, so it doesn't move when they change. */
+.fb-reset-wrap { flex: none; }
+.filter-view .fb-reset-all { min-width: 116px; height: 32px; gap: 6px; }
 .fb-save-do { flex: none; width: min(330px, 42%); display: flex; flex-direction: column; gap: 4px; }
 .fb-create { width: 100%; height: 40px; padding: 0 20px; font-size: 18px; }
 .fb-file { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
@@ -317,6 +345,8 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
   .fb-count { display: none; }
   .fb-see-wrap { margin-left: auto; }
   .fb-pick { padding: 0 10px; font-size: 14px; }
+  .fb-rcards { gap: 6px; }
+  .fb-rcard { padding: 6px 7px 7px; }
   .fb-row { grid-template-columns: 92px minmax(0, 1fr); }
   .fb-p-head, .fb-b { grid-template-columns: 18px minmax(0, 1.6fr) 66px minmax(0, 1fr); }
   .fb-p-head > :last-child, .fb-b-rq { display: none; }
@@ -359,6 +389,30 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
   .fb-p-search { flex: 1 1 130px; }
   .fb-p-note { height: 57px; }
   .fb-plain .seg-btn { padding: 0 4px; font-size: 13px; }
+  .fb-steps { gap: 3px 12px; font-size: 14px; }
+  .fb-save { gap: 12px; }
+  .filter-view .fb-reset-all { min-width: 32px; width: 32px; padding: 0; }
+  .fb-reset-all-t { display: none; }
+}
+/* Low or narrow windows: a card is one line, its button a pencil. The drops above show the looks. */
+@media (max-height: 740px), (max-width: 900px) {
+  .fb-rcard { grid-template-columns: minmax(0, 1fr) 28px; grid-template-rows: auto; align-items: center; gap: 4px; padding: 0 2px 0 8px; }
+  .fb-rcard > .gl, .fb-card-edit > span { display: none; }
+  .fb-rcard > .btn.sm { height: 26px; }
+}
+@media (max-width: 900px) {
+  .fb-rcards { gap: 3px; }
+  .fb-rcard { grid-template-columns: minmax(0, 1fr) 20px; gap: 0; padding: 0 1px 0 5px; }
+  .fb-rcard-k { gap: 4px; font-size: 13px; }
+  .fb-rcard-k input { width: 13px; height: 13px; }
+  .fb-rcard > .btn.sm { padding: 0; background: none; }
+  .fb-rcard > .btn.sm::before { content: none; }
+}
+/* The look's rows fit without scrolling at the window's first size. */
+@media (max-height: 940px) {
+  .fb-look { gap: 6px; }
+  .fb-look .fb-rows { gap: 2px; }
+  .fb-look:not(.fb-adjust) .fb-look-foot { min-height: 24px; }
 }
 @media (max-height: 740px) {
   .fb-save { padding: 6px 12px; }
@@ -369,15 +423,28 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
   /* Small lists: a short fade, or it dims a whole row. */
   .fb-ex .scroll-panel.more-below { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent); }
 }
-/* Low windows: the base list needs the room the drops take. */
+/* Low windows: the base list needs the room the drops take, and the settings sit closer. */
 @media (max-height: 660px) {
   .fb-own[data-mode="bases"] .fb-ground { display: none; }
   .fb-picker { margin: 8px 10px 6px; }
   .fb-p-note { margin-top: 5px; }
+  /* Every setting on the left in sight, without scrolling. */
+  .fb-own-body { padding-top: 6px; padding-bottom: 6px; }
+  .fb-pane-main { gap: 5px; }
+  .fb-from-row { row-gap: 3px; }
+  .fb-from-row .fb-pick { height: 26px; }
+  .fb-more { height: 32px; }
 }
 /* The smallest windows: the page's title steps out (the menu above names the page). */
 @media (max-height: 600px) {
   .filter-view .page-head { display: none; }
+  /* What to do in the game, once there is a file for it. */
+  .fb-steps { display: block; line-height: 18px; }
+  .fb-steps li { display: inline; }
+  .fb-steps b { display: none; }
+  .fb-steps li:nth-child(2)::after { content: ". "; }
+  .fb-save:not([data-file="current"]) .fb-steps, .fb-steps .fb-step-save { display: none; }
+  .fb-rarity-row { gap: 3px; }
   .filter-view .plate-head { height: 36px; }
   .fb-all { top: 42px; }
   .fb-all-body { max-height: 250px; }

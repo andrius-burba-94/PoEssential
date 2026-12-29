@@ -137,6 +137,7 @@ $("gear-import").addEventListener("click", () => {
   showMenu("guide");
   $("guide-input").focus();
 });
+$("gear-char").addEventListener("click", () => showMenu("char"));
 
 // ---- Home on small windows: one panel at a time (Gear / Skill gems / In-game numbers)
 const homeTabs = [...document.querySelectorAll("[data-home-tab]")];
@@ -159,8 +160,8 @@ $("gear-info").replaceWith(
   infoTip("About the guide gear", [
     el("strong", "", "Click a slot"),
     " to see or change what PoEssential looks for on that item (its item targets). ",
-    el("strong", "", "“4 must”"),
-    " means four stats an item needs to count as a match.",
+    el("strong", "", "“4 must-have, 1 nice”"),
+    " means an item needs those four stats to count as a match, and the fifth is a bonus.",
   ]),
 );
 const numsTipText = el("span", "");
@@ -188,7 +189,6 @@ function renderGame(g) {
   if (!g) return;
   gameInfo = g;
   $("game-name").textContent = g.short;
-  $("equip-h").textContent = g.id === "poe2" ? "Flasks · charms · jewels" : "Flasks · jewels";
   $("game-switch").textContent = `Switch to ${g.other}`;
   document.documentElement.dataset.game = g.id;
   for (const e of document.querySelectorAll(".game-name")) e.textContent = g.name;
@@ -504,7 +504,7 @@ function renderContext(state) {
     hkBad ? el("strong", "", state.diag.hotkeyError) : el("span", "", "In game, hover an item and press ", el("strong", "", state.hotkey), " to check it", ...(priceKey ? [", or ", el("strong", "", priceKey), " to see its price."] : ["."])),
     el("p", "", !hkBad && priceKey ? "Click to change the keys." : "Click to change it."),
   );
-  priceSettings.render(state, recording === "price");
+  priceSettings.render(state);
   for (const x of document.querySelectorAll(".hotkey-text")) x.textContent = state.hotkey;
 
   // The game: running or not
@@ -875,7 +875,11 @@ async function openReport(kind) {
     reports.patch = mountPatch($("report-patch"), api.patch);
   }
 }
-$("gap-open").addEventListener("click", () => void openReport("gap"));
+$("gap-open").addEventListener("click", () => {
+  if (!lastGear?.[0]) showMenu("guide");
+  else if (!lastGear[1].character?.active) showMenu("char");
+  else void openReport("gap");
+});
 $("patch-open").addEventListener("click", () => void openReport("patch"));
 $("report-window").addEventListener("click", () => {
   void (reportShown === "patch" ? api.patch.openWindow() : api.gap.openWindow());
@@ -958,7 +962,7 @@ const FLASKS = {
   poe1: ["Flask 1", "Flask 2", "Flask 3", "Flask 4", "Flask 5"],
   poe2: ["Flask 1", "Flask 2", "Charm 1", "Charm 2", "Charm 3"],
 };
-const SHORT = { "Weapon 1": "Main hand", "Weapon 2": "Off hand", "Body Armour": "Body" };
+const SHORT = { "Body Armour": "Body" };
 
 /** "Goldrim, Leather Cap" -> ["Goldrim", "Leather Cap"]; rares are listed by base only. */
 function splitName(s) {
@@ -967,12 +971,12 @@ function splitName(s) {
   return i > 0 ? [s.item.slice(0, i), s.item.slice(i + 2)] : [s.item, ""];
 }
 
-/** What a slot is checked against, in a few words ("3 must · 2 nice"). */
+/** What a slot is checked against, in a few words ("3 must-have, 2 nice"). */
 function targetWords(t) {
   if (!t) return "";
-  if (t.unique) return "this unique";
-  const parts = [t.must.length ? `${t.must.length} must` : "", t.nice.length ? `${t.nice.length} nice` : ""].filter(Boolean);
-  return parts.length ? parts.join(" · ") : "any of this base";
+  if (t.unique) return "This unique only";
+  const parts = [t.must.length ? `${t.must.length} must-have` : "", t.nice.length ? `${t.nice.length} nice` : ""].filter(Boolean);
+  return parts.length ? parts.join(", ") : "Any of this base";
 }
 
 /**
@@ -1149,7 +1153,7 @@ function renderGear(g, state) {
     if (name.startsWith("Weapon ")) {
       // Labelled "Main hand" / "Off hand" in every set: the switch above says which set is shown.
       const slot = weaponSlotIn(name, shownWeaponSet);
-      return slotCell(slot, area, glyph, size, bySlot.get(slot), SHORT[name]);
+      return slotCell(slot, area, glyph, size, bySlot.get(slot), slotName(name));
     }
     return slotCell(name, area, glyph, size, bySlot.get(name));
   });
@@ -1188,25 +1192,35 @@ function renderGear(g, state) {
   const custom = t.mode === "custom";
   $("gear-h").textContent = "Guide gear";
   $("gear-loadout").textContent = g ? (custom ? `${g.current.label} · for reference` : g.current.label) : "";
-  const empty = $("gear-empty");
-  empty.hidden = !!g?.slots.length;
-  $("gear-import").hidden = !!g;
-  // The Guide gap report needs both builds.
-  $("gap-open").hidden = !(g && state.character?.active);
-  $("patch-open").hidden = !(g || state.character?.active);
+  // No guide and no list of their own: the page says how to start instead of showing gear.
+  const starting = !g && !custom;
+  const char = state.character?.active;
+  $("home-h").textContent = starting ? "Get started" : "Your guide's gear";
+  $("home-purpose").hidden = !starting;
+  $("home-keys").hidden = starting;
+  $("first-steps").hidden = !starting;
+  $("gear-hint").hidden = !g?.slots.length;
+  $("step-char").textContent = char ? char.label : "Optional: shows what items do to your damage and life";
+  $("gear-char").textContent = char ? "Change" : "Add";
+  $("gear-empty").hidden = starting || !!g?.slots.length;
+  // The Guide gap report needs both builds: with one of them, its button says which is missing and opens that menu.
+  const gapNeeds = !g ? "Import a guide first" : !char ? "Add your character first" : "";
+  $("gap-open").hidden = !(g || char);
+  $("gap-open").classList.toggle("needs", !!gapNeeds);
+  $("gap-open").title = gapNeeds ? `${gapNeeds}: the report compares the two.` : "";
+  $("gap-open-v").textContent = gapNeeds || "What to fix first to match the guide";
+  $("patch-open").hidden = !(g || char);
   // After a game update: the button says what it did to the build, until the report is opened.
   const notice = state.patchNotice;
   const patchBtn = $("patch-open");
   patchBtn.classList.toggle("notice", !!notice);
   $("patch-open-v").textContent = notice ? notice.text : "What the last game update changed";
   patchBtn.title = notice ? `${notice.text}. Open the report to see each change.` : "";
-  $("gear-empty-text").textContent = custom
-    ? g
-      ? "This gear has no items. Your own list is what items are checked against."
-      : "Your own list is what items are checked against. Import a guide to see its gear here too."
+  $("gear-empty-text").textContent = !custom
+    ? "This item set has no items."
     : g
-      ? "This item set has no items."
-      : "Import a guide to see its gear here.";
+      ? "This gear has no items. Your own list is what items are checked against."
+      : "Your own list is what items are checked against. Import a guide to see its gear here too.";
 
   renderSkills(g, state);
   const from = g?.update;
@@ -1391,10 +1405,10 @@ function fillSelect(select, options, selected) {
 }
 
 /** The two keys that can be recorded, each with its section and its parts on the page. */
-const priceSettings = mountPriceSettings($("pane-price"), api, (state) => render(state));
+const priceSettings = mountPriceSettings($("pane-price"), api, (state) => render(state), () => openSettings("general"));
 const recorders = {
   check: { pane: "general", box: $("hotkey-display"), button: $("record-hotkey"), problem: $("hotkey-problem") },
-  price: priceSettings.recorder,
+  price: { pane: "general", box: $("price-hotkey-display"), button: $("record-price-hotkey"), problem: $("price-hotkey-problem") },
 };
 /** Which one is being recorded, or false. */
 let recording = false;
@@ -1443,6 +1457,12 @@ function render(state) {
     $("hotkey-display").className = "hotkey-box";
   }
   $("hotkey-problem").textContent = state.hotkeyProblem || "";
+  if (recording !== "price") {
+    $("price-hotkey-display").textContent = priceKey || "None";
+    $("price-hotkey-display").className = "hotkey-box";
+    $("price-hotkey-problem").textContent = state.price?.hotkeyError ?? "";
+  }
+  $("remove-price-hotkey").hidden = !priceKey || recording === "price";
   renderDiag(state.diag, state);
   renderShell(state.shell);
   renderArtSetting(state.itemArt);
@@ -1574,6 +1594,7 @@ async function onRecordKey(e) {
   if (hotkeyProblem) line.textContent = hotkeyProblem;
 }
 
+$("remove-price-hotkey").addEventListener("click", async () => render(await api.setHotkey("", "price")));
 for (const [which, r] of Object.entries(recorders)) {
   r.button.addEventListener("click", () => {
     if (recording) {
@@ -1581,6 +1602,7 @@ for (const [which, r] of Object.entries(recorders)) {
       return;
     }
     recording = which;
+    if (which === "price") $("remove-price-hotkey").hidden = true;
     r.problem.textContent = "";
     r.box.textContent = "Press the keys you want (Esc cancels)";
     r.box.className = "hotkey-box recording";

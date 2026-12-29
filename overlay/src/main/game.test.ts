@@ -150,6 +150,9 @@ test("PoE2's charms: the build's and picked ones light up at any level, in a rul
       assert.ok(blocks[0]!.includes('BaseType == "Silver Charm" "Thawing Charm"') && blocks[0]!.includes("Rarity Normal Magic"));
       assert.ok(!/AreaLevel|ItemLevel|Rare\b|PlayEffect|PlayAlertSound/.test(blocks[0]!));
     }
+    // They are only ever white or blue: with neither picked they get no rule, with one picked only that one.
+    const charmRarity = (rarities: ("Normal" | "Magic" | "Rare")[]) => renderFilter(plan, { source: "Test", generatedAt: "now", tiers: 2, rarities }).split("\r\n\r\n").filter((b) => b.includes("Charm")).map((b) => b.match(/Rarity .*/)?.[0].trim());
+    assert.deepEqual([charmRarity(["Rare"]), charmRarity(["Magic", "Rare"])], [[], ["Rarity Magic"]]);
     // Charms alone: no empty rule for other bases.
     const only = renderFilter(planFilter({ bases: ["Stone Charm"], uniques: [] }, bases, 2, valid), { source: "Test", generatedAt: "now", tiers: 2 });
     assert.equal(only.match(/^Show/gm)?.length, 1);

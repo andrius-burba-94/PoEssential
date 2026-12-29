@@ -128,7 +128,7 @@ const DOLL = [
   ["Belt", "bt", "belt", "compact"],
   ["Boots", "bo", "boots", "tall"],
 ];
-const SHORT = { "Body Armour": "Body", "Ring 1": "Ring 1", "Ring 2": "Ring 2" };
+const SHORT = { "Body Armour": "Body" };
 const isWeapon = (slot) => /^Weapon [12](?: ?Swap| Set 3)?$/.test(slot);
 const weaponIn = (slot, set) => (set === 2 ? `${slot} Swap` : set === 3 ? `${slot} Set 3` : slot);
 
@@ -287,8 +287,8 @@ function renderList() {
     placed.add(name);
     if (name.startsWith("Weapon ")) {
       const slot = weaponIn(name, shownSet);
-      doll.append(slotButton(bySlot.get(slot), area, glyph, shape, name));
-    } else doll.append(slotButton(bySlot.get(name), area, glyph, shape, SHORT[name] ?? name));
+      doll.append(slotButton(bySlot.get(slot), area, glyph, shape, slotName(name)));
+    } else doll.append(slotButton(bySlot.get(name), area, glyph, shape, SHORT[name] ?? slotName(name)));
   }
   const flaskNames = state.slots.map((s) => s.slot).filter((n) => /^(Flask|Charm) \d$/.test(n));
   const flasks = el("div", "tg-flasks");
@@ -431,7 +431,7 @@ function statMeta(s) {
 /** The P / S badge before a stat: prefix or suffix, tiers and best roll live in its tooltip. */
 function affixBadge(c, name, guide) {
   if (!c) return el("span", "tg-afx-none");
-  const letter = c.pseudo ? "Total" : c.affix === "prefix" ? "P" : c.affix === "suffix" ? "S" : c.affix === "both" ? "P/S" : "C";
+  const word = c.pseudo ? "Total" : c.affix === "prefix" ? "Prefix" : c.affix === "suffix" ? "Suffix" : c.affix === "both" ? "Either" : "Bench";
   const kind = c.pseudo ? "Total" : c.affix === "both" ? "Prefix or suffix" : c.affix === "prefix" ? "Prefix" : c.affix === "suffix" ? "Suffix" : "Bench craft";
   const facts = [c.tiers ? `${c.tiers} tier${c.tiers === 1 ? "" : "s"}` : "", c.best !== undefined ? `best roll ${bestText(c)}` : ""].filter(Boolean);
   const lines = [el("p", "", el("strong", "", kind), facts.length ? ` · ${facts.join(" · ")}` : "")];
@@ -441,7 +441,7 @@ function affixBadge(c, name, guide) {
   if (c.influenceOnly) lines.push(el("p", "", "Needs an influenced item (Shaper, Elder, a Conqueror…)."));
   // The Guide column folds away on small windows; the guide's value stays here.
   if (guide) lines.push(el("p", "", "Guide item: ", el("strong", "", guide)));
-  const b = el("button", `tg-afx${letter.length > 1 ? " wide" : ""}`, letter);
+  const b = el("button", "tg-afx", word);
   b.type = "button";
   b.setAttribute("aria-label", `${kind}${facts.length ? `, ${facts.join(", ")}` : ""}: ${name}`);
   const tip = el("span", "tip", ...lines);
@@ -636,6 +636,8 @@ function renderEditor() {
     u.addEventListener("input", () => {
       draft.unique = u.value;
       scheduleSave();
+      // The trade search names the unique, and can only open once there is a name.
+      box.querySelector(".tg-trade")?.replaceWith(tradeSection(info));
     });
     what.append(el("label", "tg-field grow", el("span", "tg-k", "Unique name"), u));
   } else {
@@ -733,7 +735,7 @@ function renderEditor() {
   }
 
   body.append(addStatField(body));
-  body.append(tradeSection(info));
+  box.append(tradeSection(info));
 }
 
 // ---- Base types: any number of bases (up to 10), as removable chips; none means any base.
@@ -1018,12 +1020,17 @@ function picksFor(slot) {
   return tradePicks.get(key);
 }
 
+/** The trade search's choices are open (kept while slots change). */
+let tradeOpen = false;
+
+/** A bar at the foot of the editor, always in sight: what a search would look for, Change to pick that, and the button. */
 function tradeSection(info) {
   const box = el("section", "tg-trade");
   box.setAttribute("aria-labelledby", "tg-trade-h");
-  const h = el("h3", "tg-trade-h", svg("search", "icon"), "Search the trade site");
+  const h = el("h3", "tg-trade-h", "Trade search");
   h.id = "tg-trade-h";
-  box.append(h);
+  const choices = el("div", "tg-trade-choices scroll-panel");
+  choices.id = "tg-trade-choices";
   const picks = picksFor(info.slot);
   const isUnique = draft.unique !== undefined;
   const statOn = (s) => picks.stats.get(s.key) ?? s.priority !== "nice";
@@ -1052,7 +1059,7 @@ function tradeSection(info) {
       const on = statOn(s);
       row.append(toggle([el("span", "", name), range ? el("span", "tg-pick-val", range) : null], on, `${on ? "Searching for" : "Not searching for"} ${name}${range ? ` (${range})` : ""}`, (v) => picks.stats.set(s.key, v), `pick-stat-${s.key}`));
     }
-    box.append(el("div", "tg-trade-row", el("span", "tg-k", "Stats"), row));
+    choices.append(el("div", "tg-trade-row", el("span", "tg-k", "Stats"), row));
   }
   const bases = isUnique ? [] : (draft.baseTypes ?? []);
   if (bases.length) {
@@ -1063,14 +1070,14 @@ function tradeSection(info) {
       const on = baseOn(b);
       row.append(toggle([el("span", "", b)], on, `${on ? "Searching" : "Not searching"} ${b}`, (v) => picks.bases.set(b, v), `pick-base-${b}`));
     }
-    box.append(el("div", "tg-trade-row", el("span", "tg-k", "Bases"), row));
+    choices.append(el("div", "tg-trade-row", el("span", "tg-k", "Bases"), row));
   }
 
   const keys = usable.filter(statOn).map((s) => s.key);
   const tickedBases = bases.filter(baseOn);
   const searches = isUnique ? 1 : Math.min(5, tickedBases.length || 1);
   const ready = isUnique ? !!draft.unique?.trim() : keys.length > 0 || tickedBases.length > 0;
-  const go = el("button", "btn primary tg-trade-go", svg("search", "icon"), searches > 1 ? `Open ${searches} searches` : "Open the search");
+  const go = el("button", "btn primary tg-trade-go", svg("search", "icon"), searches > 1 ? `Open ${searches} searches` : "Open the trade site");
   go.type = "button";
   go.dataset.focusKey = "trade-go";
   go.disabled = !ready;
@@ -1084,14 +1091,33 @@ function tradeSection(info) {
       : tickedBases.length ? "Every ticked stat must be on the item." : "No base ticked: any base for this slot. Every ticked stat must be on the item.");
   const showMsg = (text) => {
     box.querySelector(".tg-trade-msg")?.remove();
-    if (text) note.before(el("p", "tg-trade-msg bad", svg("warn", "icon"), text));
+    if (text) bar.before(el("p", "tg-trade-msg bad", svg("warn", "icon"), text));
   };
-  box.append(
-    fieldRow("Status", statusField("tg-trade-status"), "tg-trade-status"),
+  const status = statusField("tg-trade-status", () => summarise());
+  const summary = el("span", "tg-trade-sum");
+  const summarise = () => {
+    const what = isUnique ? draft.unique?.trim() || "No unique named yet" : tickedBases.length > 1 ? `${tickedBases.length} bases` : (tickedBases[0] ?? "Any base");
+    summary.textContent = summary.title = [what, keys.length ? `${keys.length} stat${keys.length === 1 ? "" : "s"}` : "", status.selectedOptions[0]?.textContent].filter(Boolean).join(" · ");
+  };
+  summarise();
+  const change = button("Change", "btn", () => setOpen(!tradeOpen), { "aria-controls": choices.id });
+  change.dataset.focusKey = "trade-change";
+  const bar = el("div", "tg-trade-bar", h, summary, change, go);
+  const setOpen = (open) => {
+    tradeOpen = open;
+    choices.hidden = !open;
+    change.textContent = open ? "Done" : "Change";
+    change.setAttribute("aria-expanded", String(open));
+    change.setAttribute("aria-label", open ? "Done with the trade search's choices" : "Change the trade search");
+    if (open) watchScroll(choices);
+  };
+  choices.append(
+    fieldRow("Status", status, "tg-trade-status"),
     fieldRow("League", leagueControl(showMsg, "tg-trade-league"), "tg-trade-league"),
-    el("div", "tg-trade-actions", go),
     note,
   );
+  box.append(choices, bar);
+  setOpen(tradeOpen);
 
   const run = async () => {
     if (saveTimer) await flushSave();
@@ -1099,6 +1125,7 @@ function tradeSection(info) {
     if (res.ok) return showMsg();
     if (res.needLeague) {
       showMsg("The trade site's league list couldn't be loaded: type your league's name above, then search again.");
+      setOpen(true);
       box.querySelector(".tg-trade-league-field")?.focus();
     } else showMsg(res.error ?? "Couldn't open the trade site.");
   };
@@ -1113,18 +1140,21 @@ function fieldRow(label, field, id) {
   return el("div", "tg-trade-row is-field", k, field);
 }
 
-/** Which listings searches show (the trade site's Status filter): Instant Buyout unless the player picked another. */
-function statusField(id) {
+/** Which listings searches show (the trade site's Status filter): Instant Buyout unless the player picked another. `onPick` runs when it changes. */
+function statusField(id, onPick) {
   const select = statusSelect(tradeStatus);
   select.classList.add("tg-trade-status");
   select.id = id;
   select.addEventListener("change", () => {
     tradeStatus = select.value;
     void api.tradeStatus(tradeStatus);
+    onPick();
   });
   // Guide gap's dialog can change it too: check the saved pick (the cached one shows meanwhile).
   void api.tradeStatus().then((v) => {
-    if (typeof v === "string" && v !== tradeStatus) tradeStatus = select.value = v;
+    if (typeof v !== "string" || v === tradeStatus) return;
+    tradeStatus = select.value = v;
+    onPick();
   });
   return select;
 }

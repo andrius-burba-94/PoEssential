@@ -40,7 +40,7 @@ interface Block {
 
 export type Fate = { result: "shown" | "hidden"; look: SampleLook } | { result: "unsure" };
 
-const RARITIES = ["Normal", "Magic", "Rare", "Unique"];
+export const RARITIES = ["Normal", "Magic", "Rare", "Unique"] as const;
 /** Conditions with a number, and what a drop has when it doesn't say. */
 const NUMBERS = new Set([
   "AreaLevel", "ItemLevel", "DropLevel", "Quality", "Width", "Height", "StackSize", "GemLevel", "MapTier", "WaystoneTier",
@@ -122,7 +122,7 @@ function meets(c: Condition, d: Drop): boolean | undefined {
   }
   if (c.key === "Rarity") {
     const at = RARITIES.indexOf(d.rarity);
-    const values = c.values.map((v) => RARITIES.indexOf(v));
+    const values = c.values.map((v) => (RARITIES as readonly string[]).indexOf(v));
     if (values.includes(-1)) return undefined;
     if (/^[<>]/.test(c.op)) return compare(at, c.op, values[0]!);
     return not ? !values.includes(at) : values.includes(at);

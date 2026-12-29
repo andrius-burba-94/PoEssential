@@ -283,8 +283,9 @@ function wanted(req, unit) {
 
 /** One wanted stat: state | the stat (tier, roll…) | what's wanted | what the item has. A bench craft gets a line under it. */
 function guideRow(r) {
-  const k = ROW[r.status];
   const req = r.requirement;
+  // Red is for what the item needs: a bonus stat it hasn't got is only a quiet cross.
+  const k = r.status === "missing" && req.priority === "nice" ? { ...ROW.missing, cls: "dim", label: "Missing, optional" } : ROW[r.status];
   const { name, unit } = statLabel(req);
   const label = el("span", "stat-name", name.replace(/#%?\s?/g, ""));
   label.title = req.label;
@@ -489,7 +490,7 @@ function otherSlots(p) {
 
 function hint(p) {
   const kbd = (k) => el("span", "kbd", k);
-  return el("footer", "hint", kbd("Esc"), " closes", el("span", "sep", "·"), kbd(p.hotkey), " checks another item");
+  return el("footer", "hint", kbd("Esc"), " closes", el("span", "sep", "·"), kbd(p.hotkey), " checks another item", ...(p.priceHotkey ? [el("span", "sep", "·"), kbd(p.priceHotkey), " shows its price"] : []));
 }
 
 function renderResult(p) {
