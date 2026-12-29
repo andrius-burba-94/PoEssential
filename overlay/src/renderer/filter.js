@@ -859,6 +859,18 @@ export function mountFilter(root, api, game) {
     el("li", "", el("b", "", "3"), el("span", "", "Press ", el("strong", "", "Reload"))),
   );
   const create = button("btn primary fb-create", "Create loot filter");
+  // Takes back what was changed by hand; until the next such change it is its own undo.
+  const resetAllText = el("span", "fb-reset-all-t", "Reset all");
+  const resetAll = button("btn sm fb-reset-all", svg("undo", "icon sm"), resetAllText);
+  const resetSays = [
+    el("p", "", el("strong", "", "Takes back what you changed by hand"), ": the looks and colours of your build's items, the bases you added or left out for this guide and character, and how everything else looks."),
+    el("p", "", el("strong", "", "Stays: "), "the main filter and style, the rarities you ticked, and what is set under More options."),
+  ];
+  const undoSays = el("p", "", el("strong", "", "Brings back"), " everything Reset all took away.");
+  const resetTip = el("span", "tip right up");
+  resetTip.setAttribute("role", "tooltip");
+  resetTip.id = "fb-reset-tip";
+  resetAll.setAttribute("aria-describedby", resetTip.id);
   const fileName = el("input");
   fileName.type = "text";
   fileName.id = "filter-name";
@@ -885,7 +897,7 @@ export function mountFilter(root, api, game) {
   fileBtn.setAttribute("aria-controls", "fb-file-pop");
   fileBtn.setAttribute("aria-haspopup", "dialog");
   const fileWrap = el("div", "fb-file", fileNow, fileBtn, filePop);
-  const save = el("section", "plate fb-save", el("div", "fb-save-say", el("div", "fb-status-row", status, findBtn), inGame), el("div", "fb-save-do", create, fileWrap));
+  const save = el("section", "plate fb-save", el("div", "fb-save-say", el("div", "fb-status-row", status, findBtn), inGame), el("span", "has-tip fb-reset-wrap", resetAll, resetTip), el("div", "fb-save-do", create, fileWrap));
   save.setAttribute("aria-label", "The filter file");
 
   // One hover card for every base name on the page: its level, what it needs and its stats.
@@ -1184,6 +1196,11 @@ export function mountFilter(root, api, game) {
     const nothing = !s.plan.exact.length && !s.plan.uniques.length;
     const when = s.lastAt ? new Date(s.lastAt).toLocaleDateString(undefined, { dateStyle: "medium" }) : "";
     const g = game();
+    const back = s.reset === "undo";
+    resetAllText.textContent = back ? "Undo reset" : "Reset all";
+    resetAll.setAttribute("aria-label", back ? "Undo reset" : "Reset all changes made by hand");
+    resetAll.disabled = s.reset === "none";
+    resetTip.replaceChildren(...(back ? [undoSays] : resetSays));
     create.disabled = nothing;
     create.textContent = s.file === "none" ? "Create loot filter" : "Update loot filter";
     const saved = s.file === "current";
@@ -1198,6 +1215,7 @@ export function mountFilter(root, api, game) {
       : s.file === "current" ? ["ok", "check", s.message?.text ?? `The filter file is up to date. Saved on ${when}.`]
       : !s.folderLooksRight ? ["bad", "warn", `${g.name}'s settings folder wasn't found. Start the game once, or choose the folder yourself.`]
       : nothing ? ["", "maybe", "Import a guide, add a character or pick a base first."]
+      : back && s.file !== "current" ? ["warn", "undo", `Your own changes are reset. ${s.file === "none" ? "Create the loot filter to use these settings." : "Update the loot filter to reset them in the game too."}`]
       : s.file === "none" ? ["", "", "Nothing is in the game yet. Create the loot filter to use these settings."]
       : s.file === "changed" ? ["warn", "warn", "You have changes that are not in the filter file yet."]
       : ["", "", `The filter file was saved on ${when}.`];
@@ -1746,6 +1764,12 @@ export function mountFilter(root, api, game) {
   doneBtn.addEventListener("click", () => show("main", true));
   own.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && mode !== "main" && !tipOpen()) show("main", true);
+  });
+  resetAll.addEventListener("click", async (e) => {
+    // The second half of a double-click would undo the first.
+    if (e.detail > 1) return;
+    leftOut = undefined;
+    render(await api.resetFilter(state.reset === "undo"));
   });
   create.addEventListener("click", async () => {
     create.disabled = true;

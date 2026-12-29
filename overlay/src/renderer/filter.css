@@ -316,6 +316,9 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
 .fb-steps b { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid #a88d4a; background: #1c1812; color: #f6e7c1; font-size: 13px; line-height: 1; }
 .fb-steps strong { color: var(--text); font-weight: 500; }
 .fb-steps b .icon { color: var(--ok); }
+/* As wide as its longer words, so it doesn't move when they change. */
+.fb-reset-wrap { flex: none; }
+.filter-view .fb-reset-all { min-width: 116px; height: 32px; gap: 6px; }
 .fb-save-do { flex: none; width: min(330px, 42%); display: flex; flex-direction: column; gap: 4px; }
 .fb-create { width: 100%; height: 40px; padding: 0 20px; font-size: 18px; }
 .fb-file { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
@@ -387,6 +390,9 @@ label.fb-row-k, .fb-row-k label { cursor: pointer; }
   .fb-p-note { height: 57px; }
   .fb-plain .seg-btn { padding: 0 4px; font-size: 13px; }
   .fb-steps { gap: 3px 12px; font-size: 14px; }
+  .fb-save { gap: 12px; }
+  .filter-view .fb-reset-all { min-width: 32px; width: 32px; padding: 0; }
+  .fb-reset-all-t { display: none; }
 }
 /* Low or narrow windows: a card is one line, its button a pencil. The drops above show the looks. */
 @media (max-height: 740px), (max-width: 900px) {

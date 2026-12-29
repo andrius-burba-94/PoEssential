@@ -127,6 +127,10 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   clearer: smaller, bigger or no map icons, smaller labels, fewer beams and quieter drop sounds.
   What your filter hides stays hidden. In Path of Exile 1 this works with NeverSink's filters and
   the ones you follow, not with a filter file of your own.
+- **Reset all.** One button takes back everything you changed by hand: looks and colours, the
+  bases you added or left out for this guide and character, and how everything else looks. Your
+  main filter, the rarities you ticked and **More options** stay. **Undo reset** brings it all
+  back, until you change something by hand again or close PoEssential.
 - **Less clutter while levelling.** White (normal) and blue (magic) items on your build's bases
   are useful while you level, and later only as something to craft on. Under **More options**,
   choose when they light up: **Levelling and crafting**, **Crafting only** or

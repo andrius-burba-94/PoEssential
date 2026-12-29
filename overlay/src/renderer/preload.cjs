@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld("poeSettings", {
   previewFilterAdjust: (opts) => ipcRenderer.invoke("filter:preview-adjust", opts),
   setFilterBase: (name, on) => ipcRenderer.invoke("filter:base", name, on),
   clearFilterPicks: () => ipcRenderer.invoke("filter:clear-picks"),
+  // Everything changed by hand on the page; true puts it back.
+  resetFilter: (undo) => ipcRenderer.invoke("filter:reset", undo === true),
   writeFilter: () => ipcRenderer.invoke("filter:write"),
   openFilterFolder: () => ipcRenderer.invoke("filter:open-folder"),
   locateFilterFolder: () => ipcRenderer.invoke("filter:locate"),

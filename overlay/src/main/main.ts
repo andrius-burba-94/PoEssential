@@ -1061,6 +1061,11 @@ function registerIpc(): void {
     lootFilters.clearPicks();
     return lootFilters.state();
   });
+  handleSettings("filter:reset", (undo: unknown) => {
+    if (undo === true) lootFilters.undoReset();
+    else lootFilters.resetAll();
+    return lootFilters.state();
+  });
   handleSettings("filter:write", () => {
     lootFilters.write();
     return lootFilters.state();
@@ -1509,6 +1514,9 @@ async function selfTest(): Promise<void> {
       $("#fb-l-border").dispatchEvent(new Event("change", { bubbles: true }));
       await new Promise((r) => setTimeout(r, 600));
       said.push($(".fb-status").textContent);
+      // Reset all takes that look back and leaves Rare unticked; pressed again, it undoes itself.
+      await press(".fb-reset-all");
+      await press(".fb-reset-all");
       await press(".fb-create");
     }
     return { shows: document.querySelectorAll(".fb-ex-shows li").length, hides: document.querySelectorAll(".fb-ex-hides li").length, said, sameSize: before === size() };

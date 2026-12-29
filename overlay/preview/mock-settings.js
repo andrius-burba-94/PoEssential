@@ -378,6 +378,7 @@
       // ?noexamples=1: a main filter that can't be read.
       ...(q.has("noexamples") ? {} : { examples: await examplesNow(L) }),
       adjustable: adjustable(),
+      reset: filterOptions.colour !== "#00dcdc" || Object.keys(filterOptions.looks).length || L.adj.isAdjusted(filterOptions.adjust) || filterOptions.extra.length || filterOptions.skipped.length ? "ready" : filterRun.beforeReset ? "undo" : "none",
       file: !filterRun.lastAt ? "none" : filterRun.print === printNow(L) ? "current" : "changed",
       ...(filterRun.lastAt ? { lastAt: filterRun.lastAt } : {}),
       ...(filterRun.message ? { message: filterRun.message } : {}),
@@ -605,6 +606,16 @@
       clearFilterPicks: async () => {
         filterOptions.extra = [];
         filterOptions.skipped = [];
+        filterRun.message = undefined;
+        return filterMock();
+      },
+      // Mirrors LootFilters.resetAll and undoReset (without telling guides apart).
+      resetFilter: async (undo) => {
+        const L = await loadFilterLogic();
+        const { colour, looks, adjust, extra, skipped } = filterOptions;
+        const back = filterRun.beforeReset;
+        filterRun.beforeReset = undo ? undefined : { colour, looks, adjust, extra, skipped };
+        Object.assign(filterOptions, undo ? back : { colour: "#00dcdc", looks: {}, adjust: { ...L.adj.NO_ADJUST }, extra: [], skipped: [] });
         filterRun.message = undefined;
         return filterMock();
       },
