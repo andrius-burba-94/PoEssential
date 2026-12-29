@@ -1,6 +1,6 @@
 # Price check: spec
 
-**Status:** built (0.9.44). **Games:** PoE1 and PoE2. **Systems:** Windows and
+**Status:** built (0.9.46). **Games:** PoE1 and PoE2. **Systems:** Windows and
 Linux.
 
 ## Problem
@@ -54,10 +54,19 @@ data and the league list. Neither request says which item it's for.
 adjust once the owner has tried it.*
 1. A weapon's DPS, when a line on the weapon raises it (so not on wands and caster staves). It
    replaces the separate damage lines.
-2. Total life and total elemental resistance, when a line in them is in its best three tiers or two
-   lines add up to them.
+2. Total life, when its line is in its best three tiers or two lines add up to it.
 3. Any other stat in its best three tiers, best tier first. Stats with three tiers or fewer are left
    unticked, because every roll would qualify.
+
+**Resistances** (owner's choice, 29 December 2026). Fire, cold, lightning and chaos each have their own
+row, with an implicit added in. A line that gives several, such as "to all Elemental Resistances",
+keeps its own. **Total resistance** adds all of them up, chaos included, and is never ticked from the
+start. It is left out when the item has only one resistance. Lines added by runes aren't counted.
+
+**Tiers** (owner's choice, 29 December 2026). A rare or magic item's stats are listed one to a line,
+each with its tier and what that tier can roll ("T3 31–35%"). They come from the game's text, or from
+the roll and the base when the text has none. Two affixes in one row show both tiers and no range
+("T1 + T2"). Runes, implicits, bench crafts, DPS and total resistance have no tier.
 
 - **Minimum:** the item's own value (owner's choice, 28 December 2026). The pop-up's heading says so,
   and there the player can also start 10% or 20% below it, rounded down; Settings has the same choice.

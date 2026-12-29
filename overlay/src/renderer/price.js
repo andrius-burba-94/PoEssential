@@ -186,14 +186,15 @@ function fitName(row) {
   const name = row.name.replace(/#%?\s?/g, "").trim();
   const tag = row.searchable ? row.from.map((f) => TAGS[f] ?? f).join(", ") : "can't be searched";
   const room = HALF - (row.searchable && row.min !== null ? STEPPER : 0) - (tag ? widthOf(tag) + 20 : 0);
-  const res = name.replace(/^Total elemental/i, "Elemental").replace(/ Resistances?\b/i, " res");
+  const res = name.replace(/ Resistances?\b/i, " res");
   const bare = res.replace(/^Increased (.)/, (_, c) => c.toUpperCase());
   const short = [name, res, bare, bare.replace(/ of Items found$/i, " of items")].find((s) => widthOf(s) <= room);
   return { name, tag, text: short ?? name, wide: short === undefined };
 }
-/** Every row's name and width. One left over without a neighbour gets a full row, and its full name. */
-function fitNames(rows) {
+/** Every row's name and width. `list`: one to a row, with its tier. Else one left over without a neighbour gets a full row, and its full name. */
+function fitNames(rows, list) {
   const fits = rows.map(fitName);
+  if (list) return { fits: fits.map((f) => ({ ...f, wide: true, text: f.name })), tight: fits.length > 7, tiers: rows.some((r) => r.tiers) };
   const half = fits.filter((f) => !f.wide);
   if (half.length % 2) Object.assign(half.at(-1), { wide: true, text: half.at(-1).name });
   return { fits, tight: fits.length - Math.floor(half.length / 2) > 7 };
@@ -213,14 +214,22 @@ function stepper(s, row, i) {
     s.canType ? h("button", `field${typing ? " active" : ""}`, { key: "field", type: "button", "data-act": "type", "data-row": i, title: "Click to type a minimum" }, shown) : h("span", "field plain", { key: "plain" }, shown),
     step(1, "plus"));
 }
-function statCell(s, row, i, fit) {
+/** "T3 31–35%": its tier and what that can roll. Two of the same stat added up: "T1 + T2". */
+const tierCell = ({ tiers, range, unit }) => h("span", "tier", { key: "tier" }, tiers && h("strong", "", null, tiers.map((t) => `T${t}`).join(" + ")), range && h("span", "", null, `${minimum(range.min)}–${minimum(range.max)}${unit}`));
+function tierWords({ tiers, range, unit }) {
+  if (!tiers) return "";
+  if (tiers.length > 1) return ` Added up from tiers ${tiers.slice(0, -1).join(", ")} and ${tiers.at(-1)}.`;
+  return ` Tier ${tiers[0]}${range ? `, which rolls ${minimum(range.min)} to ${minimum(range.max)}${unit}` : ""}. Tier 1 is the best.`;
+}
+function statCell(s, row, i, fit, tiers) {
   const has = row.value === null ? "" : ` This item has ${minimum(row.value)}${row.unit}.`;
-  const title = `${fit.name}.${row.reduced && row.min !== null ? " Searched as at least this much reduced." : ""}${has}`;
+  const title = `${fit.name}.${row.reduced && row.min !== null ? " Searched as at least this much reduced." : ""}${has}${tierWords(row)}`;
   const words = h("span", "tick-words", null, fit.text, fit.tag && h("span", "badge", null, fit.tag));
   const cls = `cell${fit.wide ? " whole" : ""}${row.on && row.searchable ? " on" : ""}`;
   if (!row.searchable) return h("div", `${cls} off`, { title: `${title} The trade site can't search it.` }, h("span", "tick", null, h("span", "no-tick", null, icon("cross", "icon sm")), words));
   return h("div", cls, { title },
     h("label", "tick", null, h("input", "", { type: "checkbox", checked: row.on, "data-act": "tick", "data-row": i }), words),
+    tiers && tierCell(row),
     row.min !== null && stepper(s, row, i));
 }
 function currencyPicker(s) {
@@ -235,7 +244,7 @@ function marginPicker(s) {
 }
 const ticks = (s) => s.rows.filter((r) => r.on && r.searchable).length;
 
-function strip(v, { fits, tight }) {
+function strip(v, { fits, tight, tiers }) {
   const s = v.search;
   const gear = v.kind === "gear";
   const n = ticks(s);
@@ -249,7 +258,7 @@ function strip(v, { fits, tight }) {
     h("h2", "sec-head", null,
       h("span", "sec-title", { title }, title),
       s.typing ? h("span", "sec-meta typing-hint", { key: "hint" }, h("strong", "", null, ENTER), s.canSearch ? " to search, " : " to finish, ", h("strong", "", null, "Esc"), " to cancel") : !base && (gear || n > 0) && s.rows.some((r) => r.searchable && r.min !== null) && h("span", "sec-meta has-menu", { key: "margin" }, marginPicker(s))),
-    h("div", `strip${tight ? " tight" : ""}`, null, s.rows.map((r, i) => statCell(s, r, i, fits[i]))),
+    h("div", `strip${tight ? " tight" : ""}${gear && !base ? " list" : ""}`, null, s.rows.map((r, i) => statCell(s, r, i, fits[i], tiers))),
     h("div", `strip choices${tight ? " tight" : ""}`, null,
       s.onlyBase !== null && h("div", `cell${s.onlyBase ? " on" : ""}`, { key: "base", title: `Only ${v.item.baseType ?? "this base"}` }, h("label", "tick", null, h("input", "", { type: "checkbox", checked: s.onlyBase, "data-act": "base" }), h("span", "tick-words", null, "Only this base"))),
       h("div", `cell${s.onlyBase === null ? " whole" : ""}`, { key: "currency" }, h("span", "cell-label", null, "Priced in"), currencyPicker(s))),
@@ -450,7 +459,7 @@ const keyHint = (p) => h("footer", "hint", { key: "keys" }, h("span", "kbd", nul
 
 // ---- Drawing
 function content(v) {
-  const fit = v.search && fitNames(v.search.rows);
+  const fit = v.search && fitNames(v.search.rows, v.kind === "gear" && v.search.by === "stats");
   const body = v.exchange ? exchange(v) : v.search ? [strip(v, fit), results(v, fit)] : nothing(v);
   // With many stats the room goes to the listings.
   return [head(v), ...body, payload.showHint && !fit?.tight && keyHint(payload)].flat().filter(Boolean);

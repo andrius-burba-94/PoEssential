@@ -17,6 +17,15 @@ describe("tier allowance (PoE1)", () => {
     expect(ladder.length).toBeGreaterThan(5);
     expect(ladder[0]!.min).toBeGreaterThan(ladder[1]!.min);
   });
+  it("says what a line's own tier can roll, in the line's numbers", () => {
+    const n = normalizeItem(parseItemText(ring(70)));
+    const life = n.mods.find((m) => m.source.section === "explicit")!;
+    const { tier, range } = identifyAffix(life, n.mods, n.ctx);
+    const own = tierLadder("stat_3299347043", n.ctx)![tier! - 1]!;
+    expect(range).toEqual(own);
+    expect(range!.min).toBeLessThanOrEqual(70);
+    expect(range!.max).toBeGreaterThanOrEqual(70);
+  });
   it("counts one or two tiers below the guide's roll only when allowed", () => {
     const one = checkAgainstTargets(ring(66), target, undefined, { tierSlack: 1 }).best!.rows[0]!;
     const none = checkAgainstTargets(ring(66), target, undefined, { tierSlack: 0 }).best!.rows[0]!;

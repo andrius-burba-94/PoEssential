@@ -169,12 +169,12 @@ test("typing: digits replace the minimum, Enter searches, Esc brings the old one
   const { w, service, show } = setup();
   await show(1, RING);
   const type = (...keys: string[]) => keys.forEach((k) => w.keys.get(k)!());
-  service.act({ id: 1, do: "type", row: 2 });
-  assert.deepEqual([w.view().search!.typing, w.view().search!.rows[2]!.on], [{ row: 2, text: "17", fresh: true }, true]);
+  service.act({ id: 1, do: "type", row: 3 });
+  assert.deepEqual([w.view().search!.typing, w.view().search!.rows[3]!.on], [{ row: 3, text: "17", fresh: true }, true]);
   type("1", "num5", "Backspace", "8");
-  assert.deepEqual([w.view().search!.typing!.text, w.view().search!.rows[2]!.min], ["18", 18]);
+  assert.deepEqual([w.view().search!.typing!.text, w.view().search!.rows[3]!.min], ["18", 18]);
   assert.equal(service.escape(), true);
-  assert.deepEqual([w.view().search!.rows[2]!.min, w.view().search!.rows[2]!.on, w.keys.size], [17, false, 0]);
+  assert.deepEqual([w.view().search!.rows[3]!.min, w.view().search!.rows[3]!.on, w.keys.size], [17, false, 0]);
   assert.equal(service.escape(), false); // the next Esc closes the panel
   service.act({ id: 1, do: "type", row: 0 });
   type("6", "0", "Return");
@@ -551,7 +551,7 @@ test("an empty field, a zero or a lone dot keep the old minimum; moving to anoth
   type("3", "0");
   assert.deepEqual(w.view().search!.rows.slice(0, 2).map((r) => r.min), [80, 30]);
   assert.equal(service.escape(), true);
-  assert.deepEqual(w.view().search!.rows.slice(0, 2).map((r) => r.min), [80, 63]);
+  assert.deepEqual(w.view().search!.rows.slice(0, 2).map((r) => r.min), [80, 36]);
 });
 
 // ---- League

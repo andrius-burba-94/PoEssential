@@ -126,6 +126,7 @@ const states: [string, () => string, RegExp[]][] = [
   ["out of date", () => gear({ answer: answer(FIVE, { stale: true }) }), [/Search again to update/, /Asking prices, not sales/]],
   ["nothing ticked", () => gear({ canSearch: false, rows: [row("Dexterity", 9, false)] }), [/No high rolls to search by\. Tick a stat to search\./]],
   ["a line that can't be searched", () => gear({ rows: [row("Odd line", null, false, { searchable: false }), row("Total life", 61)] }), [/can't be searched/]],
+  ["a stat's tier and what it rolls", () => gear({ rows: [row("Fire Resistance", 34, true, { unit: "%", tiers: [3], range: { min: 31, max: 35 } }), row("Armour", 326, true, { tiers: [1, 2] }), row("Odd line", 5)] }), [/Fire Resistance T3 31–35% /, /Armour T1 \+ T2 /]],
   ["a unique, any rolls", () => gear({ answer: answer(FIVE, { stats: 0 }), rows: [row("Dexterity", 9, false)], onlyBase: null }, { kind: "unique" }), [/38 listed, any rolls/]],
   ["a unique waiting for a click", () => gear({ clickFirst: true, onlyBase: null }, { kind: "unique" }), [/Click Search/]],
   ["no trades", () => draw(view({ kind: "exchange", exchange: { state: "noTrades", weekLoading: false } })).textContent, [/No trades in the last six hours/, /Trade/]],

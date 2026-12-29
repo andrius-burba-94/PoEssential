@@ -19,10 +19,10 @@ test("a rare's totals and best rolls are ticked, 10% below the item", () => {
   const ring = read("poe1", example("items/ring-ctrl-alt-c.txt"));
   assert.equal(ring.kind, "gear");
   assert.equal(ring.type, "ring");
-  assert.deepEqual(ticks(ring), ["Total life 72", "Total elemental resistance 63"]);
-  assert.deepEqual(ring.rows.filter((r) => !r.on).map((r) => r.name), ["Chaos Resistance", "Dexterity"]);
-  // Low life alone doesn't count; three resistances add up.
-  assert.deepEqual(ticks(read("poe2", example("items-poe2/ring-ctrl-c.txt"))), ["Total elemental resistance 74"]);
+  assert.deepEqual(ticks(ring), ["Total life 72", "Lightning Resistance 36"]);
+  assert.deepEqual(ring.rows.filter((r) => !r.on).map((r) => r.name), ["Total resistance", "Chaos Resistance", "Fire and Cold Resistances", "Dexterity"]);
+  // Low life alone doesn't count, nor do low resistances: only the one in its third tier.
+  assert.deepEqual(ticks(read("poe2", example("items-poe2/ring-ctrl-c.txt"))), ["Cold Resistance 27"]);
 });
 
 test("a weapon is searched by the DPS its tooltip shows, in place of the damage lines", () => {
@@ -77,15 +77,15 @@ const RARES: [game: "poe1" | "poe2", what: string, text: string, ticked: string[
   // Five qualify: the third-best tier that comes last (critical damage) is the one left out.
   ["poe2", "caster weapon", copy("Wands", "Withered Wand", ["+155 to maximum Mana", "+3 to Level of all Chaos Spell Skills", "23% increased Cast Speed", "65% increased Critical Hit Chance for Spells", "27% increased Critical Spell Damage Bonus"]),
     ["Maximum Mana 139", "Increased Critical Hit Chance for Spells 58", "Level of all Chaos Spell Skills 3", "Increased Cast Speed 20"]],
-  // 24 strength is 12 life: 197 in all. Two resistances: 71.
+  // 24 strength is 12 life: 197 in all. Fire is a best tier, cold only a fourth.
   ["poe2", "body armour", copy("Body Armours", "Soldier Cuirass", ["+185 to maximum Life", "+24 to Strength", "+43% to Fire Resistance", "+28% to Cold Resistance", "+45% of Armour also applies to Elemental Damage"], ["Armour: 900 (augmented)"]),
-    ["Total life 177", "Total elemental resistance 63", "45% of Armour also applies to Elemental Damage 40"]],
-  // Life is only a fourth tier. The one resistance is a second.
+    ["Total life 177", "Fire Resistance 38", "45% of Armour also applies to Elemental Damage 40"]],
+  // Life is only a fourth tier. Cold resistance is a second.
   ["poe2", "boots", copy("Boots", "Secured Leggings", ["30% increased Movement Speed", "+85 to maximum Life", "+38% to Cold Resistance", "+25% to Chaos Resistance"]),
-    ["Total elemental resistance 34", "Chaos Resistance 22", "Increased Movement Speed 27"]],
-  // The implicit counts: 25 + 22. Rarity has three tiers, so it never qualifies.
+    ["Cold Resistance 34", "Chaos Resistance 22", "Increased Movement Speed 27"]],
+  // An implicit has no tier, and 22 fire is a low one. Rarity has three tiers, so it never qualifies.
   ["poe2", "ring", copy("Rings", "Sapphire Ring", [...implicit("+25% to Cold Resistance"), "+125 to maximum Life", "+22% to Fire Resistance", "19% increased Cast Speed", "18% increased Rarity of Items found"]),
-    ["Total life 112", "Total elemental resistance 42", "Increased Cast Speed 17"]],
+    ["Total life 112", "Increased Cast Speed 17"]],
   ["poe2", "jewel", copy("Jewels", "Ruby", ["15% increased Armour", "12% increased Fire Damage", "6% increased Attack Speed"]), []],
   ["poe2", "only low rolls", copy("Rings", "Gold Ring", ["+25 to maximum Life", "+12% to Fire Resistance", "+9 to Dexterity", "10% increased Cast Speed"]), []],
 
@@ -96,12 +96,11 @@ const RARES: [game: "poe1" | "poe2", what: string, text: string, ticked: string[
   ["poe1", "caster weapon", copy("Wands", "Prophecy Wand", [...implicit("38% increased Spell Damage"), "105% increased Spell Damage", "26% increased Cast Speed", "95% increased Spell Critical Strike Chance", "+1 to Level of all Spell Skill Gems"], ["Physical Damage: 26-48", "Attacks per Second: 1.50"]),
     ["Increased Spell Damage 94", "Increased Spell Critical Strike Chance 85", "Increased Cast Speed 23"]],
   ["poe1", "body armour", copy("Body Armours", "Vaal Regalia", ["+95 to maximum Energy Shield", "95% increased Energy Shield", "+102 to maximum Life", "+47% to Fire Resistance", "+33% to Chaos Resistance"], ["Energy Shield: 600 (augmented)"]),
-    ["Total elemental resistance 42", "Maximum Energy Shield 85", "Chaos Resistance 29", "Increased Energy Shield 85"]],
+    ["Fire Resistance 42", "Maximum Energy Shield 85", "Chaos Resistance 29", "Increased Energy Shield 85"]],
   ["poe1", "boots", copy("Boots", "Sorcerer Boots", ["30% increased Movement Speed", "+90 to maximum Life", "+28% to Fire Resistance", "+20% to Cold Resistance", "+20 to Dexterity"]),
-    ["Total life 81", "Total elemental resistance 43", "Increased Movement Speed 27"]],
-  // 15 + 2 x 12.
+    ["Total life 81", "Increased Movement Speed 27"]],
   ["poe1", "jewel", copy("Jewels", "Cobalt Jewel", ["7% increased maximum Life", "+15% to Fire Resistance", "+12% to Fire and Cold Resistances", "12% increased Spell Damage"]),
-    ["Total elemental resistance 35"]],
+    []],
   ["poe1", "only low rolls", copy("Rings", "Gold Ring", ["+30 to maximum Life", "+8% to Fire Resistance", "+12 to Dexterity"]), []],
 ];
 for (const [game, what, text, ticked] of RARES) {
@@ -124,10 +123,62 @@ test("totals: two low lines add up, strength alone isn't life, a rune's line doe
   const ring = (...mods: string[]) => ticks(read("poe2", copy("Rings", "Gold Ring", mods)));
   assert.deepEqual(ring("+25 to maximum Life", "+8 to Strength"), ["Total life 26"]); // 25 + 4 = 29
   assert.deepEqual(ring("+8 to Strength", "+9 to Dexterity"), []);
-  assert.deepEqual(ring("+12% to Fire Resistance", "+11% to Cold Resistance"), ["Total elemental resistance 20"]);
+  assert.deepEqual(ring("+12% to Fire Resistance", "+11% to Cold Resistance"), []);
   const boots = read("poe2", copy("Boots", "Secured Leggings", ["+14% to Fire Resistance (rune)", "--------", "+12% to Cold Resistance"]));
   assert.deepEqual(ticks(boots), []);
   assert.deepEqual(boots.rows.map((r) => [r.value, r.from]).sort(), [[12, []], [14, ["rune"]]].sort());
+});
+
+test("each resistance has its own row, and all of them together one the player can tick", () => {
+  const rows = (game: "poe1" | "poe2", ...mods: string[]) => read(game, copy("Rings", "Sapphire Ring", mods)).rows.map((r) => [r.key, r.name, r.value, r.on]);
+  // The implicit's 25 cold counts with the affix's 12.
+  assert.deepEqual(rows("poe2", ...implicit("+25% to Cold Resistance"), "+12% to Cold Resistance", "+14% to Fire Resistance", "+13% to Lightning Resistance", "+6% to Chaos Resistance"), [
+    ["pseudo.total_resistance", "Total resistance", 70, false],
+    ["pseudo.total_fire_resistance", "Fire Resistance", 14, false],
+    ["pseudo.total_cold_resistance", "Cold Resistance", 37, false],
+    ["pseudo.total_lightning_resistance", "Lightning Resistance", 13, false],
+    ["pseudo.total_chaos_resistance", "Chaos Resistance", 6, false],
+  ]);
+  // One resistance is its own total.
+  assert.deepEqual(rows("poe2", "+14% to Fire Resistance").map((r) => r[1]), ["Fire Resistance"]);
+  // A line that gives several stays whole, and counts once for each: 15 + 2 x 12. A high one is ticked, so it comes first.
+  assert.deepEqual(rows("poe1", "+15% to Fire Resistance", "+12% to Fire and Cold Resistances").map((r) => [r[1], r[2]]), [["Total resistance", 39], ["Fire Resistance", 15], ["Fire and Cold Resistances", 12]]);
+  assert.deepEqual(rows("poe2", "+10% to all Elemental Resistances").map((r) => [r[1], r[2]]), [["All Elemental Resistances", 10], ["Total resistance", 30]]);
+});
+
+test("the total resistance is searched as the trade site's own total, once ticked", () => {
+  const ring = read("poe2", copy("Rings", "Gold Ring", ["+14% to Fire Resistance", "+6% to Chaos Resistance"]));
+  const filters = () => (priceQuery(ring, { rows: ring.rows, onlyBase: false, status: "securable", currency: "any" }, false).query as unknown as { stats: { filters: unknown[] }[] }).stats.flatMap((g) => g.filters);
+  assert.deepEqual(filters(), []);
+  for (const r of ring.rows) r.on = r.name !== "Fire Resistance";
+  assert.deepEqual(filters(), [{ id: "pseudo.pseudo_total_resistance", value: { min: 18 } }, { id: "pseudo.pseudo_total_chaos_resistance", value: { min: 6 } }]);
+});
+
+test("tiers: as the game's own text gives them, with what they roll", () => {
+  const tiers = (item: PriceItem) => item.rows.map((r) => [r.name, r.tiers, r.range && [r.range.min, r.range.max]]);
+  // Two armour lines add up, so there is no one range for them; a rune has no tier.
+  assert.deepEqual(tiers(read("poe2", example("items-poe2/body-armour-ctrl-alt-c.txt"))).slice(0, 6), [
+    ["Increased Armour", [1, 1], undefined],
+    ["Armour", [1], [70, 86]],
+    ["Strength", [1], [31, 33]],
+    ["Armour", [2], [226, 256]],
+    ["Reduced Duration of Bleeding on You", [3], [46, 50]],
+    ["Increased Armour, Evasion and Energy Shield", undefined, undefined],
+  ]);
+});
+
+test("tiers: worked out from the roll when the text has none, low ones too", () => {
+  const rows = (...mods: string[]) => Object.fromEntries(read("poe2", copy("Rings", "Sapphire Ring", mods)).rows.map((r) => [r.name, [r.tiers, r.range]]));
+  const ring = rows(...implicit("+25% to Cold Resistance"), "+38% to Fire Resistance", "+8% to Lightning Resistance", "+12% to Cold Resistance", "+125 to maximum Life", "+20 to Strength");
+  assert.deepEqual(ring["Fire Resistance"], [[2], { min: 36, max: 40 }]);
+  assert.deepEqual(ring["Lightning Resistance"], [[8], { min: 6, max: 10 }]);
+  // Added up with something else: the tier, but not a range the value isn't in.
+  assert.deepEqual(ring["Cold Resistance"], [[7], undefined]);
+  assert.deepEqual(ring["Total life"], [[1], undefined]);
+  assert.deepEqual(ring["Total resistance"], [undefined, undefined]);
+  // A unique's lines and a bench craft have none.
+  assert.ok(read("poe1", example("items/goldrim-ctrl-c.txt")).rows.every((r) => !r.tiers));
+  assert.deepEqual(read("poe1", copy("Rings", "Gold Ring", ["+38% to Fire Resistance (crafted)"])).rows.map((r) => r.tiers), [undefined]);
 });
 
 test("minimums: 10% less and rounded down, but values under 10 stay", () => {

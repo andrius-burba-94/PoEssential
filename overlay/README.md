@@ -37,6 +37,8 @@ Hover an item and press **Ctrl+G** (change or remove the key in Settings › Pri
 - **Uniques** show the ten cheapest listings straight away, by their own rolls when three or fewer can
   differ. **Rare and magic gear** opens with its best stats ticked, or can be searched **As a base
   item**, as normal gear always is; nothing is sent until you click **Search**.
+- Each stat of rare and magic gear shows its **tier** and what that tier can roll. Every resistance has
+  its own line, and **Total resistance** can be ticked to search by all of them together.
 - Minimums start at the item's own values; the pop-up's heading and Settings can start them 10% or 20%
   below.
 - Change a minimum with minus and plus, or click it and type: Enter searches, Esc cancels. The league

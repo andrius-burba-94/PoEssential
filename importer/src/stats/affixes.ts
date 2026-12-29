@@ -6,6 +6,8 @@ export interface AffixInfo {
   /** 1 = best tier this base can roll for that mod. */
   tier?: number;
   tierCount?: number;
+  /** What its tier can roll, in the line's own numbers (the average for "Adds # to #"). */
+  range?: { min: number; max: number };
   modId?: string;
   crafted?: boolean;
   hybrid?: boolean;
@@ -98,10 +100,15 @@ export function identifyAffix(
   if (fit) {
     const ladder = exact.filter((m) => m.t === fit.t).sort((a, b) => b.l - a.l);
     const best = ladder[0]!.st.find(([id]) => id === ids[0]);
+    // The shown number can be scaled (per second, %…): converted with the line's own ratio.
+    const raw = parts.reduce((s, p) => s + p.raw, 0);
+    const scale = raw ? (nm.value * parts.length) / raw : 0;
+    const ends = [1, 2].map((i) => (scale * ids.reduce((s, id) => s + (fit.st.find(([x]) => x === id)![i] as number), 0)) / ids.length);
     return {
       affix: toAffix(fit.a),
       tier: ladder.indexOf(fit) + 1,
       tierCount: ladder.length,
+      ...(scale ? { range: { min: Math.min(...ends), max: Math.max(...ends) } } : {}),
       modId: fit.id,
       ...(best ? { bestRange: { min: Math.min(best[1], best[2]), max: Math.max(best[1], best[2]) } } : {}),
     };
