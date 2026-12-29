@@ -1057,8 +1057,9 @@ function registerIpc(): void {
     lootFilters.setBase(name, on);
     return lootFilters.state();
   });
-  handleSettings("filter:clear-picks", () => {
-    lootFilters.clearPicks();
+  handleSettings("filter:reset-picks", (undo: unknown) => {
+    if (undo === true) lootFilters.undoPicks();
+    else lootFilters.resetPicks();
     return lootFilters.state();
   });
   handleSettings("filter:reset", (undo: unknown) => {
@@ -1514,6 +1515,13 @@ async function selfTest(): Promise<void> {
       $("#fb-l-border").dispatchEvent(new Event("change", { bubbles: true }));
       await new Promise((r) => setTimeout(r, 600));
       said.push($(".fb-status").textContent);
+      // A base left out by hand: Reset bases takes back that alone, and is its own undo.
+      const picks = async (s) => { if (s) await press(s); const f = await poeSettings.filterState(); said.push([f.options.skipped.length, f.picksReset, f.options.looks.baseMagic?.border].join(" ")); };
+      $(".fb-own-links .btn").click();
+      await picks(".fb-p-list input");
+      $(".fb-own .fb-done").click();
+      await picks(".fb-picks-reset");
+      await picks(".fb-picks-reset");
       // Reset all takes that look back and leaves Rare unticked; pressed again, it undoes itself.
       await press(".fb-reset-all");
       await press(".fb-reset-all");

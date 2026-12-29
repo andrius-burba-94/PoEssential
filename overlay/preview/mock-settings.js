@@ -379,6 +379,7 @@
       ...(q.has("noexamples") ? {} : { examples: await examplesNow(L) }),
       adjustable: adjustable(),
       reset: filterOptions.colour !== "#00dcdc" || Object.keys(filterOptions.looks).length || L.adj.isAdjusted(filterOptions.adjust) || filterOptions.extra.length || filterOptions.skipped.length ? "ready" : filterRun.beforeReset ? "undo" : "none",
+      picksReset: filterOptions.extra.length || filterOptions.skipped.length ? "ready" : filterRun.picksBefore ? "undo" : "none",
       file: !filterRun.lastAt ? "none" : filterRun.print === printNow(L) ? "current" : "changed",
       ...(filterRun.lastAt ? { lastAt: filterRun.lastAt } : {}),
       ...(filterRun.message ? { message: filterRun.message } : {}),
@@ -600,13 +601,16 @@
         const fromBuild = auto.exact.includes(name) || auto.similar.includes(name);
         filterOptions.extra = filterOptions.extra.filter((n) => n !== name).concat(on && !fromBuild ? [name] : []);
         filterOptions.skipped = filterOptions.skipped.filter((n) => n !== name).concat(!on && fromBuild ? [name] : []);
-        filterRun.message = undefined;
+        filterRun.message = filterRun.beforeReset = filterRun.picksBefore = undefined;
         return filterMock();
       },
-      clearFilterPicks: async () => {
-        filterOptions.extra = [];
-        filterOptions.skipped = [];
-        filterRun.message = undefined;
+      // Mirrors LootFilters.resetPicks and undoPicks (without telling guides apart).
+      resetFilterPicks: async (undo) => {
+        const { extra, skipped } = filterOptions;
+        const back = filterRun.picksBefore;
+        filterRun.picksBefore = undo ? undefined : { extra, skipped };
+        Object.assign(filterOptions, undo ? back : { extra: [], skipped: [] });
+        filterRun.message = filterRun.beforeReset = undefined;
         return filterMock();
       },
       // Mirrors LootFilters.resetAll and undoReset (without telling guides apart).

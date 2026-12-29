@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld("poeSettings", {
   previewFilterLooks: (opts) => ipcRenderer.invoke("filter:preview", opts),
   previewFilterAdjust: (opts) => ipcRenderer.invoke("filter:preview-adjust", opts),
   setFilterBase: (name, on) => ipcRenderer.invoke("filter:base", name, on),
-  clearFilterPicks: () => ipcRenderer.invoke("filter:clear-picks"),
+  resetFilterPicks: (undo) => ipcRenderer.invoke("filter:reset-picks", undo === true),
   // Everything changed by hand on the page; true puts it back.
   resetFilter: (undo) => ipcRenderer.invoke("filter:reset", undo === true),
   writeFilter: () => ipcRenderer.invoke("filter:write"),

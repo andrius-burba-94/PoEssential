@@ -305,8 +305,18 @@ export function mountFilter(root, api, game) {
   pSearch.autocomplete = "off";
   pSearch.setAttribute("aria-label", "Search every base by name");
   pSearch.spellcheck = false;
-  const pClear = el("button", "btn ghost fb-p-clear", "Clear my picks");
-  pClear.type = "button";
+  // Takes back the bases picked by hand and nothing else; right after, it is its own undo. Here and next to the button that opens this list.
+  const picksResets = ["btn ghost fb-p-clear", "btn sm fb-picks-reset"].map((cls) => {
+    const b = button(cls, svg("undo", "icon sm"), el("span", "", "Reset bases"));
+    b.addEventListener("click", async (e) => {
+      // The second half of a double-click would undo the first.
+      if (e.detail > 1) return;
+      leftOut = undefined;
+      render(await api.resetFilterPicks(state.picksReset === "undo"));
+    });
+    return b;
+  });
+  const [pClear, picksReset] = picksResets;
   const pList = el("div", "fb-p-list scroll-panel");
   pList.setAttribute("role", "list");
   const pNote = el("p", "fb-p-note");
@@ -543,7 +553,7 @@ export function mountFilter(root, api, game) {
     );
   }
 
-  const moreNow = el("span", "fb-more-now", "Similar bases, white and blue items");
+  const moreNow = el("span", "fb-more-now", "Similar bases", el("span", "fb-more-rest", ", white and blue items"));
   // Opens over the panel, at a fixed size: nothing under it moves, and neither do the choices in it.
   const moreBtn = button("fb-more", svg("chevron", "icon sm fb-chev"), el("span", "fb-more-t", "More options"), moreNow);
   moreBtn.setAttribute("aria-expanded", "false");
@@ -553,7 +563,7 @@ export function mountFilter(root, api, game) {
   morePop.hidden = true;
   morePop.setAttribute("role", "group");
   morePop.setAttribute("aria-label", "More options");
-  const paneMain = el("div", "fb-pane-main", fromRow, rarityRow, el("div", "fb-links fb-own-links", basesBtn, moreBtn));
+  const paneMain = el("div", "fb-pane-main", fromRow, rarityRow, el("div", "fb-links fb-own-links", basesBtn, picksReset, moreBtn));
 
   // The look of a kind of drop: everything a filter can set on a label.
   const row = (key, ...body) => el("div", "fb-row", key, el("div", "fb-row-v", ...body));
@@ -1183,6 +1193,7 @@ export function mountFilter(root, api, game) {
     fileNow.title = s.outputFile;
     folderText.textContent = s.folder;
     renderStatus(s);
+    renderPicksReset(s);
     renderCounts(s);
     renderList(s);
     applyLooks(s.looks);
@@ -1224,6 +1235,16 @@ export function mountFilter(root, api, game) {
     status.dataset.tone = tone;
     status.className = `fb-status ${tone}`;
     status.replaceChildren(...(icon ? [svg(icon, "icon sm")] : []), el("span", "", text));
+  }
+
+  function renderPicksReset(s) {
+    const back = s.picksReset === "undo";
+    for (const b of picksResets) {
+      b.lastChild.textContent = back ? "Undo reset" : "Reset bases";
+      b.setAttribute("aria-label", back ? "Undo reset of bases" : "Reset bases");
+      b.disabled = s.picksReset === "none";
+      b.title = back ? "Brings back the bases you added or left out" : b.disabled ? "You haven't added or left out any bases" : "Takes back the bases you added or left out for this guide and character. Looks and colours stay as they are.";
+    }
   }
 
   /** Another main filter: which examples it hides or shows that the last one didn't, for the note under them. */
@@ -1391,7 +1412,6 @@ export function mountFilter(root, api, game) {
     const q = pick.q.trim().toLowerCase();
     pDef.hidden = cls?.group !== "Armour" || defs.length < 2 || !!q;
     pClass.disabled = !!q;
-    pClear.hidden = !state.options.extra.length && !state.options.skipped.length;
 
     // A search looks through every item type; otherwise the picked type (and defence).
     let rows;
@@ -1724,11 +1744,6 @@ export function mountFilter(root, api, game) {
     const gone = before.filter((n) => n !== name && !next.plan.similar.includes(n) && !next.plan.exact.includes(n)).length;
     leftOut = on ? undefined : { name, also: gone };
     render(next);
-  });
-  pClear.addEventListener("click", async () => {
-    leftOut = undefined;
-    render(await api.clearFilterPicks());
-    pSearch.focus();
   });
   basesBtn.addEventListener("click", () => {
     show("bases");

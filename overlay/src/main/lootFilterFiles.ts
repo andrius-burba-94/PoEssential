@@ -139,6 +139,8 @@ export interface LootFilterState {
   file: FileState;
   /** Reset all: "ready" when there are changes made by hand, "undo" right after it, else "none". */
   reset: "ready" | "undo" | "none";
+  /** Reset bases, the same way: about the bases picked for the guide and character in use. */
+  picksReset: "ready" | "undo" | "none";
 }
 
 /** The game's own folder: Documents\My Games\Path of Exile (or "Path of Exile 2"); on Linux, inside its Proton prefix. */
@@ -202,6 +204,8 @@ export class LootFilters {
   private read?: MainRead & { key: string };
   /** What Reset all took away, until something is changed by hand again (or the app closes). */
   private beforeReset?: { saved: Pick<SavedFilter, "colour" | "looks" | "adjust">; picks: FilterPicks; picksFor: string };
+  /** What Reset bases took away, until a base is picked by hand again (or the app closes). */
+  private picksBefore?: { picks: FilterPicks; picksFor: string };
 
   constructor(
     private readonly store: SettingsStore,
@@ -349,13 +353,31 @@ export class LootFilters {
       return;
     }
     this.savePicks({ extra: [...extra], skipped: [...skipped] });
+    this.beforeReset = this.picksBefore = undefined;
+  }
+
+  /**
+   * Reset bases: back to what the build gives, nothing added or switched off by hand for this guide
+   * and character. The looks and everything else stay.
+   */
+  resetPicks(): void {
+    const { extra, skipped } = this.options();
+    if (!extra.length && !skipped.length) return;
+    this.picksBefore = { picks: { extra, skipped }, picksFor: picksKey(this.store.get()) };
+    this.savePicks({ extra: [], skipped: [] });
     this.beforeReset = undefined;
   }
 
-  /** Back to what the build gives: nothing added or switched off by hand for this guide and character. */
-  clearPicks(): void {
-    this.savePicks({ extra: [], skipped: [] });
-    this.beforeReset = undefined;
+  /** Puts back the bases Reset bases took away, for the guide and character they were picked for. */
+  undoPicks(): void {
+    if (this.picksReset(this.options()) !== "undo") return;
+    this.savePicks(this.picksBefore!.picks);
+    this.beforeReset = this.picksBefore = undefined;
+  }
+
+  private picksReset(o: LootFilterOptions): LootFilterState["picksReset"] {
+    if (o.extra.length || o.skipped.length) return "ready";
+    return this.picksBefore?.picksFor === picksKey(this.store.get()) ? "undo" : "none";
   }
 
   /** Whether anything was changed by hand: the looks, the bases picked, or how everything else looks. */
@@ -471,6 +493,7 @@ export class LootFilters {
       ...(now.examples ? { examples: now.examples } : {}),
       file,
       reset: this.changedByHand(o) ? "ready" : this.beforeReset ? "undo" : "none",
+      picksReset: this.picksReset(o),
     };
   }
 
