@@ -11,6 +11,11 @@ export interface GuideData {
   /** "+5 to any Attribute" passives, and each class's main attribute (for guides that don't choose). */
   attributeNodes: number[];
   mainAttribute: Record<string, "str" | "dex" | "int">;
+  /**
+   * Passives that offer several options, one of which is picked (Deadeye's Projectile Proximity
+   * Specialisation: Far Shot or Point Blank): node -> the options' effect ids, in the game's order.
+   */
+  passiveOptions?: Record<string, number[]>;
   jewelSlots: number[];
   classes: { classId: number; name: string; integerId: number; ascendancies: { ascendClassId: number; internalId: string; name: string }[] }[];
   gems: { key: string; gameId: string; name: string; skillId: string; support?: 1 }[];
@@ -28,6 +33,27 @@ export interface GuideData {
   implicits: Record<string, string[]>;
   /** Notables (and a jewel socket) an amulet can be anointed with: the tree's numeric id -> name. */
   anoints?: Record<string, string>;
+}
+
+/** The options of a passive that offers several, as effect ids in the game's order; none for other passives. */
+export function optionsOf(node: number): number[] {
+  const all = guideData().passiveOptions ?? {};
+  return Object.hasOwn(all, String(node)) ? all[String(node)]! : [];
+}
+
+/**
+ * The options picked in a list of passives that names each one next to its passive (Mobalytics:
+ * "42416, 41875" is Projectile Proximity Specialisation with Point Blank): node -> effect id.
+ * An option isn't a passive itself: Path of Building has no node with its id.
+ */
+export function listedOptions(ids: Iterable<number>): Map<number, number> {
+  const list = new Set(ids);
+  const out = new Map<number, number>();
+  for (const n of list) {
+    const picked = optionsOf(n).find((o) => list.has(o));
+    if (picked !== undefined) out.set(n, picked);
+  }
+  return out;
 }
 
 /** The name a unique has in the game now: builds from before a rename still have the old one (PoE2). */

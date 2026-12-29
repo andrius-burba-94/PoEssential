@@ -2065,7 +2065,7 @@ function registerTreeIpc(): void {
     const n = nodeId(id);
     return n ? treeService!.hover(n, weaponSet(set)) : { ok: false };
   });
-  handle("tree:what-if", (ids, sets) => {
+  handle("tree:what-if", (ids, sets, options) => {
     const list = Array.isArray(ids) ? ids.map(nodeId).filter((n): n is number => n !== undefined).slice(0, 5000) : [];
     // The other tree's weapon set passives: { [id]: 1-3 }, only for ids in the list.
     const inList = new Set(list);
@@ -2076,7 +2076,16 @@ function registerTreeIpc(): void {
         if (n && inList.has(n) && weaponSet(v)) setMap[String(n)] = weaponSet(v);
       }
     }
-    return treeService!.whatIf(list, Object.keys(setMap).length ? setMap : undefined);
+    // The options the other tree picked: { [id]: effect id }, both ids like a passive's.
+    const optionMap: Record<string, number> = {};
+    if (options && typeof options === "object") {
+      for (const [k, v] of Object.entries(options as Record<string, unknown>).slice(0, 100)) {
+        const n = nodeId(Number(k));
+        const option = nodeId(v);
+        if (n && option && inList.has(n)) optionMap[String(n)] = option;
+      }
+    }
+    return treeService!.whatIf(list, Object.keys(setMap).length ? setMap : undefined, Object.keys(optionMap).length ? optionMap : undefined);
   });
   handle("tree:open-window", () => {
     openTreeWindow();

@@ -144,7 +144,7 @@ export class PassiveTreeService {
       const data = await engine.treeData();
       if (!data.ok || !data.nodes) return { ok: false, error: data.error ?? "Path of Building couldn't read this tree." };
       const { nodes, ...spec } = data;
-      for (const n of nodes) if (n.ic) treeArtPaths.add(n.ic);
+      for (const n of nodes) for (const { ic } of [n, ...(n.opts ?? [])]) if (ic) treeArtPaths.add(ic);
       const order = levelingOrder(target);
       this.editing = { source, hash: target.hash, label: target.label, nodes, base: { allocated: spec.allocated ?? [], stats: spec.stats ?? {}, points: spec.points }, ...(order ? { order } : {}) };
       this.log("tree-loaded", { source, nodes: nodes.length, allocated: spec.allocated?.length, treeVersion: spec.treeVersion });
@@ -197,11 +197,11 @@ export class PassiveTreeService {
   }
 
   /** Stats for the edited build with exactly these passives (the other tree's, in a comparison). */
-  async whatIf(ids: number[], sets?: Record<string, number>): Promise<{ ok: boolean; error?: string; base?: PobStats; stats?: PobStats; hash?: string }> {
+  async whatIf(ids: number[], sets?: Record<string, number>, options?: Record<string, number>): Promise<{ ok: boolean; error?: string; base?: PobStats; stats?: PobStats; hash?: string }> {
     const engine = this.getEngine();
     if (!engine || !this.editing) return { ok: false, error: "No tree is loaded." };
     try {
-      return this.withHash(await engine.treeWhatIf(ids, sets));
+      return this.withHash(await engine.treeWhatIf(ids, sets, options));
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }

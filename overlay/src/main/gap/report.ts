@@ -301,7 +301,9 @@ function planSkills(c: GapSnapshot, g: GapSnapshot, lines: LinePlan[], notes: st
 function planPassives(c: GapSnapshot, g: GapSnapshot, ng: GapNodeGroups, lines: LinePlan[], notes: string[], jewelsBySocket: Map<number, GapItem>): void {
   const sets: Record<string, number> = {};
   for (const n of g.nodes) if (n.set) sets[String(n.id)] = n.set;
-  const nodes = (ids: number[]) => ({ ids, ...(Object.keys(sets).length ? { sets } : {}) });
+  const options: Record<string, number> = {};
+  for (const n of g.nodes) if (n.option) options[String(n.id)] = n.option;
+  const nodes = (ids: number[]) => ({ ids, ...(Object.keys(sets).length ? { sets } : {}), ...(Object.keys(options).length ? { options } : {}) });
   let otherAscendancy = 0;
   // Each missing passive counts once: in the first (shortest) group whose way takes it. A notable on
   // another notable's way is part of that group.

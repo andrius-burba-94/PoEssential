@@ -67,6 +67,8 @@ export interface GuideVariant {
   levelingOrder?: number[];
   /** Attribute passives set to a fixed attribute (Mobalytics, Maxroll). */
   attributes?: { str: number[]; dex: number[]; int: number[] };
+  /** The option picked on allocated passives that offer several: node id -> the option's effect id. */
+  options?: Record<string, number>;
   items: GuideItem[];
   skills: GuideSkill[];
   /** What the author says about this stage. */

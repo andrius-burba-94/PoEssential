@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld("poeTree", {
   weaponSet: (set) => ipcRenderer.invoke("tree:weapon-set", Number(set) || 0),
   reset: () => ipcRenderer.invoke("tree:reset"),
   hover: (id, set) => ipcRenderer.invoke("tree:hover", Number(id), Number(set) || 0),
-  whatIf: (ids, sets) => ipcRenderer.invoke("tree:what-if", Array.isArray(ids) ? ids.map(Number) : [], sets && typeof sets === "object" ? sets : undefined),
+  whatIf: (ids, sets, options) => ipcRenderer.invoke("tree:what-if", Array.isArray(ids) ? ids.map(Number) : [], sets && typeof sets === "object" ? sets : undefined, options && typeof options === "object" ? options : undefined),
   openWindow: () => ipcRenderer.invoke("tree:open-window"),
   onChanged: (cb) => ipcRenderer.on("tree:changed", (_e, spec) => cb(spec)),
 });

@@ -456,6 +456,8 @@ local TREE_TYPES = { Normal = "n", Notable = "N", Keystone = "K", Mastery = "M",
 local treeBase
 --- The weapon set the build was loaded with (treeWeaponSet(0) goes back to it).
 local treeBaseWeaponSet
+--- The options the build was loaded with (see pickedOptions): { [node id] = effect id }.
+local treeBaseOptions
 
 local function nodeVisible(node, ascend, ascend2)
 	if not node.x or not node.y or node.isProxy or (node.group and node.group.isProxy) then return false end
@@ -545,6 +547,50 @@ local function attributeNodes(spec)
 	return any and out or nil
 end
 
+--- PoE2's passives that offer several options (Deadeye's Projectile Proximity Specialisation: Far
+-- Shot or Point Blank): the one picked on each allocated passive, { ["node id"] = effect id }, or
+-- nil when there's none. PoB keeps the pick as a node override and gives the node its text and mods.
+local function pickedOptions(spec)
+	local out, any = {}, false
+	for id, node in pairs(spec.allocNodes) do
+		local over = node.isMultipleChoiceVariant and spec.hashOverrides and spec.hashOverrides[id]
+		if over and over.variantEffectId then
+			out[tostring(id)] = over.variantEffectId
+			any = true
+		end
+	end
+	return any and out or nil
+end
+
+--- The option an unallocated passive gets when it's clicked: the one the build was loaded with, else
+-- the first (PoB's default). nil for a passive without options.
+local function defaultOption(spec, node)
+	if not node.isMultipleChoiceVariant then return nil end
+	local base = treeBaseOptions and treeBaseOptions[tostring(node.id)]
+	if base then return base end
+	local first = spec.tree.nodes[node.id] and spec.tree.nodes[node.id].options[1]
+	return first and first.effectId
+end
+
+--- The node with one of its options picked, for a what-if: a copy, so the build's own node stays as
+-- it is. The node itself when it offers no options, has that one already or doesn't have it.
+local function withOption(spec, node, effectId)
+	effectId = tonumber(effectId)
+	if not node.isMultipleChoiceVariant or not effectId then return node end
+	local over = spec.hashOverrides and spec.hashOverrides[node.id]
+	if node.alloc and over and over.variantEffectId == effectId then return node end
+	for _, option in ipairs(spec.tree.nodes[node.id].options) do
+		if option.effectId == effectId then
+			local copy = {}
+			for k, v in pairs(node) do copy[k] = v end
+			setmetatable(copy, getmetatable(node)) -- PoB keeps the id and position on the tree's node
+			spec:ReplaceNode(copy, option)
+			return copy
+		end
+	end
+	return node
+end
+
 --- The weapon set PoB calculates with: its weapons, and that set's weapon set passives.
 local function activeWeaponSet()
 	local set = build.itemsTab and build.itemsTab.activeItemSet and build.itemsTab.activeItemSet.weaponSet
@@ -561,9 +607,11 @@ local function specState()
 	end
 	table.sort(alloc)
 	local okAttr, attributes = pcall(attributeNodes, spec)
+	local okOpt, options = pcall(pickedOptions, spec)
 	return {
 		ok = true,
 		attributes = okAttr and attributes or nil,
+		options = okOpt and options or nil,
 		treeVersion = spec.treeVersion,
 		className = spec.curClassName,
 		ascendancy = realAscendancy(spec.curAscendClassName),
@@ -634,24 +682,36 @@ function bridge.treeData()
 					end
 				end
 			end
-			local sd = {}
-			for _, line in ipairs(node.sd or {}) do
-				if type(line) == "string" then table.insert(sd, line) end
+			-- A passive with options: its own name and every option's text, as if none were picked (specState
+			-- has the pick, which edits can change).
+			local own = node.isMultipleChoiceVariant and tree.nodes[id] or node
+			local function lines(from)
+				local out = {}
+				for _, line in ipairs(from or {}) do
+					if type(line) == "string" then table.insert(out, line) end
+				end
+				return out
 			end
 			local entry = {
 				id = id,
 				x = math.floor(node.x + 0.5),
 				y = math.floor(node.y + 0.5),
 				t = TREE_TYPES[node.type] or "n",
-				n = node.dn,
-				s = sd,
+				n = own.dn,
+				s = lines(own.sd),
 				l = links,
 			}
 			if node.ascendancyName then entry.a = 1 end
 			if node.isAttribute then entry.attr = 1 end
 			if bends then entry.c = bends end
 			-- The picture: the passive's icon, or a group emblem's pattern art.
-			entry.ic = artPath(node.type == "OnlyImage" and node.activeEffectImage or node.icon)
+			entry.ic = artPath(node.type == "OnlyImage" and node.activeEffectImage or own.icon)
+			if node.isMultipleChoiceVariant then
+				entry.opts = {}
+				for _, option in ipairs(own.options or {}) do
+					table.insert(entry.opts, { e = option.effectId, n = option.dn, s = lines(option.sd), ic = artPath(option.icon) })
+				end
+			end
 			-- The group (for its plate and emblem), and arcs: nodes on the same orbit of a group are joined along the circle, as in game.
 			if node.group and node.g then
 				entry.g = node.g
@@ -671,6 +731,7 @@ function bridge.treeData()
 	treeBase = okUndo and state or nil
 	treeBaseWeaponSet = activeWeaponSet()
 	local out = specState()
+	treeBaseOptions = out.options
 	out.nodes = nodes
 	return encode(out)
 end
@@ -701,6 +762,13 @@ local function withAllocMode(spec, mode, fn)
 	spec.allocMode = prev
 	if not ok then error(res, 0) end
 	return res
+end
+
+--- The passives a click on this one allocates, in PoB's current allocation mode; nil when it can't.
+-- PoE1's PoB has no weapon sets, so no such function: there it's always the shortest way.
+local function allocationPath(spec, node)
+	if not spec.GetEffectiveAllocationPath then return node.path end
+	return spec:GetEffectiveAllocationPath(node)
 end
 
 --- PoB's IsConnectedToWeaponSetNodes: a keystone or jewel socket next to (or reached through)
@@ -759,8 +827,13 @@ function bridge.treeToggle(nodeId, mode)
 			error("That passive can't be reached from your tree.", 0)
 		else
 			withAllocMode(spec, mode, function()
-				if not spec:GetEffectiveAllocationPath(node) then
+				local path = allocationPath(spec, node)
+				if not path then
 					error("Weapon set " .. (SET_NAMES[mode] or "") .. " can't reach that passive: the way there can't cross the other set's passives, keystones or jewel sockets.", 0)
+				end
+				-- PoB keeps an option that's already picked (and picks the first one otherwise).
+				for _, p in ipairs(path) do
+					if p.isMultipleChoiceVariant and not p.alloc and spec.SwitchVariantNode then spec:SwitchVariantNode(p.id, defaultOption(spec, p)) end
 				end
 				spec:AllocNode(node)
 			end)
@@ -805,7 +878,15 @@ end
 function bridge.treeReset()
 	if treeBase then
 		local spec = build.spec
-		pcall(function() spec:RestoreUndoState(treeBase) end)
+		-- PoB goes on editing the state's own list of picks (attributes, options): give it a copy, or the
+		-- next reset would miss the ones taken off meanwhile.
+		local state = {}
+		for k, v in pairs(treeBase) do state[k] = v end
+		if type(state.hashOverrides) == "table" then
+			state.hashOverrides = {}
+			for id, over in pairs(treeBase.hashOverrides) do state.hashOverrides[id] = over end
+		end
+		pcall(function() spec:RestoreUndoState(state) end)
 		pcall(function() spec:BuildAllDependsAndPaths() end)
 		recalc()
 	end
@@ -827,7 +908,7 @@ function bridge.treeHover(nodeId, mode)
 		elseif blocked or not node.path or node.type == "Mastery" then path = node.path or {}
 		else
 			-- The way a click with this mode would take (PoB: a weapon set's own graph).
-			path = withAllocMode(spec, mode, function() return spec:GetEffectiveAllocationPath(node) end)
+			path = withAllocMode(spec, mode, function() return allocationPath(spec, node) end)
 			if not path then
 				blocked = "Weapon set " .. (SET_NAMES[mode] or "") .. " can't reach it: the way there can't cross the other set's passives, keystones or jewel sockets."
 				path = {}
@@ -841,15 +922,20 @@ function bridge.treeHover(nodeId, mode)
 			if #path > 1 then pathOut = calcFunc({ removeNodes = pathNodes }) end
 		elseif node.type ~= "Mastery" and not blocked then
 			-- Passives added into a weapon set only count while that set is in use, as once allocated.
-			local tagged = { [node] = true }
-			for p in pairs(pathNodes) do tagged[p] = true end
+			-- One with options counts with the option a click would pick.
+			local one = withOption(spec, node, defaultOption(spec, node))
+			local tagged, way = { [one] = true }, {}
+			for p in pairs(pathNodes) do
+				local n = p == node and one or (p.alloc and p) or withOption(spec, p, defaultOption(spec, p))
+				tagged[n], way[n] = true, true
+			end
 			local restore = tagNodes(tagged, function(n)
 				if n.alloc or mode == 0 then return nil end
 				return isGlobalNode(n) and 0 or mode
 			end)
 			local okCalc, err = pcall(function()
-				nodeOut = calcFunc({ addNodes = { [node] = true } })
-				if #path > 1 then pathOut = calcFunc({ addNodes = pathNodes }) end
+				nodeOut = calcFunc({ addNodes = { [one] = true } })
+				if #path > 1 then pathOut = calcFunc({ addNodes = way }) end
 			end)
 			restore()
 			if not okCalc then error(err, 0) end
@@ -860,6 +946,8 @@ function bridge.treeHover(nodeId, mode)
 			-- Which set an allocated passive is in (PoE2): 0 normal, 1-3 weapon set I-III.
 			allocMode = (node.alloc and weaponSetsOn(spec)) and (node.allocMode or 0) or nil,
 			blocked = blocked,
+			-- The option allocating it picks, when it offers several.
+			option = not node.alloc and node.isMultipleChoiceVariant and defaultOption(spec, node) or nil,
 			reachable = (node.alloc or (node.path and not blocked)) and true or false,
 			pathLength = #path,
 			-- Which passives: the path to it, or what comes off with it (PoB's own, for the tree's preview).
@@ -879,13 +967,17 @@ end
 --- Stats if the build had exactly these passives (e.g. the guide's tree on your character).
 -- Nodes this tree doesn't have, and other classes' ascendancies, are skipped. sets (PoE2): node
 -- id -> weapon set 1-3 for the other tree's weapon set passives; each passive counts the way the
--- other tree has it (in a set, or as a normal point), whatever this build has it as.
-function bridge.treeWhatIf(ids, sets)
+-- other tree has it (in a set, or as a normal point), whatever this build has it as. options
+-- (PoE2): node id -> effect id, the options the other tree picked.
+function bridge.treeWhatIf(ids, sets, options)
+	options = type(options) == "table" and options or {}
 	local spec = build.spec
 	local want = {}
 	for _, id in ipairs(ids or {}) do
 		local node = spec.nodes[tonumber(id)]
-		if node and nodeVisible(node, spec.curAscendClassName, spec.curSecondaryAscendClassName) then want[node.id] = node end
+		if node and nodeVisible(node, spec.curAscendClassName, spec.curSecondaryAscendClassName) then
+			want[node.id] = withOption(spec, node, options[tostring(node.id)])
+		end
 	end
 	local ok, res = pcall(function()
 		local add, remove = {}, {}
@@ -894,6 +986,8 @@ function bridge.treeWhatIf(ids, sets)
 		end
 		for id, node in pairs(spec.allocNodes) do
 			if type(id) == "number" and not want[id] and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then remove[node] = true end
+			-- Both trees have it, with different options.
+			if want[id] and want[id] ~= node then add[want[id]], remove[node] = true, true end
 		end
 		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator(build)
 		local restore = function() end
@@ -913,12 +1007,12 @@ function bridge.treeWhatIf(ids, sets)
 	return encode(ok and res or { ok = false, error = tostring(res) })
 end
 
---- treeWhatIf with the passives as JSON: an array of ids, or { ids = [...], sets = { [id] = set } }
--- (any length fits in one argument).
+--- treeWhatIf with the passives as JSON: an array of ids, or { ids = [...], sets = { [id] = set },
+-- options = { [id] = effect id } } (any length fits in one argument).
 function bridge.treeWhatIfJson(text)
 	local arg = json.decode(tostring(text or "[]"))
 	if type(arg) ~= "table" then return bridge.treeWhatIf({}) end
-	if arg.ids ~= nil then return bridge.treeWhatIf(type(arg.ids) == "table" and arg.ids or {}, arg.sets) end
+	if arg.ids ~= nil then return bridge.treeWhatIf(type(arg.ids) == "table" and arg.ids or {}, arg.sets, arg.options) end
 	return bridge.treeWhatIf(arg)
 end
 
@@ -1012,11 +1106,13 @@ function bridge.gapSnapshot()
 		})
 	end
 	if s then
+		local okOpt, options = pcall(pickedOptions, s)
+		options = okOpt and options or {}
 		for id, node in pairs(s.allocNodes) do
 			if type(id) == "number" and nodeVisible(node, s.curAscendClassName, s.curSecondaryAscendClassName)
 				and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
 				local mode = tonumber(node.allocMode) or 0
-				table.insert(out.nodes, { id = id, set = mode > 0 and mode or nil })
+				table.insert(out.nodes, { id = id, set = mode > 0 and mode or nil, option = options[tostring(id)] })
 			end
 		end
 		table.sort(out.nodes, function(a, b) return a.id < b.id end)
@@ -1216,11 +1312,12 @@ local function runScenario(sc)
 		if type(sc.nodes) == "table" then
 			local spec = build.spec
 			local add = {}
+			local options = type(sc.nodes.options) == "table" and sc.nodes.options or {}
 			for _, raw in ipairs(sc.nodes.ids or {}) do
 				local node = spec.nodes[tonumber(raw)]
 				if node and not spec.allocNodes[node.id] and node.type ~= "Mastery"
 					and nodeVisible(node, spec.curAscendClassName, spec.curSecondaryAscendClassName) then
-					add[node] = true
+					add[withOption(spec, node, options[tostring(node.id)])] = true
 				end
 			end
 			override.addNodes = add
@@ -1252,7 +1349,7 @@ local function runScenario(sc)
 	return res
 end
 
---- Many what-ifs in one call: a JSON array of { id, item = { slot, raw }, nodes = { ids, sets },
+--- Many what-ifs in one call: a JSON array of { id, item = { slot, raw }, nodes = { ids, sets, options },
 -- gems = { ops }, config = { … } }. Returns { ok, results = { [i] = { id, ok, stats, base?,
 -- unknownGems?, error? } } } in the same order.
 function bridge.whatIfBatch(text)
