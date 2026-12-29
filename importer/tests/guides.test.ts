@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkItem, encodeBuildCode, equippedItems, getLoadout, importBuild, importBuildFiles, parseBuildFile, setGame, guideFromBuildFiles, guideToPobXml, parseBuildXml, repairGuideXml, targetSetFromLoadout } from "../src/index.js";
-import { attributePicks, formatMod, maxrollFromPlannerHtml, nodeList, rankedStats, stageLevels } from "../src/guides/maxroll.js";
+import { attributePicks, formatMod, maxrollFromPlannerHtml, nodeList, optionPicks, rankedStats, stageLevels } from "../src/guides/maxroll.js";
 import { noteBlocks, readNotes } from "../src/guides/notes.js";
 import { runeEffects } from "../src/guides/runes.js";
 import { itemText, resolveAttributes } from "../src/guides/toPob.js";
@@ -556,6 +556,45 @@ describe("guide imports (PoE2)", () => {
     const stats = targetSetFromLoadout(build, build.loadouts[0]!).slots["Jewel 34483"]!.stats;
     expect(stats.map((s) => [s.min, s.priority])).toEqual([[8, "must"], [20, "must"], [12, "must"]]);
     expect(stats.every((s) => !s.key.startsWith("text:"))).toBe(true);
+  });
+
+  it("reads the option picked on a passive that offers several (Deadeye's Far Shot or Point Blank)", () => {
+    const [proximity, farShot, pointBlank] = [42416, 59542, 41875];
+    expect(guideData().passiveOptions?.[proximity]).toEqual([farShot, pointBlank]);
+    // Path Seeker's options are passives of their own in Path of Building: they stay in the list.
+    const [pathSeeker, sorceress] = [16433, 12795];
+    // Mobalytics lists the option next to its passive.
+    const page = (slugs: number[]) => {
+      const variant = { id: "v1", passiveTree: { mainTree: { selectedSlugs: [`node-${guideData().passiveIds.evasion11}`] }, ascendancyTree: { selectedSlugs: slugs.map((n) => `node-${n}`) } } };
+      const res = mobalyticsFromHtml(`<script>window.__PRELOADED_STATE__=${JSON.stringify({ userGeneratedDocumentBySlug: { data: { data: { name: "x", buildVariants: { values: [variant] } } } } })}</script>`, "https://mobalytics.gg/poe-2/builds/x");
+      if (res.kind !== "guide") throw new Error("expected a guide");
+      return res.guide;
+    };
+    const guide = page([61461, proximity, pointBlank]);
+    expect(guide.variants[0]).toMatchObject({ options: { [proximity]: pointBlank } });
+    expect(guide.variants[0]!.passives).toEqual([guideData().passiveIds.evasion11, 61461, proximity]);
+    const xml = guideToPobXml(guide);
+    expect(xml).toContain(`<Overrides><VariantOverride nodeId="${proximity}" effectId="${pointBlank}"/><AttributeOverride `);
+    expect(guideToPobXml(page([61461, proximity]))).not.toContain("VariantOverride");
+    const paths = page([pathSeeker, sorceress]).variants[0]!;
+    expect(paths.options).toBeUndefined();
+    expect(paths.passives).toContain(sorceress);
+
+    // Maxroll keeps its position with the attribute picks: { passive: position }.
+    const picks = { [proximity]: 1, 60505: 1, 57141: 4, 60287: 9 };
+    expect(attributePicks(picks, [proximity, 60505, 57141])).toEqual({ str: [], dex: [60505], int: [] });
+    expect(optionPicks(picks, [proximity, 60505, 57141, 60287])).toEqual({ [proximity]: pointBlank, 57141: 9710 });
+    expect(optionPicks(picks, [60505])).toBeUndefined();
+
+    // Guides saved before: Mobalytics' option was one more passive, Maxroll's an attribute.
+    const [override] = /<VariantOverride [^>]*>/.exec(xml)!;
+    const nodes = / nodes="([^"]*)"/.exec(xml)![1]!;
+    const mobalyticsOld = xml.replace(override, "").replace(nodes, `${nodes},${pointBlank}`);
+    expect(repairGuideXml(mobalyticsOld)).toBe(xml);
+    const maxrollOld = xml.replace(override, "").replace('dexNodes=""', `dexNodes="${proximity}"`);
+    expect(maxrollOld).not.toBe(xml);
+    expect(repairGuideXml(maxrollOld)).toBe(xml);
+    expect(repairGuideXml(xml)).toBe(xml);
   });
 
   it("uses a Mobalytics guide's own PoB code when it has one", () => {

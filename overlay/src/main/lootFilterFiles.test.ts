@@ -132,6 +132,43 @@ test("reset all: takes back what was changed by hand, keeps what was chosen, and
   assert.deepEqual(byHand(), { ...fresh, colour: "#00ff00" });
 });
 
+test("reset bases: takes back only the bases picked by hand, and can be undone", () => {
+  const s = setup("poe2");
+  const use = (p: object) => s.store.update(p);
+  const reset = () => [s.filters.state().picksReset, s.filters.state().reset];
+  const picks = () => [s.filters.options().extra, s.filters.options().skipped];
+  use({ characters: [{ id: "a" }, { id: "b" }], activeCharacterId: "a" });
+  assert.deepEqual(reset(), ["none", "none"]);
+  s.filters.setOptions({ colour: "#ff0000", look: { kind: "baseMagic", set: { border: "#5577ff" } }, adjust: { sound: 50 }, rarities: ["Rare"] });
+  const { extra: _e, skipped: _s, ...others } = s.filters.options();
+  s.filters.write();
+  assert.deepEqual(reset(), ["none", "ready"]);
+  s.filters.setBase("Winged Dagger", true);
+  s.filters.setBase("Gauze Wraps", false);
+
+  s.filters.resetPicks();
+  assert.deepEqual(picks(), [[], []]);
+  assert.partialDeepStrictEqual(s.filters.options(), others);
+  // The highlights are as they were: the file is the one from before the picks.
+  assert.deepEqual([reset(), s.file()], [["undo", "ready"], "current"]);
+  // Pressed again with nothing to reset, the undo stays.
+  s.filters.resetPicks();
+  // Another character has nothing to undo, and can't get these bases.
+  use({ activeCharacterId: "b" });
+  assert.equal(reset()[0], "none");
+  s.filters.undoPicks();
+  assert.deepEqual(picks(), [[], []]);
+  use({ activeCharacterId: "a" });
+  s.filters.undoPicks();
+  assert.deepEqual([picks(), reset()], [[["Winged Dagger"], ["Gauze Wraps"]], ["ready", "ready"]]);
+
+  // A base picked after the reset ends the undo.
+  s.filters.resetPicks();
+  s.filters.setBase("Hexed Blade", true);
+  s.filters.undoPicks();
+  assert.deepEqual(picks(), [["Hexed Blade"], []]);
+});
+
 for (const game of ["poe1", "poe2"] as const) {
   test(`filter file, ${game}: says when it is out of date, whatever changed`, () => {
     const s = setup(game);
@@ -336,7 +373,7 @@ test("bases picked by hand belong to the guide and character they were picked fo
   assert.deepEqual(picks(), [["Winged Dagger"], ["Gauze Wraps"]]);
   assert.equal(s.file(), "current");
   // Clearing only touches the pair in use.
-  s.filters.clearPicks();
+  s.filters.resetPicks();
   assert.deepEqual(picks(), [[], []]);
   use({ activeCharacterId: "b" });
   assert.deepEqual(picks(), [["Hexed Blade"], []]);

@@ -207,6 +207,15 @@
 .tree-tip-type.set2 { color: #ffb3de; }
 .tree-tip-type.set3 { color: #c084fc; }
 .tree-tip-stats { margin: 0; padding: 8px 12px; list-style: none; color: #a9a9ff; line-height: 1.35; }
+.tree-tip-options { margin: 0; padding: 8px 12px; list-style: none; display: grid; gap: 6px; color: #a9a9ff; line-height: 1.35; }
+.tree-tip-options p { margin: 0; }
+.tree-tip-options li { padding: 5px 8px 6px; border: 1px solid #2b251c; }
+.tree-tip-options li.on { border-color: var(--chrome); background: rgb(201 171 108 / 0.1); }
+.tree-tip-options li.off { color: var(--note); }
+.tree-tip-options .tree-tip-option { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-weight: 700; color: #f3dfae; }
+.tree-tip-options li.off .tree-tip-option { font-weight: 400; color: var(--note); }
+.tree-tip-picked { font-weight: 400; font-size: 13px; color: var(--chrome); }
+.tree-tip-pick { margin: 0; padding: 8px 12px 0; font-size: 13px; color: var(--note); }
 .tree-tip-other { margin: 0; padding: 0 12px 8px; color: #f2c27a; font-style: italic; }
 .tree-tip-impact:empty { display: none; }
 .tree-tip-impact > .tree-tip-note { padding: 6px 12px 8px; border-top: 1px solid #241f17; }

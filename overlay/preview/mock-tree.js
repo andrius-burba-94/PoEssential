@@ -67,6 +67,16 @@
         gy: Math.round(g.y),
         r,
       });
+      // PoE2: some notables offer options, one of which is picked (the build's own, or the first).
+      if (!poe1 && notable && !keystone && g.id % 6 === 0) {
+        n.n = "Projectile Proximity Specialisation";
+        n.opts = [
+          { e: 59542, n: "Far Shot", s: ["Projectiles deal 0% more Hit damage to targets in the first 3.5 metres of their movement, scaling up with distance travelled to reach 20% after 7 metres"], ic: `${P}DeadEye/DeadeyeDealMoreProjectileDamageFarAway` },
+          { e: 41875, n: "Point Blank", s: ["Projectiles deal 20% more Hit damage to targets in the first 3.5 metres of their movement, scaling down with distance travelled to reach 0% after 7 metres"], ic: `${P}DeadEye/DeadeyeDealMoreProjectileDamageClose` },
+        ];
+        n.s = n.opts.flatMap((o) => [o.n, ...o.s]);
+        n.ic = `${P}DeadEye/DeadeyeProjectileDamageChoose`;
+      }
       ids.push(n.id);
     }
     for (let i = 0; i < k; i++) {
@@ -182,7 +192,9 @@
       const attributes = {};
       for (const nid of alloc) if (byId.get(nid)?.attr) (attributes[{ Strength: "str", Dexterity: "dex", Intelligence: "int" }[attrOf(nid)]] ??= []).push(nid);
       if (poe1) return { ok: true, hash: builds[src].hash, className: builds[src].cls, ascendancy: builds[src].asc, allocated: [...alloc], points: { used: alloc.size - 1, ascendancy: 6 }, mainSkill: "Tornado Shot", stats: statsFor(alloc) };
-      return { ok: true, attributes, hash: builds[src].hash, className: builds[src].cls, ascendancy: builds[src].asc, allocated: [...alloc], points: { used: alloc.size - 1, ascendancy: 6, normal: alloc.size - 1 - ws[0] - ws[1] - ws[2], weaponSets: ws, weaponSetMax: 24, weaponSetCount: 3 }, weaponSets: sets, weaponSetsOn: true, activeWeaponSet: weaponSet, mainSkill: "Ice Shot", stats: statsFor(alloc) };
+      // The guide picked Point Blank, the character Far Shot.
+      const options = Object.fromEntries([...alloc].filter((nid) => byId.get(nid)?.opts).map((nid) => [nid, src === "guide" ? 41875 : 59542]));
+      return { ok: true, attributes, options, hash: builds[src].hash, className: builds[src].cls, ascendancy: builds[src].asc, allocated: [...alloc], points: { used: alloc.size - 1, ascendancy: 6, normal: alloc.size - 1 - ws[0] - ws[1] - ws[2], weaponSets: ws, weaponSetMax: 24, weaponSetCount: 3 }, weaponSets: sets, weaponSetsOn: true, activeWeaponSet: weaponSet, mainSkill: "Ice Shot", stats: statsFor(alloc) };
     };
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const listeners = [];
@@ -255,7 +267,7 @@
           with1.add(nid);
           for (const x of p) withPath.add(x);
         }
-        return { ok: true, alloc, reachable: true, pathLength: p.length, base: statsFor(current), node: statsFor(with1), path: statsFor(withPath) };
+        return { ok: true, alloc, reachable: true, ...(!alloc && byId.get(nid)?.opts ? { option: editing === "guide" ? 41875 : 59542 } : {}), pathLength: p.length, base: statsFor(current), node: statsFor(with1), path: statsFor(withPath) };
       },
       whatIf: async (ids) => {
         await wait(200);

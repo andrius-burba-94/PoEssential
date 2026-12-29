@@ -110,6 +110,23 @@ for (const n of Object.values(treeExport.nodes)) {
 // ---- Path of Building (PoE2): classes, gems, uniques.
 const treeLua = await cached(`pob-${TAG}/tree-${treeVersion}.lua`, `${POB}/src/TreeData/${treeVersion}/tree.lua`);
 
+// Passives that offer several options (Deadeye's Projectile Proximity Specialisation: Far Shot or
+// Point Blank): node -> its options' effect ids, in the game's order. From PoB's tree, not GGG's
+// export, which also lists choices PoB has as passives of their own (Pathfinder's Path Seeker).
+const passiveOptions: Record<string, number[]> = {};
+for (const m of treeLua.matchAll(/^\t\t\[(\d+)\]=\{\r?\n([\s\S]*?)^\t\t\}/gm)) {
+  if (!/^\t\t\tisMultipleChoiceVariant=true/m.test(m[2]!)) continue;
+  const options = /^\t\t\toptions=\{\r?\n([\s\S]*?)^\t\t\t\}/m.exec(m[2]!)?.[1] ?? "";
+  passiveOptions[m[1]!] = [...options.matchAll(/^\t{5}effectId=(\d+)/gm)].map((e) => Number(e[1]));
+}
+if (Object.values(passiveOptions).some((o) => o.length < 2)) throw new Error("A passive with options has fewer than two in tree.lua; its layout changed.");
+{
+  // Guides list an option's id among the passives: it must not be a passive's id as well.
+  const skills = new Set([...treeLua.matchAll(/^\t\t\tskill=(\d+)/gm)].map((m) => Number(m[1])));
+  const both = Object.values(passiveOptions).flat().filter((id) => skills.has(id));
+  if (both.length) throw new Error(`Option ids that are also passives: ${both.join(", ")}.`);
+}
+
 interface ClassDef {
   classId: number;
   name: string;
@@ -240,6 +257,7 @@ const out = {
   ascendancyNodes,
   attributeNodes,
   mainAttribute,
+  passiveOptions,
   jewelSlots: treeExport.jewelSlots ?? [],
   classes,
   gems,

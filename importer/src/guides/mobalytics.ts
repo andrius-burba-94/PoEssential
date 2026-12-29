@@ -1,5 +1,5 @@
 import { BuildImportError } from "../errors.js";
-import { gemSlug, guideData, nameFromSlug } from "./data.js";
+import { gemSlug, guideData, listedOptions, nameFromSlug } from "./data.js";
 import { splitWeaponSets, WEAPON_SETS, weaponSetSlot, type GuideBuild, type GuideItem, type GuideSkill, type GuideVariant } from "./model.js";
 import { noteBlocks, noteSection, type NoteSection } from "./notes.js";
 import { arr, embeddedJson, findKey, isObj, text, type Obj } from "./pageData.js";
@@ -137,6 +137,9 @@ function variantFrom(v: Obj, title: string): GuideVariant {
   take(nodeIds(group("mainTree")), 0);
   take(nodeIds(group("ascendancyTree")), 0);
   for (const n of WEAPON_SETS) take(nodeIds(group(`set${n}Tree`)), n);
+  // The option picked on a passive that offers several is listed next to it, like a passive.
+  const options = listedOptions(modes.keys());
+  for (const option of options.values()) modes.delete(option);
   const passiveTree = splitWeaponSets(modes);
   const { passives } = passiveTree;
 
@@ -194,6 +197,7 @@ function variantFrom(v: Obj, title: string): GuideVariant {
     title,
     ...passiveTree,
     ...(hasAttributes ? { attributes } : {}),
+    ...(options.size ? { options: Object.fromEntries(options) } : {}),
     items,
     skills,
     ...(jewels.length ? { jewels } : {}),

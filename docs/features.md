@@ -131,6 +131,9 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   bases you added or left out for this guide and character, and how everything else looks. Your
   main filter, the rarities you ticked and **More options** stay. **Undo reset** brings it all
   back, until you change something by hand again or close PoEssential.
+- **Reset bases.** Next to **Add or remove bases**, this takes back only the bases you added or
+  left out for this guide and character. Your looks, colours and highlights stay as they are.
+  **Undo reset** brings the bases back, until you add or leave out another one or close PoEssential.
 - **Less clutter while levelling.** White (normal) and blue (magic) items on your build's bases
   are useful while you level, and later only as something to craft on. Under **More options**,
   choose when they light up: **Levelling and crafting**, **Crafting only** or

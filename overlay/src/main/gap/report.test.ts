@@ -77,6 +77,12 @@ test("a jewel in a socket the character hasn't taken goes with that socket's pas
   assert.deepEqual(plan.lines[0]!.whatIf.item, { slot: "Jewel 26725", raw: jewel });
 });
 
+test("a passive that offers several options is tried with the one the guide picked", () => {
+  const g = snap({ nodes: [{ id: 1 }, { id: 42416, option: 41875 }] });
+  const plan = planGap(snap({ nodes: [{ id: 1 }] }), g, { ...noNodes, groups: [{ head: 42416, type: "N", nodes: [42416], reached: true }] });
+  assert.deepEqual(plan.lines[0]!.whatIf.nodes, { ids: [42416], options: { "42416": 41875 } });
+});
+
 test("passive groups: each missing passive counts once, in the shortest group that takes it", () => {
   const c = snap({ nodes: [{ id: 1 }] });
   const g = snap({ nodes: [1, 2, 3, 4, 5, 6].map((id) => ({ id })) });

@@ -548,6 +548,18 @@ export function mountTree(root, api, { standalone = false } = {}) {
     for (const [k, ids] of Object.entries(data[src]?.current?.attributes ?? {})) if (ATTR_NAME[k]) for (const id of ids) m.set(id, k);
     return m;
   };
+  /** PoE2: the option picked on each allocated passive that offers several (id -> { e, n, s, ic }). */
+  const picksOf = (src) => {
+    const m = new Map();
+    const picked = Object.entries(data[src]?.current?.options ?? {});
+    if (!picked.length) return m;
+    const { byId } = graphOf(data[src].nodes);
+    for (const [k, e] of picked) {
+      const option = byId.get(Number(k))?.opts?.find((o) => o.e === e);
+      if (option) m.set(Number(k), option);
+    }
+    return m;
+  };
   /** The build loaded for editing can put passives into weapon sets (PoE2's PoB). */
   const setsOn = () => !!data[editing]?.current?.weaponSetsOn;
   const baseOf = (src) => new Set(data[src]?.base?.allocated ?? []);
@@ -704,6 +716,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     const base = shown(p.src, baseOf(p.src));
     const sets = setsOf(p.src);
     const picked = attrsOf(p.src);
+    const picks = picksOf(p.src);
     const attrOf = (id) => picked.get(id) ?? graph.fixedAttr.get(id);
     // Previews (the way to the hovered passive) take the colour of the set clicks allocate into.
     const pathColor = p.editable && allocSet ? LIT[`set${allocSet}`].core : COLORS.path;
@@ -868,7 +881,8 @@ export function mountTree(root, api, { standalone = false } = {}) {
         ctx.stroke();
         continue;
       }
-      const a = showArt && r > 4 ? picture(n.ic) : undefined;
+      const pick = n.opts && picks.get(n.id);
+      const a = showArt && r > 4 ? picture(pick?.ic ?? n.ic) : undefined;
       if (t === "M") {
         // PoE1 masteries: the icon alone, faint until taken.
         ctx.globalAlpha = lit ? 1 : 0.45;
@@ -970,7 +984,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
         ctx.strokeStyle = COLORS.hover;
         ctx.stroke();
       }
-      if (n.n && ((t === "K" && s > 0.06) || (t === "N" && s > 0.15) || (t === "J" && s > 0.3) || (n === p.hover && t !== "n"))) labels.push({ x, y: y + r + Math.max(5, (big ? 14 : 6) * s), text: n.n, lit, key: t === "K" });
+      if (n.n && ((t === "K" && s > 0.06) || (t === "N" && s > 0.15) || (t === "J" && s > 0.3) || (n === p.hover && t !== "n"))) labels.push({ x, y: y + r + Math.max(5, (big ? 14 : 6) * s), text: pick?.n ?? n.n, lit, key: t === "K" });
     }
     drawPathMarks(p, { sx, sy, visible, alloc, other });
     // Names of keystones and notables once zoomed in far enough to read them.
@@ -1194,18 +1208,20 @@ export function mountTree(root, api, { standalone = false } = {}) {
     const inSet = alloc ? (setsOf(p.src).get(n.id) ?? 0) : 0;
     // PoE2's attribute passives: the attribute picked for it, once allocated.
     const picked = n.attr && alloc ? attrsOf(p.src).get(n.id) : undefined;
+    const option = n.opts && alloc ? picksOf(p.src).get(n.id) : undefined;
     p.tip.replaceChildren();
     const head = el("div", "tree-tip-head");
     const typeText = `${TYPE_NAME[n.t] ?? "Passive"}${alloc ? (inSet ? ` · weapon set ${SET_NAME[inSet]}` : " · allocated") : ""}`;
-    head.append(el("span", "tree-tip-name", n.attr ? (picked ? ATTR_NAME[picked] : "Attribute") : n.n || TYPE_NAME[n.t]), el("span", `tree-tip-type${inSet ? ` set${inSet}` : ""}`, typeText));
+    head.append(el("span", "tree-tip-name", n.attr ? (picked ? ATTR_NAME[picked] : "Attribute") : option?.n || n.n || TYPE_NAME[n.t]), el("span", `tree-tip-type${inSet ? ` set${inSet}` : ""}`, typeText));
     p.tip.append(head);
     const lines = el("ul", "tree-tip-stats");
-    for (let line of n.s ?? []) {
+    for (let line of n.opts ? [] : (n.s ?? [])) {
       // The tree data may carry the attribute picked when the build was loaded: show the current choice.
       if (n.attr) line = line.replace(/to (any Attribute|Strength|Dexterity|Intelligence)$/, `to ${picked ? ATTR_NAME[picked] : "any Attribute"}`);
       lines.append(el("li", "", line));
     }
     if (lines.childElementCount) p.tip.append(lines);
+    if (n.opts) p.tip.append(...optionList(n, alloc, option));
     // Its place on the guide's leveling path.
     const path = pathOn && marksPath(p) ? pathOf() : undefined;
     if (path?.rank.has(n.id)) {
@@ -1215,6 +1231,11 @@ export function mountTree(root, api, { standalone = false } = {}) {
     }
     const other = mode === "compare" || showOther ? data[otherOf(p.src)] : undefined;
     if (other && allocOf(otherOf(p.src)).has(n.id) !== alloc) p.tip.append(el("p", "tree-tip-other", allocOf(otherOf(p.src)).has(n.id) ? `${otherOf(p.src) === "guide" ? "The guide" : "Your character"} has this passive.` : `${otherOf(p.src) === "guide" ? "The guide" : "Your character"} doesn't have this passive.`));
+    // Both have it: which option the other one picked, when it's another.
+    else if (other && option) {
+      const theirs = picksOf(otherOf(p.src)).get(n.id);
+      if (theirs && theirs.e !== option.e) p.tip.append(el("p", "tree-tip-other", `${otherOf(p.src) === "guide" ? "The guide" : "Your character"} has ${theirs.n} here.`));
+    }
     const impact = el("div", "tree-tip-impact");
     if (p.editable && !canEdit(p) && n.t !== "C" && n.t !== "A") impact.append(el("p", "tree-tip-note", "Move the leveling path to its last step to try changes."));
     else if (canEdit(p) && n.t !== "C" && n.t !== "A") {
@@ -1241,6 +1262,21 @@ export function mountTree(root, api, { standalone = false } = {}) {
     placeTip(p, mx, my);
   }
 
+  /** A passive that offers several options, as in game: all of them, the picked one marked. */
+  function optionList(n, alloc, picked) {
+    const list = el("ol", "tree-tip-options");
+    for (const o of n.opts) {
+      const on = o === picked || o.e === picked?.e;
+      const li = el("li", on ? "on" : picked ? "off" : "");
+      const head = el("p", "tree-tip-option", o.n);
+      if (on) head.append(el("span", "tree-tip-picked", "Picked"));
+      li.append(head, ...o.s.map((line) => el("p", "", line)));
+      list.append(li);
+    }
+    if (picked) return [list];
+    return [el("p", "tree-tip-pick", alloc ? "This build doesn't say which option is picked." : "Gives one of these:"), list];
+  }
+
   function renderImpact(box, r, n) {
     box.replaceChildren();
     if (!r?.ok) return;
@@ -1264,7 +1300,9 @@ export function mountTree(root, api, { standalone = false } = {}) {
       }
       box.append(wrap);
     };
-    if (r.node) block(r.alloc ? "Removing it" : "Allocating it", r.node);
+    // A click picks the option the build had, or the first one.
+    const option = n.opts?.find((o) => o.e === r.option);
+    if (r.node) block(r.alloc ? "Removing it" : option ? `Allocating it with ${option.n}` : "Allocating it", r.node);
     if (r.path && r.pathLength > 1) block(r.alloc ? `With the ${r.pathLength - 1} that depend on it` : `With the ${r.pathLength - 1} passives on the way`, r.path);
     if (n.t !== "M") box.append(el("p", "tree-tip-hint", r.alloc ? "Click to remove" : allocSet ? `Click to allocate to weapon set ${SET_NAME[allocSet]}` : "Click to allocate"));
   }
@@ -1792,7 +1830,7 @@ export function mountTree(root, api, { standalone = false } = {}) {
     whatIf = { pending: true };
     renderHud();
     const sets = Object.fromEntries([...setsOf(o)].map(([id, set]) => [String(id), set]));
-    const r = await api.whatIf([...allocOf(o)], Object.keys(sets).length ? sets : undefined);
+    const r = await api.whatIf([...allocOf(o)], Object.keys(sets).length ? sets : undefined, data[o].current?.options);
     whatIf = r?.ok ? r : { ok: false, error: r?.error ?? "Couldn't calculate." };
     renderHud();
   }

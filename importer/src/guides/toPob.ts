@@ -1,6 +1,6 @@
 import { BuildImportError } from "../errors.js";
 import { itemNote } from "./buildFile.js";
-import { findClass, findGem, gemSlug, guideData, isGemSlug, nameFromSlug } from "./data.js";
+import { findClass, findGem, gemSlug, guideData, isGemSlug, listedOptions, nameFromSlug, optionsOf } from "./data.js";
 import { runeEffects } from "./runes.js";
 import { WEAPON_SETS, type GuideBuild, type GuideItem, type GuideVariant } from "./model.js";
 
@@ -112,6 +112,9 @@ export function resolveAttributes(variants: { nodes: number[]; attributes?: Guid
   });
 }
 
+/** The options picked on passives that offer several (node -> effect id), as PoB saves them. */
+const variantOverrides = (options: Iterable<[number | string, number]>) => [...options].map(([node, option]) => `<VariantOverride nodeId="${node}" effectId="${option}"/>`).join("");
+
 /** PoB (PoE2) build XML for a guide; variants stay in the guide's order. */
 export function guideToPobXml(g: GuideBuild): string {
   if (!g.variants.length) throw new BuildImportError("NOT_A_BUILD", "That guide has no gear, skills or passives PoEssential can use.");
@@ -172,11 +175,12 @@ export function guideToPobXml(g: GuideBuild): string {
     const taken = new Set(nodes);
     const order = [...new Set(v.levelingOrder ?? [])].filter((n) => taken.has(n));
     const orderAttr = order.length > 1 ? ` poessentialOrder="${order.join(",")}"` : "";
+    const options = Object.entries(v.options ?? {}).filter(([n]) => taken.has(Number(n)));
     const levels = v.levelRange ? ` poessentialLevels="${v.levelRange.min}-${v.levelRange.max ?? ""}"` : "";
     specs.push(
       `<Spec title="${esc(title)}" treeVersion="${d.treeVersion}" classInternalId="${cls.integerId}" ascendancyInternalId="${esc(cls.ascendancy?.internalId ?? "")}" secondaryAscendClassId="0" nodes="${nodes.join(",")}"${orderAttr}${levels} masteryEffects="">\n` +
         `${weaponSets.join("\n")}\n<Sockets>${sockets.join("")}</Sockets>\n` +
-        `<Overrides><AttributeOverride strNodes="${a.str.join(",")}" dexNodes="${a.dex.join(",")}" intNodes="${a.int.join(",")}"/></Overrides>\n</Spec>`,
+        `<Overrides>${variantOverrides(options)}<AttributeOverride strNodes="${a.str.join(",")}" dexNodes="${a.dex.join(",")}" intNodes="${a.int.join(",")}"/></Overrides>\n</Spec>`,
     );
 
     // Skills.
@@ -242,10 +246,46 @@ function notesOf(xml: string): string {
   return end < 0 ? "" : xml.slice(start + "<Notes>".length, end);
 }
 
-export function repairGuideXml(xml: string): string {
+/**
+ * Before 0.9.48 the option picked on a passive that offers several (Deadeye's Far Shot or Point
+ * Blank) was lost, so Path of Building calculated with no pick. Mobalytics' went in as one more
+ * passive, which Path of Building doesn't know; Maxroll's as an attribute, by its position (only
+ * the first three have one: a later option needs the guide downloaded again).
+ */
+function repairOptions(xml: string): string {
+  const list = (s: string) => s.split(",").filter(Boolean).map(Number);
+  return xml
+    .split("<Spec ")
+    .map((part, i) => {
+      const end = i ? part.indexOf("</Spec>") : -1;
+      const spec = part.slice(0, Math.max(end, 0));
+      if (!spec || spec.includes("<VariantOverride ")) return part;
+      const nodes = list(/ nodes="([\d,]*)"/.exec(spec)?.[1] ?? "");
+      const picked = listedOptions(nodes);
+      const listed = new Set(picked.values());
+      const attributes = /<AttributeOverride strNodes="([\d,]*)" dexNodes="([\d,]*)" intNodes="([\d,]*)"\/>/.exec(spec);
+      const lists = (attributes?.slice(1) ?? []).map((s, at) =>
+        list(s).filter((n) => {
+          const option = optionsOf(n)[at];
+          if (option !== undefined && !picked.has(n)) picked.set(n, option);
+          return !optionsOf(n).length;
+        }),
+      );
+      if (!attributes || !picked.size) return part;
+      const [str, dex, int] = lists;
+      const fixed = spec
+        .replace(/ nodes="[\d,]*"/, () => ` nodes="${nodes.filter((n) => !listed.has(n)).join(",")}"`)
+        .replace(attributes[0], () => `${variantOverrides(picked)}<AttributeOverride strNodes="${str}" dexNodes="${dex}" intNodes="${int}"/>`);
+      return fixed + part.slice(end);
+    })
+    .join("<Spec ");
+}
+
+export function repairGuideXml(saved: string): string {
   // Only PoEssential's own guide XML: its root right after the prolog, the marker in its Notes.
-  const notes = notesOf(xml);
-  if (!/^<\?xml[^>]*\?>\s*<PathOfBuilding2>/.test(xml) || !notes.includes("Imported by PoEssential from")) return xml;
+  const notes = notesOf(saved);
+  if (!/^<\?xml[^>]*\?>\s*<PathOfBuilding2>/.test(saved) || !notes.includes("Imported by PoEssential from")) return saved;
+  const xml = repairOptions(saved);
   const attr = (attrs: string, name: string) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs)?.[1];
   // Skill labels kept the page's own names ("Ruzhan's Trap"), which a slug alone can't spell.
   const named = new Map<string, string>();

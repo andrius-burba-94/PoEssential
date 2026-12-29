@@ -314,9 +314,9 @@ export class PobEngine {
   }
 
   /** Stats with exactly these passives (a JSON list, so any length passes as one argument). */
-  /** sets (PoE2): the other tree's weapon set passives, node id -> set 1-3. */
-  treeWhatIf(ids: number[], sets?: Record<string, number>): Promise<{ ok: boolean; error?: string; base?: PobStats; stats?: PobStats }> {
-    return this.request("bridge.treeWhatIfJson", [JSON.stringify(sets ? { ids, sets } : ids)], 30_000);
+  /** sets (PoE2): the other tree's weapon set passives, node id -> set 1-3; options: the options it picked, node id -> effect id. */
+  treeWhatIf(ids: number[], sets?: Record<string, number>, options?: Record<string, number>): Promise<{ ok: boolean; error?: string; base?: PobStats; stats?: PobStats }> {
+    return this.request("bridge.treeWhatIfJson", [JSON.stringify(sets || options ? { ids, sets, options } : ids)], 30_000);
   }
 
   /** Which weapon set PoB calculates with (PoE2): 1-3, or 0 for the build's own. */
@@ -375,6 +375,8 @@ export interface TreeNode {
   l: number[];
   a?: 1;
   attr?: 1;
+  /** PoE2: the options it offers, one of which is picked (TreeSpec.options): effect id, name, stats, picture. */
+  opts?: { e: number; n?: string; s: string[]; ic?: string }[];
   /** Links drawn as arcs (PoE2): other id -> the arc's radius, signed by the side it bends to as seen from this node. */
   c?: Record<string, number>;
   /** Its picture: the icon's art path ("Art/2DArt/SkillIcons/passives/Life"), or a group emblem's pattern. */
@@ -407,6 +409,8 @@ export interface TreeSpec {
   activeWeaponSet?: number;
   /** PoE2: the attribute each allocated "+5 to any Attribute" passive gives (the tree colours them). */
   attributes?: { str?: number[]; dex?: number[]; int?: number[] };
+  /** PoE2: the option picked on each allocated passive that offers several: node id -> effect id. */
+  options?: Record<string, number>;
   mainSkill?: string;
   stats?: PobStats;
 }
@@ -423,6 +427,8 @@ export interface TreeHover {
   allocMode?: number;
   /** Why it can't be allocated (or removed) with the chosen set, as PoB's tree says it. */
   blocked?: string;
+  /** The option (effect id) allocating it picks, when it offers several. */
+  option?: number;
   reachable?: boolean;
   pathLength?: number;
   /** The passives on the way to it, or (allocated) those that come off with it. */
@@ -535,7 +541,8 @@ export interface GapSnapshot {
   items: GapItem[];
   groups: GapGroup[];
   /** Allocated passives; set (PoE2): weapon set 1-3. */
-  nodes: { id: number; set?: number }[];
+  /** Allocated passives; option: the one picked (effect id) on a passive that offers several. */
+  nodes: { id: number; set?: number; option?: number }[];
   /** The active config set's options. */
   config: Record<string, boolean | number | string>;
   /** How PoB's Configuration tab names each option (and a list option's value). */
@@ -587,7 +594,7 @@ export type GemOp =
 export interface WhatIf {
   id: string;
   item?: { slot: string; raw: string };
-  nodes?: { ids: number[]; sets?: Record<string, number>; remove?: number[] };
+  nodes?: { ids: number[]; sets?: Record<string, number>; options?: Record<string, number>; remove?: number[] };
   gems?: GemOp[];
   config?: { replace?: Record<string, unknown>; set?: Record<string, unknown>; unset?: string[] };
 }

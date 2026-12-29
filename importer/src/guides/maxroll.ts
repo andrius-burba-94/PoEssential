@@ -1,7 +1,7 @@
 import { BuildImportError } from "../errors.js";
 import { gameData } from "../stats/data.js";
 import { statTexts } from "../stats/statText.js";
-import { findClass, guideData } from "./data.js";
+import { findClass, guideData, optionsOf } from "./data.js";
 import { noteBlocks, noteSection, type NoteBlock, type NoteSection } from "./notes.js";
 import { splitWeaponSets, WEAPON_SETS, type GuideBuild, type GuideItem, type GuideSkill, type GuideVariant } from "./model.js";
 import { arr, embeddedJson, isObj, text, type Obj } from "./pageData.js";
@@ -243,7 +243,10 @@ export const nodeList = (history: unknown): Map<number, Set<number>> => {
   return modes;
 };
 
-/** Maxroll's attribute picks: { passive id: option } with options in the tree's order (0 Str, 1 Dex, 2 Int). */
+/**
+ * Maxroll's attribute picks: { passive id: option } with options in the tree's order (0 Str, 1 Dex,
+ * 2 Int). Picks on passives that offer other options are in the same list (see optionPicks).
+ */
 const ATTRIBUTE_OPTIONS = ["str", "dex", "int"] as const;
 export function attributePicks(raw: unknown, allocated: number[]): GuideVariant["attributes"] {
   if (!isObj(raw)) return undefined;
@@ -252,9 +255,21 @@ export function attributePicks(raw: unknown, allocated: number[]): GuideVariant[
   for (const [node, option] of Object.entries(raw).slice(0, 2000)) {
     const id = Number(node);
     const k = typeof option === "number" ? ATTRIBUTE_OPTIONS[option] : undefined;
-    if (k && taken.has(id)) picks[k].push(id);
+    if (k && taken.has(id) && !optionsOf(id).length) picks[k].push(id);
   }
   return picks.str.length + picks.dex.length + picks.int.length ? picks : undefined;
+}
+
+/** The options picked on passives that offer several, from the same list: { passive id: position }. */
+export function optionPicks(raw: unknown, allocated: number[]): GuideVariant["options"] {
+  if (!isObj(raw)) return undefined;
+  const out: Record<string, number> = {};
+  for (const id of allocated) {
+    const at = Object.hasOwn(raw, String(id)) ? raw[String(id)] : undefined;
+    const option = typeof at === "number" ? optionsOf(id)[at] : undefined;
+    if (option !== undefined) out[String(id)] = option;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** The game's class codes, which planners without an ascendancy give instead of a name. */
@@ -309,6 +324,7 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
     // The history is the order the author took the passives in: Maxroll's Leveling Path.
     const levelingOrder = passives.length > 1 ? [...passives] : undefined;
     const attributes = attributePicks(p.attributes, passives);
+    const options = optionPicks(p.attributes, passives);
 
     const gear: GuideItem[] = [];
     const slots = isObj(e.items) ? e.items : {};
@@ -351,6 +367,7 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
       ...tree,
       ...(levelingOrder ? { levelingOrder } : {}),
       ...(attributes ? { attributes } : {}),
+      ...(options ? { options } : {}),
       ...(levelRange ? { levelRange } : {}),
       ...(notes.length ? { notes } : {}),
       items: gear,
