@@ -37,6 +37,10 @@ export interface PriceRow {
   reduced?: true;
   /** What gave the line, when it isn't a normal affix. Several, when lines were added up. */
   from: string[];
+  /** The tiers of the affixes behind it (1 is the best), when they're known. */
+  tiers?: number[];
+  /** What that tier can roll, when one line gave the whole value. */
+  range?: { min: number; max: number };
 }
 
 export interface PriceItem {
@@ -78,6 +82,8 @@ const MAX_TICKS = 4;
 const MAX_ROWS = 20;
 /** A roll in this many of the best tiers counts as high, if there are more tiers than that. */
 const HIGH_TIERS = 3;
+/** One row each, whichever lines give it. */
+const RESISTANCES = ["fire", "cold", "lightning", "chaos"] as const;
 const DPS_PART = /^local_(physical_damage_\+%|attack_speed_\+%|(minimum|maximum)_added_\w+_damage)$/;
 /** Names from the game's text that go into a search: short, and only what names are written with. */
 const NAME = /^[\p{L}\p{N} '’,.:()\-]{1,80}$/u;
@@ -148,43 +154,58 @@ export function readPriceItem(text: string, poe1: boolean, margin: number): Pric
   }
   if (!tradeCategory(item, poe1) || / Cluster Jewel\b/.test(`${parsed.name} ${parsed.baseType ?? ""}`)) return { ...item, reason: "unsupported" };
 
-  /** The line's tier when it's one of the best three, of more than three this base can roll. */
-  const highTier = (m: NormalizedMod): number | undefined => {
+  /** The line's tier, and whether it's one of the best three, of more than three this base can roll. */
+  const tierOf = (m: NormalizedMod): LineTier | undefined => {
     if (m.source.crafted) return undefined;
-    const { tier, tierCount } = identifyAffix(m, n.mods, n.ctx);
-    if (!tier || tier > HIGH_TIERS) return undefined;
-    return (tierCount ?? tierLadder(m.key, n.ctx)?.length ?? 0) > HIGH_TIERS ? tier : undefined;
+    const { tier, tierCount, range } = identifyAffix(m, n.mods, n.ctx);
+    if (!tier) return undefined;
+    const high = tier <= HIGH_TIERS && (tierCount ?? tierLadder(m.key, n.ctx)?.length ?? 0) > HIGH_TIERS;
+    const rolls = shownRange(m) ?? range;
+    return { tier, high, ...(rolls ? { range: rolls } : {}) };
   };
   const own = n.mods.filter((m) => m.source.section !== "rune");
   const has = (m: NormalizedMod, test: (id: string) => boolean) => (m.parts ?? []).some((p) => test(p.statId));
   const covered = new Set<NormalizedMod>();
   const totals: PriceRow[] = [];
+  const resistances: LineRow[] = [];
 
   const dps = shownDps(text);
   if (dps && own.some((m) => (m.parts ?? []).some((p) => DPS_PART.test(p.statId) && p.raw > 0))) {
     totals.push({ key: DPS_KEY, name: "DPS", unit: "", ...numbers(dps, margin), on: true, searchable: true, from: [] });
     for (const m of n.mods) if (has(m, (id) => DPS_PART.test(id))) covered.add(m);
   }
-  for (const [key, name, unit, main] of [
-    // Strength adds to total life, but an item with only strength on it isn't a life item.
-    ["pseudo.total_life", "Total life", "", (id: string) => id === "base_maximum_life"],
-    ["pseudo.total_elemental_resistance", "Total elemental resistance", "%", () => true],
-  ] as const) {
-    const parts = PSEUDO_STATS[key]!.parts;
-    const lines = own.filter((m) => has(m, (id) => id in parts));
-    const total = pseudoValue(key, own);
-    if (!total || total < 0 || !lines.some((m) => has(m, main))) continue;
-    totals.push({ key, name, unit, ...numbers(total, margin), on: lines.length > 1 || lines.some((m) => highTier(m) !== undefined), searchable: true, from: [] });
-    // A line that also gives something else (strength, chaos resistance) keeps its own row.
-    for (const m of lines) if (has(m, main) && !has(m, (id) => id.includes("chaos"))) covered.add(m);
+  // Strength adds to total life, but an item with only strength on it isn't a life item.
+  const lifeLines = own.filter((m) => has(m, (id) => id === "base_maximum_life"));
+  const life = pseudoValue("pseudo.total_life", own);
+  if (life && life > 0 && lifeLines.length) {
+    const lines = own.filter((m) => has(m, (id) => id in PSEUDO_STATS["pseudo.total_life"]!.parts));
+    const { high, tiers, range } = tiersOf(lifeLines, tierOf);
+    totals.push({ key: "pseudo.total_life", name: "Total life", unit: "", ...numbers(life, margin), on: lines.length > 1 || high !== undefined, searchable: true, from: [], ...(tiers ? { tiers } : {}), ...(range && lines.length === 1 ? { range } : {}) });
+    for (const m of lifeLines) covered.add(m);
+  }
+  // Each resistance by itself, an implicit added to it. A line that gives several ("to all Elemental
+  // Resistances") keeps its own row, and counts in the total.
+  for (const kind of RESISTANCES) {
+    const id = `base_${kind}_damage_resistance_%`;
+    const lines = own.filter((m) => m.parts?.length === 1 && m.parts[0]!.statId === id);
+    const value = lines.reduce((t, m) => t + m.value, 0);
+    if (value <= 0) continue;
+    resistances.push({ key: `pseudo.total_${kind}_resistance`, name: `${kind[0]!.toUpperCase()}${kind.slice(1)} Resistance`, unit: "%", ...numbers(value, margin), on: false, searchable: true, from: [], ...tiersOf(lines, tierOf) });
+    for (const m of lines) covered.add(m);
+  }
+  // All of them together, for the player to tick instead. With one resistance it would say the same twice.
+  const resisting = own.filter((m) => has(m, (id) => id in PSEUDO_STATS["pseudo.total_resistance"]!.parts));
+  const resistance = pseudoValue("pseudo.total_resistance", own);
+  if (resistance && resistance > 0 && (resistances.length > 1 || resisting.some((m) => !covered.has(m)))) {
+    totals.push({ key: "pseudo.total_resistance", name: "Total resistance", unit: "%", ...numbers(resistance, margin), on: false, searchable: true, from: [] });
   }
 
-  const lines = lineRows(n.mods.filter((m) => !covered.has(m)), item, poe1, margin, highTier);
-  const high = lines.filter((r) => r.tier !== undefined && r.searchable && r.value !== null).sort((a, b) => a.tier! - b.tier!);
+  const lines = [...resistances, ...lineRows(n.mods.filter((m) => !covered.has(m)), item, poe1, margin, tierOf)];
+  const high = lines.filter((r) => r.high !== undefined && r.searchable && r.value !== null).sort((a, b) => a.high! - b.high!);
   const wanted = [...totals.filter((r) => r.on), ...high];
   const rows: LineRow[] = [...wanted, ...totals.filter((r) => !r.on), ...lines.filter((r) => !high.includes(r))];
   const ticks = Math.min(MAX_TICKS, wanted.length);
-  const plain = ({ tier: _tier, varies: _varies, ...r }: LineRow, on: boolean): PriceRow => ({ ...r, on });
+  const plain = ({ high: _high, varies: _varies, ...r }: LineRow, on: boolean): PriceRow => ({ ...r, on });
   const fractured = lineRows(own.filter((m) => m.source.fractured), item, poe1, margin).filter((r) => r.searchable).map((r) => plain(r, true));
   return {
     ...item,
@@ -209,11 +230,36 @@ function baseRows(item: PriceItem, parsed: { quality?: number; sockets?: string 
   ];
 }
 
-/** `tier`: the best of its lines'. `varies`: other copies of the item can have another roll. */
-type LineRow = PriceRow & { tier?: number; varies?: true };
+/** `high`: the best of its lines' high tiers. `varies`: other copies of the item can have another roll. */
+type LineRow = PriceRow & { high?: number; varies?: true };
+interface LineTier {
+  tier: number;
+  /** Good enough to search by from the start. */
+  high: boolean;
+  range?: { min: number; max: number };
+}
+
+/** The range the copied text gives beside the roll ("+72(70-79)"), as one number like the line's value. */
+function shownRange(m: NormalizedMod): LineTier["range"] {
+  if (!m.ranges?.length || m.ranges.length !== m.values.length) return undefined;
+  const mean = (end: "min" | "max") => m.ranges!.reduce((t, r) => t + r[end], 0) / m.ranges!.length;
+  return { min: mean("min"), max: mean("max") };
+}
+/** What a row says about the tiers of its lines. A range only makes sense for a single one. */
+function tiersOf(lines: NormalizedMod[], tierOf: (m: NormalizedMod) => LineTier | undefined): Pick<LineRow, "high" | "tiers" | "range"> {
+  const known = lines.map(tierOf).filter((t): t is LineTier => t !== undefined);
+  const high = known.filter((t) => t.high).map((t) => t.tier);
+  const ends = lines.length === 1 && known[0]?.range ? [known[0].range.min, known[0].range.max].map((n) => round2(Math.abs(n))) : [];
+  return {
+    ...(high.length ? { high: Math.min(...high) } : {}),
+    ...(known.length ? { tiers: known.map((t) => t.tier).sort((a, b) => a - b) } : {}),
+    // The same at both ends: the tier has one roll, and there's nothing to say.
+    ...(ends.length && ends[0] !== ends[1] ? { range: { min: Math.min(...ends), max: Math.max(...ends) } } : {}),
+  };
+}
 
 /** One row per stat and kind of line, equal ones added up, as the trade site does: a fractured line counts apart from a plain one. */
-function lineRows(mods: NormalizedMod[], item: PriceItem, poe1: boolean, margin: number, tierOf: (m: NormalizedMod) => number | undefined = () => undefined): LineRow[] {
+function lineRows(mods: NormalizedMod[], item: PriceItem, poe1: boolean, margin: number, tierOf: (m: NormalizedMod) => LineTier | undefined = () => undefined): LineRow[] {
   const groups = new Map<string, NormalizedMod[]>();
   for (const m of mods) {
     const { section, fractured, crafted, desecrated } = m.source;
@@ -236,7 +282,6 @@ function lineRows(mods: NormalizedMod[], item: PriceItem, poe1: boolean, margin:
       ...(source.section === "explicit" ? [] : [source.section]),
       ...(["fractured", "crafted", "desecrated"] as const).filter((k) => lines.some((m) => m.source[k])),
     ];
-    const tiers = lines.map(tierOf).filter((t): t is number => t !== undefined);
     return {
       key: first.key,
       name: name.slice(0, 120),
@@ -246,7 +291,7 @@ function lineRows(mods: NormalizedMod[], item: PriceItem, poe1: boolean, margin:
       searchable: rowIds({ key: first.key, from }, item, poe1).length > 0,
       ...(reduced ? { reduced: true as const } : {}),
       from,
-      ...(tiers.length ? { tier: Math.min(...tiers) } : {}),
+      ...tiersOf(lines, tierOf),
       ...(lines.some((m) => m.ranges?.some((r) => r.min !== r.max)) ? { varies: true as const } : {}),
     };
   });

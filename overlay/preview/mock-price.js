@@ -15,13 +15,28 @@
 
   const row = (name, value, step, on = false, extra = {}) => ({ name, unit: "", value, min: value === null ? null : value < 10 ? value : Math.floor(value * 0.9), step, on, searchable: true, from: [], ...extra });
   const pct = { unit: "%" };
-  const ring = () => [row("Total life", 68, 3, true), row("Total elemental resistance", 65, 3, true, pct), row("Increased Cast Speed", 12, 1, true, pct), row("Increased Rarity of Items found", 8, 1, false, pct)];
+  const tier = (n, min, max) => ({ tiers: [n].flat(), ...(min ? { range: { min, max } } : {}) });
+  const ring = () => [row("Total life", 68, 3, true, tier(3, 60, 69)), row("Fire Resistance", 35, 2, true, { ...pct, ...tier(3, 31, 35) }), row("Increased Cast Speed", 12, 1, true, { ...pct, ...tier(2, 12, 14) }), row("Total resistance", 65, 3, false, pct), row("Cold Resistance", 30, 2, false, { ...pct, ...tier(4, 26, 30) }), row("Increased Rarity of Items found", 8, 1, false, { ...pct, ...tier(3, 6, 10) })];
+  // All four resistances, a rune, a line that can't be searched and one that takes two lines.
+  const plate = () => [
+    row("Increased Armour", 107, 5, true, { ...pct, ...tier(1, 101, 110) }),
+    row("Fire Resistance", 34, 2, true, { ...pct, ...tier(3, 31, 35) }),
+    row("Chaos Resistance", 17, 1, true, { ...pct, ...tier(3, 16, 19) }),
+    row("Stun Threshold", 186, 9, true, tier(3, 164, 206)),
+    row("Total life", 147, 7, false, tier(5, 140, 159)),
+    row("Total resistance", 79, 4, false, pct),
+    row("Lightning Resistance", 28, 1, false, { ...pct, ...tier(4, 26, 30) }),
+    row("Armour", 326, 16, false, tier([1, 2])),
+    row("Cold Resistance", 36, 2, false, { ...pct, from: ["rune"] }),
+    row("Intimidate enemies when they Hit you", null, 1, false, { searchable: false }),
+    row("18% of Armour also applies to Elemental Damage", 18, 1, false, { ...pct, ...tier(6, 14, 19) }),
+  ];
   const many = () => [
     row("DPS", 412.6, 21, true),
-    row("Total life", 124, 6, true),
-    row("Increased Critical Hit Chance for Attacks", 34, 2, true, pct),
-    row("Level of all Projectile Skills", 3, 1, true),
-    row("Total elemental resistance", 31, 2, false, pct),
+    row("Total life", 124, 6, true, tier(2, 120, 139)),
+    row("Increased Critical Hit Chance for Attacks", 34, 2, true, { ...pct, ...tier(2, 30, 34) }),
+    row("Level of all Projectile Skills", 3, 1, true, tier(2)),
+    row("Lightning Resistance", 31, 2, false, { ...pct, ...tier(3, 31, 35) }),
     row("Gain # Life per Enemy Killed", 22, 1),
     row("Damage Penetrates # Cold Resistance", 12, 1, false, { ...pct, from: ["rune"] }),
     row("Increased Magnitude of Ailments you inflict", 18, 1, false, { ...pct, from: ["desecrated"] }),
@@ -31,7 +46,7 @@
     row("Increased Stun Threshold", 41, 2, false, { ...pct, from: ["implicit"] }),
   ];
   const rolls = () => [row("Increased Physical Damage", 187, 9, false, pct), row("Maximum Life", 74, 4), row("Increased Attack Speed", 14, 1, false, pct), row("Life per Enemy Killed", 5, 1)];
-  const low = () => ring().map((r, i) => ({ ...r, on: false, value: [18, 9, 5, 6][i], min: [16, 9, 5, 6][i] }));
+  const low = () => ring().map((r, i) => ({ ...r, on: false, value: [18, 9, 5, 14, 5, 6][i], min: [16, 9, 5, 12, 5, 6][i], tiers: r.tiers && [8], range: undefined }));
 
   const ago = (ms) => now - ms;
   const LISTINGS = poe1
@@ -81,6 +96,8 @@
     // Gear
     rare: () => gear(),
     found: () => found(),
+    plate: () => gear({ rows: plate() }, { name: "Soul Carapace", baseType: "Conqueror Plate", type: "body armour", itemLevel: 71 }),
+    platefound: () => found({ rows: plate(), answer: answer(LISTINGS, { stats: 4 }) }, { name: "Soul Carapace", baseType: "Conqueror Plate", type: "body armour", itemLevel: 71 }),
     stale: () => found({ answer: answer(LISTINGS, { stale: true }), rows: ring().map((r, i) => ({ ...r, on: i < 2 })) }),
     many: () => found({ rows: many(), answer: answer(LISTINGS, { stats: 4 }) }, { name: "Armageddon Thirst", baseType: "Advanced Dualstring Bow", type: "bow", itemLevel: 82, corrupted: true }),
     manytwenty: () => found({ rows: [...many(), ...many().slice(4)] }, { name: "Armageddon Thirst", baseType: "Advanced Dualstring Bow", type: "bow", itemLevel: 82 }),

@@ -87,6 +87,9 @@
 .strip.tight + .strip.tight { margin-top: 4px; }
 .strip.tight .cell { min-height: 31px; }
 .strip.tight .cell.whole .tick-words { margin-block: 0; line-height: 1.2; }
+/* One stat to a line takes more lines: closer still, so ten listings fit under a dozen on a 1080p screen. */
+.strip.tight.list { gap: 2px; }
+.strip.tight.list .cell { min-height: 28px; }
 .tick { display: flex; align-items: center; align-self: stretch; flex: 1; gap: 7px; min-width: 0; color: var(--note); }
 label.tick { cursor: pointer; }
 .cell.on .tick { color: var(--text); }
@@ -96,6 +99,11 @@ label.tick { cursor: pointer; }
 .cell.whole .tick-words { margin-block: 6px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cell:not(.whole) .tick-words { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tick-words .badge { margin-left: 8px; }
+/* The tier and what it can roll, in a column of their own. */
+.tier { display: flex; align-items: baseline; gap: 8px; flex: none; width: 98px; font-size: 14px; color: var(--dim); white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+.tier strong { min-width: 26px; font-size: 15px; font-weight: 700; color: var(--note); }
+.cell.on .tier { color: var(--note); }
+.cell.on .tier strong { color: var(--text); }
 .no-tick { display: grid; place-items: center; width: 18px; height: 18px; flex: none; }
 .cell.off { border-style: dashed; }
 .cell.off .tick { color: var(--dim); }
