@@ -62,46 +62,70 @@ const HERO = {
   // Three facts, in gold small caps with a diamond between them.
   facts: ["Path of Exile 1 and 2", "Windows and Linux", "Free and open source"],
   // What it does, one chip each. The icons are drawn in hero().
-  chips: ["Item check", "Passive tree", "Guide gap", "Loot filter"],
+  chips: ["Item check", "Price check", "Passive tree", "Guide gap", "Loot filter"],
 };
 const heroAlt = `PoEssential. ${HERO.tagline} ${HERO.facts.join(" · ")}. ${HERO.chips.join(", ")}.`;
 
 const STEPS = [
   {
     title: "Add your guide",
-    body: "Paste a link from pobb.in, poe.ninja, Maxroll, Mobalytics and friends, or a Path of Building code. In Path of Exile 2 you can also pick a guide from the game's own Build Planner.",
+    body: "A build guide is a plan for a character, usually written by an experienced player. Paste its link from Maxroll, Mobalytics, poe.ninja or pobb.in, or a Path of Building code. In Path of Exile 2 you can also pick a guide from the game's own Build Planner.",
   },
   {
-    title: "Add your character",
-    body: "From Path of Building. It's optional, but that's where the numbers come from. In Path of Exile 2, once Path of Building has imported your character from your account, PoEssential can import it again with its own Path of Building, so skills newer than yours come through.",
+    title: "Add your character (optional)",
+    body: "With your character added, PoEssential can show what an item does for **you**: your damage, your life, your defences. Import your character in **Path of Building**, a free build planner made by players, and save it. Then pick it in PoEssential.",
   },
   {
-    title: "In game, hover an item and press Ctrl+D",
-    body: "You get an answer: **Keep**, **Craft**, **Maybe** or **Skip**, and why. Press **Ctrl+G** instead to see its price.",
+    title: "In game, point at an item and press Ctrl+D",
+    body: "A small panel opens next to your cursor. It says **Keep**, **Maybe** or **Skip**, and why. Press **Ctrl+G** instead to see what the item sells for. You can change both keys.",
   },
 ];
 
-// One line each: the feature's name, and what it does in one short sentence.
+// The words a new player meets first, here and in the app.
+const WORDS = [
+  ["Build", "Everything that makes up a character: its skills, gear and passive tree."],
+  ["Path of Building", "A free program that works out how strong a build is. PoEssential's damage, life and defence numbers come from it."],
+  ["DPS", "Damage per second: how much damage you deal."],
+  ["EHP", "Effective hit points: roughly how much damage you can take before you die, with your defences counted."],
+  ["Passive tree", "The big map of upgrades where you spend the points you get from levelling up."],
+  ["Base", "The kind of item, such as Sapphire Ring. Two items on the same base can have very different stats."],
+  ["Unique", "A special item with its own name and its own set of stats. Its name is orange."],
+  ["Loot filter", "A file that tells the game which dropped items to highlight and which to hide."],
+];
+
+// One line each: the feature's name, and what it does in one or two short sentences.
 const FEATURES = [
-  ["A straight answer", "Keep, Craft, Maybe or Skip, with the reason in one line."],
-  ["What it sells for", "A second key shows the Currency Exchange's price, or the cheapest listings."],
-  ["Checked against your guide", "Which of the guide's stats the item has, which it's missing, and what to craft."],
-  ["Your numbers", "Your DPS, life and EHP before and after you equip the item."],
-  ["Your guide at a glance", "The guide's gear, weapon sets, flasks, charms, jewels and gems on one screen."],
-  ["Guides stay up to date", "Guides added from a link pick up the author's changes. Your own edits stay."],
-  ["Your own rules", "Decide what a good item is for each slot, or make your own list without a guide."],
-  ["Passive tree", "Your tree and the guide's, side by side. Click passives to see what they change."],
+  ["Keep or skip", "One clear answer for each item, with the reason in one line. In Path of Exile 1 it can also say **Craft**: the crafting bench can add what's missing."],
+  ["Price check", "What an item sells for: its average price on the Currency Exchange, or the cheapest listings on the official trade site."],
+  ["Your guide's stats", "Which of the stats your guide asks for are on the item, and which are missing."],
+  ["Your own numbers", "How your damage, life and defences change if you put the item on."],
+  ["Your guide's gear", "The guide's gear, flasks, charms, jewels and skill gems on one screen. Notes from Maxroll and Mobalytics authors show there too."],
+  ["Guide updates", "When the author changes a guide you added from a link, you can get the new version. Your own edits stay."],
+  ["Your own rules", "Decide what a good item is for each slot. You can also make your own list, without a guide."],
+  ["Passive tree", "Your tree and the guide's, side by side. Click a passive to see what it would change, without spending a point."],
   ["Guide gap", "Why your character is weaker than the guide, and what to fix first."],
-  ["Patch impact", "What the latest Path of Exile update changed for your build."],
-  ["Loot filter", "Highlights your build's bases and uniques on top of the filter you already use."],
-  ["Path of Exile 2 1.0", "The 1.0 passive tree and the new Duelist and Shadow classes."],
+  ["Patch impact", "What the latest game update changed for your build."],
+  ["Loot filter", "Makes the items your build needs stand out when they drop. It adds to NeverSink's filter (included) or to the one you already use."],
+];
+
+// The in-game panel, right under the banner: [file, title, line, alt].
+const IN_GAME = [
+  "in-game.png",
+  "Is it worth keeping?",
+  "The gloves fit the guide and add 18% damage, so keep them. The helmet would cost you life, so skip it.",
+  "Screenshot: the in-game panel says Keep for a pair of gloves and Skip for a helmet",
 ];
 
 // Screenshots of the main windows, each with a caption bar drawn under it: [file, title, line].
+// They come from the real app's self-test with an example build. The price check's come from the
+// design preview, so no real listings are shown.
 const SHOTS = [
-  ["home.png", "The main window", "The guide's gear, flasks, charms, jewels and skill gems."],
-  ["item-targets.png", "Item targets", "Pick a slot and decide what counts as a good item there."],
-  ["passive-tree.png", "The passive tree", "Click passives to try changes, and Path of Building shows what they do."],
+  ["price-check.png", "Price check", "On the left, the cheapest listings of a unique bow. On the right, a gem's price over the last seven days. The prices are examples."],
+  ["home.png", "Home", "Everything your guide wants you to wear, laid out like your inventory in the game."],
+  ["item-targets.png", "Item targets", "Pick a slot and decide what counts as a good item there. **Must** is a stat you need, **Nice** is a bonus."],
+  ["passive-tree.png", "Passive tree", "The lit path is the guide's. Click a passive to see what it would change. Nothing changes in your game or your saved build."],
+  ["guide-gap.png", "Guide gap", "What to fix first, with the biggest improvement at the top. Here, a better bow would double the character's damage."],
+  ["loot-filter.png", "Loot filter", "On the left, how your build's items will look when they drop. On the right, what your main filter shows and hides."],
 ];
 
 // Short videos of each part, made by tour-videos/ (Path of Exile 2). GitHub only plays a video in
@@ -109,63 +133,71 @@ const SHOTS = [
 // editor on GitHub, copy the github.com/user-attachments/… link it makes, and set it as `upload`.
 // Until then the README shows the clip's still, linked to the file.
 const VIDEOS = [
-  { title: "Check an item", line: "Hover an item in game, press your key, and get Keep or Skip.", file: "overlay/src/renderer/tour/poe2/check", length: "15 s", upload: "https://github.com/user-attachments/assets/2293e3b3-a2bc-465a-998f-fe521b2680ce" },
-  { title: "Add a guide", line: "Paste a guide link and see its gear, stage by stage.", file: "overlay/src/renderer/tour/poe2/guide", length: "15 s", upload: "https://github.com/user-attachments/assets/f932c730-ffd4-4aed-9af8-aa4ba5baa6d9" },
+  { title: "Check an item", line: "Point at an item in game, press your key, and see Keep or Skip.", file: "overlay/src/renderer/tour/poe2/check", length: "15 s", upload: "https://github.com/user-attachments/assets/2293e3b3-a2bc-465a-998f-fe521b2680ce" },
+  { title: "Add a guide", line: "Paste a guide's link and see the gear it wants at each stage.", file: "overlay/src/renderer/tour/poe2/guide", length: "15 s", upload: "https://github.com/user-attachments/assets/f932c730-ffd4-4aed-9af8-aa4ba5baa6d9" },
   { title: "Add your character", line: "Import your character in Path of Building, then add it here.", file: "overlay/src/renderer/tour/poe2/pob", length: "32 s", upload: "https://github.com/user-attachments/assets/27237946-eda8-4b4f-a526-379195093237" },
   { title: "Item targets", line: "Decide what a good item is for each slot.", file: "overlay/src/renderer/tour/poe2/targets", length: "15 s", upload: "https://github.com/user-attachments/assets/ba150501-adc9-48c3-8381-30a5e42e675e" },
-  { title: "Passive tree", line: "Try passives, and compare your tree with the guide's.", file: "docs/videos/tree", length: "15 s", upload: "https://github.com/user-attachments/assets/acb47235-6b5d-4f34-a70b-1a995d98679a" },
+  { title: "Passive tree", line: "Try out passives, and compare your tree with the guide's.", file: "docs/videos/tree", length: "15 s", upload: "https://github.com/user-attachments/assets/acb47235-6b5d-4f34-a70b-1a995d98679a" },
   { title: "Guide gap", line: "See why your character is weaker than the guide, and what to fix first.", file: "docs/videos/gap", length: "15 s", upload: "https://github.com/user-attachments/assets/4b13e0fe-8a88-41a5-8590-6b077281b086" },
   { title: "Patch impact", line: "See what a game update did to your build.", file: "docs/videos/patch", length: "15 s", upload: "https://github.com/user-attachments/assets/d8e9a2f6-7111-4caf-b514-e7eaba08244e" },
-  { title: "Loot filter", line: "Preview your drops, pick how they look, and create the filter.", file: "docs/videos/filter", length: "15 s", upload: "https://github.com/user-attachments/assets/09f25ccb-0f03-4115-b01e-deedbc8ff4c2" },
+  { title: "Loot filter", line: "See how your items will look when they drop, then create the filter.", file: "docs/videos/filter", length: "15 s", upload: "https://github.com/user-attachments/assets/09f25ccb-0f03-4115-b01e-deedbc8ff4c2" },
 ];
 
 const INSTALL = [
   {
     title: "Download the installer and run it",
-    body: "Older versions are on the releases page.",
+    body: "Click here to download the latest version.",
     url: DOWNLOAD,
   },
   {
     title: "Windows may say \u201cWindows protected your PC\u201d",
-    body: "The installer isn't signed yet. Click **More info**, then **Run anyway**.",
+    body: "Windows shows this because the installer isn't signed yet. Click **More info**, then **Run anyway**.",
   },
   {
-    title: "Pick your game",
-    body: "A short tour (five clips, skippable) shows the basics when PoEssential starts, until you tick **Don't show this at start**. Then add your guide, done. Watch it again any time in **Settings \u203a How it works**.",
+    title: "Pick your game and add your guide",
+    body: "A short video tour shows you the basics first. You can skip it, and watch it again any time in **Settings \u203a How it works**.",
   },
 ];
 
 // Linux: an AppImage (one file, no installer), with Path of Building from Flathub for the numbers.
 const INSTALL_LINUX = [
   {
-    title: "Download the AppImage, allow it to run, open it",
-    body: "Right-click it \u203a **Properties** and tick **Is executable** (KDE) or **Executable as Program** (GNOME), then double-click it. Gear Lever or AppImageLauncher can add it to your app menu.",
+    title: "Download the AppImage",
+    body: "It's a single file, and there is nothing to install. Click here to download the latest version.",
     url: DOWNLOAD_LINUX,
   },
   {
-    title: "Pick your game",
-    body: "The same short tour shows the basics, then add your guide. **Settings \u203a General** can start PoEssential when you sign in.",
+    title: "Allow it to run, then open it",
+    body: "Right-click the file and open **Properties**. Tick **Is executable** (KDE) or **Executable as Program** (GNOME), then double-click the file.",
+  },
+  {
+    title: "Pick your game and add your guide",
+    body: "The same video tour shows you the basics first. In **Settings \u203a General** you can have PoEssential start when you sign in.",
   },
 ];
 
 const LINUX_NEEDS =
-  "A 64-bit PC, and Path of Exile through **Steam** (Proton). Path of Building isn't needed: PoEssential downloads its own copy, as on Windows (or uses the **Path of Building** Flatpak from Flathub if you pick it in Settings). Ubuntu and Debian also need **libfuse2** to open AppImages (Ubuntu 24.04 and later: **libfuse2t64**). On GNOME, the tray icon needs the **AppIndicator** extension. Tested on Fedora 44 with KDE Plasma.";
+  "A 64-bit PC, and Path of Exile through **Steam** (Proton). On Ubuntu and Debian, install **libfuse2** so AppImages can open (on Ubuntu 24.04 and later it's called **libfuse2t64**). On GNOME, install the **AppIndicator** extension to see the tray icon. PoEssential was tested on Fedora 44 with KDE Plasma.";
+
+const POB_INCLUDED =
+  "PoEssential downloads its own copy for the numbers and keeps it up to date. Install Path of Building itself only if you want to import your character with it.";
 
 const UPDATES =
-  "When a new version is out, PoEssential asks before installing it: **Install now**, **Not now** (installs when you close PoEssential), **Ask me later** or **Skip this version**. You can also check any time in **Settings \u203a General \u203a Updates**. Running a newer installer over an older version works too; your settings are kept. On Linux the update replaces the AppImage file itself.";
+  "When a new version is out, PoEssential asks before it installs anything. You can install it now, when you close the app, or later, or skip that version. Your settings are kept. To check for a new version yourself, open **Settings \u203a General \u203a Updates**.";
 
-const FULLSCREEN = "Otherwise the panel can't show on top of the game.";
+const FULLSCREEN = "Choose **Windowed Fullscreen** in the game's graphics options. In normal fullscreen, the panel can't show on top of the game.";
 
 const SAFETY = [
-  ["It only does what you'd do yourself", "One key press sends one item copy (**Ctrl+C**) to the game and reads the text."],
-  ["Nothing reads the game's memory or files", "The only thing it gets from the game is the item text it copies when you press the key."],
-  ["Your builds stay on your PC", "Path of Building runs locally, and your build files are only read, never changed."],
-  ["Live prices use the official trade site", "When you price gear, its name (uniques) and the ticked stats go to pathofexile.com, without a login. Grinding Gear Games doesn't document this search for apps. You can turn it off in Settings."],
-  ["Item pictures are downloaded once", "Item pictures and passive tree icons are saved on your PC. Path of Exile 1's come from GGG's image server and poedb.tw, Path of Exile 2's from poe2db.tw. You can turn them off in Settings."],
+  ["It doesn't play for you", "One key press copies the item under your cursor, just like pressing **Ctrl+C** in the game yourself. PoEssential then reads that text."],
+  ["It doesn't read the game's memory", "In the game's folders it reads only your loot filters and Build Planner guides. It writes only the loot filter you create."],
+  ["Your builds stay on your PC", "The numbers are worked out on your own PC. Your Path of Building files are only read, never changed."],
+  ["Updates are checked", "Every update carries PoEssential's own signature. The app refuses to install one that doesn't."],
+  ["Prices come from the official trade site", "To find listings, PoEssential sends the item's name or type and the stats you ticked, without a login. Grinding Gear Games, who make the game, don't document this search for apps. You can turn it off in Settings."],
+  ["Item pictures are downloaded once", "They are then kept on your PC. They come from the game's own image server, poedb.tw and poe2db.tw. You can turn them off in Settings."],
 ];
 
 const OPEN_SOURCE =
-  "PoEssential is free and open source under the MIT License. Found a bug or have an idea? Open an issue. Want to build it yourself or poke around the code? Start with DEVELOPING.md.";
+  "PoEssential costs nothing, and anyone can read its code. Found a bug or have an idea? Open an issue. Want to build it yourself or change something? Start with DEVELOPING.md.";
 
 // Community tools and sites for Path of Exile that PoEssential reuses. The code libraries the app
 // is made with are credited in the NOTICE files and the installed app, not here.
@@ -189,6 +221,7 @@ const CREDITS = [
       { name: "NeverSink's Filter", about: "Loot filters, made with FilterBlade", use: "the filter we add your build to", mono: "NS", tag: "MIT", url: "https://github.com/NeverSinkDev" },
       { name: "poedb.tw", about: "Path of Exile database", use: "PoE 1 passive tree icons", mono: "DB", tag: "Website", url: "https://poedb.tw" },
       { name: "poe2db.tw", about: "Path of Exile 2 database", use: "PoE 2 item pictures and passive tree icons", mono: "D2", tag: "Website", url: "https://poe2db.tw" },
+      { name: "Exiled Exchange 2", about: "Price checker for Path of Exile 2", use: "matching PoE 2 stats to the trade site", mono: "EE", tag: "MIT", url: "https://github.com/Kvan7/Exiled-Exchange-2" },
     ],
   },
   {
@@ -399,6 +432,8 @@ function hero() {
   const icons = [
     // Item check: a magnifier.
     `<circle cx="-1.4" cy="-1.4" r="4.1"/><path d="M1.6 1.6L5.4 5.4"/>`,
+    // Price check: a coin.
+    `<circle cx="0" cy="0" r="5.4"/><path d="M0 -2.6L2.6 0L0 2.6L-2.6 0Z"/>`,
     // Passive tree: three linked nodes.
     `<path d="M-3.9 3.6L0 -3.4L3.9 3.6"/><circle cx="0" cy="-4.2" r="1.6"/><circle cx="-4.4" cy="4.4" r="1.6"/><circle cx="4.4" cy="4.4" r="1.6"/>`,
     // Guide gap: a full bar over a short one, dotted out to the full length.
@@ -406,22 +441,23 @@ function hero() {
     // Loot filter: a funnel.
     `<path d="M-5.4 -4.6H5.4L1.3 0.6V5L-1.3 3.7V0.6Z"/>`,
   ];
-  const cSize = 17;
+  const cSize = 15.5;
   const chipH = 42;
-  const chipGap = 12;
-  const chipWs = HERO.chips.map((name) => Math.ceil(56 + measure(F.caps, name.toLowerCase(), cSize, 1) + 18));
+  const chipGap = 8;
+  const chipWs = HERO.chips.map((name) => Math.ceil(44 + measure(F.caps, name.toLowerCase(), cSize, 0.6) + 14));
   const rowW = chipWs.reduce((a, b) => a + b, 0) + chipGap * (chipWs.length - 1);
+  if (rowW > W - 40) throw new Error(`The banner's chips don't fit: ${rowW}px of ${W - 40}`);
   const chipY = 246;
   let x = cx - rowW / 2;
   const chips = HERO.chips.map((name, i) => {
     const w = chipWs[i];
-    const mx = x + 26;
+    const mx = x + 23;
     const my = chipY + chipH / 2;
     const out = [
       `<rect x="${r2(x + 0.5)}" y="${chipY + 0.5}" width="${w - 1}" height="${chipH - 1}" rx="7" fill="${C.chrome}" fill-opacity=".06" stroke="${C.frameHi}" stroke-opacity=".5"/>`,
       diamond(mx, my, 13, C.chrome, ` fill-opacity=".1" stroke="${C.chrome}" stroke-opacity=".65"`),
       `<g transform="translate(${r2(mx)} ${my}) scale(1.05)" fill="none" stroke="${C.goldHi}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icons[i]}</g>`,
-      text(F.caps, name.toLowerCase(), r2(x + 50), my + 6, cSize, C.text, { track: 1 }),
+      text(F.caps, name.toLowerCase(), r2(x + 44), my + 5.5, cSize, C.text, { track: 0.6 }),
     ].join("");
     x += w + chipGap;
     return out;
@@ -746,7 +782,13 @@ buttons([
   ["button-download-linux.svg", "Download for Linux", "download", true, DOWNLOAD_LINUX],
   ["button-versions.svg", "All versions", "list", false, `${REPO}/releases`],
 ]);
-center(`<img src="docs/in-game.png" width="${W}" alt="The in-game panel: a ring worth keeping, and a sword to skip">`);
+const shot = ([file, title, body, alt = `Screenshot: ${title}`]) => {
+  const name = `shot-${slug(title)}.svg`;
+  write(name, caption(title, body));
+  // The caption picture carries the words; the screenshot's own alt only names it.
+  center(`<img src="docs/${file}" width="${W}" alt="${attr(alt)}">`, `<br>`, img(name, W, `${title}. ${body}`));
+};
+shot(IN_GAME);
 
 // How it works.
 heading("how-it-works", "How it works");
@@ -755,17 +797,17 @@ STEPS.forEach((s, i) => {
   center(img(`step-${i + 1}.svg`, W, `${i + 1}. ${s.title}. ${s.body}`));
 });
 
+// The game's words, for new players.
+heading("new-to-the-game", "New to Path of Exile?");
+write("words.svg", featureList(WORDS));
+center(img("words.svg", W, WORDS.map(([n, l]) => `${n}: ${l}`).join(" ")));
+
 // What you get, then the main windows.
 heading("what-you-get", "What you get");
 write("features.svg", featureList(FEATURES));
 center(img("features.svg", W, FEATURES.map(([n, l]) => `${n}: ${l}`).join(" ")));
 buttons([["button-features.svg", "Every feature in detail", "book", false, "docs/features.md"]]);
-for (const [file, title, body] of SHOTS) {
-  const name = `shot-${slug(title)}.svg`;
-  write(name, caption(title, body));
-  // The caption picture carries the words; the screenshot's own alt only names it.
-  center(`<img src="docs/${file}" width="${W}" alt="${attr(`Screenshot: ${title.toLowerCase()}`)}">`, `<br>`, img(name, W, `${title}. ${body}`));
-}
+SHOTS.forEach(shot);
 
 // The videos: each in a section that opens on a click, so nothing loads until then.
 heading("videos", "See it in action");
@@ -796,6 +838,8 @@ heading("installing-linux", "Linux", C.chrome, false);
 installSteps("install-linux", INSTALL_LINUX);
 write("linux-needs.svg", callout("What Linux needs", LINUX_NEEDS, C.info));
 center(img("linux-needs.svg", W, `What Linux needs. ${LINUX_NEEDS}`));
+write("pob-included.svg", callout("You don't need to install Path of Building", POB_INCLUDED, C.info));
+center(img("pob-included.svg", W, `You don't need to install Path of Building. ${POB_INCLUDED}`));
 write("updates.svg", callout("Updates", UPDATES, C.info));
 center(img("updates.svg", W, `Updates. ${UPDATES}`));
 write("fullscreen.svg", callout("Play in windowed fullscreen", FULLSCREEN, C.warn));
