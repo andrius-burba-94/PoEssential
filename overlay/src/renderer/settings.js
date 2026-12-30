@@ -309,7 +309,7 @@ let tourHidden = false;
 /** The price check's key, "" when the player removed it. */
 let priceKey = "";
 const tour = mountTour({
-  context: () => ({ game: gameInfo, hotkey: $("hotkey-chip-v").textContent || "Ctrl+D", priceKey, hidden: tourHidden }),
+  context: () => ({ game: gameInfo, hotkey: $("hotkey-chip-v").textContent || "Ctrl+B", priceKey, hidden: tourHidden }),
   onHide: (hidden) => {
     tourHidden = hidden;
     void api.setTourHidden(hidden);

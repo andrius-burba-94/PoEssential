@@ -60,7 +60,7 @@
   };
   const guideJewel = (slot, total) => ({ slot, matched: 0, total, base: "different", itemLevelOk: true, item: { itemLevel: 66 }, verdict: { level: "weak", label: "Weak" }, target: { source: "guide", baseTypes: ["Emerald"] }, rows: [{ status: "missing", requirement: req("Increased Magnitude of Poison you inflict", 12, "%") }, { status: "missing", requirement: req("Increased Damage with Bows", 12, "%") }], extras: [], affixes: { maxPrefixes: 2, maxSuffixes: 2, openPrefixes: 1, openSuffixes: 1 } });
   const jewelImpact = (slot, replacing, delta, before, after, pct, label) => ({ slot, replacing, rows: [{ key: "FullDPS", label, before, after, delta, dir: pct > 0 ? 1 : -1 }], unchanged: [], resistances: [], warnings: [], summary: `${label} ${delta}`, metrics: { dpsLabel: label, dpsPct: pct, ehpPct: 0, lifeDelta: 0 } });
-  const base = { kind: "result", loadout: "Early maps", guide: "Ice Shot Deadeye", hotkey: "Ctrl+D", priceHotkey: "Ctrl+G", showHint: true, requestId: 1 };
+  const base = { kind: "result", loadout: "Early maps", guide: "Ice Shot Deadeye", hotkey: "Ctrl+B", priceHotkey: "Ctrl+G", showHint: true, requestId: 1 };
   const cases = {
     keep: {
       ...base,
@@ -257,7 +257,7 @@
         others: [],
       },
     },
-    message: { kind: "message", title: "No item copied", message: "Hover an item in game, then press Ctrl+D.", hotkey: "Ctrl+D" },
+    message: { kind: "message", title: "No item copied", message: "Hover an item in game, then press Ctrl+B.", hotkey: "Ctrl+B" },
     // The same after the price check's key.
     messageprice: { kind: "message", which: "price", title: "No item copied", message: "Hover an item in game, then press Ctrl+G.", hotkey: "Ctrl+G" },
   };

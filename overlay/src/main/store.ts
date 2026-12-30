@@ -165,7 +165,7 @@ export function validTradeStatus(v: unknown): TradeStatus | undefined {
 /** A tier or two below the guide's roll is a fine item for most players. */
 export const DEFAULT_TIER_SLACK = 2;
 
-export const DEFAULT_SETTINGS: Settings = { hotkey: "Ctrl+D" };
+export const DEFAULT_SETTINGS: Settings = { hotkey: "Ctrl+B" };
 const DEFAULT_PRICE_HOTKEY = "Ctrl+G";
 
 /** Whether two hotkeys are the same keys, however they're written. */

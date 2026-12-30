@@ -82,7 +82,15 @@ test("settings.json: bad values are dropped, good ones kept", () => {
   assert.equal(s.targetEdits?.["h:1"]?.Helmet, null);
   assert.equal(s.targetEdits?.["h:1"]?.Ring?.slot, "Ring");
   assert.equal(s.setupDone, true);
-  assert.deepEqual(validateSettings("nope"), { hotkey: "Ctrl+D" });
+  assert.deepEqual(validateSettings("nope"), { hotkey: "Ctrl+B" });
+});
+
+test("the item check's default key is Ctrl+B, and a saved key (the earlier default too) stays", () => {
+  const dir = mkdtempSync(join(tmpdir(), "settings-"));
+  const first = new SettingsStore(dir).get();
+  assert.deepEqual([first.hotkey, priceHotkey(first)], ["Ctrl+B", "Ctrl+G"]);
+  writeFileSync(join(dir, "settings.json"), JSON.stringify({ hotkey: "Ctrl+D" }));
+  assert.equal(new SettingsStore(dir).get().hotkey, "Ctrl+D");
 });
 
 test("settings.json: loot filter picks are checked, and the shared ones of earlier versions move to the build in use", () => {
