@@ -515,6 +515,13 @@
       get: same,
       gemCards,
       onState: (cb) => (window.__pickLeague = (league) => ((state.price.league = league), (mockLeague = { ...mockLeague, league }), cb(state))), // as if picked on the price check's pop-up
+      // Report a problem (?report=long: the text doesn't fit in the link; ?report=fail: no browser).
+      reportInfo: async () => ({
+        details: [["PoEssential", "0.9.50"], ["System", "Windows 11 Home 10.0.26300"], ["Game", state.game.name], ["Path of Building", "0.28.0 (PoEssential's copy), ready"], ["System helper", "loaded"], ["Item check Ctrl+D", "off (Path of Exile 2 isn't the active window)"], ["Last press", "20:52:18: item copied (Item Class: Belts / Rarity: Unique / Keelhaul) -> price: unique"]],
+        log: Array.from({ length: 40 }, (_, i) => `2026-12-29T20:52:${String(i).padStart(2, "0")}.110Z pob-ready {"bootMs":2909,"version":"0.28.0","dir":"<path>"}`).join("\n"),
+      }),
+      copyReportLog: async () => true,
+      openReport: async (kind, text) => (console.log("[preview] report", { kind, text }), { ok: q.get("report") !== "fail", pasted: q.get("report") === "long" }),
       // As in the app: a key the other check has is refused, and "" removes the price check's.
       setHotkey: async (accel, which) => {
         const [mine, other] = which === "price" ? [state.price, state] : [state, state.price];

@@ -1,0 +1,30 @@
+# The app's "Report a problem" fills in these fields by id (overlay/src/main/report.ts).
+name: Report a problem
+description: Something in PoEssential doesn't work, or shows the wrong result.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public, so please leave out anything private. Is it a security problem? [Report it privately](https://github.com/andrius-burba-94/PoEssential/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you got. For a wrong result, paste the item's text (Ctrl+C over it in game). Screenshots help too.
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: Your system
+      description: The app fills this in from Settings › Hotkey help › Report a problem. By hand, give the PoEssential version, Windows or Linux, and which game.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: In the app, press "Copy log" under Report a problem and paste it here. It leaves out folder, character and guide names.
+      render: text

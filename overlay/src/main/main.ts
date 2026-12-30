@@ -1,8 +1,8 @@
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, protocol, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, release, tmpdir, userInfo, version as osVersion } from "node:os";
+import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Character } from "./character.js";
 import { Diagnostics } from "./diag.js";
@@ -36,6 +36,7 @@ import type { PobSection } from "./character.js";
 import { clipboardSequence, exeName, foregroundWindow, helperStatus, isPoe, sendItemCopy, writePrivateText } from "./platform/index.js";
 import { isPlainTextOnly } from "./clipboardKinds.js";
 import { myGamesHint } from "./gameFolders.js";
+import { cleanDetails, isReportKind, recentLog, reportLink, type Details, type Personal } from "./report.js";
 
 const RENDERER = paths.renderer();
 const PRELOAD = paths.preload();
@@ -483,6 +484,48 @@ function priceState() {
     unit: displayUnit(game().id),
     league: effectiveLeague(s.tradeLeague, tradeLeagues().peek(game().id)) ?? null,
   };
+}
+
+// ---- Report a problem (report.ts)
+/** What must not end up in a public issue: the Windows or Linux user, characters, the guide. */
+function personal(): Personal {
+  const s = store.get();
+  const file = (f?: string) => (f ? [basename(f), basename(f, extname(f))] : []);
+  const names = [
+    ...(s.characters ?? []).flatMap((c) => [c.sourceLabel, c.account?.name, ...file(c.file)]),
+    s.guide?.sourceLabel,
+    guide.settingsState("", false).guide?.title,
+  ];
+  // "Build" is what a build without a name is called.
+  return { home: homedir(), user: userInfo().username, names: names.filter((n): n is string => !!n && n !== "Build") };
+}
+
+function reportDetails(): Details {
+  const d = diag.state;
+  const s = store.get();
+  const pob = character.state();
+  const key = (error: string | undefined, on: boolean | undefined) => error ?? (on ? "on" : `off (${game().name} isn't the active window)`);
+  const price = priceHotkey(s);
+  const desktop = process.platform === "linux" ? ` (${process.env.XDG_CURRENT_DESKTOP ?? "unknown desktop"}, ${process.env.XDG_SESSION_TYPE ?? "unknown session"})` : "";
+  return cleanDetails(
+    [
+      ["PoEssential", `${app.getVersion()}${app.isPackaged ? "" : " (run from source)"}`],
+      ["System", `${osVersion()} ${release()}${desktop}`],
+      ["Game", game().name],
+      ["Path of Building", `${pob.pobVersion ?? "not found"} (${pob.engineSource === "managed" ? "PoEssential's copy" : "the player's own"}), ${pob.engine.state}${"reason" in pob.engine ? `: ${pob.engine.reason}` : ""}`],
+      ["System helper", d.helperLoaded ? "loaded" : `not loaded: ${d.helperError ?? "unknown error"}`],
+      [`Item check ${s.hotkey}`, key(d.hotkeyError, d.hotkeyRegistered)],
+      ...(price ? ([[`Price check ${price}`, key(d.priceHotkeyError, d.priceHotkeyRegistered)]] as Details) : []),
+      ["Last press", d.lastPress ? `${d.lastPress.at}: ${d.lastPress.outcome}` : "none yet"],
+    ],
+    personal(),
+  );
+}
+/** What the report window last did, for self-tests (which leave the browser and the clipboard alone). */
+let lastReport: { url?: string; copied?: string } = {};
+async function copyForReport(text: string): Promise<void> {
+  if (SELF_TEST) lastReport.copied = text;
+  else await clipboard.writeText(text);
 }
 
 function pushSettingsState(): void {
@@ -1126,6 +1169,26 @@ function registerIpc(): void {
     updateTray();
     return fullState();
   });
+  handleSettings("report:info", () => ({ details: reportDetails(), log: recentLog(diag.state.logFile, personal()) }));
+  handleSettings("report:copy-log", async () => {
+    const log = recentLog(diag.state.logFile, personal());
+    if (log) await copyForReport(log);
+    return !!log;
+  });
+  // Opens the filled-in issue in the browser; nothing is sent until the player submits it there.
+  handleSettings("report:open", async (kind: unknown, text: unknown) => {
+    if (!isReportKind(kind) || typeof text !== "string") return { ok: false };
+    const { url, paste } = reportLink(kind, text, reportDetails());
+    try {
+      if (paste) await copyForReport(paste);
+      if (SELF_TEST) lastReport.url = url;
+      else await shell.openExternal(url);
+      return { ok: true, pasted: !!paste };
+    } catch (err) {
+      diag.log("report-open-failed", String(err));
+      return { ok: false };
+    }
+  });
   handleSettings("settings:check-clipboard", (name: unknown) => checkClipboard(name === "price" ? "price" : "check"));
   handleSettings("settings:price-search", (on: unknown) => {
     store.update({ priceSearch: on === true });
@@ -1544,6 +1607,16 @@ async function selfTest(): Promise<void> {
     writeFileSync(out, (await settings!.webContents.capturePage()).toPNG());
     log.push({ shot: out });
   }
+  // Report a problem: the real details and log, and the link and clipboard text it would use.
+  await settings!.webContents.executeJavaScript(
+    `(async () => { document.querySelector("[data-feedback=bug]").click(); await new Promise((r) => setTimeout(r, 600)); document.getElementById("feedback-text").value = "Self-test report"; document.getElementById("feedback-copy").click(); await new Promise((r) => setTimeout(r, 200)); document.getElementById("feedback-open").click(); await new Promise((r) => setTimeout(r, 400)); })()`,
+    true,
+  );
+  const rOut = join(shots, "settings-report.png");
+  const rPng = await capturePng(settings!);
+  if (rPng) writeFileSync(rOut, rPng);
+  const status = (await settings!.webContents.executeJavaScript('(() => { const s = document.getElementById("feedback-status").textContent; document.getElementById("feedback-dialog").close(); return s; })()', true)) as string;
+  log.push({ shot: rOut, report: { ...lastReport, status } });
   // The tour (it doesn't open by itself in a self-test): its first screen, and the video in full
   // screen (the one permission the window may have).
   settings!.webContents.send("settings:view", "start");

@@ -457,6 +457,21 @@ svg.brand-mark.sm { height: 15px; }
 .about a { color: #e8c983; text-decoration: underline; text-decoration-color: rgb(232 201 131 / 0.35); text-underline-offset: 3px; }
 .about a:hover { color: #fff0c4; text-decoration-color: currentColor; }
 .about a:focus-visible { outline: 2px solid var(--select-line); outline-offset: 2px; }
+.about-report { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+/* Report a problem (feedback.js) */
+.modal.feedback { width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - var(--titlebar) - 24px); }
+.feedback-field, .feedback-more { display: flex; flex-direction: column; gap: 6px; }
+.feedback-more { gap: 10px; }
+.feedback-more[hidden] { display: none; }
+.feedback-field label, .feedback-more h3 { margin: 0; font-family: var(--display); font-weight: 500; font-size: 17px; color: var(--text); letter-spacing: 0.02em; }
+.feedback textarea { resize: vertical; min-height: 96px; }
+.feedback summary { width: max-content; cursor: pointer; font-size: 14px; color: var(--chrome); }
+.feedback summary:focus-visible, .feedback pre:focus-visible, .feedback a:focus-visible { outline: 2px solid var(--select-line); outline-offset: 2px; }
+.feedback pre { height: 160px; margin: 8px 0 0; padding: 8px 10px; overflow: auto; background: #0b0907; border: 1px solid #3d3427; color: var(--note); font: 12px/1.5 Consolas, "DejaVu Sans Mono", monospace; user-select: text; }
+.feedback a { color: #e8c983; }
+.feedback .btn { flex-shrink: 0; }
+.feedback-actions { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-top: 1px solid #2b251c; }
 .modal-pad { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px 20px; overflow-y: auto; }
 .setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 20px; padding: 14px 0; border-bottom: 1px solid #2b251c; }
 .setting:last-child { border-bottom: 0; }

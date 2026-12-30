@@ -500,6 +500,13 @@
           </div>
           <dl id="diag" class="diag"></dl>
         </div>
+        <div class="setting">
+          <div class="setting-text">
+            <h3>Still not working?</h3>
+            <p class="hint">Opens a report on GitHub with these details filled in.</p>
+          </div>
+          <button class="btn" type="button" data-feedback="bug">Report a problem</button>
+        </div>
         <div class="setting stack">
           <div class="setting-text">
             <h3>Test without the game</h3>
@@ -562,7 +569,7 @@
           <dt>Made by</dt>
           <dd><a href="https://github.com/andrius-burba-94" target="_blank" rel="noreferrer">andrius-burba-94</a></dd>
           <dt>Problems, ideas</dt>
-          <dd><a href="https://github.com/andrius-burba-94/PoEssential/issues" target="_blank" rel="noreferrer">Open an issue on GitHub</a></dd>
+          <dd class="about-report"><button class="btn" type="button" data-feedback="bug">Report a problem</button><button class="btn" type="button" data-feedback="idea">Share an idea</button><a href="https://github.com/andrius-burba-94/PoEssential/issues" target="_blank" rel="noreferrer">See what's been reported</a></dd>
           <dt>Versions</dt>
           <dd><a href="https://github.com/andrius-burba-94/PoEssential/releases" target="_blank" rel="noreferrer">Release notes</a></dd>
         </dl>
@@ -591,6 +598,41 @@
   <div class="report-modal-body scroll-panel">
     <div id="report-gap" hidden></div>
     <div id="report-patch" hidden></div>
+  </div>
+</dialog>
+
+<!-- Report a problem (feedback.js): opens a filled-in GitHub issue in the browser -->
+<dialog id="feedback-dialog" class="modal small feedback plate" aria-labelledby="feedback-h">
+  <header class="modal-head">
+    <h2 id="feedback-h">Report a problem</h2>
+    <button id="feedback-close" class="btn square" type="button" aria-label="Close" title="Close (Esc)"></button>
+  </header>
+  <div class="modal-pad">
+    <div class="seg fill" role="radiogroup" aria-label="What is it?">
+      <button id="feedback-bug" class="seg-btn" type="button" role="radio" data-kind="bug">A problem</button>
+      <button id="feedback-idea" class="seg-btn" type="button" role="radio" data-kind="idea">An idea</button>
+    </div>
+    <div class="feedback-field">
+      <label id="feedback-label" for="feedback-text"></label>
+      <textarea id="feedback-text" rows="5" maxlength="10000"></textarea>
+    </div>
+    <div id="feedback-bug-only" class="feedback-more">
+      <h3>Added to the report</h3>
+      <dl id="feedback-details" class="diag"></dl>
+      <details id="feedback-log-box">
+        <summary>The recent log</summary>
+        <pre id="feedback-log" tabindex="0" aria-label="The recent log"></pre>
+      </details>
+      <div class="inline">
+        <button id="feedback-copy" class="btn" type="button">Copy log</button>
+        <p class="hint">Optional, but it often shows the cause. Paste it into the Log box on GitHub. Folders, character names and guide names are taken out.</p>
+      </div>
+    </div>
+    <p class="hint">The report opens on GitHub in your browser, where you can change it before you submit it. You need a free GitHub account, and anyone can read what you post. <a href="https://github.com/andrius-burba-94/PoEssential/security/advisories/new" target="_blank" rel="noreferrer">Report a security problem privately</a></p>
+  </div>
+  <div class="feedback-actions">
+    <button id="feedback-open" class="btn primary" type="button">Continue on GitHub</button>
+    <p id="feedback-status" class="status" role="status"></p>
   </div>
 </dialog>
 
