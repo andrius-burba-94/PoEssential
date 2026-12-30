@@ -24,7 +24,9 @@ export interface ImportWarning {
     | "SET_EMPTY"
     | "SPEC_MISSING_CLASS"
     | "LOADOUT_FALLBACK"
-    | "DUPLICATE_LINK_ID";
+    | "DUPLICATE_LINK_ID"
+    | "BUILD_TRIMMED"
+    | "MORE_WARNINGS";
   /** For the player, in plain words: what's affected and what it means for them. */
   message: string;
   /** The technical reason, for logs and the CLI (not shown to players). */

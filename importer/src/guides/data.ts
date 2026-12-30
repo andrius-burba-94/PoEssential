@@ -119,13 +119,14 @@ export function guideData(): GuideData & { gemIndex: Map<string, GuideData["gems
 export function findGem(ref: string): GuideData["gems"][number] | undefined {
   const idx = guideData().gemIndex;
   const r = ref.trim().toLowerCase();
+  // Older Mobalytics slugs leave out the skill id's ending: "iceshot" for "IceShotPlayer".
+  const older = idx.get(`${r}player`);
   return (
     idx.get(r) ??
     idx.get(r.replace("/gem/", "/gems/")) ??
     idx.get(r.replace("/gems/", "/gem/")) ??
     idx.get(gemSlug(r)) ??
-    // Older Mobalytics slugs: "iceshotplayer", "supportunleashplayer"
-    [...idx.values()].find((g) => g.skillId.toLowerCase() === r || g.skillId.toLowerCase() === `${r}player`)
+    (older?.skillId.toLowerCase() === `${r}player` ? older : undefined)
   );
 }
 
@@ -136,12 +137,14 @@ export function findGem(ref: string): GuideData["gems"][number] | undefined {
  */
 export function uniqueStatLines(name: string): { implicit: string[]; explicit: string[] } | undefined {
   if (currentGame() !== "poe2") return undefined;
-  let mods;
+  let all;
   try {
-    mods = guideData().uniqueMods?.[name];
+    all = guideData().uniqueMods ?? {};
   } catch {
     return undefined; // no guide data shipped
   }
+  // Own keys only: the name comes from a shared build, and "constructor" is on every object.
+  const mods = Object.hasOwn(all, name) ? all[name] : undefined;
   return mods ? { implicit: mods[0], explicit: mods[1] } : undefined;
 }
 

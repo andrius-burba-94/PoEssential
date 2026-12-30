@@ -122,7 +122,8 @@ export function resolveRanges(line: string, range = 0.5): { text: string; ranges
     const min = Number(a);
     const max = Number(b);
     ranges.push({ min: Math.min(min, max), max: Math.max(min, max) });
-    const decimals = Math.max(decimalsOf(a), decimalsOf(b));
+    // toFixed throws above 100, and the text is a shared build's.
+    const decimals = Math.min(6, Math.max(decimalsOf(a), decimalsOf(b)));
     const v = min + (max - min) * range;
     return decimals ? v.toFixed(decimals) : String(Math.round(v));
   });
@@ -258,5 +259,5 @@ export function displayToRaw(value: number, handler?: string): number {
 }
 
 export function statDefByKey(key: string, data: GameData = gameData()): StatDef | undefined {
-  return data.stats.find((s) => s.k === key);
+  return data.statByKey.get(key);
 }

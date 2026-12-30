@@ -24,6 +24,8 @@ export const NOTE_TITLES: Record<NoteSection["id"], string> = { stage: "This sta
 const MAX_BLOCKS = 150;
 const MAX_CHARS = 12_000;
 const MAX_DEPTH = 8;
+/** Pieces of text and names read back for one stage, all its sections together. */
+const MAX_RUNS = 5000;
 
 /** One line of text: no control characters, single spaces. */
 const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f\s]+/g, " ");
@@ -45,11 +47,20 @@ function runsOf(nodes: unknown, depth = 0): NoteRun[] {
 /** Neighbouring texts joined, the line's ends trimmed; undefined for a line with no words. */
 function line(runs: NoteRun[]): NoteRun[] | undefined {
   const out: NoteRun[] = [];
+  // Joined once per stretch of text: a note can be cut into tens of thousands of pieces.
+  let words: string[] = [];
+  const say = () => {
+    if (words.length) out.push(clean(words.join("")));
+    words = [];
+  };
   for (const r of runs) {
-    const last = out.at(-1);
-    if (typeof r === "string" && typeof last === "string") out[out.length - 1] = clean(last + r);
-    else out.push(r);
+    if (typeof r === "string") words.push(r);
+    else {
+      say();
+      out.push(r);
+    }
   }
+  say();
   if (typeof out[0] === "string") out[0] = out[0].trimStart();
   const end = out.length - 1;
   if (typeof out[end] === "string") out[end] = (out[end] as string).trimEnd();
@@ -87,10 +98,19 @@ function rotationBlocks(box: Obj): NoteBlock[] {
   return [{ kind: "h", text: heading }, ...opener, ...(opener.length && loop.length ? [{ kind: "h", text: ["Then repeat"] } satisfies NoteBlock] : []), ...loop];
 }
 
+/** Notes already read: a Maxroll planner's are the same for each of its (up to 60) stages. */
+const read = new WeakMap<object, NoteBlock[]>();
+
 /** The rich text both sites save (Lexical's JSON: { root: { children } }) as plain blocks. */
 export function noteBlocks(value: unknown): NoteBlock[] {
   const root = isObj(value) && isObj(value.root) ? value.root : value;
   if (!isObj(root)) return [];
+  let blocks = read.get(root);
+  if (!blocks) read.set(root, (blocks = blocksOf(root)));
+  return blocks;
+}
+
+function blocksOf(root: Obj): NoteBlock[] {
   const all = arr(root.children).slice(0, 500).filter(isObj).flatMap((n): NoteBlock[] => {
     if (n.type === "list") return listBlocks(n, false, 0);
     if (n.type === "rotation-container") return rotationBlocks(n);
@@ -124,11 +144,13 @@ export function readNotes(json: string): NoteSection[] | undefined {
     return undefined;
   }
   const run = (r: unknown): NoteRun[] => (typeof r === "string" ? [clean(r)] : isObj(r) && text(r.name, 100) ? [{ name: clean(text(r.name, 100)!) }] : []);
+  let left = MAX_RUNS;
   const out = arr(raw).slice(0, 8).filter(isObj).flatMap((s) => {
     const id = s.id as NoteSection["id"];
     if (typeof id !== "string" || !Object.hasOwn(NOTE_TITLES, id)) return [];
     const blocks = arr(s.blocks).slice(0, MAX_BLOCKS).filter(isObj).flatMap((b): NoteBlock[] => {
-      const words = arr(b.text).slice(0, 200).flatMap(run);
+      const words = arr(b.text).slice(0, Math.min(200, left)).flatMap(run);
+      left -= words.length;
       return words.length && (b.kind === "p" || b.kind === "h" || b.kind === "li" || b.kind === "step") ? [{ kind: b.kind, ...(b.sub === true ? { sub: true as const } : {}), text: words }] : [];
     });
     return noteSection(id, blocks);

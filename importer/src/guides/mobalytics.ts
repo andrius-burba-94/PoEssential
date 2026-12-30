@@ -27,6 +27,18 @@ const JEWELS: Record<string, string> = {
   ...Object.fromEntries(["Ruby", "Emerald", "Sapphire", "Diamond"].flatMap((n) => [n, `Time-Lost ${n}`]).map((n) => [gemSlug(n), n])),
 };
 
+/** Uniques by their slug ("against-the-darkness" -> "Against the Darkness"). */
+let uniqueNames: Map<string, string> | undefined;
+function uniqueName(slug: string): string {
+  uniqueNames ??= new Map(Object.keys(guideData().uniqueBases).reverse().map((n) => [gemSlug(n), n]));
+  return uniqueNames.get(slug) ?? nameFromSlug(slug);
+}
+
+/** The most read of one variant, far more than a character has: gem groups, a group's supports, jewels. */
+const MAX_SKILLS = 60;
+const MAX_SUPPORTS = 12;
+const MAX_JEWELS = 60;
+
 /**
  * A jewel in a passive tree socket. Mobalytics gives a rare one's mods as the game's mod ids, with
  * no rolls: the mod's own range ("(8-12)% increased Ignite Magnitude") means any roll of it.
@@ -35,7 +47,7 @@ function jewelFrom(j: Obj): GuideItem | undefined {
   const slug = text(j.jewelSlug, 100) ?? "";
   if (j.isUnique === true) {
     const named = text(j.jewelName, 100)?.replace(/^[A-Za-z]+\d+\s+/, "");
-    const name = named ?? Object.keys(guideData().uniqueBases).find((n) => gemSlug(n) === slug) ?? nameFromSlug(slug);
+    const name = named ?? uniqueName(slug);
     return name ? { slot: "Jewel", rarity: "UNIQUE", name, explicits: [] } : undefined;
   }
   const base = Object.hasOwn(JEWELS, slug) ? JEWELS[slug] : nameFromSlug(slug);
@@ -169,12 +181,13 @@ function variantFrom(v: Obj, title: string): GuideVariant {
   }
 
   const skills: GuideSkill[] = [];
-  for (const g of arr(isObj(v.skillGems) ? v.skillGems.gems : undefined)) {
+  for (const g of arr(isObj(v.skillGems) ? v.skillGems.gems : undefined).slice(0, MAX_SKILLS)) {
     if (!isObj(g) || !isObj(g.activeSkill)) continue;
     const main = text(g.activeSkill.gemSlug, 120) ?? text(g.activeSkill.name, 120);
     if (!main) continue;
     const mainName = text(g.activeSkill.name, 100);
     const subs = arr(g.subSkills)
+      .slice(0, MAX_SUPPORTS)
       .map((x) => (isObj(x) ? { ref: text(x.gemSlug, 120) ?? text(x.name, 120), name: text(x.name, 100) } : undefined))
       .filter((x): x is { ref: string; name: string | undefined } => !!x?.ref);
     const level = Number(g.activeSkill.level);
@@ -184,7 +197,7 @@ function variantFrom(v: Obj, title: string): GuideVariant {
   }
 
   const jewels: GuideVariant["jewels"] = [];
-  for (const j of arr(tree.jewels)) {
+  for (const j of arr(tree.jewels).slice(0, MAX_JEWELS)) {
     if (!isObj(j)) continue;
     const node = nodeIds([j.nodeSlug])[0];
     if (node === undefined) continue;

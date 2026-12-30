@@ -85,6 +85,8 @@ function stripMarkup(line: string): string {
  * Bold lines after the base are headings and dashes are rules: both are left out.
  */
 export function itemNote(text: string): { base: string; explicits: string[] } | undefined {
+  // Suffixes go without a leading \s* in the pattern: that is quadratic on a long run of spaces.
+  const without = (l: string, suffix: RegExp) => l.replace(suffix, "").trimEnd();
   const [base, ...mods] = text
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -93,8 +95,8 @@ export function itemNote(text: string): { base: string; explicits: string[] } | 
     .map((l) => stripMarkup(l).trim())
     .filter((l) => l && !/^-{3,}$/.test(l));
   if (!base) return undefined;
-  const explicits = mods.map((l) => l.replace(/^\d+[.)]\s*/, "").replace(/\s*\(local\)$/i, "")).filter(Boolean).slice(0, 12);
-  return { base: base.replace(/\s*\([^()]*\bbase\)$/i, ""), explicits };
+  const explicits = mods.map((l) => l.replace(/^\d+[.)]\s*/, "")).map((l) => without(l, /\(local\)$/i)).filter(Boolean).slice(0, 12);
+  return { base: without(base, /\([^()]*\bbase\)$/i), explicits };
 }
 
 export function parseBuildFile(text: string, fileName = "build"): BuildFile {

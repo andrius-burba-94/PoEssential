@@ -1,3 +1,4 @@
+import { LIMITS } from "./limits.js";
 import type { DefenceKind, ModLine, ParsedItem } from "./model.js";
 
 /**
@@ -141,7 +142,7 @@ export function parseItemText(raw: string): ParsedItem {
     }
     const influence = INFLUENCES[line];
     if (influence) {
-      item.influences.push(influence);
+      if (!item.influences.includes(influence)) item.influences.push(influence);
       continue;
     }
     if (line === "Requirements:" || line === "Split") continue;
@@ -182,6 +183,7 @@ export function parseItemText(raw: string): ParsedItem {
 
     const mod = parseModLine(line, pob && implicitsLeft > 0 ? "implicit" : "explicit", header);
     item.mods.push(mod);
+    if (item.mods.length >= LIMITS.itemLines) break;
     if (mod.section === "explicit") sectionHasExplicit = true;
     if (pob && implicitsLeft > 0) implicitsLeft--;
   }
@@ -350,7 +352,7 @@ function parseModLine(rawLine: string, section: ModLine["section"], header: Part
         mod.versions = ids(val);
         break;
       case "group":
-        mod.groups = ids(val);
+        mod.groups = ids(val).slice(0, 20); // a line is in a handful at most
         break;
       case "tags":
         mod.tags = (val.match(/[A-Za-z_]+/g) ?? []).map((t) => t.toLowerCase());
@@ -411,10 +413,11 @@ function parseModLine(rawLine: string, section: ModLine["section"], header: Part
 
 /**
  * The mods that apply for the item's selected version and variant (all mods for items without
- * either). As in PoB, a unique with versions is its selected one, else the last.
+ * either). As in PoB, a unique with versions is its selected one, else the last. No item has more
+ * than a few dozen: the work on them (and per slot that holds the item) can grow with their square.
  */
 export function activeMods(item: ParsedItem, variant = item.selectedVariant): ModLine[] {
-  return item.mods.filter(modFilter(item, variant));
+  return item.mods.filter(modFilter(item, variant)).slice(0, LIMITS.activeLines);
 }
 
 /** Which lines apply: PoB's ItemClass:CheckModLineVariant and NormaliseVariantSelections. */
