@@ -83,6 +83,7 @@ function withoutSuffix(base: string | undefined): string | undefined {
  * ("Living Lightning", now "Living Lightning I"); a gem's first tier also by its name without the "I".
  */
 export function gemArtPath(name: string, skillId?: string): string | undefined {
+  if (name.length > 200) return undefined; // no gem's name; looking up every "… of" of it would take minutes
   const i = index();
   const own = i.b[name] ?? i.b[`${name} Support`] ?? (skillId ? i.s?.[skillId] : undefined) ?? i.b[`${name} I`];
   if (own) return own;

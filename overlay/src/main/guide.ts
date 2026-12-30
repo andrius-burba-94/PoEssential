@@ -121,6 +121,7 @@ export function skillGroups(b: PobBuild, l: Loadout): SkillGroupView[] {
   const set = b.skillSets.find((s) => s.id === l.skillSetId) ?? b.skillSets[0];
   return (set?.skills ?? [])
     .filter((s) => s.enabled && !s.source && s.gems.some((g) => g.nameSpec))
+    .slice(0, 12)
     .map((s) => {
       const gems = s.gems
         .filter((g) => g.nameSpec)
@@ -134,8 +135,7 @@ export function skillGroups(b: PobBuild, l: Loadout): SkillGroupView[] {
         }));
       const main = gems.find((g) => !g.support) ?? gems[0]!;
       return { label: cleanLabel(s.label ?? "").slice(0, 80) || main.name, ...(s.slot ? { slot: s.slot } : {}), ...(s.weaponSet ? { weaponSet: s.weaponSet } : {}), gems };
-    })
-    .slice(0, 12);
+    });
 }
 
 /** A name the author links in a note, matched with the loadout: the slots that hold it, or its gem. */
@@ -164,13 +164,18 @@ export function guideNotes(b: PobBuild, l: Loadout, slots: { slot: string; item:
   const notes = b.treeSpecs.find((t) => t.index === l.treeSpecIndex)?.guideNotes;
   if (!notes?.length) return undefined;
   const gems = new Map(skills.flatMap((s) => s.gems).map((g) => [g.name.toLowerCase(), g]));
+  // "Goldrim, Leather Cap": a unique by its name, a rare by its base.
+  const worn = new Map<string, typeof slots>();
+  for (const s of slots) {
+    const name = s.item.split(", ")[0]!.toLowerCase();
+    worn.set(name, [...(worn.get(name) ?? []), s]);
+  }
   const seen = new Map<string, NoteName>();
   const known = (name: string): NoteName => {
     const key = name.toLowerCase();
     let hit = seen.get(key);
     if (hit) return hit;
-    // "Goldrim, Leather Cap": a unique by its name, a rare by its base.
-    const held = slots.filter((s) => s.item.split(", ")[0]!.toLowerCase() === key);
+    const held = worn.get(key) ?? [];
     const gem = gems.get(key) ?? gems.get(`${key} i`);
     const art = held.find((s) => s.art)?.art ?? gem?.art ?? gemArtPath(name) ?? itemArtPath({ name, rarity: "UNIQUE" });
     hit = { name, ...(art ? { art } : {}), ...(held.length ? { slots: held.map((s) => s.slot), rarity: held[0]!.rarity } : gem ? { gem } : {}) };
@@ -347,6 +352,44 @@ export function targetSummary(t: SlotTarget, edited: boolean): TargetSummary {
   };
 }
 
+/** What Home draws of a loadout: its gear with what's checked, its gems and its author's notes. */
+function gearView(b: PobBuild, l: Loadout, guideTargets: Record<string, SlotTarget>, edits: Record<string, SlotTarget | null>, custom: boolean): Pick<NonNullable<SettingsState["guide"]>, "slots" | "skills" | "notes"> {
+  // The gear view always shows the guide's items, so its hover cards show the guide's targets
+  // (with the player's edits). In "my own list" mode they're marked as reference only.
+  const guideSet = applyEdits(guideTargets, edits);
+  const slots = equippedItems(b, l, { includeSwap: true }).map(({ slot, item }) => ({
+    slot,
+    item: item.parsed ? gearName(item.parsed) : "(unreadable)",
+    rarity: item.parsed?.rarity ?? "?",
+    ...(item.parsed && itemArtPath(item.parsed) ? { art: itemArtPath(item.parsed) } : {}),
+    ...(item.parsed ? { card: itemCard(item.parsed, guideSet[slot]) } : {}),
+    ...(guideSet[slot] ? { target: { ...targetSummary(guideSet[slot]!, slot in edits), ...(custom ? { reference: true } : {}) } } : {}),
+  }));
+  const skills = skillGroups(b, l);
+  const notes = guideNotes(b, l, slots, skills);
+  return { slots, skills, ...(notes ? { notes } : {}) };
+}
+
+/** The loadout a choice means, and what its items are checked against. */
+function workOut(b: PobBuild, sel: Selection | undefined): { loadout?: Loadout; targets: Record<string, SlotTarget> } {
+  const loadout = sel?.kind === "sets" ? makeLoadout(b, sel.choice) : getLoadout(b, sel?.key) ?? getLoadout(b);
+  return { ...(loadout ? { loadout } : {}), targets: loadout ? effectiveTargets(targetSetFromLoadout(b, loadout)) : {} };
+}
+
+/**
+ * Does everything the app does with a guide, before it's saved: one that fails here would fail
+ * again at every start, with no window to replace it from.
+ */
+function tryOut(b: PobBuild, sel: Selection | undefined): void {
+  try {
+    const { loadout, targets } = workOut(b, sel);
+    if (loadout) gearView(b, loadout, targets, {}, false);
+  } catch (err) {
+    console.error("[guide] this build can't be used:", err);
+    throw new Error("PoEssential can't read this build's gear, so your guide wasn't changed.", { cause: err });
+  }
+}
+
 /**
  * Guide updates. A guide imported from a link (pobb.in, poe.ninja, Maxroll, Mobalytics…) can be
  * downloaded again to pick up the author's changes. The sites aren't ours, so this stays rare:
@@ -405,7 +448,7 @@ interface ReaderFix {
   /** Only guides whose build matches this were read wrong; without it, all of the site's. */
   when?: RegExp;
 }
-const THIRD_RING = { missed: "the third ring was missed before", when: /<Build\b[^>]*\bascendClassName="Ritualist"/ };
+const THIRD_RING = { missed: "the third ring was missed before", when: /<Build\b[^<>]*\bascendClassName="Ritualist"/ };
 const GUIDE_READER: Record<string, ReaderFix[]> = {
   "maxroll.gg": [
     { version: 2, missed: "quality, runes, anoints and crafted mods were missed before" },
@@ -627,7 +670,14 @@ export class GuideState {
       // A saved choice that no longer fits the guide must not stop the app from starting.
       console.error("[guide] saved loadout choice doesn't work, using the default:", err);
       store.update({ selection: undefined });
-      this.refresh();
+      try {
+        this.refresh();
+      } catch (again) {
+        // Nor may the guide itself: without it, the player can import another one.
+        console.error("[guide] the saved guide can't be used:", again);
+        this.build = undefined;
+        this.refresh();
+      }
     }
   }
 
@@ -713,6 +763,15 @@ export class GuideState {
 
   private takeUpdate(cur: StoredGuide, res: Awaited<ReturnType<typeof importBuild>>, at: string): void {
     const s = this.store.get();
+    // The picked loadout stays, or the guide's default if it's gone. Nothing is saved until it works.
+    let selection = s.selection;
+    try {
+      tryOut(res.build, selection);
+    } catch (err) {
+      if (!selection) throw err;
+      selection = undefined;
+      tryOut(res.build, selection);
+    }
     const { skippedHash: _s, ...rest } = cur;
     const next: StoredGuide = { ...rest, xml: res.xml, hash: res.hash, checkedAt: at, updatedAt: at, reader: readerFor(cur.input) };
     // Gear edits are kept per guide version and loadout: the new version starts with the same
@@ -725,15 +784,8 @@ export class GuideState {
       else if (dropped && dropped !== cur.hash && dropped !== res.hash && key.startsWith(`${dropped}:`)) delete edits[key];
     }
     this.build = res.build;
-    // The picked loadout stays: refresh() falls back to the guide's default if it's gone.
-    this.store.update({ guide: next, targetEdits: edits, previousGuide: { guide: cur, selection: s.selection } });
-    try {
-      this.refresh();
-    } catch (err) {
-      console.error("[guide] the picked sets don't fit the updated guide, using its default:", err);
-      this.store.update({ selection: undefined });
-      this.refresh();
-    }
+    this.store.update({ guide: next, selection, targetEdits: edits, previousGuide: { guide: cur, selection: s.selection } });
+    this.refresh();
   }
 
   private updateView(): GuideUpdateView {
@@ -766,10 +818,11 @@ export class GuideState {
       label ?? (s.kind === "url" ? s.site : s.kind === "guide" ? `${s.site} guide` : s.kind === "buildFile" ? "Build Planner files" : s.kind === "code" ? "PoB code" : "PoB XML");
     const keepInput = s.kind === "url" || s.kind === "guide";
     const guide: StoredGuide = { input: keepInput ? input.trim() : "", sourceLabel, xml: res.xml, hash: res.hash, importedAt: new Date().toISOString(), ...(keepInput && readerFor(input) ? { reader: readerFor(input) } : {}) };
-    this.build = res.build;
     const sel: Selection = res.build.activeLoadoutKey
       ? { kind: "loadout", key: res.build.activeLoadoutKey }
       : { kind: "sets", choice: {} };
+    tryOut(res.build, sel);
+    this.build = res.build;
     const old = this.store.get();
     // Keep the replaced guide so the import can be undone.
     this.store.update({ guide, selection: sel, targetMode: "guide", previousGuide: old.guide ? { guide: old.guide, selection: old.selection } : undefined });
@@ -786,7 +839,9 @@ export class GuideState {
     const prev = this.store.get().previousGuide;
     if (!prev) return false;
     try {
-      this.build = parseBuildXml(prev.guide.xml);
+      const build = parseBuildXml(prev.guide.xml);
+      tryOut(build, prev.selection);
+      this.build = build;
     } catch {
       return false;
     }
@@ -836,10 +891,9 @@ export class GuideState {
     this.loadout = undefined;
     this.guideTargets = {};
     if (this.build) {
-      const sel = this.store.get().selection;
-      this.loadout =
-        sel?.kind === "sets" ? makeLoadout(this.build, sel.choice) : getLoadout(this.build, sel?.key) ?? getLoadout(this.build);
-      if (this.loadout) this.guideTargets = effectiveTargets(targetSetFromLoadout(this.build, this.loadout));
+      const { loadout, targets } = workOut(this.build, this.store.get().selection);
+      this.loadout = loadout;
+      this.guideTargets = targets;
     }
     this.targets = this.mode() === "custom" ? { ...(this.store.get().customTargets ?? {}) } : applyEdits(this.guideTargets, this.edits());
   }
@@ -947,21 +1001,14 @@ export class GuideState {
     const g = s.guide;
     if (!b || !g || !this.loadout) return base;
     const l = this.loadout;
-    // The gear view always shows the guide's items, so its hover cards show the guide's targets
-    // (with the player's edits). In "my own list" mode they're marked as reference only.
-    const edits = this.edits();
-    const guideSet = applyEdits(this.guideTargets, edits);
-    const custom = this.mode() === "custom";
-    const slots = equippedItems(b, l, { includeSwap: true }).map(({ slot, item }) => ({
-      slot,
-      item: item.parsed ? gearName(item.parsed) : "(unreadable)",
-      rarity: item.parsed?.rarity ?? "?",
-      ...(item.parsed && itemArtPath(item.parsed) ? { art: itemArtPath(item.parsed) } : {}),
-      ...(item.parsed ? { card: itemCard(item.parsed, guideSet[slot]) } : {}),
-      ...(guideSet[slot] ? { target: { ...targetSummary(guideSet[slot]!, slot in edits), ...(custom ? { reference: true } : {}) } } : {}),
-    }));
-    const skills = skillGroups(b, l);
-    const notes = guideNotes(b, l, slots, skills);
+    let view: ReturnType<typeof gearView>;
+    try {
+      view = gearView(b, l, this.guideTargets, this.edits(), this.mode() === "custom");
+    } catch (err) {
+      // The tray, the hotkeys and the windows all start with this: a guide saved by an older version must not stop them.
+      console.error("[guide] the guide can't be shown:", err);
+      return { ...base, lastError: lastError ?? "PoEssential can't show your guide. Import it again, or another one." };
+    }
     return {
       ...base,
       guide: {
@@ -982,9 +1029,7 @@ export class GuideState {
         },
         selection: s.selection ?? { kind: "loadout", key: l.key },
         current: { key: l.key, label: cleanLabel(l.label), treeSpecIndex: l.treeSpecIndex, itemSetId: l.itemSetId, skillSetId: l.skillSetId, configSetId: l.configSetId },
-        slots,
-        skills,
-        ...(notes ? { notes } : {}),
+        ...view,
         warnings: b.warnings.map((w) => w.message),
       },
     };

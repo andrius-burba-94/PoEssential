@@ -1,11 +1,28 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Character } from "../character.js";
 import type { GapSnapshot, WhatIf } from "../pob/engine.js";
-import { GapStore, GuideGapService } from "./service.js";
+import type { GapLine } from "./report.js";
+import { GapStore, GuideGapService, slim } from "./service.js";
+
+test("guide-gap.json stays small, whatever a guide names its items, and a huge one isn't loaded", () => {
+  const dir = mkdtempSync(join(tmpdir(), "poessential-gap-"));
+  try {
+    const line = (id: string) => ({ id, kind: "item", title: "T".repeat(3_000_000), subtitle: "S".repeat(3_000_000), delta: {}, before: {}, after: {}, parts: [], notes: [] }) as unknown as GapLine;
+    const file = join(dir, "gap.json");
+    const store = new GapStore(file);
+    store.set("a", { last: slim({ damage: [line("item:Ring 1"), line("x".repeat(5000))], defence: Array.from({ length: 1000 }, (_, i) => line(`item:${i}`)) }), skipped: [], closed: [], hunted: [] });
+    assert.ok(statSync(file).size < 200_000, `${statSync(file).size} bytes`);
+    assert.deepEqual(new GapStore(file).get("a").last!.damage.map((l) => l.id), ["item:Ring 1"]);
+    writeFileSync(file, `{"a":{"skipped":["${"x".repeat(9_000_000)}"]}}`);
+    assert.deepEqual(new GapStore(file).get("a").skipped, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("the report's gems have their cards, also when the report opens again from the cache", async () => {
   const dir = mkdtempSync(join(tmpdir(), "poessential-gap-"));

@@ -1,4 +1,5 @@
 import type { ImportWarning } from "./errors.js";
+import { LIMITS } from "./limits.js";
 import type { Loadout, PobBuild } from "./model.js";
 
 /**
@@ -31,7 +32,7 @@ export function splitLinkTitle(title: string): TaggedTitle | null {
   const m = LINK_RE.exec(title);
   if (!m?.[1]) return null;
   const name = title.split(`{${m[1]}}`).join("").trim() || "Default";
-  const ids = m[1].split(",").filter((s) => s.length > 0);
+  const ids = [...new Set(m[1].split(",").filter((s) => s.length > 0))];
   return ids.length ? { name, ids } : null;
 }
 
@@ -44,6 +45,12 @@ export function parseLevelRange(name: string): Loadout["levelRange"] {
 }
 
 type SetLike = { id: number; title: string };
+
+/** Said once for a build of which parts were left out (see limits.ts). */
+export const trimmedWarning = (): ImportWarning => ({
+  code: "BUILD_TRIMMED",
+  message: "This build holds far more than a real one (sets, gear, gems or loadouts), so only the first part of it is used.",
+});
 
 export function resolveLoadouts(
   build: Pick<
@@ -86,11 +93,12 @@ export function resolveLoadouts(
 
   const identify = (sets: SetLike[]) => {
     const links = new Map<string, number>();
-    const titles = new Set<string>();
+    /** The first set with each title. */
+    const titles = new Map<string, number>();
     for (const set of sets) {
       const tagged = splitLinkTitle(set.title);
       if (tagged) for (const id of tagged.ids) links.set(id, set.id);
-      else titles.add(set.title);
+      else if (!titles.has(set.title)) titles.set(set.title, set.id);
     }
     return { links, titles, one: sets.length === 1, first: sets[0]?.id };
   };
@@ -98,9 +106,7 @@ export function resolveLoadouts(
   const skills = identify(build.skillSets);
   const configs = identify(build.configSets);
 
-  const firstWithTitle = (sets: SetLike[], title: string) => sets.find((s) => s.title === title)?.id;
-
-  const loadouts: Loadout[] = [];
+  let loadouts: Loadout[] = [];
   const seenTitles = new Map<string, number>();
 
   for (const spec of untaggedSpecs) {
@@ -116,9 +122,9 @@ export function resolveLoadouts(
         label: n === 1 ? t : `${t} (tree ${spec.index})`,
         kind: "title",
         treeSpecIndex: spec.index,
-        itemSetId: items.one ? items.first! : firstWithTitle(build.itemSets, t)!,
-        skillSetId: skills.one ? skills.first! : firstWithTitle(build.skillSets, t)!,
-        configSetId: configs.one ? configs.first! : firstWithTitle(build.configSets, t)!,
+        itemSetId: items.one ? items.first! : items.titles.get(t)!,
+        skillSetId: skills.one ? skills.first! : skills.titles.get(t)!,
+        configSetId: configs.one ? configs.first! : configs.titles.get(t)!,
         levelRange: parseLevelRange(t) ?? spec.levelRange,
       });
     }
@@ -160,6 +166,12 @@ export function resolveLoadouts(
         levelRange: parseLevelRange(set.title),
       });
     }
+  }
+
+  // One title can hold an id for every loadout there could be; each becomes a menu entry.
+  if (loadouts.length > LIMITS.sets) {
+    loadouts = loadouts.slice(0, LIMITS.sets);
+    warnings.push(trimmedWarning());
   }
 
   const active =

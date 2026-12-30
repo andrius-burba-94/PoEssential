@@ -4,11 +4,19 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkUpdateFile, fileSha512, signatureProblem, signUpdate, SIGNATURE_FIELD, UPDATE_PUBLIC_KEYS } from "./updateSignature.js";
+import { checkUpdateFile as check, checkUpdateFileNow, fileSha512, OLD_SIGNATURE_FIELD, signatureProblem as problemOf, signUpdate as sign, SIGNATURE_FIELD, UPDATE_PUBLIC_KEYS } from "./updateSignature.js";
 
 const owner = generateKeyPairSync("ed25519");
 const stranger = generateKeyPairSync("ed25519");
 const KEYS = [owner.publicKey.export({ type: "spki", format: "pem" }).toString()];
+const signUpdate = (version: string, sha512: string, key: typeof owner.privateKey) => sign(version, sha512, "win32", key);
+const signatureProblem = (version: unknown, sha512: string, signature: unknown, keys: readonly string[]) => problemOf(version, sha512, signature, "win32", keys);
+const checkUpdateFile = async (file: string, info: unknown, keys: readonly string[]) => {
+  const problem = await check(file, info, "win32", keys);
+  // The check right before installing says the same.
+  assert.equal(checkUpdateFileNow(file, info, "win32", keys), problem);
+  return problem;
+};
 
 function installer(content: string): string {
   const file = join(mkdtempSync(join(tmpdir(), "poessential-update-")), "PoEssential-Setup.exe");
@@ -44,6 +52,22 @@ test("an older signed installer can't pass for a newer version", async () => {
   const file = installer("version 1.2.3");
   const signature = signUpdate("1.2.3", await fileSha512(file), owner.privateKey);
   assert.match((await checkUpdateFile(file, { version: "1.2.4", [SIGNATURE_FIELD]: signature }, KEYS)) ?? "", /doesn't match/);
+});
+
+test("a signature is for one system: the Windows installer isn't an update for Linux", async () => {
+  const file = installer("the Windows installer");
+  const info = { version: "1.2.3", [SIGNATURE_FIELD]: signUpdate("1.2.3", await fileSha512(file), owner.privateKey) };
+  assert.equal(await check(file, info, "win32", KEYS), undefined);
+  assert.match((await check(file, info, "linux", KEYS)) ?? "", /doesn't match/);
+});
+
+test("the older signature, without the system: made for versions before 0.9.50, not accepted by this one", async () => {
+  const file = installer("the real installer");
+  const sha = await fileSha512(file);
+  const old = sign("1.2.3", sha, "old", owner.privateKey);
+  assert.equal(await check(file, { version: "1.2.3", [OLD_SIGNATURE_FIELD]: old }, "old", KEYS), undefined);
+  assert.match((await check(file, { version: "1.2.3", [OLD_SIGNATURE_FIELD]: old }, "win32", KEYS)) ?? "", /isn't signed/);
+  assert.match((await check(file, { version: "1.2.3", [SIGNATURE_FIELD]: old }, "win32", KEYS)) ?? "", /doesn't match/);
 });
 
 test("a signature made with another key is refused", async () => {

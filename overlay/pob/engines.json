@@ -1,16 +1,19 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-09T18:31:59.270Z",
+  "game": "poe1",
+  "updatedAt": "2026-12-30T11:53:54.000Z",
   "engines": [
     {
       "pob": "2.69.1",
       "tag": "v2.69.1",
+      "commit": "55021d35f0c4c60a34a5abc3408966fe219a4174",
       "manifestSha256": "f1de5485d3fec13eab7b7f43efa250026680ee8c0352d6c2cb376945c1d1db69",
       "approvedAt": "2026-12-09T18:31:59.270Z"
     },
     {
       "pob": "2.69.0",
       "tag": "v2.69.0",
+      "commit": "5606cc64fa9f15694e69001a52b90aa968d01a86",
       "manifestSha256": "337ba16710e47f13cb321691349e84c414404cdce723c81a92030f0158a01fdf",
       "approvedAt": "2026-12-06T00:00:00Z"
     }

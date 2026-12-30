@@ -1,4 +1,6 @@
 import { BuildImportError } from "../errors.js";
+import { MAX_ITEM_TEXT } from "../item.js";
+import { MAX_XML_CHARS } from "../xmltree.js";
 import { itemNote } from "./buildFile.js";
 import { findClass, findGem, gemSlug, guideData, isGemSlug, listedOptions, nameFromSlug, optionsOf } from "./data.js";
 import { runeEffects } from "./runes.js";
@@ -43,7 +45,7 @@ function nicePositions(item: GuideItem): string {
 export function itemText(item: GuideItem): string {
   const d = guideData();
   const unique = item.rarity === "UNIQUE";
-  const base = line(item.base ?? (unique && item.name ? d.uniqueBases[item.name] : undefined) ?? item.name ?? "Item");
+  const base = line(item.base ?? (unique && item.name && Object.hasOwn(d.uniqueBases, item.name) ? d.uniqueBases[item.name] : undefined) ?? item.name ?? "Item");
   const name = line(item.name ?? base);
   const lines = [`Rarity: ${item.rarity}`, name];
   if (item.rarity !== "NORMAL" && item.rarity !== "MAGIC") lines.push(base);
@@ -282,14 +284,21 @@ function repairOptions(xml: string): string {
 }
 
 export function repairGuideXml(saved: string): string {
+  const fixed = repaired(saved);
+  // Too long to load again: then it's no guide PoEssential wrote, and it stays as it was.
+  return fixed.length > MAX_XML_CHARS ? saved : fixed;
+}
+
+function repaired(saved: string): string {
   // Only PoEssential's own guide XML: its root right after the prolog, the marker in its Notes.
   const notes = notesOf(saved);
   if (!/^<\?xml[^>]*\?>\s*<PathOfBuilding2>/.test(saved) || !notes.includes("Imported by PoEssential from")) return saved;
   const xml = repairOptions(saved);
   const attr = (attrs: string, name: string) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attrs)?.[1];
-  // Skill labels kept the page's own names ("Ruzhan's Trap"), which a slug alone can't spell.
+  // Skill labels kept the page's own names ("Ruzhan's Trap"), which a slug alone can't spell. An
+  // import cuts them to 100 characters; a longer one isn't PoEssential's, and would go into every gem.
   const named = new Map<string, string>();
-  for (const m of xml.matchAll(/<Skill [^<>]*?label="([^"]*)"/g)) if (m[1] && !isGemSlug(m[1])) named.set(gemSlug(m[1]), m[1]);
+  for (const m of xml.matchAll(/<Skill [^<>]*?label="([^"]*)"/g)) if (m[1] && m[1].length <= 200 && !isGemSlug(m[1])) named.set(gemSlug(m[1]), m[1]);
   const nameOf = (slug: string) => named.get(slug) ?? nameFromSlug(slug);
   const gems = xml.replace(/<Gem ([^<>]*)\/>/g, (whole, attrs: string) => {
     const nameSpec = attr(attrs, "nameSpec");
@@ -300,12 +309,13 @@ export function repairGuideXml(saved: string): string {
     const named = known
       ? `gemId="${esc(known.gameId)}" skillId="${esc(known.skillId)}" nameSpec="${esc(known.name)}"`
       : `nameSpec="${nameOf(nameSpec)}"`;
-    return `<Gem ${attrs.replace(`nameSpec="${nameSpec}"`, named)}/>`;
+    // Replaced by a function here and below: "$'" in a name would copy the rest of the tag.
+    return `<Gem ${attrs.replace(`nameSpec="${nameSpec}"`, () => named)}/>`;
   });
   const skills = gems.replace(/<Skill ([^<>]*)>/g, (whole, attrs: string) => {
     const label = attr(attrs, "label");
     if (!label || !isGemSlug(label)) return whole;
-    return `<Skill ${attrs.replace(`label="${label}"`, `label="${findGem(label) ? esc(findGem(label)!.name) : nameOf(label)}"`)}>`;
+    return `<Skill ${attrs.replace(`label="${label}"`, () => `label="${findGem(label) ? esc(findGem(label)!.name) : nameOf(label)}"`)}>`;
   });
   const itemsOnly = (edit: (body: string) => string) => (s: string) => s.replace(/(<Item id="\d+"[^<>]*>)([^<]*)<\/Item>/g, (_m, head: string, body: string) => `${head}${edit(body)}</Item>`);
   // Before 0.9.27 Maxroll's "(30-20)% reduced" went in as "-30% reduced", which means the opposite.
@@ -322,6 +332,7 @@ export function repairGuideXml(saved: string): string {
   // Item bodies are XML-escaped, so a body never holds "<": [^<]* keeps this linear (a lazy
   // [\s\S]*? was quadratic on many unclosed <Item> tags, security audit 2026-12-19).
   return levels.replace(/<Item id="(\d+)">\n([^<]*)\n<\/Item>/g, (whole, id: string, body: string) => {
+    if (body.length > MAX_ITEM_TEXT) return whole;
     const lines = unesc(body).split("\n");
     // Rarity, name, [base], Implicits: n, the implicits, then the note's mods.
     const at = lines.findIndex((l) => l.startsWith("Implicits: "));

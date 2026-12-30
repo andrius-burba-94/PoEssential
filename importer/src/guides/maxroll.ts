@@ -30,6 +30,26 @@ const SLOTS: Record<string, string> = {
   Charm1: "Charm 1", Charm2: "Charm 2", Charm3: "Charm 3",
 };
 
+/**
+ * An object's first entries, looked up once per object: real mods have a handful of stats and items a
+ * handful of mods, but a planner can hold an item of megabytes and use it in every slot of every
+ * stage (security scan 2026-12-30).
+ */
+const MAX_ENTRIES = 60;
+const seen = new WeakMap<object, [string, unknown][]>();
+function entriesOf(o: Obj): [string, unknown][] {
+  let list = seen.get(o);
+  if (!list) seen.set(o, (list = Object.entries(o).slice(0, MAX_ENTRIES)));
+  return list;
+}
+
+/** The most stages read from a planner, and of one stage: gem groups, a group's gems. */
+const MAX_VARIANTS = 60;
+const MAX_SKILLS = 60;
+const MAX_GEMS = 12;
+/** Passives read from a tree's history: no character has more than a few hundred. */
+const MAX_PASSIVES = 2000;
+
 /** How many raw units make one shown unit: Maxroll gives the game's raw values (765 for "7.65%"). */
 const RAW_SCALES = [1, 100, 60, 10, 1000];
 
@@ -90,7 +110,7 @@ function unranked(sections: unknown[], wanted: Wanted): string[] {
   const yes: string[] = [];
   const no: string[] = [];
   for (const section of sections.filter(isObj)) {
-    for (const [mod, stats] of Object.entries(section).slice(0, 30)) (isObj(stats) && Object.keys(stats).some(wanted) ? yes : no).push(...modLines({ [mod]: stats }));
+    for (const [mod, stats] of entriesOf(section).slice(0, 30)) (isObj(stats) && entriesOf(stats).some(([id]) => wanted(id)) ? yes : no).push(...modLines({ [mod]: stats }));
   }
   return yes.length ? no.filter((l) => !yes.includes(l)) : [];
 }
@@ -99,10 +119,10 @@ function modLines(section: unknown): string[] {
   const texts = guideData().modTexts;
   const out: string[] = [];
   if (!isObj(section)) return out;
-  for (const [modId, stats] of Object.entries(section).slice(0, 30)) {
+  for (const [modId, stats] of entriesOf(section).slice(0, 30)) {
     const tpl = Object.hasOwn(texts, modId) ? texts[modId] : undefined;
     if (!tpl) continue; // unknown mod: PoB couldn't read it either
-    const values = isObj(stats) ? Object.values(stats).filter((v): v is number => typeof v === "number") : [];
+    const values = isObj(stats) ? entriesOf(stats).map(([, v]) => v).filter((v): v is number => typeof v === "number") : [];
     // A mod can have several lines ("+# to Armour\n#% increased Armour").
     out.push(...formatMod(tpl, values).split(/\n/).map((l) => l.trim()).filter(Boolean));
   }
@@ -121,7 +141,7 @@ function anointLines(section: unknown): string[] {
  * yet (newer than the approved Path of Building) keeps the mods the planner gives.
  */
 function uniqueLines(name: string, mods: Obj): Pick<GuideItem, "implicits" | "explicits"> {
-  if (guideData().uniqueMods?.[name]) return { explicits: [] };
+  if (Object.hasOwn(guideData().uniqueMods ?? {}, name)) return { explicits: [] };
   const implicits = modLines(mods.implicit);
   return { ...(implicits.length ? { implicits } : {}), explicits: modLines(mods.explicit) };
 }
@@ -138,7 +158,7 @@ function itemExtras(raw: Obj, base: string | undefined): Partial<GuideItem> {
   const sockets = arr(raw.sockets).slice(0, 10);
   const runes = sockets.map((s) => names[text(s, 300) ?? ""]).filter((x): x is string => !!x);
   const rune = isObj(raw.stats) && isObj(raw.stats.rune) ? raw.stats.rune : {};
-  const runeMods = statTexts(Object.fromEntries(Object.entries(rune).slice(0, 20).filter((e): e is [string, number] => typeof e[1] === "number")));
+  const runeMods = statTexts(Object.fromEntries(entriesOf(rune).slice(0, 20).filter((e): e is [string, number] => typeof e[1] === "number")));
   return {
     ...(ilvl > 0 && ilvl < UNSET_ITEM_LEVEL ? { itemLevel: ilvl } : {}),
     // Jewellery only has quality from a catalyst; the planner fills in 20 there as well.
@@ -223,7 +243,7 @@ export const nodeList = (history: unknown): Map<number, Set<number>> => {
   };
   const add = (e: unknown) => {
     const n = id(e);
-    if (n === undefined) return;
+    if (n === undefined || (modes.size >= MAX_PASSIVES && !modes.has(n))) return;
     const set = isObj(e) && (WEAPON_SETS as readonly unknown[]).includes(e.set) ? (e.set as number) : 0;
     let s = modes.get(n);
     if (!s) modes.set(n, (s = new Set()));
@@ -315,11 +335,18 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
   // Names come from the list that has the steps (a profile can hold one tree and nine skill steps).
   const named = [pv, ev, sv].reduce((a, b) => (b.length > a.length ? b : a));
   const variants: GuideVariant[] = [];
+  // One tree often goes with many stages.
+  const trees = new Map<Obj, ReturnType<typeof splitWeaponSets>>();
+  const treeOf = (p: Obj) => {
+    let tree = trees.get(p);
+    if (!tree) trees.set(p, (tree = splitWeaponSets(nodeList(p.history))));
+    return tree;
+  };
   for (let i = 0; i < count; i++) {
     const p = pv[i] ?? pv.at(-1) ?? {};
     const e = ev[i] ?? ev.at(-1) ?? {};
     const s = sv[i] ?? sv.at(-1) ?? {};
-    const tree = splitWeaponSets(nodeList(p.history));
+    const tree = treeOf(p);
     const { passives } = tree;
     // The history is the order the author took the passives in: Maxroll's Leveling Path.
     const levelingOrder = passives.length > 1 ? [...passives] : undefined;
@@ -338,16 +365,18 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
     }
     const jewels: GuideVariant["jewels"] = [];
     if (isObj(p.jewels)) {
-      for (const [node, id] of Object.entries(p.jewels)) {
+      for (const [node, id] of entriesOf(p.jewels)) {
         const raw = items[String(id)];
         const it = isObj(raw) ? itemFrom(raw, "Jewel") : undefined;
         if (it && Number.isInteger(Number(node))) jewels.push({ node: Number(node), item: it });
       }
     }
     const skills: GuideSkill[] = arr(s.skills)
+      .slice(0, MAX_SKILLS)
       .filter(isObj)
       .map((g) => ({
         gems: arr(g.gems)
+          .slice(0, MAX_GEMS)
           .filter(isObj)
           .map((gem) => ({
             ref: text(gem.id, 200) ?? "",
@@ -381,7 +410,11 @@ function profileVariants(planner: Obj, items: Obj, label: string | undefined): G
 /** Every profile of the planner (Campaign, Mapping, Endgame…), each as one or more loadouts, in the planner's order. */
 export function maxrollFromPlannerHtml(html: string, url: string): GuideBuild {
   const { name, profiles, active, items } = plannerFrom(html);
-  const variants = profiles.flatMap((p, i) => profileVariants(p, items, profiles.length > 1 ? (text(p.name, 60) ?? `Profile ${i + 1}`) : undefined)).slice(0, 60);
+  const variants: GuideVariant[] = [];
+  for (const [i, p] of profiles.entries()) {
+    if (variants.length < MAX_VARIANTS) variants.push(...profileVariants(p, items, profiles.length > 1 ? (text(p.name, 60) ?? `Profile ${i + 1}`) : undefined));
+  }
+  variants.splice(MAX_VARIANTS);
   const usable = variants.filter((v) => v.items.length || v.passives.length || v.skills.length);
   if (!usable.length) throw new BuildImportError("NOT_A_BUILD", "That Maxroll planner has no gear, skills or passives PoEssential can read.");
   // The class: the active profile's, else any profile's (they're one character).

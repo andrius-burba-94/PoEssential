@@ -24,6 +24,8 @@ const parser = new XMLParser({
   ignoreDeclaration: true,
   ignorePiTags: true,
   commentPropName: false as unknown as string,
+  // Else the parser spells out the names of all open elements for every child: minutes for a long name.
+  jPath: false,
 });
 
 /** Build XML larger than this (characters) isn't parsed; real builds are well under it. */

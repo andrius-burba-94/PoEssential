@@ -6,7 +6,7 @@ import { paths } from "../paths.js";
 import { localFolder } from "../store.js";
 import { isNetworkDrive } from "../platform/index.js";
 import { FlatpakHost, flatpakLaunch, isFlatpakPobDir } from "./flatpak.js";
-import { isPobFolder } from "./pobFolder.js";
+import { isPobFolder, staysLocal } from "./pobFolder.js";
 
 /** Stats PoB returns (keys of build.calcsTab output, see pob/bridge.lua). */
 export type PobStats = Record<string, number>;
@@ -94,7 +94,7 @@ export function findPobInstall(preferred?: string): { dir: string; version?: str
     // The folder decides which lua51.dll is loaded: local drives only (no UNC paths, no
     // network shares mapped to a letter, including redirected AppData folders).
     const dir = localFolder(raw);
-    if (!dir || isNetworkDrive(dir)) continue;
+    if (!dir || isNetworkDrive(dir) || !staysLocal(dir)) continue;
     if (isPobFolder(dir)) {
       let version: string | undefined;
       let manifest = "";
@@ -287,6 +287,11 @@ export class PobEngine {
   /** Starts PoB and checks it answers (used to test a freshly downloaded engine). */
   async ping(): Promise<{ ok: boolean; version?: string }> {
     return this.request("bridge.ping", [], 30_000);
+  }
+
+  /** Ways out of the bridge's Lua sandbox that are open (none expected; for the engine check). */
+  async sandbox(): Promise<{ ok: boolean; open: string[] }> {
+    return this.request("bridge.sandbox", [], 30_000);
   }
 
   async compare(itemText: string): Promise<PobCompare> {

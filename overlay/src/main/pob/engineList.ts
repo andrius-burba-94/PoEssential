@@ -5,7 +5,9 @@ import { createPublicKey, verify } from "node:crypto";
  *
  * A PoB version is "approved" once our CI has run the bridge tests against it
  * (.github/workflows/pob-engine.yml). Each entry pins PoB's own manifest.xml for that release
- * by SHA-256; the manifest in turn lists the SHA-1 of every file, so the whole engine is pinned.
+ * by SHA-256; the manifest in turn lists the SHA-1 of every file. SHA-1 alone isn't enough: whoever
+ * writes both files can make two with the same one, and move the tag after the approval. So an entry
+ * also names the exact commit, and that's what is downloaded (security scan 2026-12-30).
  *
  * Two sources:
  *  - the built-in list shipped with the app (resources/engines.json), trusted as part of the app;
@@ -17,6 +19,8 @@ export interface EngineEntry {
   pob: string;
   /** Git tag in PathOfBuildingCommunity/PathOfBuilding, e.g. "v2.69.0". */
   tag: string;
+  /** The commit the tag was on when it was approved. Missing in lists from before 0.9.50: then the tag is used. */
+  commit?: string;
   /** SHA-256 (hex) of that tag's manifest.xml. */
   manifestSha256: string;
   approvedAt?: string;
@@ -24,6 +28,9 @@ export interface EngineEntry {
 
 export interface EngineList {
   schema: 1;
+  /** Which game's Path of Building it approves ("poe1", "poe2"): both lists are signed with one key. */
+  game: string;
+  /** When it last changed (ISO date): an older list never replaces a newer one. */
   updatedAt: string;
   /** Approved versions; order doesn't matter (the newest version wins). */
   engines: EngineEntry[];
@@ -38,12 +45,13 @@ MCowBQYDK2VwAyEAbR6+OqM1Cz53Ynr4jU24qEJMtCf3+F5MwDFe+rbr5fo=
 const VERSION = /^\d{1,4}(\.\d{1,4}){1,3}$/;
 const TAG = /^v?\d{1,4}(\.\d{1,4}){1,3}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
+const COMMIT = /^[0-9a-f]{40}$/;
 
-/** A well-formed list, or undefined. Bad entries are dropped. */
-export function validList(raw: unknown): EngineList | undefined {
+/** A well-formed list for this game, or undefined. Bad entries are dropped. */
+export function validList(raw: unknown, game: string): EngineList | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Record<string, unknown>;
-  if (r.schema !== 1 || !Array.isArray(r.engines)) return undefined;
+  if (r.schema !== 1 || r.game !== game || !Array.isArray(r.engines)) return undefined;
   const engines: EngineEntry[] = [];
   for (const e of r.engines.slice(0, 200)) {
     if (!e || typeof e !== "object") continue;
@@ -54,11 +62,12 @@ export function validList(raw: unknown): EngineList | undefined {
     engines.push({
       pob: o.pob,
       tag: o.tag,
+      ...(typeof o.commit === "string" && COMMIT.test(o.commit) ? { commit: o.commit } : {}),
       manifestSha256: o.manifestSha256,
       ...(typeof o.approvedAt === "string" ? { approvedAt: o.approvedAt.slice(0, 40) } : {}),
     });
   }
-  return { schema: 1, updatedAt: typeof r.updatedAt === "string" ? r.updatedAt.slice(0, 40) : "", engines };
+  return { schema: 1, game, updatedAt: typeof r.updatedAt === "string" ? r.updatedAt.slice(0, 40) : "", engines };
 }
 
 /** The signed form published online: the list's exact JSON bytes (base64) and their signature. */
@@ -67,8 +76,8 @@ export interface SignedEngineList {
   sig: string;
 }
 
-/** Checks the signature and returns the list, or undefined if anything is off. */
-export function verifySignedList(text: string, publicKeyPem = ENGINE_LIST_PUBLIC_KEY): EngineList | undefined {
+/** Checks the signature and returns the list, or undefined if anything is off (another game's list too). */
+export function verifySignedList(text: string, game: string, publicKeyPem = ENGINE_LIST_PUBLIC_KEY): EngineList | undefined {
   if (text.length > 256 * 1024) return undefined;
   let signed: SignedEngineList;
   try {
@@ -81,7 +90,7 @@ export function verifySignedList(text: string, publicKeyPem = ENGINE_LIST_PUBLIC
   const sig = Buffer.from(signed.sig, "base64");
   try {
     if (!verify(null, payload, createPublicKey(publicKeyPem), sig)) return undefined;
-    return validList(JSON.parse(payload.toString("utf8")));
+    return validList(JSON.parse(payload.toString("utf8")), game);
   } catch {
     return undefined;
   }
@@ -98,9 +107,23 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** All approved entries from several lists, newest first (one per version). */
-export function mergeLists(...lists: (EngineList | undefined)[]): EngineEntry[] {
+/** When a list last changed (ms), or 0 when it doesn't say. */
+const changedAt = (l: EngineList) => Date.parse(l.updatedAt) || 0;
+
+/** Whether a list changed before another one did. */
+export const olderList = (a: EngineList, b: EngineList): boolean => changedAt(a) < changedAt(b);
+
+/**
+ * The list that counts: the one that changed last (the first of two as old). Each is complete, so a
+ * version left out of the newer one is no longer approved, even when the older one has it.
+ */
+export function newestList(...lists: (EngineList | undefined)[]): EngineList | undefined {
+  return lists.reduce((best, l) => (l && (!best || olderList(best, l)) ? l : best), undefined);
+}
+
+/** A list's approved versions, newest first (one entry per version). */
+export function approvedIn(list: EngineList | undefined): EngineEntry[] {
   const byVersion = new Map<string, EngineEntry>();
-  for (const l of lists) for (const e of l?.engines ?? []) if (!byVersion.has(e.pob)) byVersion.set(e.pob, e);
+  for (const e of list?.engines ?? []) if (!byVersion.has(e.pob)) byVersion.set(e.pob, e);
   return [...byVersion.values()].sort((a, b) => compareVersions(b.pob, a.pob));
 }

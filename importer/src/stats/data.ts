@@ -63,6 +63,7 @@ export interface ItemClassDef {
 
 export interface GameData {
   stats: StatDef[];
+  statByKey: Map<string, StatDef>;
   mods: ModDef[];
   bases: Record<string, BaseDef>;
   classes: Record<string, ItemClassDef>;
@@ -168,7 +169,9 @@ export function gameData(): GameData {
   const { classes } = read<{ classes: Record<string, ItemClassDef> }>("item-classes.json");
 
   const bySkeleton = new Map<string, { stat: StatDef; variant: StatVariant; re: RegExp }[]>();
+  const statByKey = new Map<string, StatDef>();
   for (const stat of stats) {
+    if (!statByKey.has(stat.k)) statByKey.set(stat.k, stat);
     for (const variant of stat.v) {
       const key = skeletonKey(variant.s);
       let list = bySkeleton.get(key);
@@ -190,7 +193,7 @@ export function gameData(): GameData {
     }
   }
   const baseNamesByLength = Object.keys(bases).sort((a, b) => b.length - a.length);
-  cached = { stats, mods, bases, classes, bySkeleton, classByName, modsByStat, baseNamesByLength };
+  cached = { stats, statByKey, mods, bases, classes, bySkeleton, classByName, modsByStat, baseNamesByLength };
   return cached;
 }
 

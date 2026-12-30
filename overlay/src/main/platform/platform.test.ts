@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setGame } from "../game.js";
-import { filesystemOf, keysDown, programFrom } from "./linux.js";
+import { filesystemOf, isRemoteFs, keysDown, programFrom } from "./linux.js";
 import { exeName, fileName, isPoe } from "./poe.js";
 
 test("file names of Windows and Linux paths", () => {
@@ -61,6 +61,11 @@ test("which filesystem a folder is on (Linux mountinfo)", () => {
   assert.equal(filesystemOf("/home/me/remote", MOUNTINFO), "fuse.sshfs");
   assert.equal(filesystemOf("/home/me/nas/../.var", MOUNTINFO), "btrfs");
   assert.equal(filesystemOf("/etc", MOUNTINFO), "btrfs");
+});
+
+test("network shares: the file managers' own mounts too, and any program's made-up filesystem", () => {
+  for (const t of ["nfs4", "cifs", "smb3", "9p", "autofs", "fuse.sshfs", "fuse.rclone", "fuse.gvfsd-fuse", "fuse.kio-fuse", "fuse.whatever", "fuse"]) assert.equal(isRemoteFs(t), true, t);
+  for (const t of ["ext4", "btrfs", "xfs", "zfs", "overlay", "tmpfs", "vfat", "fuseblk", "ntfs3", "fuse.portal", "fuse.mergerfs", "fuse.gocryptfs"]) assert.equal(isRemoteFs(t), false, t);
 });
 
 test("the program of a window: the Wine .exe path, or the real executable, never arguments", () => {

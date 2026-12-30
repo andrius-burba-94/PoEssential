@@ -1,11 +1,30 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { ART_SOURCES, ItemArt, PASSIVE_ART_SOURCES } from "./itemArt.js";
+import { ART_SOURCES, imageSize, ItemArt, PASSIVE_ART_SOURCES } from "./itemArt.js";
 
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+/** The start of a PNG or WebP that says it's this large. */
+function png(width: number, height = width): Buffer {
+  const b = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]), Buffer.from("IHDR"), Buffer.alloc(24)]);
+  b.writeUInt32BE(width, 16);
+  b.writeUInt32BE(height, 20);
+  return b;
+}
+function webp(kind: "VP8 " | "VP8L" | "VP8X", width: number, height = width): Buffer {
+  const b = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from(`WEBP${kind}`), Buffer.alloc(32)]);
+  if (kind === "VP8 ") {
+    b.writeUInt16LE(width, 26);
+    b.writeUInt16LE(height, 28);
+  } else if (kind === "VP8L") b.writeUInt32LE((((height - 1) << 14) | (width - 1)) >>> 0, 21);
+  else {
+    b.writeUIntLE(width - 1, 24, 3);
+    b.writeUIntLE(height - 1, 27, 3);
+  }
+  return b;
+}
+const PNG = png(64);
 
 function setup(answer: (url: string) => { status: number; body?: Buffer | ReadableStream<Uint8Array> }, opts: { enabled?: boolean; source?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "poess-art-"));
@@ -91,7 +110,7 @@ test("item pictures: off, or no source for the game, means no network at all", a
 });
 
 test("item pictures: PoE2's come from poe2db as WebP and are served as WebP", async () => {
-  const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBPVP8 "), Buffer.alloc(32)]);
+  const WEBP = webp("VP8 ", 64);
   const dir = mkdtempSync(join(tmpdir(), "poess-art-"));
   const calls: string[] = [];
   const art = new ItemArt({
@@ -123,7 +142,7 @@ test("item pictures: a gem's skill icon keeps its full art path", () => {
 });
 
 test("passive icons: their own host, only paths from a loaded tree (the set grows as trees load), from poedb's sites", async () => {
-  const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBPVP8 "), Buffer.alloc(32)]);
+  const WEBP = webp("VP8 ", 64);
   const dir = mkdtempSync(join(tmpdir(), "poess-art-"));
   const calls: string[] = [];
   const loaded = new Set<string>();
@@ -149,6 +168,46 @@ test("passive icons: their own host, only paths from a loaded tree (the set grow
     assert.equal(a.status, 200);
     assert.deepEqual(calls, ["https://cdn.poedb.tw/image/Art/2DArt/SkillIcons/passives/life1.webp"]);
     assert.equal(PASSIVE_ART_SOURCES.poe2("Art/2DArt/SkillIcons/passives/life1"), "https://cdn.poe2db.tw/image/Art/2DArt/SkillIcons/passives/life1.webp");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("item pictures: one that says it's thousands of pixels wide isn't kept, and one saved before goes", async () => {
+  for (const [w, h] of [[212, 420], [2048, 1]] as const) {
+    for (const body of [png(w, h), webp("VP8 ", w, h), webp("VP8L", w, h), webp("VP8X", w, h)]) assert.deepEqual(imageSize(body), { width: w, height: h });
+  }
+  assert.equal(imageSize(Buffer.from("not a picture, whatever its length is")), undefined);
+  for (const bomb of [png(23_000), webp("VP8L", 16_000), webp("VP8X", 100_000), png(0), PNG.subarray(0, 20)]) {
+    const { art, dir } = setup(() => ({ status: 200, body: bomb }));
+    try {
+      assert.equal((await art.handle("poess-art://item/Rings/Ring6")).status, 404);
+      assert.deepEqual(readdirSync(dir), []);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  const { art, calls, dir } = setup(() => ({ status: 200, body: PNG }));
+  try {
+    await art.handle("poess-art://item/Rings/Ring6");
+    writeFileSync(join(dir, readdirSync(dir)[0]!), png(23_000));
+    assert.deepEqual((await art.handle("poess-art://item/Rings/Ring6")).body, PNG);
+    assert.equal(calls.length, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("item pictures: turned off while downloads wait for their turn, none of those is asked for", async () => {
+  const opts = { enabled: true };
+  const { art, calls, dir } = setup(() => ({ status: 200, body: PNG }), opts);
+  try {
+    const known = Array.from({ length: 10 }, (_, i) => `Rings/R${i}`);
+    (art as unknown as { known: Set<string> }).known = new Set(known);
+    const all = known.map((p) => art.handle(`poess-art://item/${p}`));
+    opts.enabled = false;
+    await Promise.all(all);
+    assert.ok(calls.length <= 2, `${calls.length} asked for`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

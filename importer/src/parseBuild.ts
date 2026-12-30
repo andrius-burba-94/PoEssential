@@ -3,7 +3,8 @@ import { currentGame } from "./game.js";
 import { currentUniqueName } from "./guides/data.js";
 import { readNotes } from "./guides/notes.js";
 import { parseItemText } from "./item.js";
-import { resolveLoadouts } from "./loadouts.js";
+import { LIMITS } from "./limits.js";
+import { resolveLoadouts, trimmedWarning } from "./loadouts.js";
 import type {
   ParsedItem,
   ConfigValue,
@@ -17,6 +18,36 @@ import type {
   PobTreeSpec,
 } from "./model.js";
 import { boolAttr, child, childrenNamed, intAttr, parseXml, type XmlElement } from "./xmltree.js";
+
+/** What's worth telling about a build, and how much of it is read (see limits.ts). */
+class Reader {
+  private readonly warnings: ImportWarning[] = [];
+  private more = 0;
+  private trimmed = false;
+
+  warn(w: ImportWarning): void {
+    if (w.code === "BUILD_TRIMMED") this.trimmed = true;
+    else if (this.warnings.length < LIMITS.warnings) this.warnings.push(w);
+    else this.more++;
+  }
+
+  /** The first `max` of a list. */
+  first<T>(list: T[], max: number): T[] {
+    if (list.length <= max) return list;
+    this.trimmed = true;
+    return list.slice(0, max);
+  }
+
+  all(): ImportWarning[] {
+    return [
+      ...(this.trimmed ? [trimmedWarning()] : []),
+      ...this.warnings,
+      ...(this.more ? [{ code: "MORE_WARNINGS" as const, message: `And ${this.more} more like these.` }] : []),
+    ];
+  }
+}
+
+const titleOf = (el: XmlElement) => (el.attrs.title || "Default").slice(0, LIMITS.title);
 
 /** Parses PoB build XML (as decoded from a share code or saved by PoB) into a PobBuild. */
 export function parseBuildXml(xml: string): PobBuild {
@@ -32,7 +63,7 @@ export function parseBuildXml(xml: string): PobBuild {
   if (root.name !== "PathOfBuilding" && root.name !== "PathOfBuilding2") {
     throw new BuildImportError("NOT_A_BUILD", `This XML isn't a Path of Building build (root element <${root.name}>).`);
   }
-  const warnings: ImportWarning[] = [];
+  const read = new Reader();
 
   const buildEl = child(root, "Build");
   const meta: PobBuild["meta"] = {};
@@ -57,10 +88,10 @@ export function parseBuildXml(xml: string): PobBuild {
   const notesEl = child(root, "Notes");
   const notes = notesEl ? notesEl.text.trim() || undefined : undefined;
 
-  const { items, itemSets, activeItemSetId } = parseItems(child(root, "Items"), warnings);
-  const { skillSets, activeSkillSetId } = parseSkills(child(root, "Skills"));
-  const { treeSpecs, activeSpecIndex } = parseTree(child(root, "Tree"), warnings);
-  const { configSets, activeConfigSetId } = parseConfig(child(root, "Config"));
+  const { items, itemSets, activeItemSetId } = parseItems(child(root, "Items"), read);
+  const { skillSets, activeSkillSetId } = parseSkills(child(root, "Skills"), read);
+  const { treeSpecs, activeSpecIndex } = parseTree(child(root, "Tree"), read);
+  const { configSets, activeConfigSetId } = parseConfig(child(root, "Config"), read);
   const guideNotesEl = child(root, "PoEssentialNotes");
   const guideAuthor = guideNotesEl?.attrs.author?.trim().slice(0, 100) || undefined;
   for (const el of guideNotesEl ? childrenNamed(guideNotesEl, "Stage").slice(0, 60) : []) {
@@ -84,11 +115,12 @@ export function parseBuildXml(xml: string): PobBuild {
     notes,
   };
   const resolved = resolveLoadouts(base);
+  for (const w of resolved.warnings) read.warn(w);
   return {
     ...base,
     loadouts: resolved.loadouts,
     activeLoadoutKey: resolved.activeLoadoutKey,
-    warnings: [...warnings, ...resolved.warnings],
+    warnings: read.all(),
   };
 }
 
@@ -100,14 +132,27 @@ function cleanItemText(text: string): string {
     .join("\n");
 }
 
+/**
+ * How Path of Building names its slots ("Weapon 1 Swap", "Ring 1 Jewel Socket 1"). Slots are looked
+ * up by name all over the app, so one called "constructor" must not get in: that finds a built-in
+ * function on any object. Not a list of the slots, since new game versions bring new ones.
+ */
+const SLOT_NAME = /^[A-Z][\w '-]{0,59}$/;
+
 function parseSlot(el: XmlElement): PobSlot | null {
   const name = el.attrs.name;
   const itemId = intAttr(el, "itemId") ?? 0;
-  if (!name || itemId <= 0) return null;
+  if (!name || !SLOT_NAME.test(name) || itemId <= 0) return null;
   const slot: PobSlot = { name, itemId };
   if (el.attrs.active !== undefined) slot.active = el.attrs.active === "true";
   if (el.attrs.itemPbURL) slot.itemPbURL = el.attrs.itemPbURL;
   return slot;
+}
+
+/** The filled slots of an item set (or of a legacy build's <Items>). */
+function parseSlots(el: XmlElement, read: Reader): Record<string, PobSlot> {
+  const filled = childrenNamed(el, "Slot").map(parseSlot).filter((s): s is PobSlot => s !== null);
+  return Object.fromEntries(read.first(filled, LIMITS.slots).map((s) => [s.name, s]));
 }
 
 /** PoB-PoE2 0.25+ writes weaponSet="1|2|3" (PoE2 1.0's third set); older PoB useSecondWeaponSet="true". */
@@ -126,7 +171,7 @@ function markNice(item: ParsedItem, raw: string | undefined): void {
   });
 }
 
-function parseItems(itemsEl: XmlElement | undefined, warnings: ImportWarning[]) {
+function parseItems(itemsEl: XmlElement | undefined, read: Reader) {
   const items: Record<number, PobItem> = {};
   const itemSets: PobItemSet[] = [];
   if (!itemsEl) {
@@ -134,9 +179,14 @@ function parseItems(itemsEl: XmlElement | undefined, warnings: ImportWarning[]) 
     return { items, itemSets, activeItemSetId: 1 };
   }
 
-  for (const el of childrenNamed(itemsEl, "Item")) {
+  let linesLeft: number = LIMITS.modLines;
+  for (const el of read.first(childrenNamed(itemsEl, "Item"), LIMITS.items)) {
     const id = intAttr(el, "id");
     if (id === undefined) continue;
+    if (linesLeft <= 0) {
+      read.warn(trimmedWarning());
+      break;
+    }
     const raw = cleanItemText(el.text);
     const item: PobItem = {
       id,
@@ -152,51 +202,41 @@ function parseItems(itemsEl: XmlElement | undefined, warnings: ImportWarning[]) 
     if (variantAlt !== undefined) item.variantAlt = variantAlt;
     try {
       item.parsed = parseItemText(raw);
+      linesLeft -= item.parsed.mods.length;
       if (item.variant !== undefined) item.parsed.selectedVariant = item.variant;
       if (item.parsed.rarity === "UNIQUE") item.parsed.name = currentUniqueName(item.parsed.name);
       markNice(item.parsed, el.attrs.poessentialNice);
     } catch (err) {
       item.parseError = err instanceof Error ? err.message : String(err);
-      warnings.push({ code: "ITEM_PARSE_FAILED", message: "One of the guide's items couldn't be read, so it isn't checked.", detail: `Item ${id}: ${item.parseError}` });
+      read.warn({ code: "ITEM_PARSE_FAILED", message: "One of the guide's items couldn't be read, so it isn't checked.", detail: `Item ${id}: ${item.parseError}` });
     }
     items[id] = item;
   }
 
-  const setEls = childrenNamed(itemsEl, "ItemSet");
+  const setEls = read.first(childrenNamed(itemsEl, "ItemSet"), LIMITS.sets);
   if (setEls.length > 0) {
     for (const el of setEls) {
-      const id = intAttr(el, "id") ?? itemSets.length + 1;
-      const slots: Record<string, PobSlot> = {};
-      for (const s of childrenNamed(el, "Slot")) {
-        const slot = parseSlot(s);
-        if (slot) slots[slot.name] = slot;
-      }
       itemSets.push({
-        id,
-        title: el.attrs.title || "Default",
+        id: intAttr(el, "id") ?? itemSets.length + 1,
+        title: titleOf(el),
         ...weaponSetAttrs(el),
-        slots,
+        slots: parseSlots(el, read),
       });
     }
   } else {
     // Legacy builds: <Slot> elements directly under <Items>, one implicit set.
-    const slots: Record<string, PobSlot> = {};
-    for (const s of childrenNamed(itemsEl, "Slot")) {
-      const slot = parseSlot(s);
-      if (slot) slots[slot.name] = slot;
-    }
     itemSets.push({
       id: 1,
       title: "Default",
       ...weaponSetAttrs(itemsEl),
-      slots,
+      slots: parseSlots(itemsEl, read),
     });
   }
 
   for (const set of itemSets) {
     for (const slot of Object.values(set.slots)) {
       if (!items[slot.itemId]) {
-        warnings.push({
+        read.warn({
           code: "ITEM_MISSING",
           message: `The "${set.title}" gear has nothing in ${slot.name}: the guide points to an item it doesn't include.`,
           detail: `Item set "${set.title}" puts item ${slot.itemId} in ${slot.name}, but that item isn't in the build.`,
@@ -217,7 +257,7 @@ function onlyWeaponSet(el: XmlElement): Pick<PobSkill, "weaponSet"> {
   return on.length === 1 ? { weaponSet: on[0]! } : {};
 }
 
-function parseSkill(el: XmlElement): PobSkill {
+function parseSkill(el: XmlElement, read: Reader): PobSkill {
   return {
     slot: el.attrs.slot || undefined,
     label: el.attrs.label || undefined,
@@ -226,7 +266,7 @@ function parseSkill(el: XmlElement): PobSkill {
     mainActiveSkill: intAttr(el, "mainActiveSkill"),
     ...onlyWeaponSet(el),
     source: el.attrs.source || undefined,
-    gems: childrenNamed(el, "Gem").map((g) => ({
+    gems: read.first(childrenNamed(el, "Gem"), LIMITS.gems).map((g) => ({
       nameSpec: g.attrs.nameSpec ?? "",
       skillId: g.attrs.skillId || undefined,
       gemId: g.attrs.gemId || undefined,
@@ -237,20 +277,21 @@ function parseSkill(el: XmlElement): PobSkill {
   };
 }
 
-function parseSkills(skillsEl: XmlElement | undefined) {
+function parseSkills(skillsEl: XmlElement | undefined, read: Reader) {
   const skillSets: PobSkillSet[] = [];
+  const skillsOf = (el: XmlElement) => read.first(childrenNamed(el, "Skill"), LIMITS.skills).map((s) => parseSkill(s, read));
   if (skillsEl) {
-    const setEls = childrenNamed(skillsEl, "SkillSet");
+    const setEls = read.first(childrenNamed(skillsEl, "SkillSet"), LIMITS.sets);
     if (setEls.length > 0) {
       for (const el of setEls) {
         skillSets.push({
           id: intAttr(el, "id") ?? skillSets.length + 1,
-          title: el.attrs.title || "Default",
-          skills: childrenNamed(el, "Skill").map(parseSkill),
+          title: titleOf(el),
+          skills: skillsOf(el),
         });
       }
     } else {
-      skillSets.push({ id: 1, title: "Default", skills: childrenNamed(skillsEl, "Skill").map(parseSkill) });
+      skillSets.push({ id: 1, title: "Default", skills: skillsOf(skillsEl) });
     }
   }
   if (skillSets.length === 0) skillSets.push({ id: 1, title: "Default", skills: [] });
@@ -267,27 +308,25 @@ function levelingOrder(raw: string | undefined, nodes: number[]): number[] | und
   return order.length > 1 ? order : undefined;
 }
 
-function parseTree(treeEl: XmlElement | undefined, warnings: ImportWarning[]) {
+function parseTree(treeEl: XmlElement | undefined, read: Reader) {
   const treeSpecs: PobTreeSpec[] = [];
-  for (const [i, el] of (treeEl ? childrenNamed(treeEl, "Spec") : []).entries()) {
-    const jewels: Record<number, number> = {};
+  for (const [i, el] of read.first(treeEl ? childrenNamed(treeEl, "Spec") : [], LIMITS.sets).entries()) {
     const socketsEl = child(el, "Sockets");
-    for (const s of socketsEl ? childrenNamed(socketsEl, "Socket") : []) {
-      const nodeId = intAttr(s, "nodeId");
-      const itemId = intAttr(s, "itemId");
+    const filled = (socketsEl ? childrenNamed(socketsEl, "Socket") : [])
+      .map((s) => [intAttr(s, "nodeId"), intAttr(s, "itemId")])
       // PoB skips sockets saved with itemId 0.
-      if (nodeId !== undefined && itemId !== undefined && itemId > 0) jewels[nodeId] = itemId;
-    }
+      .filter((s): s is [number, number] => s[0] !== undefined && s[1] !== undefined && s[1] > 0);
+    const jewels: Record<number, number> = Object.fromEntries(read.first(filled, LIMITS.jewels));
     const spec: PobTreeSpec = {
       index: i + 1,
-      title: el.attrs.title || "Default",
+      title: titleOf(el),
       treeVersion: el.attrs.treeVersion,
       classId: intAttr(el, "classId"),
       ascendClassId: intAttr(el, "ascendClassId"),
       classInternalId: intAttr(el, "classInternalId"),
       ascendancyInternalId: el.attrs.ascendancyInternalId,
       secondaryAscendClassId: intAttr(el, "secondaryAscendClassId"),
-      nodes: (el.attrs.nodes?.match(/\d+/g) ?? []).map(Number),
+      nodes: read.first(el.attrs.nodes?.match(/\d+/g) ?? [], LIMITS.passives).map(Number),
       masteryEffects: [...(el.attrs.masteryEffects ?? "").matchAll(/\{(\d+),(\d+)\}/g)].map(
         (m) => [Number(m[1]), Number(m[2])] as [number, number],
       ),
@@ -302,7 +341,7 @@ function parseTree(treeEl: XmlElement | undefined, warnings: ImportWarning[]) {
     const hasClass = spec.classId !== undefined || spec.classInternalId !== undefined;
     const hasAscendancy = spec.ascendClassId !== undefined || spec.ascendancyInternalId !== undefined;
     if (spec.nodes.length > 0 && (!hasClass || !hasAscendancy)) {
-      warnings.push({
+      read.warn({
         code: "SPEC_MISSING_CLASS",
         message: `The "${spec.title}" passive tree doesn't say which class it's for, so Path of Building may not load it.`,
         detail: `Passive tree "${spec.title}" has nodes but no classId/ascendClassId (or classInternalId/ascendancyInternalId).`,
@@ -330,15 +369,15 @@ function readInputs(el: XmlElement, name: string): Record<string, ConfigValue> {
   return out;
 }
 
-function parseConfig(configEl: XmlElement | undefined) {
+function parseConfig(configEl: XmlElement | undefined, read: Reader) {
   const configSets: PobConfigSet[] = [];
   if (configEl) {
-    const setEls = childrenNamed(configEl, "ConfigSet");
+    const setEls = read.first(childrenNamed(configEl, "ConfigSet"), LIMITS.sets);
     if (setEls.length > 0) {
       for (const el of setEls) {
         configSets.push({
           id: intAttr(el, "id") ?? configSets.length + 1,
-          title: el.attrs.title || "Default",
+          title: titleOf(el),
           inputs: readInputs(el, "Input"),
           placeholders: readInputs(el, "Placeholder"),
         });

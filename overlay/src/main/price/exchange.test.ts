@@ -370,9 +370,25 @@ test("a price saved hours ago doesn't end the search: the newer hours in between
   assert.deepEqual([x.price([GEM], "Test League")?.hour, x.price([GEM], "Test League")?.price], [LATEST - 3600, 5]);
 });
 
+test("a pair repeated tens of thousands of times is one market, and priced at once", async () => {
+  const { fetch } = feed({ [LATEST]: Array.from({ length: 50_000 }, () => market(DIV, 1, CHAOS, 20)) });
+  const at = dir();
+  const x = new ExchangePrices({ game: "poe2", dir: at, fetch, now: () => NOW });
+  await x.loadLatest();
+  for (const prices of [x, new ExchangePrices({ game: "poe2", dir: at, fetch, now: () => NOW })]) {
+    const t = performance.now();
+    assert.equal(prices.price([DIV], "Test League"), undefined); // nothing leads to exalted
+    assert.deepEqual([prices.price([EX], "Test League"), prices.rates("Test League")], [undefined, undefined]);
+    assert.ok(performance.now() - t < 2000);
+  }
+  // The same pair twice counts together.
+  const two = parseHour({ markets: [market(GEM, 100, EX, 50), market(GEM, 300, EX, 50)] }, LATEST)!;
+  assert.deepEqual(two.leagues.get("test league")!.markets.get(GEM), [["exalted", 400, 100]]);
+});
+
 test("fifty thousand trades of one item are read at once", () => {
   const markets = Array(50_000).fill(market(GEM, 1, EX, 2));
   const t = performance.now();
-  assert.equal(parseHour({ markets }, 0)!.leagues.get("test league")!.markets.get(GEM)!.length, 50_000);
+  assert.deepEqual(parseHour({ markets }, 0)!.leagues.get("test league")!.markets.get(GEM), [["exalted", 50_000, 100_000]]);
   assert.ok(performance.now() - t < 1000, `${Math.round(performance.now() - t)} ms`);
 });

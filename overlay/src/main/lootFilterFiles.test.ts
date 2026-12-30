@@ -16,7 +16,7 @@ registerHooks({
   load: (u, c, next) => (u === "stub:electron" ? { format: "module", shortCircuit: true, source: ELECTRON_STUB } : next(u, c)),
 });
 const { setGame } = await import("./game.js");
-const { LootFilters } = await import("./lootFilterFiles.js");
+const { LootFilters, writeAtomic } = await import("./lootFilterFiles.js");
 const { SettingsStore } = await import("./store.js");
 
 const root = mkdtempSync(join(tmpdir(), "poess-filter-"));
@@ -337,6 +337,51 @@ for (const game of ["poe1", "poe2"] as const) {
     assert.equal(s.filters.options().base, id);
   });
 }
+
+for (const game of ["poe1", "poe2"] as const) {
+  test(`filter file, ${game}: a crafted main filter doesn't hang or break the page, and can be swapped for another`, () => {
+    const s = setup(game);
+    const online = join(s.dir, "OnlineFilters");
+    mkdirSync(online);
+    // A condition with a long run of spaces, a very long word, and very many look lines; "\r" alone ends none of them.
+    writeFileSync(join(online, "BadBad11"), `#Online Item Filter\n#name:Bad\nShow\nA${" ".repeat(20_000)}1\rx\n${"y".repeat(500_000)}\rx\n${"PlayEffect Red\n".repeat(300_000)}`);
+    writeFileSync(join(s.dir, "Bad.filter"), `Show\nA${" ".repeat(20_000)}1\rx\n${"y".repeat(500_000)}\rx\n${"PlayEffect Red\n".repeat(300_000)}`);
+    assert.equal(s.filters.state().followed.length, 1);
+    for (const base of ["Bad.filter", "followed~BadBad11"]) {
+      const t = performance.now();
+      s.filters.setOptions({ base, adjust: { sound: 50, labels: 80, icons: "smaller", beams: "temp" } });
+      assert.equal(s.filters.state().options.base, base);
+      s.filters.write();
+      assert.equal(s.filters.state().message?.tone, "ok");
+      assert.ok(performance.now() - t < 5000, `${base} took ${Math.round(performance.now() - t)} ms`);
+    }
+    s.filters.setOptions({ base: "Mine.filter" });
+    assert.ok(s.filters.state().examples);
+  });
+}
+
+test("a main filter far larger than any filter is refused when saving too", () => {
+  const s = setup("poe2");
+  writeFileSync(join(s.dir, "Huge.filter"), "#\n".repeat(5_000_000));
+  s.filters.setOptions({ base: "Huge.filter" });
+  s.filters.write();
+  assert.match(s.filters.state().message!.text, /far too large to be a loot filter/);
+  assert.ok(!existsSync(s.path));
+});
+
+test("the file is written next to it under a new name: nothing waiting there is written to, and nothing is left", () => {
+  const dir = mkdtempSync(join(root, "atomic-"));
+  const target = join(dir, "PoEssential.filter");
+  writeFileSync(`${target}.tmp`, "someone else's");
+  writeAtomic(target, "one");
+  writeAtomic(target, "two");
+  assert.equal(readFileSync(target, "utf8"), "two");
+  assert.equal(readFileSync(`${target}.tmp`, "utf8"), "someone else's");
+  assert.deepEqual(readdirSync(dir).sort(), ["PoEssential.filter", "PoEssential.filter.tmp"]);
+  mkdirSync(join(dir, "folder.filter"));
+  assert.throws(() => writeAtomic(join(dir, "folder.filter"), "x"));
+  assert.equal(readdirSync(dir).length, 3);
+});
 
 test("a main filter saved as UTF-16 is read and copied as text", () => {
   const s = setup("poe2");

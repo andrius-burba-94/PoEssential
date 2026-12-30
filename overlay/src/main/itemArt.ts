@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { knownArtPaths } from "@poe-build-checker/importer";
 import { readBytes } from "./price/fetch.js";
@@ -56,6 +56,34 @@ export function imageType(body: Buffer): "image/png" | "image/webp" | undefined 
   if (body.subarray(0, 4).equals(PNG)) return "image/png";
   if (body.length >= 12 && body.toString("latin1", 0, 4) === "RIFF" && body.toString("latin1", 8, 12) === "WEBP") return "image/webp";
   return undefined;
+}
+
+/** The largest side kept: a small file can hold a picture that takes gigabytes once it's drawn. Real ones are under 800. */
+const MAX_SIDE = 2048;
+
+/** A PNG's or WebP's width and height from its header, or undefined when it isn't a whole one. */
+export function imageSize(body: Buffer): { width: number; height: number } | undefined {
+  if (body.length < 30) return undefined;
+  if (imageType(body) === "image/png") return body.toString("latin1", 12, 16) === "IHDR" ? { width: body.readUInt32BE(16), height: body.readUInt32BE(20) } : undefined;
+  if (imageType(body) !== "image/webp") return undefined;
+  switch (body.toString("latin1", 12, 16)) {
+    case "VP8X":
+      return { width: body.readUIntLE(24, 3) + 1, height: body.readUIntLE(27, 3) + 1 };
+    case "VP8L": {
+      const bits = body.readUInt32LE(21);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+    }
+    case "VP8 ":
+      return { width: body.readUInt16LE(26) & 0x3fff, height: body.readUInt16LE(28) & 0x3fff };
+    default:
+      return undefined;
+  }
+}
+
+/** Whether a file is a picture the pages may draw. */
+function drawable(body: Buffer): boolean {
+  const size = imageSize(body);
+  return !!size && size.width > 0 && size.height > 0 && size.width <= MAX_SIDE && size.height <= MAX_SIDE;
 }
 
 type Fetch = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{ status: number; body: ReadableStream<Uint8Array> | null }>;
@@ -131,7 +159,11 @@ export class ItemArt {
 
   private async get(path: string): Promise<Buffer | undefined> {
     const file = this.file(path);
-    if (existsSync(file)) return readFileSync(file);
+    if (existsSync(file)) {
+      const saved = readFileSync(file);
+      if (drawable(saved)) return saved;
+      rmSync(file, { force: true }); // kept by a version that didn't look: downloaded again
+    }
     const now = (this.o.now ?? Date.now)();
     if (this.missing[path] && now - this.missing[path]! < MISSING_RETRY_MS) return undefined;
     let p = this.inFlight.get(path);
@@ -156,7 +188,8 @@ export class ItemArt {
 
   private async download(path: string, file: string): Promise<Buffer | undefined> {
     const url = this.o.source?.(path);
-    if (!url) return undefined;
+    // Asked again here: the player may have turned pictures off while this one waited for its turn.
+    if (!url || !this.available()) return undefined;
     try {
       const res = await this.o.fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { "User-Agent": this.o.userAgent, Accept: "image/png, image/webp" } });
       if (res.status === 404) {
@@ -166,7 +199,7 @@ export class ItemArt {
       }
       if (res.status !== 200) return undefined;
       const body = await readBytes(res, MAX_BYTES);
-      if (!body || !imageType(body)) return undefined;
+      if (!body || !drawable(body)) return undefined;
       const tmp = `${file}.tmp`;
       writeFileSync(tmp, body);
       renameSync(tmp, file);
