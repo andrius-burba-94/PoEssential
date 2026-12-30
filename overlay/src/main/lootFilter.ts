@@ -72,6 +72,8 @@ export interface FilterPlan {
 
 // "Shield" in PoE1; PoE2 1.0 splits shields into Tower Shields, Targes and Crest Shields.
 const ARMOUR = new Set(["Helmet", "Body Armour", "Gloves", "Boots", "Shield", "TowerShield", "Targe", "CrestShield", "Buckler", "Focus"]);
+/** Everything that goes in the off hand and isn't a weapon: a group of its own in the base picker. */
+const OFF_HAND = new Set(["Shield", "TowerShield", "Targe", "CrestShield", "Buckler", "Focus", "Quiver"]);
 const WEAPONS = new Set([
   "Claw", "Dagger", "Rune Dagger", "Wand", "One Hand Sword", "Thrusting One Hand Sword", "One Hand Axe", "One Hand Mace",
   "Sceptre", "Bow", "Staff", "Warstaff", "Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "Fishing Rod",
@@ -316,7 +318,7 @@ export interface BaseRow {
 
 export interface BaseCatalogue {
   /** Gear classes with at least one base, in the picker's order. */
-  classes: { id: string; name: string; group: "Armour" | "Weapons" | "Jewellery" | "Other" }[];
+  classes: { id: string; name: string; group: "Armour" | "Off-hand" | "Weapons" | "Jewellery" | "Other" }[];
   /** Every item class a row has, with its name in game ("Body Armours"). */
   names: Record<string, string>;
   /** Every base, by item level. */
@@ -370,7 +372,7 @@ export function baseCatalogue(bases: Record<string, BaseInfo>, className: (id: s
     });
   }
   rows.sort((a, b) => a.lv - b.lv || a.n.localeCompare(b.n));
-  const group = (id: string) => (ARMOUR.has(id) ? ("Armour" as const) : WEAPONS.has(id) ? ("Weapons" as const) : GEAR.has(id) ? ("Jewellery" as const) : ("Other" as const));
+  const group = (id: string) => (OFF_HAND.has(id) ? ("Off-hand" as const) : ARMOUR.has(id) ? ("Armour" as const) : WEAPONS.has(id) ? ("Weapons" as const) : GEAR.has(id) ? ("Jewellery" as const) : ("Other" as const));
   const classes = [...GEAR, "UtilityFlask"].filter((id) => seen.has(id)).map((id) => ({ id, name: className(id), group: group(id) }));
   const names = Object.fromEntries([...new Set(rows.map((b) => b.c))].map((id) => [id, className(id)]));
   return { classes, names, rows };

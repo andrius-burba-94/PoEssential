@@ -159,6 +159,7 @@ test("PoE2's charms: the build's and picked ones light up at any level, in a rul
     // In the picker: a type of its own, only names the game accepts, and no flasks.
     const cat = baseCatalogue(bases, (id) => gameData().classes[id]?.n ?? id, valid);
     assert.deepEqual(cat.classes.at(-1), { id: "UtilityFlask", name: "Charms", group: "Other" });
+    assert.deepEqual(cat.classes.filter((c) => c.group === "Off-hand").map((c) => c.name), ["Tower Shields", "Targes", "Crest Shields", "Bucklers", "Foci", "Quivers"]);
     const rows = cat.rows.filter((b) => b.gear && b.c === "UtilityFlask");
     assert.equal(rows.length, 12);
     assert.ok(rows.every((b) => b.i?.length && valid.all.has(b.n)));

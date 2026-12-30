@@ -355,6 +355,10 @@ test("base catalogue: gear by item level, with what the tooltips show", () => {
   assert.ok(cat.rows.find((b) => b.n === "Amethyst Ring")!.lv > 1);
   assert.equal(cat.rows.find((b) => b.n === "Divine Life Flask")?.gear, undefined);
   assert.deepEqual(cat.classes.find((c) => c.id === "Ring"), { id: "Ring", name: "Rings", group: "Jewellery" });
+  const inGroup = (g: string) => cat.classes.filter((c) => c.group === g).map((c) => c.id);
+  assert.deepEqual(inGroup("Armour"), ["Helmet", "Body Armour", "Gloves", "Boots"]);
+  assert.deepEqual(inGroup("Off-hand"), ["Shield", "Quiver"]);
+  assert.deepEqual(inGroup("Jewellery"), ["Ring", "Amulet", "Belt"]);
   assert.equal(cat.names["Body Armour"], "Body Armours");
   // With the game's list, only names a filter accepts.
   const few = baseCatalogue(bases, (id) => id, { gear: new Set(["Vaal Regalia"]), all: new Set(["Vaal Regalia"]) });

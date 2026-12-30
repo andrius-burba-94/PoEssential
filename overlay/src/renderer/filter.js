@@ -1396,21 +1396,20 @@ export function mountFilter(root, api, game) {
     if (first && !pick.cls) pick.cls = shown ? "__on" : (catalogue.classes[0]?.id ?? "");
     if (pick.cls === "__on" && !shown) pick.cls = catalogue.classes[0]?.id ?? "";
 
-    const groups = ["Armour", "Weapons", "Jewellery", "Other"].filter((name) => catalogue.classes.some((c) => c.group === name)).map((name) => {
+    const groups = ["Armour", "Off-hand", "Weapons", "Jewellery", "Other"].filter((name) => catalogue.classes.some((c) => c.group === name)).map((name) => {
       const g = el("optgroup", "", ...catalogue.classes.filter((c) => c.group === name).map((c) => opt(c.id, c.name)));
       g.label = name;
       return g;
     });
     pClass.replaceChildren(...(shown ? [opt("__on", `${state.options.rarities.some((r) => r !== "Unique") ? "Standing out now" : "Your build's bases"} (${p.exact.length + p.similar.length})`)] : []), ...groups);
     pClass.value = pick.cls;
-    const cls = catalogue.classes.find((c) => c.id === pick.cls);
     const inClass = catalogue.rows.filter((b) => b.gear && b.c === pick.cls);
     const defs = DEFENCES.filter(([tag]) => inClass.some((b) => b.def === tag));
     if (!defs.some(([tag]) => tag === pick.def)) pick.def = "";
     pDef.replaceChildren(opt("", "Any defence"), ...defs.map(([tag, label]) => opt(tag, label)));
     pDef.value = pick.def;
     const q = pick.q.trim().toLowerCase();
-    pDef.hidden = cls?.group !== "Armour" || defs.length < 2 || !!q;
+    pDef.hidden = defs.length < 2 || !!q;
     pClass.disabled = !!q;
 
     // A search looks through every item type; otherwise the picked type (and defence).
