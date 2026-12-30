@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { filterBaseList, gameData } from "@poe-build-checker/importer";
 import {
@@ -174,16 +174,27 @@ function ours(file: string): boolean {
 /** Windows doesn't tell C:\\ from c:\\, so a folder picked again in other letters is the same one. */
 const samePath = (p: string) => (process.platform === "win32" ? p.toLowerCase() : p);
 
-/** A filter file's text; some editors save UTF-16. */
+/** A filter file's text; some editors save UTF-16. Throws when it's far larger than any filter. */
 function readFilter(file: string): string {
+  const st = statSync(file);
+  if (!st.isFile() || st.size > MAX_READ_FILTER_BYTES) throw new Error("your main filter is far too large to be a loot filter.");
   const raw = readFileSync(file);
   return raw[0] === 0xff && raw[1] === 0xfe ? raw.toString("utf16le") : raw.toString("utf8");
 }
 
-function writeAtomic(file: string, text: string): void {
-  const tmp = `${file}.tmp`;
-  writeFileSync(tmp, text, "utf8");
-  renameSync(tmp, file);
+/**
+ * Written next to the file, then renamed over it. Under a new name each time and never onto something
+ * that's there: a link waiting at a fixed name would send the text to the file it points to.
+ */
+export function writeAtomic(file: string, text: string): void {
+  const tmp = `${file}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    writeFileSync(tmp, text, { encoding: "utf8", flag: "wx" });
+    renameSync(tmp, file);
+  } catch (err) {
+    rmSync(tmp, { force: true });
+    throw err;
+  }
 }
 
 /** The main filter as read: its text without the player's adjustments, our own blocks, and what the two give. */

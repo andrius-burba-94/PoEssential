@@ -50,9 +50,12 @@ const DEFAULT_VOLUME: Record<string, number> = { PlayAlertSound: 50, PlayAlertSo
 
 /** One look line with the settings applied; undefined when it goes. */
 function adjustLine(line: string, a: Adjust): string | undefined {
-  const m = /^(\s*)(\w+)(.*)$/.exec(line);
+  // Only the start is matched and the rest cut off: a pattern up to the line's end took hours on a
+  // crafted line (security scan 2026-12-30).
+  const m = /^(\s*)(\w+)/.exec(line);
   if (!m) return line;
-  const [, indent, key, rest] = m as unknown as [string, string, string, string];
+  const [start, indent, key] = m as unknown as [string, string, string];
+  const rest = line.slice(start.length);
   if (key === "SetFontSize" && a.labels !== 100) {
     return line.replace(/\d+/, (n) => String(labelSize(Number(n), a)));
   }
@@ -66,10 +69,10 @@ function adjustLine(line: string, a: Adjust): string | undefined {
     return /^\s+(None|\w+\s+Temp)\b/.test(rest) ? line : line.replace(/^(\s*PlayEffect\s+\w+)/, "$1 Temp");
   }
   if (key in DEFAULT_VOLUME && a.sound !== 100) {
-    const s = /^(\s+(?:"[^"]*"|[^\s"#]+))(?:(\s+)(\d+))?(.*)$/.exec(rest);
+    const s = /^(\s+(?:"[^"]*"|[^\s"#]+))(?:(\s+)(\d+))?/.exec(rest);
     if (!s || /^\s+"?None"?$/i.test(s[1]!)) return line;
     // Volume 0 and not "no line": without one the game would play the item's own drop sound.
-    return `${indent}${key}${s[1]}${s[2] ?? " "}${Math.round(((s[3] === undefined ? DEFAULT_VOLUME[key]! : Number(s[3])) * a.sound) / 100)}${s[4]}`;
+    return `${indent}${key}${s[1]}${s[2] ?? " "}${Math.round(((s[3] === undefined ? DEFAULT_VOLUME[key]! : Number(s[3])) * a.sound) / 100)}${rest.slice(s[0].length)}`;
   }
   return line;
 }

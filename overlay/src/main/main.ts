@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, protocol, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, protocol, screen, session, shell, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -162,6 +162,12 @@ const TRADE_USER_AGENT = `PoEssential/${app.getVersion()} (+https://github.com/a
 /** For the trade site and the exchange's hourly files: the app's name, a session of its own in memory, no cookies and no redirects. */
 const tradeFetch = (url: string, init: RequestInit = {}) =>
   session.fromPartition("trade").fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), "User-Agent": TRADE_USER_AGENT }, credentials: "omit", redirect: "error" });
+
+/**
+ * For pictures: the same way, so an image host can't recognise a player by a cookie or send the app
+ * on to another address, such as one in the player's own network (security scan 2026-12-30).
+ */
+const artFetch = (url: string, init: RequestInit) => session.fromPartition("art").fetch(url, { ...init, credentials: "omit", redirect: "error" });
 
 /** The trade site's league lists (tradeLeagues.ts), made once Electron's network is ready. */
 let tradeLeagueList: TradeLeagues | undefined;
@@ -2336,10 +2342,12 @@ app.whenReady().then(async () => {
   const migrated = !SELF_TEST && !ENGINE_CHECK && game().id === "poe1" && migrateSourceSettings();
   store = new SettingsStore(paths.gameUserData());
   lastError = store.problem;
+  // Cookies picture hosts could leave before 0.9.50; nothing here needs any.
+  void session.defaultSession.clearStorageData({ storages: ["cookies"] }).catch(() => undefined);
   itemArt = new ItemArt({
     cacheDir: join(paths.gameUserData(), "item-art"),
     source: ART_SOURCES[game().id],
-    fetch: (url, init) => net.fetch(url, init),
+    fetch: artFetch,
     userAgent: `PoEssential/${app.getVersion()}`,
     enabled: () => store.get().itemArt !== false,
   });
@@ -2347,7 +2355,7 @@ app.whenReady().then(async () => {
   passiveArt = new ItemArt({
     cacheDir: join(paths.gameUserData(), "passive-art"),
     source: PASSIVE_ART_SOURCES[game().id],
-    fetch: (url, init) => net.fetch(url, init),
+    fetch: artFetch,
     userAgent: `PoEssential/${app.getVersion()}`,
     enabled: () => store.get().itemArt !== false,
     known: () => treeArtPaths,

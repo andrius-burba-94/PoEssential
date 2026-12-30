@@ -117,9 +117,14 @@ function addMarket(leagues: Map<string, League>, name: string, item: string, mar
   const key = name.toLowerCase();
   let league = leagues.get(key);
   if (!league) leagues.set(key, (league = { name, markets: new Map() }));
-  const known = league.markets.get(item);
-  if (known) known.push(market);
-  else league.markets.set(item, [market]);
+  // One market per currency, so an item never has more than three: a file that repeats a pair tens of
+  // thousands of times would make every price lookup go through all of them, for each of them.
+  const known = league.markets.get(item) ?? [];
+  const same = known.find(([unit]) => unit === market[0]);
+  if (same) {
+    same[1] += count;
+    same[2] += paid;
+  } else league.markets.set(item, [...known, market]);
 }
 
 /** What one `from` is worth in `to`: their own market, else through the third currency. */

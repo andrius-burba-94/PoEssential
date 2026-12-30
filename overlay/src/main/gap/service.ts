@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { editorSlots, gemArtPath, itemArtPath, parseItemText, type SlotTarget } from "@poe-build-checker/importer";
 import type { Character, PobTarget } from "../character.js";
@@ -68,9 +68,13 @@ const IDLE_STOP_MS = 5 * 60 * 1000;
 const BATCH = 10;
 const MAX_PAIRS = 40;
 
-/** Kept lines carry only what closedGaps needs. */
-const slim = (r: Pick<GapReport, "damage" | "defence">): PairState["last"] => {
-  const s = (ls: GapReport["damage"]) => ls.map((l) => ({ ...l, before: {}, after: {}, parts: [], notes: [], guideItem: undefined, missingMods: undefined, gems: undefined }));
+/** guide-gap.json is read whole at every start: a few KB a pair, so more than this isn't ours to load. */
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
+
+/** Kept lines carry only what closedGaps needs, with names cut: they come from a shared build. */
+const cut = (s: string) => s.slice(0, 200);
+export const slim = (r: Pick<GapReport, "damage" | "defence">): PairState["last"] => {
+  const s = (ls: GapReport["damage"]) => ls.filter((l) => l.id.length <= 200).slice(0, 200).map((l) => ({ ...l, title: cut(l.title), ...(l.subtitle ? { subtitle: cut(l.subtitle) } : {}), before: {}, after: {}, parts: [], notes: [], guideItem: undefined, missingMods: undefined, gems: undefined }));
   return { damage: s(r.damage), defence: s(r.defence) };
 };
 
@@ -79,7 +83,7 @@ export class GapStore {
 
   constructor(private readonly file: string) {
     try {
-      if (existsSync(file)) {
+      if (existsSync(file) && statSync(file).size <= MAX_FILE_BYTES) {
         const raw = JSON.parse(readFileSync(file, "utf8")) as unknown;
         if (raw && typeof raw === "object" && !Array.isArray(raw)) this.data = raw as Record<string, PairState>;
       }

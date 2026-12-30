@@ -56,12 +56,22 @@ const FLAGS = new Set([
 /** Conditions about a list of names a plain, unidentified drop has none of. */
 const NAMED = new Set(["HasExplicitMod", "HasEnchantment", "EnchantmentPassiveNode", "HasInfluence", "ArchnemesisMod", "SocketGroup"]);
 
-/** Splits `BaseType == "Gold Ring" Amulet` into name, operator and values; quotes are optional around single words. */
+/**
+ * Splits `BaseType == "Gold Ring" Amulet` into name, operator and values; quotes are optional around
+ * single words. One piece after the other: a single pattern for the whole line took hours on a crafted
+ * one with a long run of spaces (security scan 2026-12-30).
+ */
 function parseCondition(line: string): Condition {
-  const m = /^([A-Za-z]+)\s*(>=|<=|==|!=|=|!|<|>)?\s*(.*)$/.exec(line);
-  if (!m) return { key: line, op: "", values: [] };
-  return { key: m[1]!, op: m[2] ?? "", values: [...m[3]!.matchAll(/"([^"]*)"|([^\s"]+)/g)].map((v) => v[1] ?? v[2]!) };
+  const key = /^[A-Za-z]+/.exec(line)?.[0];
+  // Line breaks the game may read in another way than this does: not a condition this can judge.
+  if (!key || /[\r\u2028\u2029]/.test(line)) return { key: line, op: "", values: [] };
+  const rest = line.slice(key.length).trimStart();
+  const op = /^(?:>=|<=|==|!=|=|!|<|>)/.exec(rest)?.[0] ?? "";
+  return { key, op, values: [...rest.slice(op.length).matchAll(/"([^"]*)"|([^\s"]+)/g)].map((v) => v[1] ?? v[2]!) };
 }
+
+/** Look lines kept of one block: there are about a dozen kinds, and later ones replace earlier ones. */
+const MAX_LOOKS = 200;
 
 /** A line's text without a comment at its end (a "#" outside quotes). */
 function withoutComment(line: string): string {
@@ -94,8 +104,9 @@ export function parseFilter(text: string): Block[] {
       block = undefined;
     } else if (!block) continue;
     else if (word === "Continue") block.continues = true;
-    else if (isLookLine(line)) block.looks.push(line);
-    else block.conditions.push(parseCondition(line));
+    else if (isLookLine(line)) {
+      if (block.looks.length < MAX_LOOKS) block.looks.push(line);
+    } else block.conditions.push(parseCondition(line));
   }
   return blocks;
 }
