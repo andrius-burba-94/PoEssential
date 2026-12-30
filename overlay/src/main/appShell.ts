@@ -7,7 +7,8 @@ import { autostartDir, autostartEnabled, setAutostart } from "./autostart.js";
 import { appConfig } from "./config.js";
 import type { SettingsStore } from "./store.js";
 import { applyChoice, decideUpdate, readUpdatePrefs, writeUpdatePrefs, type UpdateChoice } from "./updatePrefs.js";
-import { checkUpdateFile } from "./updateSignature.js";
+import { guardInstalls, type InstallingUpdater } from "./updateGuard.js";
+import { checkUpdateFile, checkUpdateFileNow } from "./updateSignature.js";
 
 /**
  * The installed app's shell: start with Windows, and app updates (electron-updater, from the
@@ -129,9 +130,8 @@ export function shellState(): ShellState {
   };
 }
 
-type Updater = {
+type Updater = InstallingUpdater & {
   autoDownload: boolean;
-  autoInstallOnAppQuit: boolean;
   logger: unknown;
   on(event: string, cb: (...args: unknown[]) => void): void;
   checkForUpdates(): Promise<unknown>;
@@ -139,12 +139,12 @@ type Updater = {
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
   /** electron-updater's check of a downloaded installer, before it counts as downloaded: an error message, or null. */
   verifySignature?: (file: string) => Promise<string | null>;
-  /** electron-updater: installs a downloaded update when the app quits, if autoInstallOnAppQuit is on by then. */
-  addQuitHandler?: () => void;
 };
 /** The update info (latest.yml) of the version found last: what a download is checked against. */
 let foundInfo: unknown;
 let updater: Updater | undefined;
+/** Lets a download install only once it has passed the owner's signature check (updateGuard.ts). */
+let guard: ReturnType<typeof guardInstalls>;
 /** A check the player started (Settings' "Check for updates"): it asks even about a skipped version. */
 let manualCheck = false;
 let lastChecked: number | undefined;
@@ -152,14 +152,6 @@ let lastChecked: number | undefined;
 const found = () => update.state === "available" || update.state === "downloading" || update.state === "ready";
 let log: (event: string, detail?: unknown) => void = () => undefined;
 const UNSIGNED_MESSAGE = "The update failed its safety check (it isn't signed by PoEssential), so it wasn't installed.";
-/**
- * Linux (AppImage): electron-updater's AppImage updater has no verifySignature hook, so the
- * owner's signature (updateSignature.ts) is checked once the download is done ("update-downloaded"),
- * and only then may it install. Until the check passes, autoInstallOnAppQuit stays off and no
- * quit handler is added; the AppImage is replaced only by quitAndInstall or that handler. A
- * download that fails the check is never installed.
- */
-const CHECK_AFTER_DOWNLOAD = process.platform === "linux";
 const prefsFile = () => join(app.getPath("userData"), "update.json");
 
 function setUpdate(s: UpdateState): void {
@@ -192,22 +184,31 @@ export function startUpdates(logTo: (event: string, detail?: unknown) => void, o
     return;
   }
   const u = updater;
-  // Every downloaded installer must carry the owner's signature (updateSignature.ts). Without
-  // the hook to check it, updates stay off rather than install unchecked, except on Linux,
-  // where it's checked after the download instead (see CHECK_AFTER_DOWNLOAD).
+  // Every downloaded installer must carry the owner's signature (updateSignature.ts): checked once
+  // the download is done ("update-downloaded") and again right before it runs. Without the hooks
+  // for that, updates stay off rather than install unchecked.
+  guard = guardInstalls(u, checkUpdateFileNow, (problem) => {
+    log("update-refused", problem);
+    setUpdate({ ...update, state: "error", progress: undefined, message: UNSIGNED_MESSAGE });
+  });
+  if (!guard) {
+    log("updater-unavailable", "no install hooks");
+    updater = undefined;
+    return;
+  }
+  // Windows' updater can also check before it keeps a download (the AppImage one can't).
   if (typeof u.verifySignature === "function") {
     u.verifySignature = async (file) => {
       const problem = await checkUpdateFile(file, foundInfo);
       if (problem) log("update-refused", problem);
       return problem ?? null;
     };
-  } else if (!CHECK_AFTER_DOWNLOAD) {
+  } else if (process.platform !== "linux") {
     log("updater-unavailable", "no signature hook");
     updater = undefined;
     return;
   }
   u.autoDownload = false;
-  u.autoInstallOnAppQuit = false;
   u.logger = null;
   u.on("checking-for-update", () => {
     if (!found()) setUpdate({ state: "checking", checkedAt: lastChecked });
@@ -240,16 +241,12 @@ export function startUpdates(logTo: (event: string, detail?: unknown) => void, o
     const file = (info as { downloadedFile?: string }).downloadedFile;
     const problem = file ? await checkUpdateFile(file, info) : "no downloaded installer";
     if (problem) {
-      u.autoInstallOnAppQuit = false;
       log("update-refused", problem);
       setUpdate({ ...update, state: "error", progress: undefined, message: UNSIGNED_MESSAGE });
       return;
     }
-    // Linux: the check above passed, so now it may install (when PoEssential closes, or now).
-    if (CHECK_AFTER_DOWNLOAD) {
-      u.autoInstallOnAppQuit = true;
-      u.addQuitHandler?.();
-    }
+    // Now it may install: when PoEssential closes, or straight away.
+    guard?.checked(info);
     setUpdate({ ...update, state: "ready", version: (info as { version?: string }).version ?? update.version, progress: undefined });
     log("update-downloaded", { version: update.version, when: update.when });
     if (update.when === "now") u.quitAndInstall(true, true);
@@ -309,9 +306,6 @@ export async function checkForUpdatesNow(): Promise<void> {
 function download(when: "now" | "on-quit"): void {
   const u = updater;
   if (!u || !update.version) return;
-  // Either way it installs on quit, so a player who quits before it's done still gets it.
-  // Linux: only once the downloaded AppImage passed the signature check (see update-downloaded).
-  u.autoInstallOnAppQuit = !CHECK_AFTER_DOWNLOAD || update.state === "ready";
   if (update.state === "ready") {
     setUpdate({ ...update, when });
     if (when === "now") u.quitAndInstall(true, true);
@@ -319,7 +313,9 @@ function download(when: "now" | "on-quit"): void {
   }
   const already = update.state === "downloading";
   setUpdate({ ...update, state: "downloading", when, progress: already ? update.progress : 0 });
-  if (!already) void u.downloadUpdate().catch(() => undefined);
+  if (already) return;
+  guard?.downloading();
+  void u.downloadUpdate().catch(() => undefined);
 }
 
 /** The player's answer to "A new version is available" (from the prompt, or Settings' button). */

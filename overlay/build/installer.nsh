@@ -108,6 +108,41 @@
   Function un.PoeRemoveLeave
     ${NSD_GetState} $PoeChkRemoveData $PoeOptRemoveData
   FunctionEnd
+
+  ; Removes the folder on the stack with everything in it, but of a link or junction only the link:
+  ; RMDir /r goes through it and empties the folder it points to. Any program of the player's can put
+  ; one in the settings folder, and this may run as administrator (security scan 2026-12-30).
+  Function un.PoeRemoveFolder
+    Exch $0
+    Push $1
+    Push $2
+    Push $3
+    System::Call 'kernel32::GetFileAttributes(t r0) i .r3'
+    IntOp $3 $3 & 0x400 ; FILE_ATTRIBUTE_REPARSE_POINT
+    ${If} $3 = 0
+      FindFirst $1 $2 "$0\*.*"
+      ${DoWhile} $2 != ""
+        ${If} $2 != "."
+        ${AndIf} $2 != ".."
+          System::Call 'kernel32::GetFileAttributes(t "$0\$2") i .r3'
+          IntOp $3 $3 & 0x10 ; FILE_ATTRIBUTE_DIRECTORY
+          ${If} $3 = 0
+            Delete "$0\$2"
+          ${Else}
+            Push "$0\$2"
+            Call un.PoeRemoveFolder
+          ${EndIf}
+        ${EndIf}
+        FindNext $1 $2
+      ${Loop}
+      FindClose $1
+    ${EndIf}
+    RMDir "$0"
+    Pop $3
+    Pop $2
+    Pop $1
+    Pop $0
+  FunctionEnd
   !macroend
 
   !macro customUnInstall
@@ -120,7 +155,8 @@
         ExpandEnvStrings $0 "%APPDATA%"
         ${if} $0 != ""
         ${andIf} $0 != "%APPDATA%"
-          RMDir /r "$0\PoEssential"
+          Push "$0\PoEssential"
+          Call un.PoeRemoveFolder
         ${endIf}
       ${endIf}
     ${endIf}
