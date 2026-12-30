@@ -190,13 +190,14 @@ function pairTiles(p) {
   const side = (i) => (i === best ? " best" : "");
   // How well it fits the guide's item for each hand, when that differs and the guide's list doesn't say it.
   const fits = guideHands(p) ? [] : pair.map((imp) => p.results?.find((x) => x.slot === imp.slot)).map((r) => r && (r.target.unique ? r.verdict.label : `${r.matched} of ${r.total} guide stats`));
-  // Three columns are narrow: "Left", "Right", "Third" (the head already says it's a ring).
+  // Three columns are narrow: "Left", "Right", "Third" (the head already says it's a ring), and no
+  // "the guide's" (the caption says it's the guide build).
   const heads = pair.map((imp, i) =>
     th(
       "col",
       `pair-side${side(i)}`,
       el("span", "pair-name", pair.length > 2 ? place(imp.slot).replace(/ ring$/, "") : place(imp.slot), i === best ? svg("check", "icon sm ok", pair.length > 2 ? "the best ring slot" : "the better hand") : null),
-      el("span", "pair-sub", imp.replacing ? `replaces ${pob.comparing === "guide" ? "the guide's " : ""}${imp.replacing.split(", ")[0]}` : "empty slot"),
+      el("span", "pair-sub", imp.replacing ? `replaces ${pob.comparing === "guide" && pair.length < 3 ? "the guide's " : ""}${imp.replacing.split(", ")[0]}` : "empty slot"),
       fits[i] && fits.some((f) => f !== fits[0]) ? el("span", "pair-sub", fits[i]) : null,
     ),
   );
