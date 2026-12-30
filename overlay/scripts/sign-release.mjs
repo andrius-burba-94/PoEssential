@@ -1,4 +1,5 @@
-// Signs a release that CI left as a draft, then publishes it. Run on the PC that holds the key:
+// Signs a release that CI left as a draft, publishes it and starts the website's update. Run on the
+// PC that holds the key:
 //   npm run sign-release                 (the version in package.json)
 //   npm run sign-release -- v1.2.3       (another draft)
 //   npm run sign-release -- v1.2.3 --no-publish   (sign and upload only)
@@ -22,6 +23,7 @@ const publish = !args.includes("--no-publish");
 const version = (args.find((a) => !a.startsWith("--")) ?? `v${JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version}`).replace(/^v/, "");
 const tag = `v${version}`;
 const repo = process.env.POESSENTIAL_RELEASES_REPO || "andrius-burba-94/PoEssential";
+const siteRepo = "andrius-burba-94/poessential-site";
 const keyFile = process.env.UPDATE_SIGNING_KEY_FILE ?? join(root, "..", "keys", "update-signing-key.pem");
 
 const fail = (message) => {
@@ -98,6 +100,15 @@ try {
   if (publish) {
     gh("release", "edit", tag, "--repo", repo, "--draft=false", "--latest");
     console.log(`Published ${tag}: https://github.com/${repo}/releases/tag/${tag}`);
+    // The website also looks for new versions on a timer, but GitHub can run that hours late. The
+    // release is out by now, so a problem here is only reported.
+    try {
+      console.log(`Started the website's update: ${gh("workflow", "run", "update.yml", "--repo", siteRepo).trim()}`);
+    } catch {
+      console.warn(`The website's update didn't start, for the reason above. ${tag} is published all the same.
+If you switched "update" off for this version: start "deploy" with the commit left empty, and once that has succeeded switch "update" on again.
+Otherwise start "update" by hand, and switch it on first if it's off: https://github.com/${siteRepo}/actions`);
+    }
   } else {
     console.log(`${tag} is still a draft: publish it on GitHub, or run this again without --no-publish.`);
   }
