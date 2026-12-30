@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-<img src="docs/in-game.png" width="796" alt="Screenshot: the in-game panel says Keep for a pair of gloves and Skip for a helmet">
+<img src="docs/in-game.webp" width="796" alt="Screenshot: the in-game panel says Keep for a pair of gloves and Skip for a helmet">
 <br>
 <img src="docs/readme/shot-is-it-worth-keeping.svg" width="796" alt="Is it worth keeping?. The gloves fit the guide and add 18% damage, so keep them. The helmet would cost you life, so skip it.">
 </p>
@@ -51,37 +51,37 @@
 </p>
 
 <p align="center">
-<img src="docs/price-check.png" width="796" alt="Screenshot: Price check">
+<img src="docs/price-check.webp" width="796" alt="Screenshot: Price check">
 <br>
 <img src="docs/readme/shot-price-check.svg" width="796" alt="Price check. On the left, the cheapest listings of a unique bow. On the right, a gem's price over the last seven days. The prices are examples.">
 </p>
 
 <p align="center">
-<img src="docs/home.png" width="796" alt="Screenshot: Home">
+<img src="docs/home.webp" width="796" alt="Screenshot: Home">
 <br>
 <img src="docs/readme/shot-home.svg" width="796" alt="Home. Everything your guide wants you to wear, laid out like your inventory in the game.">
 </p>
 
 <p align="center">
-<img src="docs/item-targets.png" width="796" alt="Screenshot: Item targets">
+<img src="docs/item-targets.webp" width="796" alt="Screenshot: Item targets">
 <br>
 <img src="docs/readme/shot-item-targets.svg" width="796" alt="Item targets. Pick a slot and decide what counts as a good item there. Must is a stat you need, Nice is a bonus.">
 </p>
 
 <p align="center">
-<img src="docs/passive-tree.png" width="796" alt="Screenshot: Passive tree">
+<img src="docs/passive-tree.webp" width="796" alt="Screenshot: Passive tree">
 <br>
 <img src="docs/readme/shot-passive-tree.svg" width="796" alt="Passive tree. The lit path is the guide's. Click a passive to see what it would change. Nothing changes in your game or your saved build.">
 </p>
 
 <p align="center">
-<img src="docs/guide-gap.png" width="796" alt="Screenshot: Guide gap">
+<img src="docs/guide-gap.webp" width="796" alt="Screenshot: Guide gap">
 <br>
 <img src="docs/readme/shot-guide-gap.svg" width="796" alt="Guide gap. What to fix first, with the biggest improvement at the top. Here, a better bow would double the character's damage.">
 </p>
 
 <p align="center">
-<img src="docs/loot-filter.png" width="796" alt="Screenshot: Loot filter">
+<img src="docs/loot-filter.webp" width="796" alt="Screenshot: Loot filter">
 <br>
 <img src="docs/readme/shot-loot-filter.svg" width="796" alt="Loot filter. On the left, how your build's items will look when they drop. On the right, what your main filter shows and hides.">
 </p>

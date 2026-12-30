@@ -110,7 +110,7 @@ const FEATURES = [
 
 // The in-game panel, right under the banner: [file, title, line, alt].
 const IN_GAME = [
-  "in-game.png",
+  "in-game.webp",
   "Is it worth keeping?",
   "The gloves fit the guide and add 18% damage, so keep them. The helmet would cost you life, so skip it.",
   "Screenshot: the in-game panel says Keep for a pair of gloves and Skip for a helmet",
@@ -118,14 +118,15 @@ const IN_GAME = [
 
 // Screenshots of the main windows, each with a caption bar drawn under it: [file, title, line].
 // They come from the real app's self-test with an example build. The price check's come from the
-// design preview, so no real listings are shown.
+// design preview, so no real listings are shown. They are WebP because the page loads them all at
+// once: ffmpeg -i shot.png -c:v libwebp -quality 90 -compression_level 6 docs/<name>.webp
 const SHOTS = [
-  ["price-check.png", "Price check", "On the left, the cheapest listings of a unique bow. On the right, a gem's price over the last seven days. The prices are examples."],
-  ["home.png", "Home", "Everything your guide wants you to wear, laid out like your inventory in the game."],
-  ["item-targets.png", "Item targets", "Pick a slot and decide what counts as a good item there. **Must** is a stat you need, **Nice** is a bonus."],
-  ["passive-tree.png", "Passive tree", "The lit path is the guide's. Click a passive to see what it would change. Nothing changes in your game or your saved build."],
-  ["guide-gap.png", "Guide gap", "What to fix first, with the biggest improvement at the top. Here, a better bow would double the character's damage."],
-  ["loot-filter.png", "Loot filter", "On the left, how your build's items will look when they drop. On the right, what your main filter shows and hides."],
+  ["price-check.webp", "Price check", "On the left, the cheapest listings of a unique bow. On the right, a gem's price over the last seven days. The prices are examples."],
+  ["home.webp", "Home", "Everything your guide wants you to wear, laid out like your inventory in the game."],
+  ["item-targets.webp", "Item targets", "Pick a slot and decide what counts as a good item there. **Must** is a stat you need, **Nice** is a bonus."],
+  ["passive-tree.webp", "Passive tree", "The lit path is the guide's. Click a passive to see what it would change. Nothing changes in your game or your saved build."],
+  ["guide-gap.webp", "Guide gap", "What to fix first, with the biggest improvement at the top. Here, a better bow would double the character's damage."],
+  ["loot-filter.webp", "Loot filter", "On the left, how your build's items will look when they drop. On the right, what your main filter shows and hides."],
 ];
 
 // Short videos of each part, made by tour-videos/ (Path of Exile 2). GitHub only plays a video in
@@ -809,7 +810,8 @@ center(img("features.svg", W, FEATURES.map(([n, l]) => `${n}: ${l}`).join(" ")))
 buttons([["button-features.svg", "Every feature in detail", "book", false, "docs/features.md"]]);
 SHOTS.forEach(shot);
 
-// The videos: each in a section that opens on a click, so nothing loads until then.
+// The videos: each in a section that opens on a click. The browser still fetches a little of each
+// one with the page.
 heading("videos", "See it in action");
 for (const v of VIDEOS) {
   md.push(
