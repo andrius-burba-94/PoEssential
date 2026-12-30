@@ -34,8 +34,8 @@
     "koffi@3.3.8": true
   },
   "overrides": {
-    "tar": "^8.1.7",
-    "minimatch@>=7.0.0 <11.0.8": "^11.0.8",
+    "tar": "^8.2.2",
+    "minimatch@>=7.0.0 <11.0.25": "^11.0.25",
     "semver@>=7.0.0 <7.8.6": "^7.8.6",
     "app-builder-lib": {
       "@electron/asar": "^4.3.4"
