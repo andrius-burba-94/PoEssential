@@ -42,8 +42,9 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .panel.wide > .col-guide { grid-column: 1; }
 .panel.wide > .col-char { grid-column: 2; border-left: 1px solid var(--line); }
 .panel.wide > .col-guide:not(:has(+ .col-char)) { grid-column: 1 / -1; }
-/* A ring has no character section: its table of both hands takes the left, the guide the right. */
-.panel.wide.two-hands > .verdict { grid-column: 1; border-bottom: 0; }
+/* Both hands have no character section: their table and the item's own numbers stack on the left,
+   the guide takes the right beside both. */
+.panel.wide.two-hands > .lead { grid-column: 1; }
 .panel.wide.two-hands > .col-guide { grid-column: 2; border-left: 1px solid var(--line); }
 .panel.wide.two-hands > .col-guide ~ * { border-top: 1px solid var(--line); }
 
@@ -176,6 +177,20 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .hand + .hand { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line); }
 .hand-head { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; }
 .hand-name { font-weight: 700; font-size: 15px; color: var(--text); letter-spacing: 0.03em; }
+/* Or both in one table: stat | main hand | off hand | item. */
+.hands .col-hand { width: 92px; padding-left: 8px; text-align: right; }
+.hands thead > tr > * { height: auto; padding-bottom: 4px; vertical-align: bottom; }
+.hands thead .hand-name { display: block; font-family: var(--display); }
+.hand-sub { display: block; font-family: var(--body); font-size: 14px; line-height: 1.3; color: var(--note); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hand-want { display: inline-flex; align-items: center; gap: 5px; font-size: 16px; white-space: nowrap; }
+.hand-want .icon { flex: none; }
+.hands .col-hand.none { color: var(--note); }
+.hands .col-num { width: 62px; }
+.hand-missing { margin-top: 6px; color: var(--note); }
+.hand-missing .sep { margin: 0 6px; color: #5d564a; }
+.hand-missing .bad { color: var(--bad); }
+.hand-stat { color: var(--text); }
+.hand-missing + .affixes { margin-top: 8px; }
 
 /* match pips: one diamond per wanted stat */
 .pips { display: inline-flex; gap: 3px; }

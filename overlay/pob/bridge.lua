@@ -440,6 +440,8 @@ function bridge.compare(itemText)
 					or current.baseName or (current.base and current.base.name) or current.name) or nil,
 				-- PoB's item type ("Dagger", "Shield"…): whether a hand holds a weapon or something else.
 				replacingType = current and current.type or nil,
+				replacingRarity = current and current.rarity or nil,
+				replacingBase = current and (current.baseName or (current.base and current.base.name)) or nil,
 				stats = pick(output),
 				unmetRequirements = req,
 			})

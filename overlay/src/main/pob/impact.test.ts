@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PobCompare } from "./engine.js";
-import { betterImpact, compact, headlineDps, impactFor, isTreeSocket, offHandNote, pickHands, pickSlot, rankSockets, ringSides } from "./impact.js";
+import { betterImpact, compact, headlineDps, impactFor, isTreeSocket, namedByBase, offHandNote, pickHands, pickSlot, rankSockets, ringSides } from "./impact.js";
 
 const base = {
   FullDPS: 0, CombinedDPS: 1_420_000, TotalDPS: 212_000, TotalDot: 1_210_000,
@@ -214,4 +214,15 @@ test("says why the off hand isn't compared when the main hand weapon doesn't all
   assert.equal(offHandNote(bow, { main: true, off: false }), undefined);
   assert.equal(offHandNote(bow), undefined);
   assert.equal(offHandNote({ results: [...bow.results, result({}, { slot: "Weapon 2" })] }, { main: true, off: true }), undefined);
+});
+
+test("a guide's rares are named by base, as on Home; uniques, tree jewels and empty slots as they are", () => {
+  const at = (slot: string, replacing?: string, replacingRarity?: string, replacingBase?: string) => ({ slot, stats: base, unmetRequirements: [], ...(replacing ? { replacing, replacingRarity, replacingBase } : {}) });
+  const names = namedByBase([
+    at("Weapon 1", "Dusk Bane, Mail Breaker", "RARE", "Mail Breaker"),
+    at("Weapon 2", "Winter's Bite, Glass Shank", "UNIQUE", "Glass Shank"),
+    at("Jewel 61834", "Bramble Creed, Ruby", "RARE", "Ruby"),
+    at("Ring 1"),
+  ]).map((r) => r.replacing);
+  assert.deepEqual(names, ["Mail Breaker", "Winter's Bite, Glass Shank", "Bramble Creed, Ruby", undefined]);
 });
