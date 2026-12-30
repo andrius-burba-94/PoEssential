@@ -96,9 +96,10 @@ Maxroll guide's leveling path (the planner's passive history, kept by the import
 spec's `poessentialOrder`, which PoB ignores) shows as numbered steps with a slider; while the
 slider stops part way, the guide's later passives are hidden and its tree takes no clicks. The guide's loadout is picked in the
 window's Guide menu, the same choice the overlay follows. PoE2's weapon
-set passives follow PoB (`allocMode`): set I turquoise, set II pink, set III violet (red, green and
-blue belong to Strength, Dexterity and Intelligence: allocated attribute passives take PoB's
-colours, read from `spec.hashOverrides` by the bridge's `attributeNodes`); "Clicks allocate to"
+set passives follow PoB (`allocMode`): set I crimson, set II sky blue, set III violet (allocated
+attribute passives take PoB's colours for Strength, Dexterity and Intelligence, read from
+`spec.hashOverrides` by the bridge's `attributeNodes`; in a set, a dark gap parts their face from
+the set's ring); "Clicks allocate to"
 picks the set (`treeToggle(id, set)`, `treeHover(id, set)`) with PoB's rules (a set's path never
 crosses the other set's passives; keystones, jewel sockets and ascendancy passives take normal
 points), and PoB then calculates with that weapon set (`treeWeaponSet`), since a set's passives

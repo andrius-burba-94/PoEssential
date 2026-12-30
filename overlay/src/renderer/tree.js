@@ -78,14 +78,16 @@ const COLORS = {
 /**
  * Allocated passives glow gold; ones you added, bright white. Small attribute passives take Path of
  * Building's (and the game's) attribute colours: Strength red, Dexterity green, Intelligence blue
- * (PoB's colorCodes MARAUDER / RANGER / WITCH). So nothing clashes with them, PoE2's weapon set
- * passives take turquoise (I), pink (II) and violet (III): never gold, which is a normal allocated passive.
+ * (PoB's colorCodes MARAUDER / RANGER / WITCH). PoE2's weapon set passives take crimson (I), sky blue
+ * (II) and violet (III): never gold, which is a normal allocated passive. Set I is a pinker red than
+ * Strength and set II a lighter blue than Intelligence, and an attribute passive in a set has a dark
+ * gap inside its ring, so a red ring still shows on a red face.
  */
 const LIT = {
   alloc: { core: "#e7c97f", rim: "#fff0c4", deep: "#8a6a2e", glow: "rgba(242, 211, 140, 0.16)", halo: "rgba(242, 211, 140, 0.35)" },
   added: { core: "#fbf7ee", rim: "#ffffff", deep: "#8f8778", glow: "rgba(255, 250, 235, 0.18)", halo: "rgba(255, 250, 235, 0.38)" },
-  set1: { core: "#3fd6c8", rim: "#c9f6f1", deep: "#12605a", glow: "rgba(63, 214, 200, 0.2)", halo: "rgba(63, 214, 200, 0.4)" },
-  set2: { core: "#ff8fcf", rim: "#ffd9ee", deep: "#8a2c62", glow: "rgba(255, 143, 207, 0.2)", halo: "rgba(255, 143, 207, 0.4)" },
+  set1: { core: "#ff4060", rim: "#ffd0d7", deep: "#8a1530", glow: "rgba(255, 64, 96, 0.22)", halo: "rgba(255, 64, 96, 0.42)" },
+  set2: { core: "#38a8ff", rim: "#cfe9ff", deep: "#0f4a80", glow: "rgba(56, 168, 255, 0.22)", halo: "rgba(56, 168, 255, 0.42)" },
   set3: { core: "#c084fc", rim: "#ecdcff", deep: "#5b2a8f", glow: "rgba(192, 132, 252, 0.2)", halo: "rgba(192, 132, 252, 0.4)" },
   str: { core: "#e05030", rim: "#ffc4b4", deep: "#7a2210", halo: "rgba(224, 80, 48, 0.42)" },
   dex: { core: "#70ff70", rim: "#d4ffd4", deep: "#1f7a1f", halo: "rgba(112, 255, 112, 0.34)" },
@@ -935,6 +937,13 @@ export function mountTree(root, api, { standalone = false } = {}) {
           if (attr) ctx.globalAlpha = 0.3;
           ctx.drawImage(lit ? a.img : greyed(a, preview === "path" ? "near" : "dim"), x - ir, y - ir, ir * 2, ir * 2);
           ctx.restore();
+        }
+        if (attr && set && r > 3) {
+          ctx.beginPath();
+          ctx.arc(x, y, r - Math.max(1, 5 * s), 0, TAU);
+          ctx.lineWidth = Math.max(1, 5 * s);
+          ctx.strokeStyle = COLORS.bg;
+          ctx.stroke();
         }
         // Frame: one ring; notables two, keystones a heavier pair; jewel sockets a cut diamond.
         shape();

@@ -84,7 +84,7 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   main window or a window of its own. It opens on the guide's tree, so you see the goal first.
   Click passives to try changes and see what they do to your DPS, life and defences. Attribute
   passives show Path of Building's Strength, Dexterity and Intelligence colours. In Path of
-  Exile 2, weapon set passives show in their set's colour (set I turquoise, set II pink, set III
+  Exile 2, weapon set passives show in their set's colour (set I red, set II blue, set III
   violet), and you can allocate into any set. Nothing is saved to your build. Maxroll guides
   bring their leveling path: step through the order the guide takes its passives in, on its
   tree or over yours.
