@@ -11,6 +11,10 @@ contextBridge.exposeInMainWorld("poeSettings", {
   // which: "price" for the price check, otherwise the item check. setHotkey("", "price") removes its key.
   setHotkey: (accel, which) => ipcRenderer.invoke("settings:hotkey", accel, which),
   checkClipboard: (which) => ipcRenderer.invoke("settings:check-clipboard", which),
+  // Report a problem: what goes with it, the cleaned log on the clipboard, and the issue in the browser.
+  reportInfo: () => ipcRenderer.invoke("report:info"),
+  copyReportLog: () => ipcRenderer.invoke("report:copy-log"),
+  openReport: (kind, text) => ipcRenderer.invoke("report:open", String(kind), String(text)),
   setPriceSearch: (on) => ipcRenderer.invoke("settings:price-search", on === true),
   setPriceCurrency: (currency) => ipcRenderer.invoke("settings:price-currency", String(currency)),
   setPriceMargin: (margin) => ipcRenderer.invoke("settings:price-margin", Number(margin)),

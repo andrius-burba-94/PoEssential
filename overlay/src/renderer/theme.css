@@ -219,7 +219,7 @@ p, li, dd { text-wrap: pretty; }
 .btn.square.danger:hover { color: var(--bad); }
 
 /* Fields: sunk into the plate. */
-.field-input, input[type="text"], input[type="number"], select {
+.field-input, input[type="text"], input[type="number"], select, textarea {
   height: 36px;
   padding: 0 10px;
   background: #0b0907;
@@ -230,10 +230,11 @@ p, li, dd { text-wrap: pretty; }
   font: inherit;
   font-size: 15px;
 }
+textarea { height: auto; padding: 8px 10px; line-height: 1.45; }
 select { appearance: none; padding-right: 30px; background: #0b0907 url("textures/chevron.svg") no-repeat right 10px center / 12px 12px; cursor: pointer; text-overflow: ellipsis; }
 select option, select optgroup { background: #14110d; color: var(--text); }
-input[type="text"]:hover, input[type="number"]:hover, select:hover { border-color: var(--frame); }
-input[type="text"]:focus-visible, input[type="number"]:focus-visible, select:focus-visible { outline: none; border-color: var(--select-line); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(201 171 108 / 0.35); }
+input[type="text"]:hover, input[type="number"]:hover, select:hover, textarea:hover { border-color: var(--frame); }
+input[type="text"]:focus-visible, input[type="number"]:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--select-line); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(201 171 108 / 0.35); }
 input:disabled, select:disabled { opacity: 0.5; cursor: default; }
 
 /* ---- Page head: every page says what it is for, in one sentence ---------------------------- */

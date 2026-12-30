@@ -173,6 +173,9 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   now: whether it spots the game, whether the key is ready, and what happened on your last key
   press, so you can tell what went wrong. The usual fix: play in Windowed Fullscreen and click
   into the game first.
+- **Report a problem.** Under Settings › **Hotkey help** and **About**. It opens a GitHub issue in
+  your browser with your versions and hotkey status filled in, and you submit it there. You can also
+  copy a log to paste in, with folders, character names and guide names taken out.
 - **Which Path of Building does the maths.** PoEssential comes with its own copy of Path of
   Building, taken from Path of Building's official releases and kept up to date for you: each
   new version is checked before PoEssential switches to it. If you use a test (beta) version or

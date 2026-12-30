@@ -1,0 +1,12 @@
+# The app's "Report a problem" fills in these fields by id (overlay/src/main/report.ts).
+name: Share an idea
+description: Something PoEssential could do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would help you?
+      description: What you're trying to do in the game, and what the app could do for you there.
+    validations:
+      required: true

@@ -11,6 +11,7 @@ import { mountFilter } from "./filter.js";
 import { mountTour } from "./tour.js";
 import { mountNotes } from "./notes.js";
 import { mountPriceSettings } from "./price-settings.js";
+import { mountFeedback } from "./feedback.js";
 
 const api = window.poeSettings;
 const $ = (id) => document.getElementById(id);
@@ -75,13 +76,14 @@ settingsDialog.addEventListener("close", () => {
   if (recording) stopRecording();
 });
 // A click on the backdrop (outside the dialog box) closes it.
-for (const d of [settingsDialog, $("sets-dialog"), $("report-dialog")]) {
+for (const d of [settingsDialog, $("sets-dialog"), $("report-dialog"), $("feedback-dialog")]) {
   d.addEventListener("click", (e) => {
     if (e.target !== d) return;
     const r = d.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
   });
 }
+mountFeedback(api);
 $("sets-open").addEventListener("click", () => {
   closeMenus(false);
   $("sets-dialog").showModal();

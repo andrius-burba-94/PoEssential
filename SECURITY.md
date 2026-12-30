@@ -51,6 +51,17 @@ While you type a minimum on the pop-up, the number keys, `.`, `,`, Backspace and
 they don't reach the game. They aren't logged. Any way to keep them caught, or to catch other keys, is
 worth reporting.
 
+## What a problem report includes
+
+**Report a problem** in Settings opens a GitHub issue in your browser with the details filled in. The
+app doesn't send it: nothing is posted until you submit it there. The details are the versions of
+PoEssential, your system and Path of Building, which game, whether the hotkeys are on, and what the
+last press did (with the item's name). The window shows them first.
+
+The log is only added if you press **Copy log** and paste it. Folders, link addresses, your user name,
+and character and guide names are taken out of it, and of the details. Anything private that's left in
+is worth reporting.
+
 ## Earlier reviews
 
 Reviews so far, and what they changed, are in [`security-audit/`](security-audit/).
