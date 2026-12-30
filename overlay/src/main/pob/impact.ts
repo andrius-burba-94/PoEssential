@@ -342,6 +342,15 @@ export function offHandNote(cmp: Pick<PobCompare, "results">, guide?: GuideHands
   return { text: `Compared in your main hand only: it can't go in the off hand next to ${main.replacing}.`, bad: false, info: true };
 }
 
+/**
+ * A guide's rares by base, as Home lists them: their own names are random ("Dusk Bane"), so they
+ * say nothing about which of the guide's items is meant. Tree jewels keep theirs: the name is what
+ * tells one socket from another.
+ */
+export function namedByBase(results: PobCompare["results"]): PobCompare["results"] {
+  return results.map((r) => (r.replacingBase && (r.replacingRarity === "RARE" || r.replacingRarity === "MAGIC") && !isTreeSocket(r.slot) ? { ...r, replacing: r.replacingBase } : r));
+}
+
 /** PoB's passive tree jewel sockets are named by node id: "Jewel 61666". */
 export const isTreeSocket = (slot: string): boolean => /^Jewel \d+$/.test(slot);
 

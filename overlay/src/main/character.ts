@@ -14,7 +14,7 @@ import { findPobInstall, PobEngine, type DpsFocus, type EngineStatus } from "./p
 import { rustyPobBuildsDir } from "./pob/flatpak.js";
 import { EngineManager, type ManagedState } from "./pob/engineManager.js";
 import { compareVersions } from "./pob/engineList.js";
-import { betterImpact, impactFor, isTreeSocket, offHandNote, pickHands, pickSlot, rankSockets, ringSides, type GuideHands, type Impact, type SocketChoice } from "./pob/impact.js";
+import { betterImpact, impactFor, isTreeSocket, namedByBase, offHandNote, pickHands, pickSlot, rankSockets, ringSides, type GuideHands, type Impact, type SocketChoice } from "./pob/impact.js";
 import { localFolder, type SettingsStore, type StoredCharacter } from "./store.js";
 
 /** Which Path of Building does the calculations: PoEssential's own copy, or the player's install. */
@@ -784,7 +784,8 @@ export class Character {
       const loaded = await engine.loadCharacter(t.xml, t.hash, t.label, t.sets);
       if (loaded.mainSkill) this.mainSkill = loaded.mainSkill;
       await this.applyDps(engine);
-      const cmp = await engine.compare(itemText);
+      const raw = await engine.compare(itemText);
+      const cmp = raw.ok && t.kind === "guide" ? { ...raw, results: namedByBase(raw.results) } : raw;
       if (cmp.mainSkill) this.mainSkill = cmp.mainSkill;
       const focus = this.dpsFocus();
       const skill = {

@@ -1,4 +1,4 @@
-// Mock window.poeOverlay for the design preview: ?case=keep|rings|rings3|ringskip|skip|weapon|daggers|daggerbow|twins|unique|loading|nopob|jewels|jewel|message|messageprice
+// Mock window.poeOverlay for the design preview: ?case=keep|rings|rings3|ringskip|skip|weapon|daggers|daggerbow|krises|twins|unique|loading|nopob|jewels|jewel|message|messageprice
 // The panel is drawn 480 px wide over a dim "game" backdrop, like in game.
 // ?case=price-... is the price check, with its own mocks: mock-price.js. &bright puts either over a bright map.
 (() => {
@@ -184,6 +184,13 @@
       return {
         daggers: { ...base, item, results: [off, main], verdict: { action: "keep", title: "Keep", reason: "Weak guide match, but better for you · +6.6% DPS", tone: "ok" }, pob: { ...pob, impact: r, pair: [l, r], others: [] } },
         daggerbow: { ...base, item, results: [off, main], verdict: { action: "skip", title: "Skip", reason: "None of the guide's stats · your skill can't use it", tone: "bad" }, pob: { ...pob, mainSkill: "Poisonburst Arrow", impact: bow, others: [] } },
+        // Two rares wanting different stats, against the guide build itself.
+        krises: (() => {
+          const want = (key, name, min, unit, status, affix, value, extra = {}) => ({ status, affix, requirement: { ...req(name, min, unit), key }, ...(value !== undefined ? { value } : {}), ...extra });
+          const m = { ...off, slot: "Weapon 1", matched: 3, total: 7, target: { source: "guide", baseTypes: ["Mail Breaker"] }, rows: [want("phys", "Added Physical Damage", 16, "", "missing", "prefix"), want("light", "Added Lightning Damage", 1, "", "missing", "prefix"), want("inc", "Increased Physical Damage", 20, "%", "match", "prefix", 36, { tier: 5 }), want("acc", "Accuracy Rating", 46, "", "match", "prefix", 228, { tier: 5 }), want("leech", "Leeches of Physical Damage as Life", 9.5, "%", "match", "suffix", 8.7, { tier: 2, near: { min: 8, tiers: 2 } }), want("crit", "Increased Critical Hit Chance", 28, "%", "missing", "suffix"), want("stun", "Causes increased Stun Buildup", 48, "%", "missing", "suffix")] };
+          const o = { ...off, matched: 1, total: 6, base: "match", rows: [want("cold", "Added Cold Damage", 2.5, "", "missing", "prefix"), want("inc", "Increased Physical Damage", 73, "%", "partial", "prefix", 36, { tier: 5 }), want("acc", "Accuracy Rating", 34, "", "match", "prefix", 228, { tier: 5 }), want("int", "Intelligence", 24, "", "missing", "suffix"), want("kill", "Gain Life per enemy killed", 26, "", "missing", "suffix"), want("as", "Increased Attack Speed", 9, "%", "missing", "suffix")] };
+          return { ...base, item: { ...item, name: "Demon Barb", baseType: "Phantom Kris" }, results: [m, o], verdict: { action: "skip", title: "Skip", reason: "Only 3 of 7 guide stats", tone: "bad" }, pob: { ...pob, comparing: "guide", impact: l, pair: [{ ...l, replacing: "Mail Breaker" }, { ...r, replacing: "Phantom Kris" }], others: [] } };
+        })(),
         // The guide holds two alike, and no character: said once for both hands.
         twins: { ...base, item, results: [{ ...off, slot: "Weapon 1" }, off], verdict: { action: "skip", title: "Skip", reason: "None of the guide's stats", tone: "bad" } },
       };

@@ -136,7 +136,7 @@ function tilesCaption(pob) {
     if (n > 1) cap.append(el("span", "sep", "·"), `best of ${n} sockets`);
     return cap;
   }
-  cap.append(el("span", "sep", "·"), imp?.replacing ? `instead of ${imp.replacing}` : "in an empty slot");
+  cap.append(el("span", "sep", "·"), imp?.replacing ? `instead of ${pob.comparing === "guide" ? "the guide's " : ""}${imp.replacing}` : "in an empty slot");
   return cap;
 }
 
@@ -188,15 +188,15 @@ function pairTiles(p) {
   const lines = pairLines(pair);
   const best = p.verdict?.action === "skip" || samePair(pair) ? -1 : pair.indexOf(pair.find((i) => i.slot === pob.impact?.slot));
   const side = (i) => (i === best ? " best" : "");
-  // How well it fits the guide's item for each hand, when that differs (else the guide's list says it).
-  const fits = pair.map((imp) => p.results?.find((x) => x.slot === imp.slot)).map((r) => r && (r.target.unique ? r.verdict.label : `${r.matched} of ${r.total} guide stats`));
+  // How well it fits the guide's item for each hand, when that differs and the guide's list doesn't say it.
+  const fits = guideHands(p) ? [] : pair.map((imp) => p.results?.find((x) => x.slot === imp.slot)).map((r) => r && (r.target.unique ? r.verdict.label : `${r.matched} of ${r.total} guide stats`));
   // Three columns are narrow: "Left", "Right", "Third" (the head already says it's a ring).
   const heads = pair.map((imp, i) =>
     th(
       "col",
       `pair-side${side(i)}`,
       el("span", "pair-name", pair.length > 2 ? place(imp.slot).replace(/ ring$/, "") : place(imp.slot), i === best ? svg("check", "icon sm ok", pair.length > 2 ? "the best ring slot" : "the better hand") : null),
-      el("span", "pair-sub", imp.replacing ? `replaces ${imp.replacing.split(", ")[0]}` : "empty slot"),
+      el("span", "pair-sub", imp.replacing ? `replaces ${pob.comparing === "guide" ? "the guide's " : ""}${imp.replacing.split(", ")[0]}` : "empty slot"),
       fits[i] && fits.some((f) => f !== fits[0]) ? el("span", "pair-sub", fits[i]) : null,
     ),
   );
@@ -281,11 +281,13 @@ function wanted(req, unit) {
   return req.max !== undefined ? `up to ${fmt(req.max)}${unit}` : "any";
 }
 
+/** Red is for what the item needs: a bonus stat it hasn't got is only a quiet cross. */
+const rowLook = (r) => (r.status === "missing" && r.requirement.priority === "nice" ? { ...ROW.missing, cls: "dim", label: "Missing, optional" } : ROW[r.status]);
+
 /** One wanted stat: state | the stat (tier, roll…) | what's wanted | what the item has. A bench craft gets a line under it. */
 function guideRow(r) {
   const req = r.requirement;
-  // Red is for what the item needs: a bonus stat it hasn't got is only a quiet cross.
-  const k = r.status === "missing" && req.priority === "nice" ? { ...ROW.missing, cls: "dim", label: "Missing, optional" } : ROW[r.status];
+  const k = rowLook(r);
   const { name, unit } = statLabel(req);
   const label = el("span", "stat-name", name.replace(/#%?\s?/g, ""));
   label.title = req.label;
@@ -344,6 +346,80 @@ const sameMatch = ([a, b]) => {
   return key(a) === key(b);
 };
 
+/** What a hand asks of one stat, coloured by whether the item has it; the shape says it too. */
+function handCell(r) {
+  if (!r) return el("td", "col-hand none", "–");
+  const k = rowLook(r);
+  const { unit } = statLabel(r.requirement);
+  const cell = el("td", `col-hand ${k.cls}`, el("span", "hand-want", wanted(r.requirement, unit), svg(k.icon, "icon sm", k.label)));
+  if (r.near) cell.title = `Below the guide's ${fmt(r.requirement.min)}${unit}, but within the tiers you allow.`;
+  return cell;
+}
+
+/**
+ * Two weapons' stats in one table, so a stat both hands want is one row: what each hand wants of
+ * it, then what the item has. Prefixes first, as in the one-slot list. What the item lacks is a line
+ * per hand under it: two full lists would make the panel taller than many screens.
+ */
+function handsTable(hands, title) {
+  const stats = new Map();
+  hands.forEach((r, i) => {
+    const seen = {};
+    for (const row of r.rows) {
+      // A list may name a stat twice: keep each.
+      const key = row.requirement.key ?? row.requirement.label;
+      const id = `${key}#${(seen[key] = (seen[key] ?? 0) + 1)}`;
+      if (!stats.has(id)) stats.set(id, [undefined, undefined]);
+      stats.get(id)[i] = row;
+    }
+  });
+  const line = (cells) => {
+    const wants = cells.filter(Boolean);
+    const r = wants[0];
+    const { name, unit } = statLabel(r.requirement);
+    const label = el("span", "stat-name", name.replace(/#%?\s?/g, ""));
+    label.title = r.requirement.label;
+    const words = el("div", "stat", label);
+    if (r.tier && r.status !== "missing") words.append(el("span", "badge", `T${r.tier}`));
+    const near = wants.find((x) => x.near);
+    if (near) words.append(el("span", "stat-note", `within ${plural(near.near.tiers, "tier")}`));
+    if (wants.every((x) => x.requirement.priority === "nice")) words.append(el("span", "stat-note", "optional"));
+    return el("tr", "", th("row", "col-stat", words), ...cells.map(handCell), el("td", "col-num", r.value !== undefined ? `${fmt(r.value)}${unit}` : "none"));
+  };
+  const rows = [...stats.values()].filter((cells) => cells.some((r) => r && r.status !== "missing"));
+  const rank = (cells) => rowRank(cells.find(Boolean));
+  const groups = [0, 1, 2].map((n) => rows.filter((c) => rank(c) === n)).filter((g) => g.length);
+  const heads = hands.map((r) => {
+    const bases = r.target.baseTypes?.join(" / ") || r.target.guideItem?.baseType;
+    const sub = bases ? el("span", "hand-sub", bases) : null;
+    if (sub) sub.title = bases;
+    return th("col", "col-hand", el("span", "hand-name", place(r.slot)), sub);
+  });
+  const table = el(
+    "table",
+    "ruled list hands",
+    el("caption", "visually-hidden", `${title}: what each hand wants`),
+    el("thead", "", el("tr", "", th("col", "col-stat", "Stat"), ...heads, th("col", "col-num", "Item"))),
+    ...groups.map((g) => el("tbody", "", ...g.map(line))),
+  );
+  return [rows.length ? table : null, ...hands.map(missingLine)].filter(Boolean);
+}
+
+/** "Main hand 3 of 7 · missing Added Physical Damage 16, …": what one hand wants and the item lacks. */
+function missingLine(r) {
+  const missing = r.rows.filter((x) => x.status === "missing").sort((a, b) => rowRank(a) - rowRank(b));
+  const line = el("p", "line hand-missing", el("span", "hand-name", place(r.slot)), ` ${r.matched} of ${r.total}`);
+  if (!missing.length) return line;
+  line.append(el("span", "sep", "·"), el("span", missing.every((x) => x.requirement.priority === "nice") ? "" : "bad", "missing "));
+  missing.forEach((x, i) => {
+    const { name, unit } = statLabel(x.requirement);
+    const want = wanted(x.requirement, unit);
+    const notes = [x.requirement.priority === "nice" ? "optional" : "", x.craftable ? `bench craft: ${x.craftable}` : ""].filter(Boolean).join(", ");
+    line.append(i ? ", " : "", el("span", "hand-stat", name.replace(/#%?\s?/g, "")), want === "any" ? "" : ` ${want}`, notes ? ` (${notes})` : "");
+  });
+  return line;
+}
+
 function guideSection(p) {
   const best = p.results[0];
   const s = el("section", "sec col-guide");
@@ -360,8 +436,12 @@ function guideSection(p) {
     const text = h.matched >= h.total ? `Closes a gap you're tracking (${h.title}, ${h.worth})` : `Has ${h.matched} of ${h.total} mods you're tracking (${h.title}, ${h.worth})`;
     s.append(el("p", "line hunt", svg("check", "icon sm ok"), text));
   }
-  // A guide with two weapons wants something else in each hand: the item against both.
-  if (each) for (const r of each) s.append(el("div", "hand", el("h3", "hand-head", el("span", "hand-name", place(r.slot)), el("span", "sec-meta", ...matchCount(r))), ...guideMatch(r, `${title}, ${place(r.slot).toLowerCase()}`, custom)));
+  // A guide with two weapons wants something else in each hand: the item against both, in one table.
+  // A unique has no stats to line up, so then each hand has its own lines.
+  if (each && each.every((r) => !r.target.unique && r.rows.length)) {
+    for (const r of each) if (!r.itemLevelOk && r.target.minItemLevel) s.append(el("p", "line warn", `${place(r.slot)}: item level ${r.item.itemLevel ?? "?"}, ${r.target.minItemLevel}+ wanted.`));
+    s.append(...handsTable(each, title));
+  } else if (each) for (const r of each) s.append(el("div", "hand", el("h3", "hand-head", el("span", "hand-name", place(r.slot)), el("span", "sec-meta", ...matchCount(r))), ...guideMatch(r, `${title}, ${place(r.slot).toLowerCase()}`, custom)));
   else s.append(...guideMatch(best, title, custom));
 
   // For crafters: room left for a bench craft.
@@ -496,11 +576,14 @@ function hint(p) {
 function renderResult(p) {
   const frame = el("article", `frame panel${p.pob?.pair ? " two-hands" : ""}`);
   frame.append(head(p));
-  if (p.verdict) frame.append(verdictBlock(p));
+  // The call and the item's own numbers: one after the other, or stacked beside the guide when wide.
+  const lead = el("div", "lead");
+  frame.append(lead);
+  if (p.verdict) lead.append(verdictBlock(p));
   // The item's own numbers. What it needs is in "Watch out", when the character can't meet it.
   const plate = basePlate(p.item?.facts, { withNeeds: !p.pob?.impact });
-  if (plate) frame.append(plate);
-  if (p.item?.flags?.includes("Unidentified")) frame.append(el("p", "notice warn", svg("info", "icon sm"), "Unidentified: identify it to see all its stats."));
+  if (plate) lead.append(plate);
+  if (p.item?.flags?.includes("Unidentified")) lead.append(el("p", "notice warn", svg("info", "icon sm"), "Unidentified: identify it to see all its stats."));
   frame.append(p.results.length ? guideSection(p) : guideNoteSection(p));
   if (p.pob) {
     // A jewel's sockets list every change themselves (socketsSection), so no "Also changes".
@@ -561,6 +644,9 @@ function show(payload) {
 }
 
 window.poeOverlay?.onShow(show);
+// Fonts load on first use, so the first panel would be measured with a wider stand-in font and get a
+// window too tall for it. Load them now, and measure again if a panel was quicker.
+Promise.allSettled([...document.fonts].map((f) => f.load())).then(() => current && current.kind !== "price" && render()); // the price check waits for its own
 window.poeOverlay?.onUpdate((u) => {
   if (current && u.requestId === current.requestId) {
     current = u.price ? { ...current, price: u.price } : { ...current, pob: u.pob, ...(u.verdict ? { verdict: u.verdict } : {}) };

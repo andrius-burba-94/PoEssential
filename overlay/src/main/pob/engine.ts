@@ -25,6 +25,9 @@ export interface PobCompare {
     replacing?: string;
     /** PoB's type of the item in the slot now; none for an empty slot. */
     replacingType?: string;
+    replacingRarity?: string;
+    /** Its base type, e.g. "Mail Breaker". */
+    replacingBase?: string;
     stats: PobStats;
     unmetRequirements: { attr: "Str" | "Dex" | "Int"; need: number; have: number; from?: string }[];
   }[];
