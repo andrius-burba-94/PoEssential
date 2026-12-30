@@ -8,6 +8,7 @@ import {
   pseudoValue,
   statName,
   tierLadder,
+  uniqueStatLines,
   type NormalizedMod,
 } from "@poe-build-checker/importer";
 import { rowIds, tradeCategory } from "./query.js";
@@ -21,13 +22,15 @@ import { rowIds, tradeCategory } from "./query.js";
 export interface PriceRow {
   /** Stat key ("stat_3299347043", "pseudo.total_life"), or DPS_KEY. */
   key: string;
-  /** "Total life", "Increased Cast Speed". */
+  /** "Total life", "Increased Cast Speed", "Adds 7 to 10 Physical Damage to Attacks". */
   name: string;
   unit: "" | "%";
   /** The item's own roll; null for a line without a number to compare. */
   value: number | null;
   /** The minimum to search for (null with no number). */
   min: number | null;
+  /** The line has a low and a high number ("Adds 7 to 10 …"): value, min and range are their average, which the trade site compares. */
+  average?: true;
   /** How much minus and plus change it by. */
   step: number;
   on: boolean;
@@ -147,10 +150,10 @@ export function readPriceItem(text: string, poe1: boolean, margin: number): Pric
   }
   if (unique) {
     if (!okName(parsed.name)) return { ...item, reason: "unsupported" };
-    // A line without a number is on every copy of the unique.
-    const rolls = lineRows(n.mods, item, poe1, margin).filter((r) => r.value !== null);
+    // A line without a number is on every copy of the unique, and so is one whose numbers never change.
+    const rolls = lineRows(n.mods, item, poe1, margin, undefined, fixedLines(parsed.name)).filter((r) => r.value !== null && !r.fixed);
     const varying = rolls.filter((r) => r.varies && r.searchable).length;
-    return { ...item, kind: "unique", rows: rolls.slice(0, MAX_ROWS).map(({ varies, ...r }) => ({ ...r, on: !!varies && r.searchable && varying <= MAX_UNIQUE_ROLLS })) };
+    return { ...item, kind: "unique", rows: rolls.slice(0, MAX_ROWS).map(({ varies, fixed: _fixed, ...r }) => ({ ...r, on: !!varies && r.searchable && varying <= MAX_UNIQUE_ROLLS })) };
   }
   if (!tradeCategory(item, poe1) || / Cluster Jewel\b/.test(`${parsed.name} ${parsed.baseType ?? ""}`)) return { ...item, reason: "unsupported" };
 
@@ -230,8 +233,17 @@ function baseRows(item: PriceItem, parsed: { quality?: number; sockets?: string 
   ];
 }
 
-/** `high`: the best of its lines' high tiers. `varies`: other copies of the item can have another roll. */
-type LineRow = PriceRow & { high?: number; varies?: true };
+/** The lines a unique has with the same numbers on every copy. None for PoE1, whose uniques aren't in the data. */
+function fixedLines(name: string): ReadonlySet<string> {
+  const own = uniqueStatLines(name);
+  return new Set(own ? [...own.implicit, ...own.explicit] : []);
+}
+
+/**
+ * `high`: the best of its lines' high tiers. `varies`: other copies of the item can have another roll.
+ * `fixed`: every copy of the unique has the same numbers.
+ */
+type LineRow = PriceRow & { high?: number; varies?: true; fixed?: true };
 interface LineTier {
   tier: number;
   /** Good enough to search by from the start. */
@@ -258,8 +270,11 @@ function tiersOf(lines: NormalizedMod[], tierOf: (m: NormalizedMod) => LineTier 
   };
 }
 
+/** The copied text gives the line a range, so other copies can have another roll. */
+const rolled = (m: NormalizedMod) => m.ranges?.some((r) => r.min !== r.max) ?? false;
+
 /** One row per stat and kind of line, equal ones added up, as the trade site does: a fractured line counts apart from a plain one. */
-function lineRows(mods: NormalizedMod[], item: PriceItem, poe1: boolean, margin: number, tierOf: (m: NormalizedMod) => LineTier | undefined = () => undefined): LineRow[] {
+function lineRows(mods: NormalizedMod[], item: PriceItem, poe1: boolean, margin: number, tierOf: (m: NormalizedMod) => LineTier | undefined = () => undefined, fixed: ReadonlySet<string> = new Set()): LineRow[] {
   const groups = new Map<string, NormalizedMod[]>();
   for (const m of mods) {
     const { section, fractured, crafted, desecrated } = m.source;
@@ -275,9 +290,11 @@ function lineRows(mods: NormalizedMod[], item: PriceItem, poe1: boolean, margin:
     const value = first.values.length && total && (total > 0 || reduced) ? Math.abs(total) : undefined;
     const template = reduced ? first.text.replace(/\d+(?:\.\d+)?/g, "#") : first.label;
     const { name: short, unit } = statName(template);
-    // "Regenerate #% of maximum Life", "#% of Armour also applies to …": they only read right with their number.
+    const average = first.values.length === 2 && /# to #/.test(template);
+    // "Regenerate #% of maximum Life", "#% of Armour also applies to …", "Adds # to # …": they only read right with their numbers.
+    const shown = first.values.map((_, i) => round2(Math.abs(average ? lines.reduce((t, m) => t + (m.values[i] ?? 0), 0) : first.values[i]!)));
     let at = 0;
-    const name = /#|^Of /.test(short) ? template.replace(/ \((?:Local|Global)\)$/, "").replace(/#/g, () => String(Math.abs(first.values[at++] ?? 0))) : short;
+    const name = average || /#|^Of /.test(short) ? template.replace(/ \((?:Local|Global)\)$/, "").replace(/#/g, () => String(shown[at++] ?? 0)) : short;
     const from = [
       ...(source.section === "explicit" ? [] : [source.section]),
       ...(["fractured", "crafted", "desecrated"] as const).filter((k) => lines.some((m) => m.source[k])),
@@ -290,9 +307,11 @@ function lineRows(mods: NormalizedMod[], item: PriceItem, poe1: boolean, margin:
       on: false,
       searchable: rowIds({ key: first.key, from }, item, poe1).length > 0,
       ...(reduced ? { reduced: true as const } : {}),
+      ...(average ? { average: true as const } : {}),
       from,
       ...tiersOf(lines, tierOf),
-      ...(lines.some((m) => m.ranges?.some((r) => r.min !== r.max)) ? { varies: true as const } : {}),
+      ...(lines.some(rolled) ? { varies: true as const } : {}),
+      ...(lines.every((m) => fixed.has(m.text) && !rolled(m) && ["implicit", "explicit"].includes(m.source.section)) ? { fixed: true as const } : {}),
     };
   });
 }

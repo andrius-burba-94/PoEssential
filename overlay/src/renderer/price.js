@@ -208,10 +208,10 @@ function stepper(s, row, i) {
   };
   // Not searched by: the item's own number. Ticked: the minimum.
   const text = typing ? typing.text : minimum(row.on ? row.min : row.value ?? row.min);
-  const shown = [h("span", `digits${typing?.fresh ? " selected" : ""}`, null, text), typing && !typing.fresh && h("span", "caret"), row.unit];
+  const shown = [row.average && h("span", "avg", null, "avg"), h("span", `digits${typing?.fresh ? " selected" : ""}`, null, text), typing && !typing.fresh && h("span", "caret"), row.unit];
   return h("span", "stepper", null,
     step(-1, "minus"),
-    s.canType ? h("button", `field${typing ? " active" : ""}`, { key: "field", type: "button", "data-act": "type", "data-row": i, title: "Click to type a minimum" }, shown) : h("span", "field plain", { key: "plain" }, shown),
+    s.canType ? h("button", `field${typing ? " active" : ""}`, { key: "field", type: "button", "data-act": "type", "data-row": i, title: row.average ? "Click to type a minimum for the average" : "Click to type a minimum" }, shown) : h("span", "field plain", { key: "plain" }, shown),
     step(1, "plus"));
 }
 /** "T3 31–35%": its tier and what that can roll. Two of the same stat added up: "T1 + T2". */
@@ -222,7 +222,7 @@ function tierWords({ tiers, range, unit }) {
   return ` Tier ${tiers[0]}${range ? `, which rolls ${minimum(range.min)} to ${minimum(range.max)}${unit}` : ""}. Tier 1 is the best.`;
 }
 function statCell(s, row, i, fit, tiers) {
-  const has = row.value === null ? "" : ` This item has ${minimum(row.value)}${row.unit}.`;
+  const has = row.value === null ? "" : row.average ? ` The trade site compares the average of the two numbers, here ${minimum(row.value)}.` : ` This item has ${minimum(row.value)}${row.unit}.`;
   const title = `${fit.name}.${row.reduced && row.min !== null ? " Searched as at least this much reduced." : ""}${has}${tierWords(row)}`;
   const words = h("span", "tick-words", null, fit.text, fit.tag && h("span", "badge", null, fit.tag));
   const cls = `cell${fit.wide ? " whole" : ""}${row.on && row.searchable ? " on" : ""}`;

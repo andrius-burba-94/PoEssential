@@ -38,7 +38,7 @@ default). No guide or character is needed for a price.
 | Item | On the key press | What it shows |
 |---|---|---|
 | Sold on the Currency Exchange | The price, with no click | Average price and the hour it's from, how many were traded that hour ("344 traded per hour"), 7-day change with a small graph (one sampled hour per day, or since the league began) |
-| Unique | One live search by name | The ten cheapest listings. Its rolls are ticked when three or fewer can differ between copies, else listed unticked ("any rolls") |
+| Unique | One live search by name | The ten cheapest listings. Its rolls are ticked when three or fewer can differ between copies, else listed unticked ("any rolls"). Numbers that are the same on every copy are left out (PoE2, whose uniques are in the data) |
 | Rare or magic gear, jewels | The stats, some ticked. **No search is sent until they search** | Then the ten cheapest listings |
 | Anything else | No search is sent | "PoEssential can't price this kind of item yet", and Trade |
 
@@ -72,6 +72,9 @@ the roll and the base when the text has none. Two affixes in one row show both t
   and there the player can also start 10% or 20% below it, rounded down; Settings has the same choice.
   Values under 10, such as +3 to skill levels, stay as they are. A stat that isn't ticked shows the
   item's own value. When nothing matches, the pop-up suggests starting 10% below.
+- **Lines with two numbers** (owner's choice, 30 December 2026). "Adds 7 to 10 Physical Damage to
+  Attacks" is shown as the game writes it, and its minimum as "avg 8.5": the trade site compares the
+  average of the two.
 - **Item type:** any item of that type ("any ring"). "Only this base" can be ticked.
 - **Corrupted or mirrored:** the search asks for the same state as the item. A PoE1 item with six
   links is searched with six links.

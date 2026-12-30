@@ -121,6 +121,10 @@ label.tick { cursor: pointer; }
 .field:not(.plain):hover { background: var(--panel-3); }
 .field.plain { border-color: transparent; background: transparent; box-shadow: none; cursor: default; }
 .field.active { z-index: 1; outline: 2px solid #f2d38c; background: #000; }
+/* "avg 8.5": the average of a line's two numbers. */
+.field .avg { margin-right: 5px; font-size: 13px; font-weight: 400; color: var(--note); }
+/* The tiers beside them stay in one column. */
+.strip.list:has(.avg) .field { min-width: 60px; }
 .field .selected { background: var(--chrome); color: #0b0907; }
 .caret { width: 1.5px; height: 17px; margin: 0 1px; background: #f2d38c; animation: caret 1.1s steps(1) infinite; }
 @keyframes caret { 50% { opacity: 0; } }
