@@ -73,7 +73,7 @@ npm run sign-release          # the version in package.json; or: npm run sign-re
 
 `scripts/sign-release.mjs` downloads the draft's installer and `latest.yml`, and its AppImage and
 `latest-linux.yml`, checks each pair belongs together, signs each version and file SHA-512, adds
-the signatures (`poessentialSignature`), checks them with the app's own public key, uploads both
+the signatures (`poessentialSignature2`, and `poessentialSignature` for versions before 0.9.50), checks them with the app's own public key, uploads both
 in one go and publishes the release (which creates the tag on the merged commit). Installed apps then offer the update (see
 "App updates" below). `--no-publish` signs and uploads but leaves the draft for you to publish.
 
@@ -91,17 +91,17 @@ electron-builder's `win.azureSignOptions` before a wide release.
 Every update must be signed with the owner's update key (Ed25519). The private half is
 `keys/update-signing-key.pem`, on the owner's PC only: it is never a GitHub secret, so someone
 who takes over the GitHub account or a workflow can upload a release but can't sign one. The
-public half is in `src/main/updateSignature.ts`. Before an installer counts as downloaded, the app
-checks the signature in `latest.yml` against that version and the installer's own SHA-512, and
-again just before installing; anything else (unsigned, changed installer, an older signed
-installer passed off as newer, another key) is deleted and the player sees "The update failed its
-safety check". If electron-updater ever stops offering the check, updates turn off instead of
-installing unchecked. Versions up to 0.9.15 don't check; from 0.9.16 on, they do.
+public half is in `src/main/updateSignature.ts`. Once an installer (or on Linux the AppImage, from
+`latest-linux.yml`) is downloaded, the app checks the signature in `latest.yml` against the system,
+that version and the file's own SHA-512, and only then lets it install; until it passes, installing
+on quit stays off (`src/main/updateGuard.ts`). It checks the file again right before it runs, since
+with "Not now" that can be days later. Anything else (unsigned, a changed file, an older signed one
+passed off as newer, the other system's file, another key) isn't installed and the player sees "The
+update failed its safety check". If electron-updater ever stops offering what this needs, updates
+turn off instead of installing unchecked. Versions up to 0.9.15 don't check; from 0.9.16 on, they do.
+Versions 0.9.16 to 0.9.49 look for a signature that doesn't name the system, so releases carry both.
 
-Linux (AppImage): electron-updater's AppImage updater has no hook for that check, so the app runs
-the same check (`latest-linux.yml`'s signature against the downloaded AppImage) as soon as the
-download is done, and only then lets it install: until it passes, installing on quit stays off and
-nothing replaces the AppImage. The update replaces the AppImage file in place (a name without a
+Linux (AppImage): the update replaces the AppImage file in place (a name without a
 version, like `PoEssential.AppImage`, is kept). Builds made without `POESSENTIAL_RELEASES_REPO`
 (e.g. a local `npm run package`) have no update feed and never check.
 
@@ -134,14 +134,16 @@ PoEssential runs Path of Building Community's own calculation code. By default i
 copy in `%APPDATA%\PoEssential\pob-engine\<version>\` (about 70 MB for PoE1, 55 MB for PoE2), instead of relying on the
 player's PoB install:
 
-- **What's downloaded:** the files listed in PoB's `manifest.xml` for a release tag, from PoB's
-  GitHub repository, the same way PoB's own updater does it, minus what headless calculations
+- **What's downloaded:** the files listed in PoB's `manifest.xml` for a release, at the exact commit
+  that was approved (a tag can be moved later), from PoB's GitHub repository, the same way PoB's own updater does it, minus what headless calculations
   don't use (images, fonts, GUI libraries, timeless-jewel tables). Every file's SHA-1 is checked
   against the manifest. Older passive tree versions are fetched when a build uses one.
-- **Which versions:** only versions in the approved list. Each entry pins that release's
-  `manifest.xml` by SHA-256, so every file is pinned. The list ships with the app
+- **Which versions:** only versions in the approved list. Each entry pins that release's commit, and
+  its `manifest.xml` by SHA-256, so every file is pinned. The list ships with the app
   (`pob/engines.json`) and can also come signed from the releases repo (Ed25519; public key in
-  `src/main/pob/engineList.ts`), so a new PoB reaches players without an app update.
+  `src/main/pob/engineList.ts`), so a new PoB reaches players without an app update. A list names
+  its `game` and when it changed (`updatedAt`): the app only takes its own game's, never one older
+  than it has, and the one that changed last counts alone, so leaving a version out withdraws it.
 - **Switching:** a new version is downloaded in the background, started once as a test, and
   only then used. The previous version stays as a fallback; older ones are removed.
 - **Players' choice:** Settings → Your character → "Use my own Path of Building install
@@ -154,10 +156,10 @@ Community (PoE1, `pob/engines.json`) and Path of Building (PoE2, the PathOfBuild
 repository, `pob/engines-poe2.json`). For each game whose latest release isn't approved yet:
 
 1. **check** runs `electron . --game <poe1|poe2> --engine-check <tag>`: installs the release as
-   players would, loads that game's test builds and compares its example items. This job runs code from outside
+   players would, checks that the sandbox below holds, loads that game's test builds and compares its example items. This job runs code from outside
    the repo, so it has read-only permissions, no secrets and no stored git credentials.
-2. **propose** recomputes the release's manifest hash itself (it uses only the "passed" flag
-   from the check) and opens a pull request adding the version to that game's list.
+2. **propose** looks up the release's commit and manifest hash itself (it uses only the "passed" flag
+   from the check, and stops if the check saw other ones) and opens a pull request adding the version to that game's list.
    It then starts the Checks workflow on that branch: a pull request opened with the workflow's
    own token starts no other workflows by itself, and `main` requires the "Tests and build"
    check, so without this the pull request would stay blocked.
@@ -173,8 +175,10 @@ commit SHAs, pass event values to scripts as environment variables, and install 
 with `--ignore-scripts`.
 
 The managed engine runs PoB in a sandbox (`pob/bridge.lua`): no `os.execute`, `io.popen`,
-`package.loadlib`, FFI, sockets or curl, and no writing or deleting files. PoB's network
-libraries aren't downloaded.
+native libraries (`package.loadlib`, `package.cpath`, FFI), bytecode, sockets or curl, no debug
+library beyond `traceback`, and no writing or deleting files. PoB's network libraries aren't
+downloaded. `bridge.sandbox()` tries the ways out; the engine check fails if one is open. On Windows
+PoB's own `lua51.dll` runs outside this sandbox, so approving a release means trusting its DLLs.
 
 Run it by hand from the Actions page (pick the game, and optionally a tag; on a branch other
 than `main` it only checks and never proposes), or locally:
