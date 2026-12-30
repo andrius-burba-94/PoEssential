@@ -343,7 +343,16 @@ export async function sendItemCopy(): Promise<boolean> {
 }
 
 /** Filesystems that are on another machine. */
-const NETWORK_FS = /^(nfs4?|cifs|smb3?|smbfs|ncpfs|afs|9p|ceph|glusterfs|fuse\.(sshfs|rclone|s3fs|gcsfuse|davfs2?))$/;
+const NETWORK_FS = /^(nfs4?|cifs|smb3?|smbfs|ncpfs|afs|9p|ceph|glusterfs|autofs|lustre|beegfs|orangefs|gpfs|coda|davfs2?)$/;
+/**
+ * What runs over FUSE is anything a program makes up: the file managers' network shares
+ * (fuse.gvfsd-fuse, fuse.kio-fuse), sshfs, rclone… So it counts as remote, except the ones known to
+ * show local files.
+ */
+const LOCAL_FUSE = /^fuse\.(portal|ntfs-3g|ntfs|exfat|lowntfs-3g|mergerfs|bindfs|encfs|gocryptfs|cryfs|unionfs|unionfs-fuse|fuse-overlayfs|btrfs|ext4|lxcfs)$/;
+
+/** Whether a filesystem type may be on another machine. */
+export const isRemoteFs = (type: string): boolean => NETWORK_FS.test(type) || ((type === "fuse" || type.startsWith("fuse.")) && !LOCAL_FUSE.test(type));
 
 /** "\040" etc. in /proc/self/mountinfo paths. */
 const unescapeMount = (s: string) => s.replace(/\\([0-7]{3})/g, (_m, o: string) => String.fromCharCode(parseInt(o, 8)));
@@ -364,12 +373,12 @@ export function filesystemOf(path: string, mountinfo: string): string | undefine
   return best?.type;
 }
 
-/** Whether a folder is on a network filesystem (NFS, SMB, SSHFS, ...). */
+/** Whether a folder is on a network filesystem (NFS, SMB, SSHFS, ...), or that can't be told. */
 export function isNetworkDrive(path: string): boolean {
   try {
     const type = filesystemOf(path, readFileSync("/proc/self/mountinfo", "utf8"));
-    return !!type && NETWORK_FS.test(type);
+    return !type || isRemoteFs(type);
   } catch {
-    return false;
+    return true;
   }
 }

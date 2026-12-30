@@ -3,7 +3,7 @@
 --
 --  - require("lua-utf8"): on Windows that's PoB's lua-utf8.dll; here the module PoEssential
 --    brings (scripts/build-lua-runtime.sh), whose path is in LUA_UTF8. bridge.lua takes
---    package.loadlib away afterwards, so it's the only native module that can load.
+--    package.loadlib and the native module loaders away, so it's the only one that can load.
 --  - PoB's files can start with a launcher line ("#@SimpleGraphic" in Launch.lua). Newer LuaJIT
 --    only skips a first line that starts with "#!", so files are read here and that line is
 --    commented out.
@@ -30,7 +30,7 @@ local function loadPobFile(path)
 	if src:sub(1, 1) == "#" then
 		src = "--" .. src
 	end
-	return loadstring(src, "@" .. path)
+	return loadstring(src, "@" .. path, "t") -- text only, see bridge.lua's sandbox
 end
 local stdLoadfile = loadfile
 loadfile = function(path, ...)

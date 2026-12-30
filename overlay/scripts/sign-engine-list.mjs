@@ -17,6 +17,9 @@ const key = createPrivateKey(pem);
 // Re-serialise so the payload is canonical JSON of a valid list.
 const list = JSON.parse(readFileSync(listPath, "utf8"));
 if (list.schema !== 1 || !Array.isArray(list.engines)) throw new Error("Not an engine list.");
+// The app only takes the list of the game it runs for, and never one older than it has.
+if (list.game !== "poe1" && list.game !== "poe2") throw new Error("The list doesn't say which game it's for.");
+if (!Date.parse(list.updatedAt)) throw new Error("The list doesn't say when it changed.");
 const payload = Buffer.from(JSON.stringify(list), "utf8");
 const sig = sign(null, payload, key);
 if (!verify(null, payload, createPublicKey(key), sig)) throw new Error("Signature self-check failed.");

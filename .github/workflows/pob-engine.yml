@@ -8,8 +8,8 @@
 #                LuaJIT PoEssential ships, scripts/build-lua-runtime.sh). These jobs run code from
 #                outside the repo, so they have read-only permissions, no secrets and no stored git
 #                credentials.
-#   2. propose - recomputes the release's manifest hash itself (it doesn't trust the check job's
-#                output beyond "passed") and opens a pull request adding it to that game's list.
+#   2. propose - looks up the release's commit and manifest hash itself (it doesn't trust the check
+#                job's output beyond "passed") and opens a pull request adding it to that game's list.
 #                It runs no PoB code. A pull request opened with the workflow's own token doesn't
 #                start other workflows, so it then starts checks.yml on that branch itself: main
 #                requires its "Tests and build" check, and without it the pull request stays blocked.
@@ -79,7 +79,11 @@ jobs:
             $known = (Get-Content $g.list -Raw | ConvertFrom-Json).engines | ForEach-Object { $_.tag }
             $new = -not ($known -contains $tag)
             Write-Host "$($g.id): PoB $tag, new: $new"
-            if ($new) { $todo += @{ game = $g.id; tag = $tag; list = $g.list } }
+            if (-not $new) { continue }
+            # The exact commit is what's checked, approved and downloaded: a tag can be moved later.
+            $commit = (Invoke-RestMethod "https://api.github.com/repos/$($g.repo)/commits/$tag" -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }).sha
+            if ($commit -notmatch '^[0-9a-f]{40}$') { throw "Unexpected commit for $($g.id) ${tag}: $commit" }
+            $todo += @{ game = $g.id; tag = $tag; commit = $commit; list = $g.list }
           }
           $json = ConvertTo-Json -InputObject @($todo) -Compress
           "todo=$json" >> $env:GITHUB_OUTPUT
@@ -119,9 +123,10 @@ jobs:
         shell: pwsh
         env:
           POB_TAG: ${{ matrix.tag }}
+          POB_COMMIT: ${{ matrix.commit }}
           POB_GAME: ${{ matrix.game }}
         run: |
-          npx electron . --game $env:POB_GAME --engine-check $env:POB_TAG --out "$env:RUNNER_TEMP/engine-check.json"
+          npx electron . --game $env:POB_GAME --engine-check $env:POB_TAG --engine-commit $env:POB_COMMIT --out "$env:RUNNER_TEMP/engine-check.json"
           $code = $LASTEXITCODE
           Get-Content "$env:RUNNER_TEMP/engine-check.json" -ErrorAction SilentlyContinue
           exit $code
@@ -177,11 +182,12 @@ jobs:
         working-directory: overlay
         env:
           POB_TAG: ${{ matrix.tag }}
+          POB_COMMIT: ${{ matrix.commit }}
           POB_GAME: ${{ matrix.game }}
         # Electron needs a display even for this check: a virtual one.
         run: |
           set +e
-          xvfb-run -a npx electron . --game "$POB_GAME" --engine-check "$POB_TAG" --out "$RUNNER_TEMP/engine-check.json"
+          xvfb-run -a npx electron . --game "$POB_GAME" --engine-check "$POB_TAG" --engine-commit "$POB_COMMIT" --out "$RUNNER_TEMP/engine-check.json"
           code=$?
           cat "$RUNNER_TEMP/engine-check.json" 2>/dev/null
           exit $code
@@ -222,6 +228,7 @@ jobs:
         id: approve
         working-directory: overlay
         env:
+          GH_TOKEN: ${{ github.token }}
           POB_TAG: ${{ matrix.tag }}
           POB_GAME: ${{ matrix.game }}
         run: node scripts/engine-approve.mjs "$RUNNER_TEMP/check/engine-check.json" "$POB_TAG" --game "$POB_GAME" >> "$GITHUB_OUTPUT"

@@ -34,6 +34,8 @@ export interface Manifest {
 export interface EngineInfo {
   pob: string;
   tag: string;
+  /** The commit it was downloaded from (see EngineEntry). */
+  commit?: string;
   manifestSha256: string;
   /** Passive tree versions downloaded so far. */
   trees: string[];
@@ -67,11 +69,11 @@ export function parseManifest(xml: string): Manifest {
   return { version, files };
 }
 
-/** The repository path a manifest file is served from (see manifest.xml's <Source> lines). */
-export function sourceUrl(tag: string, f: ManifestFile): string {
+/** The repository path a manifest file is served from, at a commit or tag (see manifest.xml's <Source> lines). */
+export function sourceUrl(ref: string, f: ManifestFile): string {
   const prefix = f.part === "runtime" ? "runtime/" : f.part === "program" || f.part === "tree" ? "src/" : "";
   const path = `${prefix}${f.name}`.split("/").map(encodeURIComponent).join("/");
-  return `${raw()}/${encodeURIComponent(tag)}/${path}`;
+  return `${raw()}/${encodeURIComponent(ref)}/${path}`;
 }
 
 /** treeVersionList from GameVersions.lua, oldest first. */
@@ -91,10 +93,11 @@ export function latestTrees(versions: string[]): string[] {
 /** Tree versions a build uses (its <Spec treeVersion="…"> tags; old builds without one use PoB's default). */
 export function treesInBuild(xml: string, versions: string[]): string[] {
   const used = new Set<string>();
-  // The XML was validated when the build was imported, so every "<Spec" ends at its own ">".
+  // [^<>]: a match stops at the next tag. Text like "<Spec<Spec<Spec" is valid in a comment, and
+  // reading on to a ">" from each one took minutes.
   const head = xml.slice(0, 8 * 1024 * 1024);
   let specs = 0;
-  for (const m of head.matchAll(/<Spec\b([^>]{0,4000})>/g)) {
+  for (const m of head.matchAll(/<Spec\b([^<>]{0,4000})>/g)) {
     specs++;
     const v = /\btreeVersion="([\w]+)"/.exec(m[1]!)?.[1];
     if (v) used.add(v);
@@ -224,12 +227,12 @@ function downloader(fetchFn: FetchFn, wait: WaitFn = (ms) => new Promise((r) => 
   };
 }
 
-/** PoB's manifest.xml for a release tag, as GitHub serves it. */
-function downloadManifest(tag: string, download: Download): Promise<Buffer> {
-  return download(`${raw()}/${encodeURIComponent(tag)}/manifest.xml`, 4 * 1024 * 1024);
+/** PoB's manifest.xml at a release's commit or tag, as GitHub serves it. */
+function downloadManifest(ref: string, download: Download): Promise<Buffer> {
+  return download(`${raw()}/${encodeURIComponent(ref)}/manifest.xml`, 4 * 1024 * 1024);
 }
 
-export const fetchManifest = (tag: string, fetchFn: FetchFn = globalThis.fetch): Promise<Buffer> => downloadManifest(tag, downloader(fetchFn));
+export const fetchManifest = (ref: string, fetchFn: FetchFn = globalThis.fetch): Promise<Buffer> => downloadManifest(ref, downloader(fetchFn));
 
 /** Runs tasks with a few in flight at once. */
 async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>): Promise<void> {
@@ -266,7 +269,7 @@ export async function readEngineInfo(dir: string): Promise<EngineInfo | undefine
 }
 
 /** Downloads (or copies from previousDir) the files listed, checking each SHA-1. */
-async function fetchFiles(files: ManifestFile[], tag: string, target: string, opts: { previous?: Map<string, string>; previousDir?: string; download: Download; onProgress?: (d: number, t: number) => void }) {
+async function fetchFiles(files: ManifestFile[], ref: string, target: string, opts: { previous?: Map<string, string>; previousDir?: string; download: Download; onProgress?: (d: number, t: number) => void }) {
   let done = 0;
   await pool(files, 8, async (f) => {
     const dest = join(target, ...f.name.split("/"));
@@ -281,7 +284,7 @@ async function fetchFiles(files: ManifestFile[], tag: string, target: string, op
       }
     }
     if (!copied) {
-      const data = await opts.download(sourceUrl(tag, f), 64 * 1024 * 1024);
+      const data = await opts.download(sourceUrl(ref, f), 64 * 1024 * 1024);
       if (!matchesSha1(data, f.sha1)) throw new Error(`Checksum mismatch for ${f.name}; not using this download.`);
       await writeFile(dest, data);
     }
@@ -299,8 +302,9 @@ export async function installEngine(o: InstallOptions): Promise<string> {
   const existing = await readEngineInfo(dir);
   if (existing && existing.manifestSha256 === o.entry.manifestSha256) return dir;
 
-  // 1. PoB's manifest for the tag, pinned by the approved list.
-  const manifestBytes = await downloadManifest(o.entry.tag, download);
+  // 1. PoB's manifest for the release, pinned by the approved list.
+  const ref = o.entry.commit ?? o.entry.tag;
+  const manifestBytes = await downloadManifest(ref, download);
   if (sha256(manifestBytes) !== o.entry.manifestSha256) {
     throw new Error(`PoB ${o.entry.pob}'s file list doesn't match the approved one; not installing it.`);
   }
@@ -325,25 +329,25 @@ export async function installEngine(o: InstallOptions): Promise<string> {
   // 2. GameVersions.lua first: it says which tree versions exist and which is current.
   const gv = manifest.files.find((f) => f.name === "GameVersions.lua");
   if (!gv) throw new Error("PoB's manifest has no GameVersions.lua.");
-  await fetchFiles([gv], o.entry.tag, partial, common);
+  await fetchFiles([gv], ref, partial, common);
   const allTrees = treeVersionsFrom(await readFile(join(partial, "GameVersions.lua"), "utf8"));
   const trees = latestTrees(allTrees);
 
   // 3. Everything else the headless engine needs.
   const all = new Set(allTrees);
   const want = manifest.files.filter((f) => f !== gv && needed(f, new Set(trees), all));
-  await fetchFiles(want, o.entry.tag, partial, { ...common, onProgress: o.onProgress });
+  await fetchFiles(want, ref, partial, { ...common, onProgress: o.onProgress });
 
   await writeFile(join(partial, "manifest.xml"), manifestBytes);
-  const info: EngineInfo = { pob: o.entry.pob, tag: o.entry.tag, manifestSha256: o.entry.manifestSha256, trees, installedAt: new Date().toISOString() };
+  const info: EngineInfo = { pob: o.entry.pob, tag: o.entry.tag, ...(o.entry.commit ? { commit: o.entry.commit } : {}), manifestSha256: o.entry.manifestSha256, trees, installedAt: new Date().toISOString() };
   await writeFile(join(partial, "engine.json"), JSON.stringify(info, null, 2));
   await rm(dir, { recursive: true, force: true });
   await rename(partial, dir);
   return dir;
 }
 
-/** Makes sure the tree versions a build uses are present (downloads missing ones). */
-export async function ensureTrees(dir: string, buildXml: string, fetchFn: FetchFn = globalThis.fetch): Promise<string[]> {
+/** Makes sure the tree versions a build uses are present (downloads missing ones, from `commit` when the engine was installed without one). */
+export async function ensureTrees(dir: string, buildXml: string, fetchFn: FetchFn = globalThis.fetch, commit?: string): Promise<string[]> {
   const info = await readEngineInfo(dir);
   if (!info) return [];
   const allTrees = treeVersionsFrom(await readFile(join(dir, "GameVersions.lua"), "utf8"));
@@ -355,7 +359,7 @@ export async function ensureTrees(dir: string, buildXml: string, fetchFn: FetchF
     const tree = /^TreeData\/([^/]+)\//.exec(f.name)?.[1];
     return tree !== undefined && wanted.has(tree) && needed(f, wanted, new Set(allTrees));
   });
-  await fetchFiles(files, info.tag, dir, { download: downloader(fetchFn) });
+  await fetchFiles(files, info.commit ?? commit ?? info.tag, dir, { download: downloader(fetchFn) });
   info.trees = [...info.trees, ...missing];
   await writeFile(join(dir, "engine.json"), JSON.stringify(info, null, 2));
   return missing;

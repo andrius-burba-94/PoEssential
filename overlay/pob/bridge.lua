@@ -27,11 +27,65 @@ function runCallback(name, ...)
 	end
 end
 
+-- Kept for pobProcessMod below: the sandbox takes the rest of the debug library away.
+local getupvalue = debug.getupvalue
+
 -- Sandbox. PoB only needs to read its own files to calculate; take away everything else
 -- (security audit 2026-12-06): no commands, no native libraries, no network, no writing.
+-- bridge.sandbox() lists what's still open, for the engine check.
 do
-	local l_require = require
-	local blocked = { ffi = true, ["jit.util"] = true }
+	-- The one native module PoB uses here: loaded now, since nothing native can be afterwards.
+	require("lua-utf8")
+	local l_require, l_load, l_loadfile = require, load, loadfile
+	local open = io.open
+
+	-- Text only: LuaJIT doesn't check bytecode, so a crafted chunk could do anything.
+	function load(chunk, name, _, env)
+		if env == nil then return l_load(chunk, name, "t") end
+		return l_load(chunk, name, "t", env)
+	end
+	loadstring = load
+	function loadfile(path, _, env)
+		if env == nil then return l_loadfile(path, "t") end
+		return l_loadfile(path, "t", env)
+	end
+	function dofile(path)
+		return assert(loadfile(path))()
+	end
+	string.dump = nil
+
+	-- require: modules already loaded or preloaded, and Lua files. LuaJIT's own loaders also take
+	-- bytecode (the second) and native libraries (the third and fourth).
+	package.loaders[2] = function(name)
+		local tried = {}
+		local file = name:gsub("%.", "/")
+		for template in package.path:gmatch("[^;]+") do
+			local path = template:gsub("%?", function() return file end)
+			local fh = open(path, "rb")
+			if fh then
+				fh:close()
+				return assert(loadfile(path))
+			end
+			tried[#tried + 1] = "\n\tno file '" .. path .. "'"
+		end
+		return table.concat(tried)
+	end
+	for i = #package.loaders, 3, -1 do
+		package.loaders[i] = nil
+	end
+	package.cpath = ""
+
+	-- The debug library reads other functions' locals: the real io.open below, for one.
+	-- dkjson takes getmetatable from it, PoB traceback.
+	debug = { traceback = debug.traceback, getmetatable = debug.getmetatable }
+	package.loaded.debug = debug
+	jit.attach = nil
+	package.preload["jit.util"] = nil
+	package.loaded["jit.util"] = nil
+	package.preload["jit.profile"] = nil
+	package.loaded["jit.profile"] = nil
+
+	local blocked = { ffi = true, ["jit.util"] = true, ["jit.profile"] = true }
 	function require(name)
 		name = tostring(name)
 		if blocked[name] or name:find("^socket") or name:find("^lcurl") or name:find("^ssl") then
@@ -42,6 +96,8 @@ do
 	os.execute = nil
 	io.popen = nil
 	io.output = nil
+	io.tmpfile = nil
+	os.tmpname = nil
 	package.loadlib = nil
 	package.preload.ffi = nil
 	package.loaded.ffi = nil
@@ -49,9 +105,9 @@ do
 	os.remove = deny
 	os.rename = deny
 	os.exit = function() error("os.exit is disabled in PoEssential") end
-	local open = io.open
 	io.open = function(path, mode)
-		if mode and tostring(mode):find("[wa+]") then
+		mode = tostring(mode or "r")
+		if mode:find("[wa+]") then
 			return nil, "writing files is disabled in PoEssential"
 		end
 		return open(path, mode)
@@ -127,6 +183,42 @@ bridge = {}
 -- The build's own main skill group, as loaded (bridge.setDps changes it; this puts it back).
 local ownMainGroup
 
+--- Ways out of the sandbox that are open, by name: none, unless this file or LuaJIT changed.
+-- The engine check (src/main/engineCheck.ts) runs this for every new PoB version.
+function bridge.sandbox()
+	local out = {}
+	local function check(name, isOpen)
+		local ok, res = pcall(isOpen)
+		if ok and res then out[#out + 1] = name end
+	end
+	local function gives(f, ...) return (f(...)) ~= nil end
+	check("debug", function() return debug.getupvalue or debug.getregistry or debug.getlocal or debug.sethook or require("debug") ~= debug end)
+	check("commands", function() return os.execute or io.popen end)
+	check("native libraries", function() return package.loadlib or package.cpath ~= "" or package.loaders[3] or package.loaded.ffi or require("ffi") or require("jit.util") end)
+	check("native module", function()
+		local old = package.cpath
+		package.cpath = "./?.dll;./?.so"
+		local ok, module = pcall(require, "lzip")
+		package.cpath = old
+		return ok and module
+	end)
+	-- Refused as bytecode, not merely as this bytecode.
+	check("bytecode", function()
+		local fn, err = loadstring("\27LJ\2")
+		return fn or string.dump or not tostring(err):find("mode")
+	end)
+	check("bytecode in pieces", function()
+		local parts = { "\27", "LJ\2" }
+		local fn, err = load(function() return table.remove(parts, 1) end)
+		return fn or not tostring(err):find("mode")
+	end)
+	check("writing", function()
+		return gives(io.open, "sandbox-check.txt", "w") or gives(io.open, "sandbox-check.txt", "a") or gives(io.open, "Launch.lua", "r+") or io.output or io.tmpfile
+	end)
+	check("changing files", function() return gives(os.remove, "sandbox-check.txt") or gives(os.rename, "sandbox-check.txt", "sandbox-check2.txt") end)
+	return encode({ ok = true, open = out })
+end
+
 function bridge.ping()
 	return encode({ ok = true, version = launch and launch.versionNumber or "?" })
 end
@@ -184,6 +276,19 @@ local function guideExtras(body)
 	return #out > 0 and ("\n" .. table.concat(out, "\n")) or ""
 end
 
+-- The name in a unique's text: the first line with something on it after "Rarity: UNIQUE". Line by
+-- line, since one pattern for all of it took minutes on a long run of spaces (security scan 2026-12-30).
+local function uniqueName(body)
+	local _, at = body:find("Rarity: UNIQUE", 1, true)
+	local rest = at and body:sub(at + 1)
+	if not rest or not rest:find("^[ \t\r]*\n") then return nil end
+	for line in rest:gmatch("[^\n]+") do
+		local start = line:find("%S")
+		if start then return line:match(".*%S", start) end
+	end
+	return nil
+end
+
 local function fillUniques(xml)
 	filledUniques = {}
 	filledExtras = {}
@@ -193,7 +298,7 @@ local function fillUniques(xml)
 	-- Item bodies are XML-escaped (no "<"), so [^<]* stays linear; a lazy (.-) took 75 s on
 	-- 20,000 unclosed tags (security audit 2026-12-19).
 	return (xml:gsub('(<Item id="%d+") poessentialUnique="1">([^<]*)</Item>', function(head, body)
-		local name = xmlUnescape(body):match("Rarity: UNIQUE%s*\n%s*([^\n]-)%s*\n")
+		local name = uniqueName(xmlUnescape(body))
 		local it = name and byTitle[name:lower()]
 		if not it then return head .. ">" .. body .. "</Item>" end
 		-- By its name in the list: that's what the item is called once PoB has read it.
@@ -1372,7 +1477,7 @@ end
 local function pobProcessMod()
 	local idx = data.skillStatMapMeta and data.skillStatMapMeta.__index
 	for i = 1, 80 do
-		local name, val = debug.getupvalue(idx, i)
+		local name, val = getupvalue(idx, i)
 		if not name then break end
 		if name == "processMod" then return val end
 	end

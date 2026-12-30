@@ -13,7 +13,7 @@ import type { EngineEntry } from "./pob/engineList.js";
 /**
  * Approval test for a Path of Building release (run by CI, see .github/workflows/pob-engine.yml):
  *
- *   electron . --engine-check [v2.70.0] [--out result.json] [--fixtures dir] [--items dir]
+ *   electron . --engine-check [v2.70.0] [--engine-commit <sha>] [--out result.json] [--fixtures dir] [--items dir]
  *   electron . --engine-check --engine-dir <PoB folder>      (an installed PoB, e.g. the Linux Flatpak's)
  *
  * Installs the release exactly as players get it (managed.ts), then loads real builds and
@@ -35,6 +35,11 @@ export async function runEngineCheck(argv: string[], log: (event: string, detail
   const checks: { name: string; ok: boolean; detail?: unknown }[] = [];
   const result: Record<string, unknown> = { checks, game: game().id };
   let engine: PobEngine | undefined;
+  const github = async <T>(path: string): Promise<T> => {
+    const res = await fetch(`https://api.github.com/repos/${pobRepo()}/${path}`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "PoEssential CI" } });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}.`);
+    return (await res.json()) as T;
+  };
   try {
     let dir: string;
     let expectVersion: string;
@@ -50,14 +55,17 @@ export async function runEngineCheck(argv: string[], log: (event: string, detail
     } else {
       let tag = opt("--engine-check");
       if (!tag) {
-        const res = await fetch(`https://api.github.com/repos/${pobRepo()}/releases/latest`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "PoEssential CI" } });
-        tag = ((await res.json()) as { tag_name?: string }).tag_name;
+        tag = (await github<{ tag_name?: string }>("releases/latest")).tag_name;
       }
       if (!tag || !/^v?\d+(\.\d+)+$/.test(tag)) throw new Error(`No usable PoB release tag (${tag}).`);
-      const manifest = await fetchManifest(tag);
+      // From here on the exact commit: a tag can be moved to other files.
+      const commit = opt("--engine-commit") ?? (await github<{ sha?: string }>(`commits/${tag}`)).sha;
+      if (!commit || !/^[0-9a-f]{40}$/.test(commit)) throw new Error(`Couldn't find the commit of PoB ${tag}.`);
+      const manifest = await fetchManifest(commit);
       const entry: EngineEntry = {
         pob: tag.replace(/^v/, ""),
         tag,
+        commit,
         manifestSha256: createHash("sha256").update(manifest).digest("hex"),
         approvedAt: new Date().toISOString(),
       };
@@ -76,6 +84,9 @@ export async function runEngineCheck(argv: string[], log: (event: string, detail
     const t1 = Date.now();
     const ping = await engine.ping();
     checks.push({ name: "start", ok: !!ping.ok && ping.version === expectVersion, detail: { ...ping, ms: Date.now() - t1 } });
+    // bridge.lua keeps PoB's code from writing files, running commands and loading native code.
+    const sandbox = await engine.sandbox();
+    checks.push({ name: "sandbox", ok: sandbox.ok && sandbox.open.length === 0, detail: { open: sandbox.open } });
 
     const items = readdirSync(itemsDir).filter((f) => f.endsWith(".txt")).map((f) => ({ name: f, text: readFileSync(join(itemsDir, f), "utf8") }));
     for (const file of readdirSync(fixtures).filter((f) => f.endsWith(".xml"))) {

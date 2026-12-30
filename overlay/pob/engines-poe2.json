@@ -1,40 +1,47 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-26T22:07:52.580Z",
+  "game": "poe2",
+  "updatedAt": "2026-12-30T11:53:54.000Z",
   "engines": [
     {
       "pob": "0.28.0",
       "tag": "v0.28.0",
+      "commit": "e149e23ace8f0af29a50b385d0703c28b3b74701",
       "manifestSha256": "d2ca888195190e5194d01ab2c5c50e9e56feaa080f3f18dae8f52a370411e06d",
       "approvedAt": "2026-12-26T22:07:52.580Z"
     },
     {
       "pob": "0.27.0",
       "tag": "v0.27.0",
+      "commit": "fe64d19f40608af7595d4a737441c7651aa33e2f",
       "manifestSha256": "fa003eeee9558fa341aaa51b4af3d4ad89326bed8eb5cd9aacaba04df5273e7b",
       "approvedAt": "2026-12-20T12:41:40.709Z"
     },
     {
       "pob": "0.26.0",
       "tag": "v0.26.0",
+      "commit": "3d6df1a6600976d50131baa5698e606f31e51db5",
       "manifestSha256": "71d39f077de8300bac9d2b3d5d03333996f4fd19921c06345b8d47d0e2d1f8b0",
       "approvedAt": "2026-12-14T10:50:23.773Z"
     },
     {
       "pob": "0.25.0",
       "tag": "v0.25.0",
+      "commit": "9a094f80853e72e5ca4a71530363dd5ea478dcb0",
       "manifestSha256": "8aeaac0aa39c43808620777eb8c6179c32e3f27acd3a2e7c7b3b75e1e80f6627",
       "approvedAt": "2026-12-11T13:58:35.725Z"
     },
     {
       "pob": "0.24.0",
       "tag": "v0.24.0",
+      "commit": "473b801a0c64ab8d735f92077334e49134c4c8c5",
       "manifestSha256": "26b90935bb28779ff61df755e928e1798aeebe5f48e57c7c7c84ee5047f6f48c",
       "approvedAt": "2026-12-09T00:00:00Z"
     },
     {
       "pob": "0.23.1",
       "tag": "v0.23.1",
+      "commit": "7d6f530cbdab20389ff8bc6ba97a37ac27f74e41",
       "manifestSha256": "81fc7b0f38a755f05a1c01057be6ab9d4f7ef42f3bf04686498293d041843e98",
       "approvedAt": "2026-12-07T00:00:00Z"
     }

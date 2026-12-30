@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { compareVersions, mergeLists, validList, verifySignedList, type EngineEntry, type EngineList } from "./engineList.js";
+import { game } from "../game.js";
+import { approvedIn, compareVersions, newestList, olderList, validList, verifySignedList, type EngineEntry, type EngineList } from "./engineList.js";
 import { engineDir, ensureTrees, installEngine, pobRepo, type EngineInfo, type FetchFn } from "./managed.js";
 
 /** What Settings shows about the managed engine. */
@@ -81,7 +82,8 @@ export class EngineManager {
   }
 
   ensureTrees(dir: string, xml: string): Promise<void> {
-    return ensureTrees(dir, xml, this.o.fetch).then((added) => {
+    const commit = this.approved().find((e) => engineDir(this.o.enginesDir, e.pob) === dir)?.commit;
+    return ensureTrees(dir, xml, this.o.fetch, commit).then((added) => {
       if (added.length) this.o.log("pob-engine-trees", { added });
     });
   }
@@ -119,16 +121,20 @@ export class EngineManager {
 
   private builtinList(): EngineList | undefined {
     try {
-      return validList(JSON.parse(readFileSync(this.o.builtinListPath, "utf8")));
+      return validList(JSON.parse(readFileSync(this.o.builtinListPath, "utf8")), game().id);
     } catch {
       return undefined;
     }
   }
 
-  /** Approved versions, newest first (built-in + the cached signed online list). */
+  /** The approved list in use: the saved signed one or the built-in one, whichever changed last. */
+  private list(): EngineList | undefined {
+    return newestList(this.local.signedList ? verifySignedList(this.local.signedList, game().id) : undefined, this.builtinList());
+  }
+
+  /** Approved versions that run here, newest first. */
   private approved(): EngineEntry[] {
-    const online = this.local.signedList ? verifySignedList(this.local.signedList) : undefined;
-    return mergeLists(online, this.builtinList()).filter((e) => this.local.bad[e.pob] !== e.manifestSha256);
+    return approvedIn(this.list()).filter((e) => this.local.bad[e.pob] !== e.manifestSha256);
   }
 
   /** The newest installed version that's still approved (same pinned manifest). */
@@ -167,7 +173,11 @@ export class EngineManager {
       const res = await (this.o.fetch ?? fetch)(this.o.remoteListUrl, { headers: { "User-Agent": "PoEssential" } });
       if (!res.ok) throw new Error(`${res.status}`);
       const text = await res.text();
-      if (!verifySignedList(text)) throw new Error("the list's signature doesn't check out");
+      const list = verifySignedList(text, game().id);
+      if (!list) throw new Error("the list's signature doesn't check out");
+      // An earlier list is signed too: served again, it would bring back versions dropped since.
+      const have = this.list();
+      if (have && olderList(list, have)) throw new Error("the list is older than the one here");
       this.local.signedList = text;
       await this.saveLocal();
     } catch (err) {

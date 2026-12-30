@@ -60,10 +60,12 @@ export function luaLiteral(v: unknown): string {
   if (typeof v === "number") return Number.isFinite(v) ? String(v) : "nil";
   if (typeof v === "boolean") return v ? "true" : "false";
   const s = String(v);
-  let level = 0;
   // The closing bracket must not appear inside the text, and the text must not end with its
-  // first part ("…]" + "]]" would close one character early).
-  while (s.includes(`]${"=".repeat(level)}]`) || s.endsWith(`]${"=".repeat(level)}`)) level++;
+  // first part ("…]" + "]]" would close one character early). The levels taken are collected in one
+  // pass: searching the text once per level took long on one written to use thousands of them.
+  const taken = new Set([...s.matchAll(/\](=*)(?=\]|$)/g)].map((m) => m[1]!.length));
+  let level = 0;
+  while (taken.has(level)) level++;
   const eq = "=".repeat(level);
   // A long string drops a newline right after the opening bracket, so start with one.
   return `[${eq}[\n${s}]${eq}]`;
