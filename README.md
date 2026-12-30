@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-<img src="docs/readme/step-3.svg" width="796" alt="3. In game, point at an item and press Ctrl+D. A small panel opens next to your cursor. It says Keep, Maybe or Skip, and why. Press Ctrl+G instead to see what the item sells for. You can change both keys.">
+<img src="docs/readme/step-3.svg" width="796" alt="3. In game, point at an item and press Ctrl+B. A small panel opens next to your cursor. It says Keep, Maybe or Skip, and why. Press Ctrl+G instead to see what the item sells for. You can change both keys.">
 </p>
 
 <p align="center">

@@ -61,7 +61,7 @@ Xwayland): the game under Steam's Proton, Path of Building as PoEssential's own 
 player's Flathub Flatpak). The workflow:
 1. The player imports a guide (link or PoB code) and picks a loadout or sets.
 2. They pick a character (a saved PoB build, a PoB file, or a code).
-3. In game, they hover an item and press the hotkey (default Ctrl+D, user-set).
+3. In game, they hover an item and press the hotkey (default Ctrl+B, user-set).
 4. The panel shows next to the cursor and stays open while hovered. Esc or moving away closes it.
 5. To see what an item sells for, they press the price key instead (default Ctrl+G, user-set).
 

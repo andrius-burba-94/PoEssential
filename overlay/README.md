@@ -1,6 +1,6 @@
 # PoEssential: the app
 
-The PoEssential desktop app for Path of Exile 1 and 2. In game, hover an item and press **Ctrl+D**:
+The PoEssential desktop app for Path of Exile 1 and 2. In game, hover an item and press **Ctrl+B**:
 a PoE-styled panel shows how the item compares with your guide's item for that slot and what it
 does to your character. The main window holds the guide, item targets, passive tree, guide gap,
 patch impact and loot filter. It uses `../importer` for guides, stats and the matcher.
@@ -18,8 +18,8 @@ everything and starts the app. On Linux: `npm run build:lua-runtime` once, then 
 - **First start:** the **Build & Guide** window opens. Paste a pobb.in / poe.ninja / Maxroll
   link or a PoB code and click **Import**, then pick a loadout. Guides that don't link their sets
   open "Pick tree, items and skills myself", where you can also pick sets by character level.
-- **In game:** PoE must run in **Windowed Fullscreen**. Hover an item and press **Ctrl+D**. Close
-  the panel with **Esc**, by moving the mouse away, or by pressing Ctrl+D again.
+- **In game:** PoE must run in **Windowed Fullscreen**. Hover an item and press **Ctrl+B**. Close
+  the panel with **Esc**, by moving the mouse away, or by pressing Ctrl+B again.
 - **Without the game:** copy an item's text and use **Check item in clipboard** (tray menu or
   settings window).
 - **Change the hotkey:** click **Change** and press the keys you want. It refuses keys that

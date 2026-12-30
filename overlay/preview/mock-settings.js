@@ -1,6 +1,6 @@
 // Mock window.poeSettings for the design preview (scripts/serve-renderer.mjs).
 // #tour opens the tour
-// ?hotkey=<label> (shown as the hotkey, default Ctrl+D)
+// ?hotkey=<label> (shown as the hotkey, default Ctrl+B)
 // ?game=poe1|poe2  ?empty=1 (nothing set up)  ?custom=1 (own list)  ?nochar=1  ?pob=error
 (() => {
   const q = new URLSearchParams(location.search);
@@ -266,7 +266,7 @@
   };
   const state = {
     // ?hotkey=<label>: the tour's videos are filmed with "your key", since players set their own.
-    hotkey: q.get("hotkey") || "Ctrl+D",
+    hotkey: q.get("hotkey") || "Ctrl+B",
     poeActive: q.has("active"),
     targets: { mode: custom ? "custom" : "guide", customCount: custom ? 4 : 0, editedCount: 0 },
     setupDone: true,
@@ -517,7 +517,7 @@
       onState: (cb) => (window.__pickLeague = (league) => ((state.price.league = league), (mockLeague = { ...mockLeague, league }), cb(state))), // as if picked on the price check's pop-up
       // Report a problem (?report=long: the text doesn't fit in the link; ?report=fail: no browser).
       reportInfo: async () => ({
-        details: [["PoEssential", "0.9.50"], ["System", "Windows 11 Home 10.0.26300"], ["Game", state.game.name], ["Path of Building", "0.28.0 (PoEssential's copy), ready"], ["System helper", "loaded"], ["Item check Ctrl+D", "off (Path of Exile 2 isn't the active window)"], ["Last press", "20:52:18: item copied (Item Class: Belts / Rarity: Unique / Keelhaul) -> price: unique"]],
+        details: [["PoEssential", "0.9.50"], ["System", "Windows 11 Home 10.0.26300"], ["Game", state.game.name], ["Path of Building", "0.28.0 (PoEssential's copy), ready"], ["System helper", "loaded"], ["Item check Ctrl+B", "off (Path of Exile 2 isn't the active window)"], ["Last press", "20:52:18: item copied (Item Class: Belts / Rarity: Unique / Keelhaul) -> price: unique"]],
         log: Array.from({ length: 40 }, (_, i) => `2026-12-29T20:52:${String(i).padStart(2, "0")}.110Z pob-ready {"bootMs":2909,"version":"0.28.0","dir":"<path>"}`).join("\n"),
       }),
       copyReportLog: async () => true,

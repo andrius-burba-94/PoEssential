@@ -160,7 +160,7 @@ Everything PoEssential does, in more detail than the [README](../README.md).
 - **Path of Exile 1 and 2.** Each game keeps its own guides, characters and settings. Switch
   from the tray icon's menu; tick **Ask which game at start** there if you'd rather choose each
   time PoEssential starts. Switching restarts PoEssential.
-- **Your own keys.** Ctrl+D or Ctrl+G not right for you? Both are under Settings › **General**:
+- **Your own keys.** Ctrl+B or Ctrl+G not right for you? Both are under Settings › **General**:
   click **Change** next to one and press the keys you want. PoEssential won't take keys the game already uses or another
   program (such as a trade tool) has claimed.
 - **Check an item without the game.** Copy an item's text (Ctrl+C over an item in game, or the

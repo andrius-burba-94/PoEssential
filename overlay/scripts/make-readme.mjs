@@ -76,7 +76,7 @@ const STEPS = [
     body: "With your character added, PoEssential can show what an item does for **you**: your damage, your life, your defences. Import your character in **Path of Building**, a free build planner made by players, and save it. Then pick it in PoEssential.",
   },
   {
-    title: "In game, point at an item and press Ctrl+D",
+    title: "In game, point at an item and press Ctrl+B",
     body: "A small panel opens next to your cursor. It says **Keep**, **Maybe** or **Skip**, and why. Press **Ctrl+G** instead to see what the item sells for. You can change both keys.",
   },
 ];
