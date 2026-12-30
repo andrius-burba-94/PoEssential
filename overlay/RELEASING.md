@@ -77,6 +77,13 @@ the signatures (`poessentialSignature2`, and `poessentialSignature` for versions
 in one go and publishes the release (which creates the tag on the merged commit). Installed apps then offer the update (see
 "App updates" below). `--no-publish` signs and uploads but leaves the draft for you to publish.
 
+After publishing, it starts the `update` workflow of the website
+([poessential-site](https://github.com/andrius-burba-94/poessential-site)), which puts the new
+version on poessential.com within minutes and keeps the site's words and pictures. If the version
+makes something the site says untrue (a hotkey, for example), follow "What stays by hand" in the
+site's [`docs/PLAN.md`](https://github.com/andrius-burba-94/poessential-site/blob/main/docs/PLAN.md),
+step 9, before publishing.
+
 Pushing a tag by hand (`git tag v1.2.3`, `git push origin v1.2.3`) builds a draft for that
 version the same way. Publishing creates the release's tag too; that run sees the release is
 already out and does nothing. A re-run replaces a draft's files (sign it again afterwards); a published
