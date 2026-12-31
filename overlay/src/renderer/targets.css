@@ -102,16 +102,16 @@ img.tg-img { width: 100%; height: 100%; }
 .has-art .tg-img { opacity: 1; }
 .tg-stack { display: block; height: 100%; width: auto; }
 .tg-layer { position: absolute; inset: 0; background-repeat: no-repeat; background-size: 300% 100%; }
-.tg-foot { grid-area: foot; min-width: 0; display: flex; align-items: center; gap: 2px; font-size: 12.5px; line-height: 1.2; color: var(--note); white-space: nowrap; overflow: hidden; }
+.tg-foot { grid-area: foot; min-width: 0; min-height: 1.2em; display: flex; align-items: center; gap: 2px; font-size: 12.5px; line-height: 1.2; color: var(--note); white-space: nowrap; overflow: hidden; }
 .tg-short { display: none; }
 .tg-mark { width: 12px; height: 12px; color: var(--chrome); }
-.tg-udia { width: 7px; height: 7px; margin: 0 1px; flex: none; transform: rotate(45deg); background: var(--unique); }
+.tg-udia { width: 7px; height: 7px; margin: 0 2px; flex: none; transform: rotate(45deg); background: var(--unique); }
 .tg-slot.is-removed .tg-item { color: var(--dim); }
 .tg-slot.is-removed .tg-art { opacity: 0.4; filter: grayscale(0.7); }
 
 /* Rings, amulet, belt: one unit tall, laid out like the big slots (as on Home): the name, the
    item on one line, then its mark and the picture side by side in what's left. */
-.tg-slot.compact { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "name name" "item item" "foot art"; padding: 4px 6px; }
+.tg-slot.compact { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "name name" "item item" "foot art"; padding: 4px; }
 .tg-slot.compact .tg-foot { align-self: end; }
 .tg-slot.compact .tg-item { -webkit-line-clamp: 1; }
 .tg-slot.mini .tg-item, .tg-slot.chip .tg-item { display: none; }
@@ -132,6 +132,18 @@ img.tg-img { width: 100%; height: 100%; }
 @container (max-height: 80px) and (min-width: 118px) {
   .tg-slot.compact { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "art name" "art item" "art ." "art foot"; column-gap: 8px; }
   .tg-slot.compact .tg-art { display: block; width: calc(100cqh - 10px); height: calc(100cqh - 10px); align-self: center; }
+}
+/* Narrower than that: the short mark (a number, or the unique's diamond), as on the flasks, so the
+   picture gets the width. A belt's picture is twice as wide as tall: beside "Unique" it was a speck. */
+@container (width < 118px) {
+  .tg-slot.compact .tg-long { display: none; }
+  .tg-slot.compact .tg-short { display: inline; }
+}
+/* No room for three lines (a short window): the mark sits beside the slot's name, not over the item's. */
+@container ((max-height: 48px) and (min-width: 80px)) or (max-height: 28px) {
+  .tg-slot.compact .tg-foot { grid-area: name; justify-self: end; align-self: center; }
+  .tg-slot.compact .tg-name { padding-right: 14px; }
+  .tg-slot.compact.is-edited .tg-name { padding-right: 26px; }
 }
 @container (max-width: 58px) { .tg-long { display: none; } .tg-short { display: inline; } .tg-name { font-size: 11.5px; } }
 
