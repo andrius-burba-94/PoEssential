@@ -161,7 +161,10 @@ Everything PoEssential does, in more detail than the [README](../README.md).
 - **Path of Exile 1 and 2.** Each game keeps its own guides, characters and settings. Switch
   from the tray icon's menu; tick **Ask which game at start** there if you'd rather choose each
   time PoEssential starts. Switching restarts PoEssential.
-- **Your own keys.** Ctrl+B or Ctrl+G not right for you? Both are under Settings › **General**:
+- **Travel to your hideout.** Press **F5** in game and PoEssential sends `/hideout` in the chat for you,
+  then puts back what you had copied. The game's chat key must be Enter, and don't press it while
+  you're typing a message: that message would be sent first.
+- **Your own keys.** Ctrl+B, Ctrl+G or F5 not right for you? All three are under Settings › **General**:
   click **Change** next to one and press the keys you want. PoEssential won't take keys the game already uses or another
   program (such as a trade tool) has claimed.
 - **Check an item without the game.** Copy an item's text (Ctrl+C over an item in game, or the

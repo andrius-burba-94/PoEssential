@@ -79,7 +79,8 @@ Surfaces:
 
 - **Overlay window:** click-through until hovered, never takes keyboard focus, sits above the game,
   about 470 px wide, height follows its content (up to ~1000 px), dark game backdrop behind it.
-- **Hotkeys** (item check and price check): one Ctrl+C (no Alt: it pins the item tooltip) per press. They're registered only while PoE is
+- **Hotkeys:** the item check and price check send one Ctrl+C (no Alt: it pins the item tooltip) per press; the
+  hideout key (default F5, user-set) sends one chat command, `/hideout`. They're registered only while PoE is
   the active window. While a minimum is typed on the price pop-up, the number keys, Backspace and
   Enter are caught too; the game stays the active window.
 - **PoB numbers:** arrive ~30–150 ms after the guide check. The panel updates in place, so the

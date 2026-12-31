@@ -276,6 +276,7 @@
     shell: { startup: { enabled: false, available: true }, update: { state: "idle" }, version: "0.2.0", packaged: true },
     itemArt: { available: true, enabled: !q.has("noart"), host: "the image server" },
     diag: { helperLoaded: true, foregroundExe: "Code.exe", poeActive: false, hotkeyRegistered: false, lastPress: null, logFile: "C:/Users/you/AppData/Roaming/PoEssential/poe2/log.txt" },
+    hideout: { hotkey: "F5", hotkeyRegistered: false },
     // The price check: ?pricekey=<label> (empty: removed), ?pricetaken: another program has it.
     price: { hotkey: q.get("pricekey") ?? "Ctrl+G", margin: 0, margins: [0, 10, 20], hotkeyRegistered: false, hotkeyError: q.has("pricetaken") ? "Ctrl+G is taken: another program (e.g. Awakened PoE Trade) already uses it." : undefined, search: true, currency: "any", currencies: poe2 ? ["any", "exalted", "chaos", "divine"] : ["any", "chaos", "divine"], unit: poe2 ? "exalted" : "chaos", league: mockLeague.league },
     game: poe2
@@ -522,12 +523,14 @@
       }),
       copyReportLog: async () => true,
       openReport: async (kind, text) => (console.log("[preview] report", { kind, text }), { ok: q.get("report") !== "fail", pasted: q.get("report") === "long" }),
-      // As in the app: a key the other check has is refused, and "" removes the price check's.
+      // As in the app: a key another one has is refused, and "" removes the price check's or the hideout's.
       setHotkey: async (accel, which) => {
-        const [mine, other] = which === "price" ? [state.price, state] : [state, state.price];
-        if (accel && accel === other.hotkey) return { ...state, hotkeyProblem: `${accel} is already your ${which === "price" ? "item check" : "price check"} key. Pick another.` };
-        mine.hotkey = accel;
-        if (which === "price") mine.hotkeyError = undefined;
+        const keys = { check: ["item check", state], price: ["price check", state.price], hideout: ["hideout", state.hideout] };
+        const mine = keys[which] ? which : "check";
+        const other = Object.entries(keys).find(([name, [, k]]) => accel && name !== mine && k.hotkey === accel);
+        if (other) return { ...state, hotkeyProblem: `${accel} is already your ${other[1][0]} key. Pick another.` };
+        keys[mine][1].hotkey = accel;
+        if (mine !== "check") keys[mine][1].hotkeyError = undefined;
         return state;
       },
       setPriceSearch: async (on) => ((state.price.search = on), state),

@@ -16,6 +16,8 @@ export interface DiagState {
   hotkeyError?: string;
   priceHotkeyRegistered?: boolean;
   priceHotkeyError?: string;
+  hideoutHotkeyRegistered?: boolean;
+  hideoutHotkeyError?: string;
   lastPress?: { at: string; outcome: string };
   logFile: string;
 }

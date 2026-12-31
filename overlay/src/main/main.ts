@@ -24,7 +24,7 @@ import { GemCards } from "./gemCards.js";
 import { LootFilters } from "./lootFilterFiles.js";
 import { plannerFiles, plannerFolder, plannerState } from "./buildPlanner.js";
 import { checkedHands, GuideState, guideFacts, type OverlayPayload } from "./guide.js";
-import { DEFAULT_PRICE_MARGIN, DEFAULT_TRADE_STATUS, PRICE_MARGINS, priceHotkey, sameHotkey, SettingsStore, validLeague, validPriceCurrency, validPriceMargin, validSelection, validTradeStatus } from "./store.js";
+import { DEFAULT_PRICE_MARGIN, DEFAULT_TRADE_STATUS, PRICE_MARGINS, hideoutHotkey, priceHotkey, sameHotkey, type Settings, SettingsStore, validLeague, validPriceCurrency, validPriceMargin, validSelection, validTradeStatus } from "./store.js";
 import { effectiveLeague, TradeLeagues } from "./tradeLeagues.js";
 import { displayUnit, ExchangePrices } from "./price/exchange.js";
 import { CaughtKeys } from "./price/keys.js";
@@ -33,7 +33,7 @@ import { TradeSearch } from "./price/tradeSearch.js";
 import { ART_HOSTS, ART_SCHEME, ART_SOURCES, ItemArt, PASSIVE_ART_HOSTS, PASSIVE_ART_SOURCES } from "./itemArt.js";
 import { decideVerdict, type Verdict } from "./verdict.js";
 import type { PobSection } from "./character.js";
-import { clipboardSequence, exeName, foregroundWindow, helperStatus, isPoe, sendItemCopy, writePrivateText } from "./platform/index.js";
+import { clipboardSequence, exeName, foregroundWindow, helperStatus, isPoe, sendChatPaste, sendItemCopy, writePrivateText } from "./platform/index.js";
 import { isPlainTextOnly } from "./clipboardKinds.js";
 import { myGamesHint } from "./gameFolders.js";
 import { cleanDetails, isReportKind, recentLog, reportLink, type Details, type Personal } from "./report.js";
@@ -263,9 +263,11 @@ let updateAskPending = false;
 /** The open update window got an answer (closing it otherwise means "ask me later"). */
 let updateAnswered = false;
 let poeActive = false;
-/** The app's two keys: the item check's and the price check's. */
-type HotkeyName = "check" | "price";
-const hotkeyRegistered: Record<HotkeyName, string> = { check: "", price: "" };
+/** The app's keys: the item check's, the price check's, and the one that travels to the hideout. */
+type HotkeyName = "check" | "price" | "hideout";
+const HOTKEY_LABELS: Record<HotkeyName, string> = { check: "item check", price: "price check", hideout: "hideout" };
+const HOTKEY_NAMES = Object.keys(HOTKEY_LABELS) as HotkeyName[];
+const hotkeyRegistered: Record<HotkeyName, string> = { check: "", price: "", hideout: "" };
 let busy = false;
 let lastError: string | undefined;
 let overlayAnchor: { x: number; y: number } | null = null;
@@ -462,6 +464,7 @@ function fullState() {
     character: character.state(),
     shell: shellState(),
     price: priceState(),
+    hideout: { hotkey: hotkeyFor("hideout"), hotkeyRegistered: diag.state.hideoutHotkeyRegistered === true, hotkeyError: diag.state.hideoutHotkeyError },
     // The tour opens with the main window once per start, until the player hides it.
     tour: { atStart: !SELF_TEST && !hideTour && !tourOpened, hidden: hideTour },
     itemArt: { available: !!ART_SOURCES[g.id], enabled: store.get().itemArt !== false, host: ART_HOSTS[g.id], passiveHost: PASSIVE_ART_HOSTS[g.id] },
@@ -506,6 +509,7 @@ function reportDetails(): Details {
   const pob = character.state();
   const key = (error: string | undefined, on: boolean | undefined) => error ?? (on ? "on" : `off (${game().name} isn't the active window)`);
   const price = priceHotkey(s);
+  const hideout = hideoutHotkey(s);
   const desktop = process.platform === "linux" ? ` (${process.env.XDG_CURRENT_DESKTOP ?? "unknown desktop"}, ${process.env.XDG_SESSION_TYPE ?? "unknown session"})` : "";
   return cleanDetails(
     [
@@ -516,6 +520,7 @@ function reportDetails(): Details {
       ["System helper", d.helperLoaded ? "loaded" : `not loaded: ${d.helperError ?? "unknown error"}`],
       [`Item check ${s.hotkey}`, key(d.hotkeyError, d.hotkeyRegistered)],
       ...(price ? ([[`Price check ${price}`, key(d.priceHotkeyError, d.priceHotkeyRegistered)]] as Details) : []),
+      ...(hideout ? ([[`Hideout ${hideout}`, key(d.hideoutHotkeyError, d.hideoutHotkeyRegistered)]] as Details) : []),
       ["Last press", d.lastPress ? `${d.lastPress.at}: ${d.lastPress.outcome}` : "none yet"],
     ],
     personal(),
@@ -703,7 +708,7 @@ function startCursorWatch(): void {
   }, 50);
 }
 
-// ---- The hotkeys: one Ctrl+C, one clipboard read, per press.
+// ---- The hotkeys: one Ctrl+C and one clipboard read, or one chat command, per press.
 
 /** Linux: KDE's "don't keep this" hint, honoured by Klipper and most clipboard managers. */
 const LINUX_PRIVATE_HINT = 'electron application/osclipboard;format="x-kde-passwordManagerHint"';
@@ -719,6 +724,16 @@ async function snapshotClipboard(): Promise<ClipboardSnapshot> {
     diag.log("clipboard-snapshot-failed", String(err));
     return [];
   }
+}
+
+/** Copies text marked private, so clipboard history and managers skip it. False: it couldn't. */
+async function copyPrivately(text: string): Promise<boolean> {
+  if (process.platform === "linux") {
+    await clipboard.write([new ClipboardItem({ "text/plain": text, [LINUX_PRIVATE_HINT]: "secret" })]);
+    return true;
+  }
+  const hwnd = overlay && !overlay.isDestroyed() ? overlay.getNativeWindowHandle() : undefined;
+  return !!hwnd && writePrivateText(text, hwnd.readBigInt64LE(0));
 }
 
 /**
@@ -737,13 +752,8 @@ async function restoreClipboard(prev: ClipboardSnapshot): Promise<void> {
   if (isPlainTextOnly(types)) {
     const value = prev[0]?.["text/plain"];
     const text = typeof value === "string" ? value : value instanceof Blob ? await value.text() : "";
-    if (process.platform === "linux") {
-      await clipboard.write([new ClipboardItem({ "text/plain": text, [LINUX_PRIVATE_HINT]: "secret" })]);
-      return;
-    }
-    const hwnd = overlay && !overlay.isDestroyed() ? overlay.getNativeWindowHandle() : undefined;
-    // If that fails the item text simply stays on the clipboard (never re-published in the open).
-    if (!hwnd || !writePrivateText(text, hwnd.readBigInt64LE(0))) diag.log("clipboard-restore-skipped");
+    // If that fails the game's text simply stays on the clipboard (never re-published in the open).
+    if (!(await copyPrivately(text))) diag.log("clipboard-restore-skipped");
     return;
   }
   await clipboard.write(prev.map((item) => new ClipboardItem(item)));
@@ -777,9 +787,38 @@ async function readItemFromGame(): Promise<string> {
   return text;
 }
 
+const HIDEOUT_COMMAND = "/hideout";
+/**
+ * How long the command stays on the clipboard. A game that's slow to paste must not find what the
+ * player had copied there instead: that would go out as a chat message.
+ */
+const CHAT_PASTE_MS = 500;
+
+/** Travels to the hideout: sends the game's own chat command, once. */
+async function travelToHideout(): Promise<void> {
+  const previous = await snapshotClipboard();
+  if (!(await copyPrivately(HIDEOUT_COMMAND))) await clipboard.writeText(HIDEOUT_COMMAND);
+  // Never paste anything else into the chat.
+  if ((await clipboard.readText()) !== HIDEOUT_COMMAND) {
+    diag.press("couldn't copy /hideout, so nothing was sent");
+    return;
+  }
+  const sent = await sendChatPaste(() => isPoe(foregroundWindow()));
+  if (sent) await new Promise((r) => setTimeout(r, CHAT_PASTE_MS));
+  // As with an item: something copied meanwhile wins.
+  if ((await clipboard.readText()) === HIDEOUT_COMMAND) {
+    try {
+      await restoreClipboard(previous);
+    } catch (err) {
+      diag.log("clipboard-restore-failed", String(err));
+    }
+  }
+  diag.press(sent ? "sent /hideout to the chat" : "/hideout wasn't sent: the hotkey was held down too long, or the game was no longer in front");
+}
+
 /** Tells a message panel that it answers the price check's key. */
 const pricing = (which: HotkeyName) => (which === "price" ? { which } : {});
-const hotkeyFor = (which: HotkeyName) => (which === "price" ? priceHotkey(store.get()) : store.get().hotkey);
+const hotkeyFor = (which: HotkeyName) => ({ check: (s: Settings) => s.hotkey, price: priceHotkey, hideout: hideoutHotkey })[which](store.get());
 
 async function onHotkey(which: HotkeyName): Promise<void> {
   priceCheck?.endTyping();
@@ -789,6 +828,10 @@ async function onHotkey(which: HotkeyName): Promise<void> {
   const hotkey = hotkeyFor(which);
   try {
     diag.log("hotkey-fired", hotkey);
+    if (which === "hideout") {
+      await travelToHideout();
+      return;
+    }
     const text = await readItemFromGame();
     if (!/^(Item Class:|Rarity:)/m.test(text)) {
       diag.press(text ? "clipboard had text, but not an item" : "nothing was copied (no item under the cursor, or PoE didn't get Ctrl+C)");
@@ -957,12 +1000,12 @@ function syncHotkey(which: HotkeyName): void {
     diag.log("hotkey-unregistered");
   }
   const registered = !!hotkeyRegistered[which];
-  Object.assign(diag.state, which === "price" ? { priceHotkeyRegistered: registered, priceHotkeyError: error } : { hotkeyRegistered: registered, hotkeyError: error });
+  if (which === "check") Object.assign(diag.state, { hotkeyRegistered: registered, hotkeyError: error });
+  else Object.assign(diag.state, { [`${which}HotkeyRegistered`]: registered, [`${which}HotkeyError`]: error });
 }
 
 function syncHotkeys(): void {
-  syncHotkey("check");
-  syncHotkey("price");
+  for (const which of HOTKEY_NAMES) syncHotkey(which);
 }
 
 /** A guide update was taken: everything that uses the guide catches up. */
@@ -1149,20 +1192,20 @@ function registerIpc(): void {
     updateTray();
     return fullState();
   });
-  // `name`: "price" for the price check's key, which can also be removed (""); otherwise the item check's.
+  // `name`: "price" or "hideout" for those keys, which can also be removed (""); otherwise the item check's.
   handleSettings("settings:hotkey", (accel: string, name: unknown) => {
-    const which: HotkeyName = name === "price" ? "price" : "check";
+    const which: HotkeyName = name === "price" || name === "hideout" ? name : "check";
     const wanted = String(accel || "").trim();
-    const other = hotkeyFor(which === "price" ? "check" : "price");
-    const taken = wanted && other && sameHotkey(wanted, other) ? `${wanted} is already your ${which === "price" ? "item check" : "price check"} key. Pick another.` : undefined;
-    const problem = taken ?? (wanted ? tryHotkey(wanted) : which === "price" ? undefined : "Press a key combination first.");
+    const other = wanted ? HOTKEY_NAMES.find((n) => n !== which && sameHotkey(wanted, hotkeyFor(n))) : undefined;
+    const taken = other ? `${wanted} is already your ${HOTKEY_LABELS[other]} key. Pick another.` : undefined;
+    const problem = taken ?? (wanted ? tryHotkey(wanted) : which === "check" ? "Press a key combination first." : undefined);
     if (problem) {
       diag.log("hotkey-rejected", { wanted, problem });
       return { ...fullState(), hotkeyProblem: problem };
     }
-    store.update(which === "price" ? { priceHotkey: wanted } : { hotkey: wanted });
+    store.update(which === "check" ? { hotkey: wanted } : { [`${which}Hotkey`]: wanted });
     diag.log("hotkey-changed", wanted);
-    if (which === "price") diag.state.priceHotkeyError = undefined;
+    if (which !== "check") diag.state[`${which}HotkeyError`] = undefined;
     if (hotkeyRegistered[which]) globalShortcut.unregister(hotkeyRegistered[which]);
     hotkeyRegistered[which] = "";
     syncHotkeys();

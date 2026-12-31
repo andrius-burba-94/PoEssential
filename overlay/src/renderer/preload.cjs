@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld("poeSettings", {
   importGuide: (input) => ipcRenderer.invoke("settings:import", input),
   select: (selection) => ipcRenderer.invoke("settings:select", selection),
   setLevel: (level) => ipcRenderer.invoke("settings:level", level),
-  // which: "price" for the price check, otherwise the item check. setHotkey("", "price") removes its key.
+  // which: "price", "hideout", otherwise the item check. An empty key removes it ("price" and "hideout" only).
   setHotkey: (accel, which) => ipcRenderer.invoke("settings:hotkey", accel, which),
   checkClipboard: (which) => ipcRenderer.invoke("settings:check-clipboard", which),
   // Report a problem: what goes with it, the cleaned log on the clipboard, and the issue in the browser.

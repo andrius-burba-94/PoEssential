@@ -418,7 +418,7 @@
         <div class="setting">
           <div class="setting-text">
             <h3 id="price-hotkey-h">Price an item</h3>
-            <p class="hint">Hover an item in the game and press this to see what it sells for. Both keys only work while <span class="game-name">Path of Exile</span> is the active window.</p>
+            <p class="hint">Hover an item in the game and press this to see what it sells for.</p>
           </div>
           <div class="setting-ctl">
             <button id="remove-price-hotkey" class="btn ghost" type="button" title="Go without a price check key">Remove</button>
@@ -426,6 +426,18 @@
             <button id="record-price-hotkey" class="btn" type="button">Change</button>
           </div>
           <p id="price-hotkey-problem" class="status bad" role="alert"></p>
+        </div>
+        <div class="setting">
+          <div class="setting-text">
+            <h3 id="hideout-hotkey-h">Travel to your hideout</h3>
+            <p class="hint">Press this to send <span class="kbd">/hideout</span> in the game's chat. It needs Enter as the game's chat key. All of these keys only work while <span class="game-name">Path of Exile</span> is the active window.</p>
+          </div>
+          <div class="setting-ctl">
+            <button id="remove-hideout-hotkey" class="btn ghost" type="button" title="Go without a hideout key">Remove</button>
+            <span id="hideout-hotkey-display" class="hotkey-box" aria-labelledby="hideout-hotkey-h" aria-live="polite"></span>
+            <button id="record-hideout-hotkey" class="btn" type="button">Change</button>
+          </div>
+          <p id="hideout-hotkey-problem" class="status bad" role="alert"></p>
         </div>
         <div class="setting">
           <div class="setting-text">
@@ -549,7 +561,7 @@
         <div class="setting stack">
           <div class="setting-text">
             <h3>What it touches</h3>
-            <p class="hint">Each hotkey sends one item copy (Ctrl+C) to the game, the same as pressing it yourself, and puts your clipboard back after. PoEssential never reads the game's memory or files, and never changes your builds. Its own copy of Path of Building comes from PoB's official releases and is kept up to date.</p>
+            <p class="hint">Checking or pricing an item sends one item copy (Ctrl+C) to the game, and the hideout key sends one chat command (/hideout), the same as doing it yourself. Your clipboard is put back after. PoEssential never reads the game's memory or files, and never changes your builds. Its own copy of Path of Building comes from PoB's official releases and is kept up to date.</p>
           </div>
           <div class="inline">
             <button id="tour-open" class="btn" type="button">Watch the tour</button>
