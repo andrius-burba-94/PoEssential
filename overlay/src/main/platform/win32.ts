@@ -1,12 +1,12 @@
 /**
  * The few Windows calls the overlay needs, through koffi (no compiled addon):
  *  - which window is in front (so the hotkey is only active while PoE is),
- *  - sending one Ctrl+C to the game when the user presses the hotkey,
+ *  - sending one Ctrl+C, or one chat command, to the game when the user presses a hotkey,
  *  - the clipboard change counter, and putting the user's text back marked as private.
  *
  * GGG's overlay/macro rules: one action per manual key press, no timers or screen reading as
  * triggers, no memory reading. This module only looks at the foreground window's title and
- * process name and sends a single copy keystroke when asked.
+ * process name and sends a single item copy or chat command when asked.
  */
 import { createRequire } from "node:module";
 import type { ForegroundInfo } from "./types.js";
@@ -178,33 +178,72 @@ export function writePrivateText(text: string, owner: bigint): boolean {
   }
 }
 
-const VK = { CONTROL: 0x11, LCONTROL: 0xa2, C: 0x43 } as const;
+const VK = { RETURN: 0x0d, SHIFT: 0x10, CONTROL: 0x11, MENU: 0x12, LCONTROL: 0xa2, C: 0x43, V: 0x56 } as const;
 const KEYUP = 0x0002;
 /** MapVirtualKeyW: virtual key to the keyboard's scan code (for the current layout). */
 const MAPVK_VK_TO_VSC = 0;
 /** How long Ctrl stays down after C: the game can drop a release that comes at once. */
 const RELEASE_DELAY_MS = 10;
+/** How long to wait for the hotkey's Ctrl, Alt or Shift to come up before typing in chat. */
+const MODIFIER_RELEASE_TIMEOUT_MS = 1500;
+
+const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Each key goes with its real scan code, as a key on the keyboard would: with scan code 0 the game can miss which key went up. */
+function keyboard(a: Api) {
+  const scan = (vk: number) => ((a.MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) as number) ?? 0) & 0xff;
+  return {
+    held: (vk: number) => ((a.GetAsyncKeyState(vk) as number) & 0x8000) !== 0,
+    key: (vk: number, flags: number) => a.keybd_event(vk, scan(vk), flags, 0),
+  };
+}
 
 /**
  * Sends Ctrl+C (item copy) once. PoE2's plain Ctrl+C now copies the full advanced text (affix
  * headers and tiers), so no Alt is sent: Alt over an item pins its tooltip to the screen.
  * Ctrl, if the user still holds it from the hotkey, is reused; otherwise it's pressed here and
- * let go shortly after C. Each key goes with its real scan code, as a key on the keyboard would:
- * with scan code 0 the game can miss which key went up.
+ * let go shortly after C.
  */
 export async function sendItemCopy(): Promise<boolean> {
   const a = load();
   if (!a) return false;
-  const held = (vk: number) => ((a.GetAsyncKeyState(vk) as number) & 0x8000) !== 0;
-  const scan = (vk: number) => ((a.MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) as number) ?? 0) & 0xff;
-  const key = (vk: number, flags: number) => a.keybd_event(vk, scan(vk), flags, 0);
+  const { held, key } = keyboard(a);
   const pressCtrl = !held(VK.CONTROL);
   if (pressCtrl) key(VK.LCONTROL, 0);
   key(VK.C, 0);
   key(VK.C, KEYUP);
   if (pressCtrl) {
-    await new Promise((r) => setTimeout(r, RELEASE_DELAY_MS));
+    await delay(RELEASE_DELAY_MS);
     key(VK.LCONTROL, KEYUP);
   }
+  return true;
+}
+
+/**
+ * Sends what's on the clipboard as one chat message: Enter opens the chat, Ctrl+V pastes over
+ * what's in it, Enter sends. A Ctrl, Alt or Shift still held from the hotkey would change those
+ * keys (Ctrl+Enter answers the last whisper), so it waits for them to come up first, and types
+ * nothing if the player has left the game meanwhile (Alt+Tab).
+ */
+export async function sendChatPaste(inFront: () => boolean): Promise<boolean> {
+  const a = load();
+  if (!a) return false;
+  const { held, key } = keyboard(a);
+  const started = Date.now();
+  while (held(VK.CONTROL) || held(VK.MENU) || held(VK.SHIFT)) {
+    if (Date.now() - started > MODIFIER_RELEASE_TIMEOUT_MS) return false;
+    await delay(10);
+  }
+  if (!inFront()) return false;
+  const tap = (vk: number) => {
+    key(vk, 0);
+    key(vk, KEYUP);
+  };
+  tap(VK.RETURN);
+  key(VK.LCONTROL, 0);
+  tap(VK.V);
+  await delay(RELEASE_DELAY_MS);
+  key(VK.LCONTROL, KEYUP);
+  tap(VK.RETURN);
   return true;
 }

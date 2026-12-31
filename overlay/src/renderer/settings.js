@@ -525,6 +525,7 @@ function renderDiag(d, state) {
     ["Active program", `${d.foregroundExe || "none"}${d.poeActive ? ` (${gameInfo.name})` : ""}`],
     [`Item check ${state.hotkey}`, d.hotkeyError ? d.hotkeyError : d.hotkeyRegistered ? "on (the game is active)" : `off until ${gameInfo.name} is the active window`],
     ...(state.price?.hotkey ? [[`Price check ${state.price.hotkey}`, state.price.hotkeyError ?? (state.price.hotkeyRegistered ? "on (the game is active)" : `off until ${gameInfo.name} is the active window`)]] : []),
+    ...(state.hideout?.hotkey ? [[`Hideout ${state.hideout.hotkey}`, state.hideout.hotkeyError ?? (state.hideout.hotkeyRegistered ? "on (the game is active)" : `off until ${gameInfo.name} is the active window`)]] : []),
     ["Last press", d.lastPress ? `${d.lastPress.at}: ${d.lastPress.outcome}` : "none yet"],
     ["Log file", d.logFile],
   ];
@@ -1406,11 +1407,12 @@ function fillSelect(select, options, selected) {
   );
 }
 
-/** The two keys that can be recorded, each with its section and its parts on the page. */
+/** The keys that can be recorded, each with its section and its parts on the page. `remove`: the ones the player can go without. */
 const priceSettings = mountPriceSettings($("pane-price"), api, (state) => render(state), () => openSettings("general"));
 const recorders = {
   check: { pane: "general", box: $("hotkey-display"), button: $("record-hotkey"), problem: $("hotkey-problem") },
-  price: { pane: "general", box: $("price-hotkey-display"), button: $("record-price-hotkey"), problem: $("price-hotkey-problem") },
+  price: { pane: "general", box: $("price-hotkey-display"), button: $("record-price-hotkey"), problem: $("price-hotkey-problem"), remove: $("remove-price-hotkey") },
+  hideout: { pane: "general", box: $("hideout-hotkey-display"), button: $("record-hideout-hotkey"), problem: $("hideout-hotkey-problem"), remove: $("remove-hideout-hotkey") },
 };
 /** Which one is being recorded, or false. */
 let recording = false;
@@ -1459,12 +1461,16 @@ function render(state) {
     $("hotkey-display").className = "hotkey-box";
   }
   $("hotkey-problem").textContent = state.hotkeyProblem || "";
-  if (recording !== "price") {
-    $("price-hotkey-display").textContent = priceKey || "None";
-    $("price-hotkey-display").className = "hotkey-box";
-    $("price-hotkey-problem").textContent = state.price?.hotkeyError ?? "";
+  for (const which of ["price", "hideout"]) {
+    const { box, problem, remove } = recorders[which];
+    const key = state[which]?.hotkey;
+    if (recording !== which) {
+      box.textContent = key || "None";
+      box.className = "hotkey-box";
+      problem.textContent = state[which]?.hotkeyError ?? "";
+    }
+    remove.hidden = !key || recording === which;
   }
-  $("remove-price-hotkey").hidden = !priceKey || recording === "price";
   renderDiag(state.diag, state);
   renderShell(state.shell);
   renderArtSetting(state.itemArt);
@@ -1557,6 +1563,7 @@ function problemWith({ key, mods, accel }) {
   if (!mods.length && !fKey) return "Add Ctrl, Alt or Shift: single keys are used by the game.";
   if (mods.length === 1 && mods[0] === "Shift" && !fKey) return "Shift plus a key types text in game chat. Add Ctrl or Alt.";
   if (key === "C" && mods.includes("Ctrl")) return `${accel} is the game's copy shortcut, which PoEssential uses itself.`;
+  if (key === "V" && mods.length === 1 && mods[0] === "Ctrl") return `${accel} is the paste shortcut, which PoEssential uses for the hideout key.`;
   return null;
 }
 
@@ -1596,15 +1603,15 @@ async function onRecordKey(e) {
   if (hotkeyProblem) line.textContent = hotkeyProblem;
 }
 
-$("remove-price-hotkey").addEventListener("click", async () => render(await api.setHotkey("", "price")));
 for (const [which, r] of Object.entries(recorders)) {
+  r.remove?.addEventListener("click", async () => render(await api.setHotkey("", which)));
   r.button.addEventListener("click", () => {
     if (recording) {
       stopRecording();
       return;
     }
     recording = which;
-    if (which === "price") $("remove-price-hotkey").hidden = true;
+    if (r.remove) r.remove.hidden = true;
     r.problem.textContent = "";
     r.box.textContent = "Press the keys you want (Esc cancels)";
     r.box.className = "hotkey-box recording";

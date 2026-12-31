@@ -128,6 +128,8 @@ export interface Settings {
   tradeStatus?: TradeStatus;
   /** The price check's key; "" when the player removed it. See priceHotkey(). */
   priceHotkey?: string;
+  /** The key that travels to the hideout; "" when the player removed it. See hideoutHotkey(). */
+  hideoutHotkey?: string;
   /** Price check: search the trade site for listings. Default on. */
   priceSearch?: boolean;
   /** Price check: only listings priced in this currency. Default any. */
@@ -167,6 +169,8 @@ export const DEFAULT_TIER_SLACK = 2;
 
 export const DEFAULT_SETTINGS: Settings = { hotkey: "Ctrl+B" };
 const DEFAULT_PRICE_HOTKEY = "Ctrl+G";
+/** The same as in Exiled Exchange 2 and Awakened PoE Trade. */
+const DEFAULT_HIDEOUT_HOTKEY = "F5";
 
 /** Whether two hotkeys are the same keys, however they're written. */
 export function sameHotkey(a: string, b: string): boolean {
@@ -178,6 +182,12 @@ export function sameHotkey(a: string, b: string): boolean {
 export function priceHotkey(s: Settings): string {
   const key = s.priceHotkey ?? DEFAULT_PRICE_HOTKEY;
   return sameHotkey(key, s.hotkey) ? "" : key;
+}
+
+/** The key that travels to the hideout ("" = none): F5 until the player changes it. The item and price checks keep a key they'd share. */
+export function hideoutHotkey(s: Settings): string {
+  const key = s.hideoutHotkey ?? DEFAULT_HIDEOUT_HOTKEY;
+  return sameHotkey(key, s.hotkey) || sameHotkey(key, priceHotkey(s)) ? "" : key;
 }
 
 // ---- Validation. settings.json and the settings window's calls are checked field by field, so
@@ -404,6 +414,8 @@ export function validateSettings(raw: unknown): Settings {
   if (status) s.tradeStatus = status;
   const priceKey = str(r.priceHotkey, 60)?.trim();
   if (priceKey !== undefined) s.priceHotkey = priceKey;
+  const hideoutKey = str(r.hideoutHotkey, 60)?.trim();
+  if (hideoutKey !== undefined) s.hideoutHotkey = hideoutKey;
   if (r.priceSearch === false) s.priceSearch = false;
   const currency = validPriceCurrency(r.priceCurrency);
   if (currency) s.priceCurrency = currency;

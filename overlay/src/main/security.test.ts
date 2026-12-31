@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { cleanLabel } from "./guide.js";
 import { luaLiteral } from "./pob/luaHost.js";
-import { localFolder, picksKey, priceHotkey, sameHotkey, SettingsStore, validateSettings, validSelection } from "./store.js";
+import { hideoutHotkey, localFolder, picksKey, priceHotkey, sameHotkey, SettingsStore, validateSettings, validSelection } from "./store.js";
 
 /** What a Lua long-bracket literal evaluates to (the leading newline is dropped by Lua). */
 function luaValue(literal: string): string {
@@ -153,6 +153,20 @@ test("both keys saved as the same: the item check has it, the price check none",
   }
   assert.equal(sameHotkey("Ctrl+D", "Ctrl+Shift+D"), false);
   assert.equal(sameHotkey("", "Ctrl+D"), false);
+});
+
+test("the hideout key is F5 until it's changed or removed, and gives way to the item and price checks", () => {
+  assert.equal(hideoutHotkey(validateSettings({})), "F5");
+  // Settings from before there was one, and values that aren't a key.
+  for (const v of [undefined, null, 5, {}, [], "x".repeat(61)]) assert.equal(hideoutHotkey(validateSettings({ hotkey: "Ctrl+D", hideoutHotkey: v })), "F5", JSON.stringify(v));
+  assert.equal(hideoutHotkey(validateSettings({ hotkey: "f5" })), "");
+  assert.equal(hideoutHotkey(validateSettings({ priceHotkey: "F5" })), "");
+  assert.equal(hideoutHotkey(validateSettings({ hotkey: "F5", hideoutHotkey: "Ctrl+H" })), "Ctrl+H");
+  // A removed price key frees nothing up by accident, and a removed hideout key stays removed after a restart.
+  assert.equal(hideoutHotkey(validateSettings({ priceHotkey: "" })), "F5");
+  const dir = mkdtempSync(join(tmpdir(), "poe-hideout-"));
+  new SettingsStore(dir).update({ hideoutHotkey: "" });
+  assert.equal(hideoutHotkey(new SettingsStore(dir).get()), "");
 });
 
 test("settings.json: bad price check values fall back, one by one", () => {

@@ -19,4 +19,6 @@ export interface PlatformHelper {
   clipboardSequence(): number | undefined;
   writePrivateText(text: string, owner: bigint): boolean;
   sendItemCopy(): Promise<boolean>;
+  /** Opens the game's chat, pastes the clipboard and sends it. `inFront` is asked right before typing. False: nothing was typed. */
+  sendChatPaste(inFront: () => boolean): Promise<boolean>;
 }

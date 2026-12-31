@@ -5,12 +5,12 @@
  * and PoEssential runs as an X11 app too (see main.ts), so one X server sees the game's window,
  * its keyboard input and the clipboard:
  *  - which window has the keyboard (so the hotkey is only active while PoE has it),
- *  - sending one Ctrl+C to the game when the user presses the hotkey (XTest),
+ *  - sending one Ctrl+C, or one chat command, to the game when the user presses a hotkey (XTest),
  *  - a clipboard change counter (XFixes selection events).
  *
  * GGG's overlay/macro rules: one action per manual key press, no timers or screen reading as
  * triggers, no memory reading. This module only reads the focused window's title, class and
- * process name, and sends a single copy keystroke when asked.
+ * process name, and sends a single item copy or chat command when asked.
  */
 import { readFileSync, readlinkSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -279,13 +279,15 @@ export function writePrivateText(_text: string, _owner: bigint): boolean {
   return false;
 }
 
-const XK = { Control_L: 0xffe3, Control_R: 0xffe4, c: 0x63 } as const;
+const XK = { Control_L: 0xffe3, Control_R: 0xffe4, Return: 0xff0d, c: 0x63, v: 0x76 } as const;
 /** Shift, Ctrl, Meta, Alt, Super (left and right), AltGr, Mode_switch: may stay down for Ctrl+C. */
 const MODIFIER_KEYSYMS = [0xffe1, 0xffe2, 0xffe3, 0xffe4, 0xffe7, 0xffe8, 0xffe9, 0xffea, 0xffeb, 0xffec, 0xfe03, 0xff7e];
 /** How long Ctrl stays down after C: the game can drop a release that comes at once. */
 const RELEASE_DELAY_MS = 10;
 /** How long to wait for the hotkey's own key to come up. */
 const HOTKEY_RELEASE_TIMEOUT_MS = 1500;
+/** Under Proton the chat box takes the keyboard a little after Enter: a paste sent at once misses it. */
+const CHAT_FOCUS_DELAY_MS = 150;
 
 /** Key codes that are down in an XQueryKeymap bit field, except the given ones. */
 export function keysDown(keymap: Uint8Array, except: ReadonlySet<number>): number[] {
@@ -339,6 +341,37 @@ export async function sendItemCopy(): Promise<boolean> {
     key(ctrl, false);
     a.XFlush(a.dpy);
   }
+  return true;
+}
+
+/**
+ * Sends what's on the clipboard as one chat message: Enter opens the chat, Ctrl+V pastes over
+ * what's in it, Enter sends. Every key of the hotkey must be up first, its Ctrl, Alt or Shift too:
+ * they would change those keys (Ctrl+Enter answers the last whisper). Types nothing if the player
+ * has left the game meanwhile.
+ */
+export async function sendChatPaste(inFront: () => boolean): Promise<boolean> {
+  const a = load();
+  if (!a) return false;
+  const code = (keysym: number) => a.XKeysymToKeycode(a.dpy, keysym) as number;
+  const [enter, ctrl, v] = [code(XK.Return), code(XK.Control_L), code(XK.v)];
+  if (!enter || !ctrl || !v) return false;
+  if (!(await waitForHotkeyRelease(a, new Set())) || !inFront()) return false;
+  const key = (kc: number, down: boolean) => a.XTestFakeKeyEvent(a.dpy, kc, down ? 1 : 0, 0);
+  const tap = (kc: number) => {
+    key(kc, true);
+    key(kc, false);
+  };
+  tap(enter);
+  a.XFlush(a.dpy);
+  await new Promise((r) => setTimeout(r, CHAT_FOCUS_DELAY_MS));
+  key(ctrl, true);
+  tap(v);
+  a.XFlush(a.dpy);
+  await new Promise((r) => setTimeout(r, RELEASE_DELAY_MS));
+  key(ctrl, false);
+  tap(enter);
+  a.XFlush(a.dpy);
   return true;
 }
 
