@@ -51,10 +51,13 @@ const PATHS = {
   amulet: ["M5 3.5c0 6 3 9.2 7 9.6", "M19 3.5c0 6-3 9.2-7 9.6", "M12 14l3 3.5-3 3.5-3-3.5z"],
   flask: ["M9.5 3.5h5", "M10.5 3.5v5L6 17a3 3 0 0 0 2.7 4h6.6A3 3 0 0 0 18 17l-4.5-8.5v-5", "M7.3 15h9.4"],
   charm: ["M12 3.5l6 4v9l-6 4-6-4v-9z", "M12 8.5v7", "M9 12h6"],
+  bow: ["M7 3.5c5 1.5 8.5 5 8.5 8.5S12 19 7 20.5z", "M3.5 12h17", "M17.5 9l3 3-3 3"],
+  quiver: ["M7.5 9.5h9L15.3 21H8.7z", "M8.2 14h7.6", "M10 9.5v-6", "M8.3 5.2L10 3.5l1.7 1.7", "M14.2 9.5v-4", "M12.9 6.8l1.3-1.3 1.7 1.7"],
+  shield: ["M12 3.5l7.5 2.5v5.5c0 4.5-3 7.5-7.5 9.5-4.5-2-7.5-5-7.5-9.5V6z", "M12 7.5v9", "M8.5 11h7"],
   jewel: ["M7.5 5h9l3.5 4.5L12 20 4 9.5z", "M4 9.5h16", "M9.5 5L12 20l2.5-15"],
 };
 
-const BIG = new Set(["keep", "craft", "maybe", "skip", "pending", "book", "person", "list", "weapon", "helmet", "body", "gloves", "boots", "belt", "ring", "amulet", "flask", "charm", "jewel"]);
+const BIG = new Set(["keep", "craft", "maybe", "skip", "pending", "book", "person", "list", "weapon", "helmet", "body", "gloves", "boots", "belt", "ring", "amulet", "flask", "charm", "bow", "quiver", "shield", "jewel"]);
 
 /** svg("check", "icon ok") -> <svg class="icon ok">…</svg> */
 export function svg(name, cls = "icon", label) {
