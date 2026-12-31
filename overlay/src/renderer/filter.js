@@ -60,6 +60,14 @@ const DEFENCES = [
   ["str_dex_int_armour", "Armour + Evasion + Energy Shield"],
 ];
 
+/** Item types whose icon isn't the weapon one, by item class. */
+const TYPE_ICON = {
+  Helmet: "helmet", "Body Armour": "body", Gloves: "gloves", Boots: "boots", Belt: "belt", Ring: "ring", Amulet: "amulet", UtilityFlask: "charm",
+  Bow: "bow", Crossbow: "bow", Quiver: "quiver", Focus: "jewel", Shield: "shield", TowerShield: "shield", Targe: "shield", CrestShield: "shield", Buckler: "shield",
+};
+/** The order item types come in when a list has several, by their group. */
+const TYPE_GROUPS = ["Weapons", "Off-hand", "Armour", "Jewellery", "Other"];
+
 /** Each defence and attribute goes with a colour: Strength and Armour red, Dexterity and Evasion green, Intelligence and Energy Shield blue. */
 const ATTR_OF = { Armour: "str", Str: "str", Strength: "str", Evasion: "dex", Dex: "dex", Dexterity: "dex", "Energy Shield": "int", "Energy shield": "int", Int: "int", Intelligence: "int" };
 /** A defence or attribute name in its colour (plain text for anything else). */
@@ -177,7 +185,7 @@ function baseNeeds(b) {
 /** The same, with Str, Dex and Int in their colours. */
 function baseNeedsNodes(b) {
   const [, str, dex, int] = b.r ?? [];
-  const parts = [[str, "Str"], [dex, "Dex"], [int, "Int"]].filter(([n]) => n).map(([n, a]) => [`${n} `, attrWord(a)]);
+  const parts = [[str, "Str"], [dex, "Dex"], [int, "Int"]].filter(([n]) => n).map(([n, a], i) => [i ? `${n}` : el("span", "fb-n", String(n)), " ", attrWord(a)]);
   return parts.flatMap((p, i) => (i ? [" · ", ...p] : p));
 }
 
@@ -197,6 +205,8 @@ export function mountFilter(root, api, game) {
   /** A look control that is being dragged: it reads as the player's own before it is saved. */
   let dragging;
   const pick = { cls: "", def: "", q: "" };
+  /** Which bases came after the build's own in the grouped list: kept while it is open, so a row stays put when it is ticked. */
+  let after = new Map();
   /** What the left half shows under the drops: the settings, the base list or the looks. */
   let mode = "main";
   /** The same for the right half: its settings, or how everything else looks. */
@@ -318,14 +328,16 @@ export function mountFilter(root, api, game) {
   });
   const [pClear, picksReset] = picksResets;
   const pList = el("div", "fb-p-list scroll-panel");
-  pList.setAttribute("role", "list");
+  pList.setAttribute("aria-label", "Bases");
   const pNote = el("p", "fb-p-note");
   pNote.setAttribute("aria-live", "polite");
+  const levelHead = el("span", "fb-p-lv", "Level");
+  levelHead.title = "Drops in areas from this level";
   const picker = el(
     "div",
     "fb-picker",
     el("div", "fb-p-bar", pClass, pDef, el("span", "fb-p-search", svg("search", "icon sm"), pSearch), pClear),
-    el("div", "fb-p-head", el("span"), el("span", "", "Base"), el("span", "fb-p-lv", "Drops from"), el("span", "", "Base stats"), el("span", "", "Needs")),
+    el("div", "fb-p-heads", el("span", "fb-p-type", "Item type"), el("div", "fb-p-head", el("span"), el("span", "", "Base"), levelHead, el("span", "", "Base stats"), el("span", "", "Needs"))),
     pList,
     pNote,
   );
@@ -1387,6 +1399,49 @@ export function mountFilter(root, api, game) {
   const STATE_SAYS = { build: "Your build uses it", mine: "Picked by you", similar: "Similar to a build base", off: "You left this out: your main filter decides how it looks" };
   const planSets = () => ({ exact: new Set(state.plan.exact), similar: new Set(state.plan.similar), picked: new Set(state.plan.picked), skipped: new Set(state.plan.skipped) });
 
+  /** The item type beside its bases, in a list of several: pressing it lists every base of that type. */
+  function typeHead(cls) {
+    const name = catalogue.names[cls] ?? "Other";
+    const label = [svg(TYPE_ICON[cls] ?? "weapon", "icon"), el("strong", "", name)];
+    if (!catalogue.classes.some((c) => c.id === cls)) return el("div", "fb-type", ...label);
+    const all = catalogue.rows.filter((b) => b.gear && b.c === cls).length;
+    const b = button("fb-type", ...label, el("span", "fb-type-all", el("span", "", "see all "), String(all)));
+    b.setAttribute("aria-label", `${name}: see all ${all}`);
+    b.title = `See all ${all} ${name}`;
+    b.addEventListener("click", () => {
+      pick.q = pSearch.value = "";
+      showType(cls);
+      // The button is gone: focus goes to the type menu, which also leads back.
+      pClass.focus();
+    });
+    return b;
+  }
+
+  /** Rows by item type, each type's name once beside them: the build's own bases first, then similar ones. */
+  function typeGroups(rows, sets, rowOf) {
+    const order = TYPE_GROUPS.flatMap((g) => catalogue.classes.filter((c) => c.group === g).map((c) => c.id));
+    const at = (cls) => (order.includes(cls) ? order.indexOf(cls) : order.length);
+    const types = new Map();
+    for (const b of rows) {
+      if (!after.has(b.n)) after.set(b.n, baseState(b.n, sets) === "similar");
+      types.set(b.c, [...(types.get(b.c) ?? []), b]);
+    }
+    return [...types].sort(([a], [b]) => at(a) - at(b)).map(([cls, list]) => {
+      const bases = el("div", "fb-grp-b", ...list.sort((a, b) => after.get(a.n) - after.get(b.n)).map(rowOf));
+      bases.setAttribute("role", "list");
+      bases.setAttribute("aria-label", catalogue.names[cls] ?? "Other");
+      return el("div", "fb-grp", typeHead(cls), bases);
+    });
+  }
+
+  /** Lists one item type (or "__on": what stands out now), with any defence. */
+  function showType(cls) {
+    leftOut = undefined;
+    pick.cls = cls;
+    pick.def = "";
+    renderPicker(true);
+  }
+
   function renderPicker(first) {
     if (!state || !catalogue) return;
     const p = state.plan;
@@ -1418,34 +1473,40 @@ export function mountFilter(root, api, game) {
     else if (pick.cls === "__on") rows = [...p.exact, ...p.similar, ...p.skipped].map((n) => byName.get(n) ?? { n, c: "", lv: 0 }).sort((a, b) => a.lv - b.lv || a.n.localeCompare(b.n));
     else rows = inClass.filter((b) => !pick.def || b.def === pick.def);
     const MOST = 400;
-    const mixed = !!q || pick.cls === "__on";
+    // Of what stands out now, most are the build's: only the others say what they are.
+    const onList = !q && pick.cls === "__on";
+    const mixed = !!q || onList;
     const focused = pList.contains(document.activeElement) ? document.activeElement.closest("[data-base]")?.dataset.base : undefined;
     const top = pList.scrollTop;
-    pList.replaceChildren(
-      ...rows.slice(0, MOST).map((b) => {
-        const st = baseState(b.n, sets);
-        const box = el("input");
-        box.type = "checkbox";
-        box.checked = st === "build" || st === "mine" || st === "similar";
-        box.setAttribute("aria-describedby", "fb-card");
-        box.setAttribute("aria-label", st ? `${b.n}, ${STATE_TAG[st]}` : b.n);
-        const stats = baseStats(b).filter(([k]) => k !== "Attacks per second" && k !== "Critical chance");
-        const line = el(
-          "label",
-          `fb-b ${st}`,
-          box,
-          el("span", "fb-b-n", el("span", "fb-b-name", b.n), st ? el("span", `fb-tag ${st}`, STATE_TAG[st]) : undefined, mixed && b.c ? el("span", "fb-b-c", catalogue.names[b.c] ?? b.c) : undefined),
-          el("span", "fb-b-lv", b.lv ? String(b.lv) : "–"),
-          // Jewellery and charms have no numbers of their own: the implicit says what it is.
-          el("span", "fb-b-st", ...(stats.length ? stats.map(([k, v]) => el("span", "", el("i", ATTR_OF[k] ? `attr-${ATTR_OF[k]}` : "", SHORT[k]), ` ${v}`)) : b.say || b.i?.length ? [el("span", b.say || b.c === "UtilityFlask" ? "imp two" : "imp", b.say ?? b.i.join(", "))] : [])),
-          el("span", "fb-b-rq", ...(baseNeeds(b) ? baseNeedsNodes(b) : ["–"])),
-        );
-        line.dataset.base = b.n;
-        line.dataset.card = "side";
-        line.setAttribute("role", "listitem");
-        return line;
-      }),
-    );
+    const rowOf = (b) => {
+      const st = baseState(b.n, sets);
+      const box = el("input");
+      box.type = "checkbox";
+      box.checked = st === "build" || st === "mine" || st === "similar";
+      box.setAttribute("aria-describedby", "fb-card");
+      box.setAttribute("aria-label", st ? `${b.n}, ${STATE_TAG[st]}` : b.n);
+      const stats = baseStats(b).filter(([k]) => k !== "Attacks per second" && k !== "Critical chance");
+      const line = el(
+        "label",
+        `fb-b ${st}`,
+        box,
+        el("span", "fb-b-n", el("span", "fb-b-name", b.n), st && (st !== "build" || !onList) ? el("span", `fb-tag ${st}`, STATE_TAG[st]) : undefined),
+        el("span", "fb-b-lv", b.lv ? String(b.lv) : "–"),
+        // Jewellery and charms have no numbers of their own: the implicit says what it is.
+        el("span", "fb-b-st", ...(stats.length ? stats.map(([k, v]) => el("span", "", el("i", ATTR_OF[k] ? `attr-${ATTR_OF[k]}` : "", SHORT[k]), ` ${v}`)) : b.say || b.i?.length ? [el("span", b.say || b.c === "UtilityFlask" ? "imp two" : "imp", b.say ?? b.i.join(", "))] : [])),
+        el("span", "fb-b-rq", ...(baseNeeds(b) ? baseNeedsNodes(b) : [])),
+      );
+      line.dataset.base = b.n;
+      line.dataset.card = "side";
+      line.setAttribute("role", "listitem");
+      return line;
+    };
+    if (first) after = new Map();
+    const listed = rows.slice(0, MOST);
+    const grouped = mixed && !!rows.length;
+    picker.classList.toggle("grouped", grouped);
+    pList.setAttribute("role", grouped ? "group" : "list");
+    pList.replaceChildren(...(grouped ? typeGroups(listed, sets, rowOf) : listed.map(rowOf)));
     if (first) pList.scrollTop = 0;
     else pList.scrollTop = top;
     if (focused) [...pList.querySelectorAll("[data-base]")].find((x) => x.dataset.base === focused)?.querySelector("input")?.focus({ preventScroll: true });
@@ -1467,7 +1528,7 @@ export function mountFilter(root, api, game) {
       ? q
         ? "No base has that in its name."
         : "No bases here."
-      : `${rows.length} base${rows.length === 1 ? "" : "s"}, the ones that drop early first. Tick one to make it stand out; untick one to leave it to your main filter.${more || " Your picks are kept for each guide and character."}`);
+      : `${rows.length} base${rows.length === 1 ? "" : "s"}, ${grouped ? "by item type" : "the ones that drop early first"}. Tick one to make it stand out; untick one to leave it to your main filter.${more || " Your picks are kept for each guide and character."}`);
   }
 
   /** Draws a sample of the plan on the ground, each drop the way the filter's blocks show it. */
@@ -1716,12 +1777,7 @@ export function mountFilter(root, api, game) {
     await setFilter({ fileName: fileName.value.trim() });
     fileName.value = state.options.fileName;
   });
-  pClass.addEventListener("change", () => {
-    leftOut = undefined;
-    pick.cls = pClass.value;
-    pick.def = "";
-    renderPicker(true);
-  });
+  pClass.addEventListener("change", () => showType(pClass.value));
   pDef.addEventListener("change", () => {
     leftOut = undefined;
     pick.def = pDef.value;
