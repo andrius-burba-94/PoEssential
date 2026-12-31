@@ -116,7 +116,7 @@ describe("item text", () => {
     const body = `Rarity: RARE\nA\nB\n${repeat(2000, () => "x\n")}`;
     expect(timed(() => parseBuildXml(poe1({ items: repeat(1900, (i) => `<Item id="${i + 1}">${body}</Item>`) })))).toBeLessThan(SOON * 2);
     expect(timed(() => parseBuildXml(poe1({ items: repeat(300_000, () => `<Item id="1">Rarity:</Item>`) })))).toBeLessThan(SOON * 2);
-  });
+  }, SOON * 5); // Longer than both together: vitest stops a test at 5 seconds by itself.
 });
 
 describe("sets, titles and loadouts", () => {

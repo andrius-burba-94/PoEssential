@@ -278,8 +278,8 @@ test("PoE2: a wand's spell damage is searched, and a line keeps the number it ne
   setGame("poe2");
   const wand = readPriceItem("Item Class: Wands\nRarity: Rare\nDoom Song\nAttuned Wand\n--------\nItem Level: 80\n--------\n{ Prefix Modifier \"Runic\" (Tier: 1) — Damage, Caster }\n48(45-50)% more Spell Damage", false);
   assert.deepEqual(wand.rows.map((r) => [r.name, r.min, r.on, r.searchable]), [["More Spell Damage", 43, true, true]]);
-  const regen = readPriceItem("Item Class: Shields\nRarity: Unique\nRise of the Phoenix\nOmen Crest Shield\n--------\nItem Level: 60\n--------\nRegenerate 3% of maximum Life per second", false);
-  assert.equal(regen.rows[0]!.name, "Regenerate 3% of maximum Life per second");
+  const regen = readPriceItem("Item Class: Shields\nRarity: Unique\nRise of the Phoenix\nOmen Crest Shield\n--------\nItem Level: 60\n--------\nRegenerate 4% of maximum Life per second", false);
+  assert.equal(regen.rows[0]!.name, "Regenerate 4% of maximum Life per second");
 });
 
 test("PoE2: a fractured line counts apart from a plain one of the same stat, as on the trade site", () => {
@@ -342,4 +342,48 @@ test("a unique's rolls are ticked when three or fewer can differ, and never what
   const belt = (more = "") => readPriceItem(`Item Class: Belts\nRarity: Unique\nSolerai's Radiance\nPlate Belt\n--------\nItem Level: 79\n--------\n+44(30-50)% to Fire Resistance\n20% increased Light Radius\nIgnites you inflict on Blinded targets deal Damage 84(80-100)% faster${more}`, false).rows.map((r) => r.on);
   assert.deepEqual(belt(), [true, false, true]);
   assert.deepEqual(belt("\n+16(10-20)% to Cold Resistance\n+19(13-19)% to Chaos Resistance"), [false, false, false, false, false]);
+});
+
+const ICEFANG = copied(`Item Class: Rings
+  Rarity: Unique
+  Icefang Orbit
+  Iron Ring
+  --------
+  Requires: Level 36
+  --------
+  Item Level: 53
+  --------
+  Adds 1 to 4 Physical Damage to Attacks (implicit)
+  --------
+  Adds 7(5-7) to 10(9-13) Physical Damage to Attacks
+  +26(20-30) to Dexterity
+  All Damage taken from Hits while Poisoned Contributes to Magnitude of Chill on you
+  28(25-35)% increased Magnitude of Poison you inflict`);
+
+test("added damage is named with its two numbers and searched by their average, as the trade site compares it", () => {
+  setGame("poe2");
+  const ring = readPriceItem(ICEFANG, false, 0);
+  assert.deepEqual(ring.rows.map((r) => [r.name, r.min, r.average, r.on]), [
+    ["Adds 7 to 10 Physical Damage to Attacks", 8.5, true, true],
+    ["Dexterity", 26, undefined, true],
+    ["Increased Magnitude of Poison you inflict", 28, undefined, true],
+  ]);
+  const q = priceQuery(ring, { rows: ring.rows, onlyBase: false, status: "securable", currency: "any" }, false).query as unknown as { stats: { filters: { value?: { min?: number } }[] }[] };
+  assert.deepEqual(q.stats.flatMap((g) => g.filters).map((f) => f.value?.min), [8.5, 26, 28]);
+  // On a rare too, and two lines of the same kind are added up number by number.
+  const rare = readPriceItem("Item Class: Rings\nRarity: Rare\nDoom Loop\nIron Ring\n--------\nItem Level: 80\n--------\nAdds 1 to 4 Physical Damage to Attacks (implicit)\n--------\nAdds 5 to 9 Physical Damage to Attacks\nAdds 2 to 3 Physical Damage to Attacks", false, 0);
+  assert.deepEqual(rare.rows.map((r) => [r.name, r.value, r.from.join()]).sort(), [["Adds 1 to 4 Physical Damage to Attacks", 2.5, "implicit"], ["Adds 7 to 12 Physical Damage to Attacks", 9.5, ""]]);
+});
+
+test("PoE2: a unique's fixed numbers are left out, unless this copy has others", () => {
+  setGame("poe2");
+  const names = (text: string) => readPriceItem(text, false).rows.map((r) => r.name);
+  assert.ok(!names(ICEFANG).some((n) => n.startsWith("Adds 1 to 4")));
+  // An older copy, or one that was changed, is worth another price for it.
+  assert.ok(names(ICEFANG.replace("Adds 1 to 4", "Adds 2 to 5")).includes("Adds 2 to 5 Physical Damage to Attacks"));
+  // The game's own range wins over the data.
+  assert.ok(names(ICEFANG.replace("Adds 1 to 4", "Adds 1(1-2) to 4(3-5)")).includes("Adds 1 to 4 Physical Damage to Attacks"));
+  // A rune's line and a unique the data doesn't know keep every number.
+  assert.ok(names(`${ICEFANG}\nAdds 1 to 4 Physical Damage to Attacks (rune)`).includes("Adds 1 to 4 Physical Damage to Attacks"));
+  assert.ok(names(ICEFANG.replace("Icefang Orbit", "Unheard Of")).includes("Adds 1 to 4 Physical Damage to Attacks"));
 });

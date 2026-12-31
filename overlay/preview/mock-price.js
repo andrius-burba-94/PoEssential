@@ -46,6 +46,10 @@
     row("Increased Stun Threshold", 41, 2, false, { ...pct, from: ["implicit"] }),
   ];
   const rolls = () => [row("Increased Physical Damage", 187, 9, false, pct), row("Maximum Life", 74, 4), row("Increased Attack Speed", 14, 1, false, pct), row("Life per Enemy Killed", 5, 1)];
+  // Icefang Orbit: a line with two numbers, searched by their average.
+  const added = (on = true) => [row("Adds 7 to 10 Physical Damage to Attacks", 8.5, 1, on, { average: true }), row("Dexterity", 26, 1, on), row("Increased Magnitude of Poison you inflict", 28, 1, on, pct)];
+  // The longest there is to fit on a rare: two numbers, a badge, a tier and its range.
+  const addedRare = () => [row("Adds 122 to 240 Lightning Damage to Attacks", 181, 9, true, { average: true, ...tier(1, 170.5, 190.5) }), row("Adds 7 to 10 Physical Damage to Attacks", 8.5, 1, true, { average: true, from: ["fractured"], ...tier(3, 7, 10) }), row("Allies in your Presence deal 12 to 21 added Attack Lightning Damage", 16.5, 1, false, { average: true, from: ["desecrated"], ...tier(4, 14.5, 18.5) }), row("Total life", 68, 3, true, tier(3, 60, 69))];
   const low = () => ring().map((r, i) => ({ ...r, on: false, value: [18, 9, 5, 14, 5, 6][i], min: [16, 9, 5, 12, 5, 6][i], tiers: r.tiers && [8], range: undefined }));
 
   const ago = (ms) => now - ms;
@@ -141,6 +145,9 @@
     uniqueclick: () => unique({ clickFirst: true }),
     uniquenone: () => unique({ answer: answer([], { total: 0, stats: 0 }) }),
     uniquefailed: () => unique({ state: "failed" }),
+    uniqueadded: () => view("unique", { name: "Icefang Orbit", baseType: "Iron Ring", rarity: "UNIQUE", type: "ring", itemLevel: 53 }, { search: search({ rows: added(), onlyBase: null, canChoose: false, rates, answer: answer() }) }),
+    uniqueaddedoff: () => view("unique", { name: "Icefang Orbit", baseType: "Iron Ring", rarity: "UNIQUE", type: "ring", itemLevel: 53 }, { search: search({ rows: added(false), onlyBase: null, canChoose: false, rates, answer: answer() }) }),
+    added: () => gear({ rows: addedRare() }),
     uniquenorolls: () => unique({ rows: [], answer: answer(LISTINGS, { stats: 0, total: 214 }), rates }),
     // The Currency Exchange
     exchange: () => exchange("ready", price(WEEK)),
