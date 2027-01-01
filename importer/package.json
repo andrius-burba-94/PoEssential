@@ -27,7 +27,7 @@
     "data": "tsx scripts/build-data.ts"
   },
   "dependencies": {
-    "fast-xml-parser": "^5.12.1",
+    "fast-xml-parser": "^5.12.2",
     "pako": "^3.0.3"
   },
   "devDependencies": {
