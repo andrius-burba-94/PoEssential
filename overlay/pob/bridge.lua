@@ -180,8 +180,73 @@ end
 
 bridge = {}
 
--- The build's own main skill group, as loaded (bridge.setDps changes it; this puts it back).
-local ownMainGroup
+-- The build's own main skill, as loaded: { group, index } (bridge.setDps changes it; this puts it back).
+local ownMain
+
+--- The active skills of the enabled skill groups, in PoB's order: { name, group, index }. A skill
+--- the build has twice (the player's own Ice Shot and a mirage's) is listed twice.
+local function activeSkills()
+	local list = {}
+	for gi, g in ipairs(build.skillsTab.socketGroupList or {}) do
+		if g.enabled ~= false then
+			for si, sk in ipairs(g.displaySkillList or {}) do
+				local ge = sk.activeEffect and sk.activeEffect.grantedEffect
+				local name = ge and ge.name
+				if type(name) == "string" and name ~= "" then
+					table.insert(list, { name = name, group = gi, index = si })
+				end
+			end
+		end
+	end
+	return list
+end
+
+local function setMain(sk)
+	local g = sk and (build.skillsTab.socketGroupList or {})[sk.group]
+	if not g then return end
+	build.mainSocketGroup = sk.group
+	g.mainActiveSkill = sk.index
+end
+
+local function currentMain()
+	local g = (build.skillsTab.socketGroupList or {})[build.mainSocketGroup]
+	return g and { group = build.mainSocketGroup, index = g.mainActiveSkill or 1 } or nil
+end
+
+local function skillDps(output)
+	local s = pick(output)
+	return math.max(s.CombinedDPS or 0, s.MinionCombinedDPS or 0)
+end
+
+--- The skill of the list that does the most damage, or nil when none does any. Leaves PoB's main
+--- skill as it was.
+local function strongest(list)
+	local before, best, most = currentMain(), nil, 0
+	for _, sk in ipairs(list) do
+		local g = build.skillsTab.socketGroupList[sk.group]
+		local index = g.mainActiveSkill
+		setMain(sk)
+		local ok, dps = pcall(function() return skillDps((build.calcsTab:GetMiscCalculator())({}, false)) end)
+		if ok and dps > most then best, most = sk, dps end
+		g.mainActiveSkill = index
+	end
+	setMain(before)
+	return best
+end
+
+--- Notes the loaded build's main skill. PoB's character import takes the group with the most gems,
+--- which can be a skill without damage of its own (Projected Mirage, an aura): every item would then
+--- change DPS by nothing. The skill that does the most damage is used instead.
+local function settleMain()
+	ownMain = currentMain()
+	if skillDps(build.calcsTab.mainOutput) > 0 then return end
+	local best = strongest(activeSkills())
+	if not best then return end
+	ownMain = best
+	setMain(best)
+	build.buildFlag = true
+	runCallback("OnFrame")
+end
 
 --- Ways out of the sandbox that are open, by name: none, unless this file or LuaJIT changed.
 -- The engine check (src/main/engineCheck.ts) runs this for every new PoB version.
@@ -331,7 +396,7 @@ function bridge.load(xml)
 	if err or not build or not build.calcsTab or not build.calcsTab.mainOutput then
 		return encode({ ok = false, error = "Path of Building couldn't load this build" .. (err and (": " .. err) or ".") })
 	end
-	ownMainGroup = build.mainSocketGroup
+	settleMain()
 	local s = build.spec
 	return encode({
 		ok = true,
@@ -371,7 +436,7 @@ function bridge.importAccountJson(json)
 	end
 	runCallback("OnFrame")
 	build = b
-	ownMainGroup = b.mainSocketGroup
+	ownMain = currentMain()
 	return encode({ ok = true, xml = b:SaveDB("overlay") })
 end
 
@@ -417,53 +482,31 @@ function bridge.setSets(specId, itemSetId, skillSetId, configSetId)
 	end
 	build.buildFlag = true
 	runCallback("OnFrame")
-	ownMainGroup = build.mainSocketGroup
+	settleMain()
 	return encode({ ok = true, mainSkill = mainSkillName(), stats = pick(build.calcsTab.mainOutput) })
-end
-
---- The active skills of the enabled skill groups, in PoB's order: { name, group, index }.
-local function activeSkills()
-	local list, seen = {}, {}
-	for gi, g in ipairs(build.skillsTab.socketGroupList or {}) do
-		if g.enabled ~= false then
-			for si, sk in ipairs(g.displaySkillList or {}) do
-				local ge = sk.activeEffect and sk.activeEffect.grantedEffect
-				local name = ge and ge.name
-				if type(name) == "string" and not seen[name] then
-					seen[name] = true
-					table.insert(list, { name = name, group = gi, index = si })
-				end
-			end
-		end
-	end
-	return list
 end
 
 --- Which DPS comparisons use. mode "full": every enabled skill group counts towards PoB's
 --- Full DPS. mode "skill": only the named skill, as PoB's main skill (Full DPS off), or the
---- build's own main skill when this loadout doesn't have it (found = false).
+--- build's own main skill (see settleMain) when this loadout doesn't have it (found = false).
 function bridge.setDps(mode, skillName)
-	local groups = build.skillsTab.socketGroupList or {}
 	local skills = activeSkills()
-	local found = false
-	if mode == "skill" and type(skillName) == "string" then
-		for _, sk in ipairs(skills) do
-			if sk.name == skillName then
-				build.mainSocketGroup = sk.group
-				groups[sk.group].mainActiveSkill = sk.index
-				found = true
-				break
-			end
+	local names, seen, copies = {}, {}, {}
+	for _, sk in ipairs(skills) do
+		if not seen[sk.name] then
+			seen[sk.name] = true
+			table.insert(names, sk.name)
 		end
+		if mode == "skill" and sk.name == skillName then table.insert(copies, sk) end
 	end
-	if not found and ownMainGroup and groups[ownMainGroup] then build.mainSocketGroup = ownMainGroup end
-	for _, g in ipairs(groups) do
+	for _, g in ipairs(build.skillsTab.socketGroupList or {}) do
 		g.includeInFullDPS = mode == "full" and g.enabled ~= false and g.displaySkillList ~= nil and #g.displaySkillList > 0
 	end
+	local found = #copies > 0
+	-- The build has it more than once: the one that does the most damage.
+	setMain(#copies > 1 and strongest(copies) or copies[1] or ownMain)
 	build.buildFlag = true
 	runCallback("OnFrame")
-	local names = {}
-	for _, sk in ipairs(skills) do table.insert(names, sk.name) end
 	return encode({
 		ok = true, mode = mode, found = found, mainSkill = mainSkillName(), skills = names,
 		stats = pick(build.calcsTab.mainOutput),

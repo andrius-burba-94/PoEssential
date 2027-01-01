@@ -53,6 +53,18 @@ test("each resistance change has its own direction, and cap drops warn", () => {
   assert.ok(imp.warnings.some((w) => w.bad && /Fire resistance drops below the cap: 76% → 65%/.test(w.text)));
 });
 
+test("a skill without damage: says so instead of \"DPS doesn't change\"", () => {
+  const none = { ...base, CombinedDPS: 0, TotalDPS: 0, TotalDot: 0 };
+  const imp = impactFor(none, { ...result({}), stats: none });
+  assert.equal(imp.noDps, true);
+  assert.ok(imp.warnings.some((w) => !w.bad && w.info && /no damage of its own/.test(w.text)));
+  // An item that gives it damage, and a build that has some, are compared as usual.
+  for (const i of [impactFor(none, result({})), impactFor(base, result({}))]) {
+    assert.equal(i.noDps, undefined);
+    assert.ok(!i.warnings.some((w) => /no damage of its own/.test(w.text)));
+  }
+});
+
 test("explains a drop to 0 DPS", () => {
   const imp = impactFor(base, result({ CombinedDPS: 0, TotalDot: 0, TotalDPS: 0 }));
   assert.ok(imp.warnings[0]!.bad && /drops to 0/.test(imp.warnings[0]!.text));

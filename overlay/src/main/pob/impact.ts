@@ -46,6 +46,8 @@ export interface Impact {
   warnings: ImpactWarning[];
   /** Short summary for "Other slots", e.g. "DPS −2.1%, Life +4". */
   summary: string;
+  /** The skill has no damage with or without the item, so its DPS says nothing. */
+  noDps?: true;
   /** Numbers the verdict uses. */
   metrics: { dpsLabel: string; dpsPct: number | null; ehpPct: number | null; lifeDelta: number };
 }
@@ -234,6 +236,9 @@ export function impactFor(base: PobStats, result: PobCompare["results"][number],
   if (hb.value > 0 && ha <= 0) {
     warnings.push({ text: "Your DPS drops to 0: your main skill can't be used with this item (it may need a different weapon type).", bad: true });
   }
+  // A skill without damage of its own (an aura, a mark) was picked to compare.
+  const noDps = hb.value <= 0 && ha <= 0;
+  if (noDps) warnings.push({ text: "This skill has no damage of its own, so DPS can't be compared. Pick another under DPS to compare in Settings.", bad: false, info: true });
   for (const r of result.unmetRequirements ?? []) {
     const name = { Str: "Strength", Dex: "Dexterity", Int: "Intelligence" }[r.attr];
     warnings.push({ text: `Not enough ${name}: ${Math.round(r.have)} of ${Math.round(r.need)}${r.from ? ` (for ${r.from})` : ""}.`, bad: true });
@@ -269,6 +274,7 @@ export function impactFor(base: PobStats, result: PobCompare["results"][number],
     resistances,
     warnings,
     summary,
+    ...(noDps ? { noDps } : {}),
     metrics: {
       dpsLabel: hb.label,
       dpsPct,

@@ -122,7 +122,9 @@ function tilesCaption(pob) {
     sk.title =
       pob.dps?.mode === "skill" && pob.dps.found !== false
         ? `DPS is for ${pob.mainSkill}, the skill picked in Settings → DPS to compare`
-        : `DPS is for ${pob.mainSkill}, the build's main skill in Path of Building`;
+        : pob.dps?.mode === "skill" && pob.dps.skill
+          ? `${who} doesn't use ${pob.dps.skill} (Settings → DPS to compare), so DPS is for ${pob.mainSkill}`
+          : `DPS is for ${pob.mainSkill}, the build's main skill`;
     cap.append(sk);
   }
   if (pob.pair) {
@@ -210,7 +212,7 @@ function pairTiles(p) {
         el("thead", "", el("tr", "", el("td", "pair-label"), th("col", "pair-before", "Before"), ...heads)),
         el("tbody", "", ...lines.map((l) => el("tr", l.main ? "main" : "", th("row", "pair-label", l.label), el("td", "pair-before", l.before), ...l.cells.map(cell)))),
       )
-    : el("p", "tiles-none", `No change to DPS, life or defences in ${pair.length > 2 ? "any ring slot" : "either hand"}`);
+    : el("p", "tiles-none", `No change to ${pair[0].noDps ? "" : "DPS, "}life or defences in ${pair.length > 2 ? "any ring slot" : "either hand"}`);
   const warnings = pairWarnings(pair);
   return el("div", "tiles-wrap", table, warnings.length ? warningList(warnings) : null, tilesCaption(pob));
 }
@@ -259,7 +261,7 @@ function tiles(p) {
           return t;
         }),
       )
-    : el("div", "tiles n1", el("div", "tile dim", el("span", "tile-label", "If you equip it"), el("span", "tile-value", "No change to DPS, life or defences")));
+    : el("div", "tiles n1", el("div", "tile dim", el("span", "tile-label", "If you equip it"), el("span", "tile-value", `No change to ${imp.noDps ? "" : "DPS, "}life or defences`)));
   return el("div", "tiles-wrap", grid, tilesCaption(pob));
 }
 

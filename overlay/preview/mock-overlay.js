@@ -1,4 +1,4 @@
-// Mock window.poeOverlay for the design preview: ?case=keep|rings|rings3|ringskip|skip|weapon|daggers|daggerbow|krises|twins|unique|loading|nopob|jewels|jewel|message|messageprice
+// Mock window.poeOverlay for the design preview: ?case=keep|rings|rings3|ringskip|skip|nodps|weapon|daggers|daggerbow|krises|twins|unique|loading|nopob|jewels|jewel|message|messageprice
 // The panel is drawn 480 px wide over a dim "game" backdrop, like in game.
 // ?case=price-... is the price check, with its own mocks: mock-price.js. &bright puts either over a bright map.
 (() => {
@@ -144,6 +144,17 @@
       results: [{ ...ring, slot: "Body Armour", matched: 1, total: 3, verdict: { level: "weak", label: "Weak" }, rows: ring.rows.slice(0, 3).map((r, i) => (i ? { ...r, status: "missing", value: undefined } : r)), extras: [], affixes: undefined }],
       verdict: { action: "skip", title: "Skip", reason: "Only 1 of 3 guide stats · fire res drops to 61%", tone: "bad" },
       pob: { state: "ready", comparing: "character", mainSkill: "Ice Shot", dps: { mode: "skill", skill: "Ice Shot", found: true }, impact: impactBad },
+    },
+    // The skill picked to compare has no damage of its own, so there is no DPS to compare.
+    nodps: {
+      ...base,
+      item: { name: "Empyrean Branch", baseType: "Cavalry Bow", rarity: "RARE", itemLevel: 74 },
+      results: [{ ...ring, slot: "Weapon 1", matched: 1, total: 4, verdict: { level: "weak", label: "Weak" }, rows: ring.rows.map((r, i) => (i ? { ...r, status: "missing", value: undefined } : r)), extras: [], affixes: undefined }],
+      verdict: { action: "skip", title: "Skip", reason: "Only 1 of 4 guide stats", tone: "bad" },
+      pob: {
+        state: "ready", comparing: "character", mainSkill: "Projected Mirage", dps: { mode: "skill", skill: "Projected Mirage", found: true }, others: [],
+        impact: { slot: "Weapon 1", replacing: "Rune Fletch, Artillery Bow", rows: [], unchanged: ["DPS", "Life", "EHP"], resistances: [], noDps: true, summary: "DPS 0%", metrics: { dpsLabel: "DPS", dpsPct: 0, ehpPct: 0, lifeDelta: 0 }, warnings: [{ text: "All requirements still met.", bad: false }, { text: "This skill has no damage of its own, so DPS can't be compared. Pick another under DPS to compare in Settings.", bad: false, info: true }] },
+      },
     },
     // A weapon with several problems at once, and no character: the item's own needs are shown.
     weapon: {
