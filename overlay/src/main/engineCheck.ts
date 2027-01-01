@@ -7,8 +7,17 @@ import { importBuild } from "@poe-build-checker/importer";
 import { game } from "./game.js";
 import { skillGroups } from "./guide.js";
 import { isPobFolder, PobEngine } from "./pob/engine.js";
+import { headlineDps } from "./pob/impact.js";
 import { ensureTrees, fetchManifest, installEngine, pobRepo } from "./pob/managed.js";
 import type { EngineEntry } from "./pob/engineList.js";
+
+/** The build with two skill groups added in front: `gem` alone, which is its main skill now, and its first group at level 1. */
+function withOddMainSkill(xml: string, gem: string): string {
+  const first = /<Skill\s[^>]*>[\s\S]*?<\/Skill>/.exec(xml)?.[0].replace(/\blevel="\d+"/g, 'level="1"') ?? "";
+  const added = `<Skill enabled="true" mainActiveSkill="1" mainActiveSkillCalcs="1"><Gem nameSpec="${gem}" level="1" quality="0" enabled="true"/></Skill>${first}`;
+  const sets = /<SkillSet\s[^>]*>/.test(xml) ? /<SkillSet\s[^>]*[^/]>/g : /<Skills\b[^>]*>/g;
+  return xml.replace(sets, (open) => open + added).replace(/\bmainSocketGroup="\d+"/g, 'mainSocketGroup="1"');
+}
 
 /**
  * Approval test for a Path of Building release (run by CI, see .github/workflows/pob-engine.yml):
@@ -115,6 +124,21 @@ export async function runEngineCheck(argv: string[], log: (event: string, detail
             checks.push({ name: `describe ${name} #${n}`, ok: true, detail: { life: st.Life, es: st.EnergyShield, dps: Math.round(Math.max(st.FullDPS ?? 0, st.CombinedDPS ?? 0, st.TotalDPS ?? 0)), mainSkill: l.mainSkill, fullDps: Math.round(full.stats?.FullDPS ?? 0), perSkill, ...(await engine.describe()) } });
           }
         }
+        // A build saved with a skill without damage as its main one (PoB's character import does
+        // that), and a weaker second copy of its first skill: DPS still is for a skill that has some.
+        const own = await engine.applyDps({ mode: "skill", skill: loaded.mainSkill });
+        const odd = withOddMainSkill(xml, poe2 ? "Freezing Mark" : "Clarity");
+        const oddLoad = await engine.loadCharacter(odd, `${name}#odd`, name);
+        const missing = await engine.applyDps({ mode: "skill", skill: "A skill no build has" });
+        const again = await engine.applyDps({ mode: "skill", skill: loaded.mainSkill });
+        const [ownDps, missingDps, againDps] = [own, missing, again].map((r) => Math.round(headlineDps(r.stats ?? {}).value));
+        checks.push({
+          name: `main skill of ${name}`,
+          ok: missing.found === false && missingDps! > 0 && againDps! >= ownDps! * 0.99,
+          detail: { mainSkill: loaded.mainSkill, dps: ownDps, oddMainSkill: oddLoad.mainSkill, missingDps, againDps },
+        });
+        await engine.loadCharacter(xml, createHash("sha256").update(xml).digest("hex"), name);
+
         let compared = 0;
         let firstError: string | undefined;
         for (const item of items) {
