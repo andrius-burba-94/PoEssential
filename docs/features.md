@@ -60,6 +60,9 @@ Everything PoEssential does, in more detail than the [README](../README.md).
   days. Uniques show the ten cheapest listings straight away, for copies with rolls like yours when three or fewer rolls can differ. Rare and magic gear opens with its best stats ticked:
   change them if you like, then click **Search**. Prices in other currencies also show their value in
   exalted (chaos in Path of Exile 1).
+- **What a divine buys.** Every price check shows how many exalted and chaos orbs one divine buys, and
+  the hour that rate is from. Items sold on the Currency Exchange also show how many of them one divine
+  buys, or their price in divines when they cost more than one.
 - **Bases to craft on.** Click **As a base item** to price a rare or magic item for its base: the same
   base with at least its item level, plus extra quality, rune sockets or a fractured stat if it has
   them. Normal items open that way.

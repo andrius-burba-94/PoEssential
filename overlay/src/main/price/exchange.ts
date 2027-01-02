@@ -66,10 +66,18 @@ export interface ExchangeRates {
   /** What one of each is worth in the display unit. */
   rates: Partial<Record<Unit, number>>;
 }
+/** What one divine buys of the other two orbs. */
+export interface DivineRate {
+  /** The hour it's from (Unix seconds, its start). */
+  hour: number;
+  buys: Partial<Record<Exclude<Unit, "divine">, number>>;
+}
 export interface ExchangePrice {
   /** Average price per item in the hour. */
   price: number;
   unit: Unit;
+  /** The same price in divine. Left out for the three orbs (DivineRate has those) and without a rate. */
+  divine?: number;
   /** The hour it's from (Unix seconds, its start; it ends an hour later). */
   hour: number;
   /** How many were traded that hour, for any of the three orbs. */
@@ -127,6 +135,9 @@ function addMarket(leagues: Map<string, League>, name: string, item: string, mar
   } else league.markets.set(item, [...known, market]);
 }
 
+/** One of the three orbs prices are paid in. */
+const isOrb = (ids: readonly string[]): boolean => UNITS.some((u) => ids.includes(UNIT_IDS[u]));
+
 /** What one `from` is worth in `to`: their own market, else through the third currency. */
 function rate(league: League, from: Unit, to: Unit): number | undefined {
   if (from === to) return 1;
@@ -157,8 +168,7 @@ function priceIn(league: League | undefined, ids: readonly string[], unit: Unit)
   if (!markets.length) return undefined;
   const traded = sold(markets);
   const own = markets.find((m) => m.via === unit);
-  const orb = ids.some((id) => UNITS.some((u) => UNIT_IDS[u] === id));
-  const used = own && (orb || own.count >= traded * MIN_SHARE) ? own : markets[0]!;
+  const used = own && (isOrb(ids) || own.count >= traded * MIN_SHARE) ? own : markets[0]!;
   return { price: used.price, traded, thin: used.count < THIN };
 }
 
@@ -209,7 +219,8 @@ export class ExchangePrices {
       const points = [...sampleHours(latest).filter((h) => h < hour).map((h) => ({ hour: h, price: at(h)?.price ?? null })), { hour, price: found.price }];
       const first = points.find((p) => p.price !== null)!;
       const days = Math.round((hour - first.hour) / DAY);
-      return { price: found.price, unit, hour, traded: found.traded, ...(found.thin ? { thin: true as const } : {}), points, ...(days > 0 ? { change: { pct: (found.price / first.price! - 1) * 100, days } } : {}) };
+      const divine = isOrb(ids) ? undefined : rate(this.hour(hour)!.leagues.get(leagueName.toLowerCase())!, "divine", unit);
+      return { price: found.price, unit, ...(divine ? { divine: found.price / divine } : {}), hour, traded: found.traded, ...(found.thin ? { thin: true as const } : {}), points, ...(days > 0 ? { change: { pct: (found.price / first.price! - 1) * 100, days } } : {}) };
     }
     return undefined;
   }
@@ -237,12 +248,27 @@ export class ExchangePrices {
   /** Conversion rates into the display unit, from the newest hour here that's under a day old. */
   rates(leagueName: string): ExchangeRates | undefined {
     const unit = displayUnit(this.o.game);
+    return this.newest(leagueName, (league, hour) => {
+      const rates = Object.fromEntries(UNITS.map((u) => [u, rate(league, u, unit)]).filter(([, r]) => r)) as ExchangeRates["rates"];
+      return Object.keys(rates).length > 1 ? { hour, rates } : undefined;
+    });
+  }
+
+  /** What one divine buys, from the newest hour here that's under a day old. */
+  divineRate(leagueName: string): DivineRate | undefined {
+    return this.newest(leagueName, (league, hour) => {
+      const [exalted, chaos] = [rate(league, "divine", "exalted"), rate(league, "divine", "chaos")];
+      return exalted || chaos ? { hour, buys: { ...(exalted ? { exalted } : {}), ...(chaos ? { chaos } : {}) } } : undefined;
+    });
+  }
+
+  /** What `read` finds in a league's newest hour here, going back a day at most. */
+  private newest<T>(leagueName: string, read: (league: League, hour: number) => T | undefined): T | undefined {
     const latest = lastFullHour(this.now());
     for (let hour = latest; hour > latest - SAVED_MAX_AGE; hour -= HOUR) {
       const league = this.hour(hour)?.leagues.get(leagueName.toLowerCase());
-      if (!league) continue;
-      const rates = Object.fromEntries(UNITS.map((u) => [u, rate(league, u, unit)]).filter(([, r]) => r)) as ExchangeRates["rates"];
-      if (Object.keys(rates).length > 1) return { hour, rates };
+      const found = league && read(league, hour);
+      if (found) return found;
     }
     return undefined;
   }

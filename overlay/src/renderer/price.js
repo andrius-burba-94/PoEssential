@@ -168,6 +168,16 @@ function head(v) {
     h("div", "head-facts", null, h("p", "facts", null, parts.flatMap((p, i) => (i ? [h("span", "sep", null, "·"), p] : [p]))), long && leaguePicker(v)));
 }
 
+/** What one divine buys, on every item: "1 divine = 346 exalted or 20.6 chaos", and the hour it's from. */
+function divineLine(v, tight) {
+  if (v.league === null) return null;
+  const d = v.divine;
+  const others = d ? ["exalted", "chaos"].filter((c) => d.buys[c]).sort((a, b) => (b === v.unit) - (a === v.unit)) : [];
+  return h("p", `divine-rate${tight ? " tight" : ""}`, { key: "divine", title: d ? `Average rate on the Currency Exchange, ${hourSpan(d.hour)}` : undefined },
+    d ? [price("1", "divine"), h("span", "", null, "="), ...others.flatMap((c, i) => [i > 0 && h("span", "", null, "or"), price(num(d.buys[c]), c)]), h("span", "rate-hour", null, hourSpan(d.hour))]
+    : v.divineLoading ? "Loading the divine rate." : "There is no divine rate right now.");
+}
+
 const button = (act, label, name, cls = "", props) => h("button", `btn ${cls}`, { key: act, type: "button", "data-act": act, ...props }, icon(name), label);
 const trade = (v) => button("trade", "Trade", "window", "", { disabled: v.league === null, title: "Open this search on the trade site, in your browser" });
 /** What there is to say instead of a price: the main sentence, then what to do. */
@@ -304,11 +314,14 @@ function ratesLine(v) {
   const others = [...new Set(answer.listings.map((l) => l.currency))].filter((c) => c !== v.unit);
   if (!others.length) return null;
   const rated = others.filter((c) => rates && Object.hasOwn(rates.rates, c));
-  if (!rated.length) return v.search.ratesLoading ? "Loading the exchange rates." : `There is no exchange rate${rates ? ` for ${others.map(currencyName).join(" or ")}` : " right now"}, so prices are only shown as listed.`;
-  const parts = rated.map((c) => `1 ${currencyName(c)} is ${num(rates.rates[c])} ${currencyName(v.unit)}`);
-  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
   const none = others.filter((c) => !rated.includes(c)).map(currencyName);
-  return `${list} (${hourSpan(rates.hour)}).${none.length ? ` There is no exchange rate for ${none.length > 1 ? `${none.slice(0, -1).join(", ")} and ${none.at(-1)}` : none[0]}.` : ""}`;
+  if (!rated.length) return v.search.ratesLoading ? "Loading the exchange rates." : `There is no exchange rate${rates ? ` for ${others.map(currencyName).join(" or ")}` : " right now"}, so prices are only shown as listed.`;
+  // Those in the line at the top aren't said twice.
+  const parts = rated.filter((c) => !v.divine || (c !== "divine" && !v.divine.buys[c])).map((c) => `1 ${currencyName(c)} is ${num(rates.rates[c])} ${currencyName(v.unit)}`);
+  return [
+    parts.length > 0 && `${parts.join(" and ")} (${hourSpan(rates.hour)}).`,
+    none.length > 0 && `There is no exchange rate for ${none.length > 1 ? `${none.slice(0, -1).join(", ")} and ${none.at(-1)}` : none[0]}.`,
+  ].filter(Boolean).join(" ");
 }
 
 function listings(v, tight) {
@@ -439,6 +452,7 @@ function exchange(v) {
     x.state === "offline" && h("p", "notice warn", { key: "offline" }, icon("warn"), "Couldn't load new prices. This is the last price PoEssential saved."),
     h("section", "sec", { key: "facts" }, h("table", "ruled facts-table", null, h("tbody", "", null,
       row("first", "Average price", p ? price(num(p.price), p.unit) : wait, average),
+      p?.divine && (p.divine >= 1 ? row("", "In divine", price(num(p.divine), "divine")) : row("", "1 divine buys", num(1 / p.divine))),
       row("", "In the hour", p ? hourSpan(p.hour) : wait),
       row("", "Traded that hour", p ? p.traded.toLocaleString("en-US") : wait),
       row("", `Change over ${plural(p?.change?.days ?? span, "day")}`, change)))),
@@ -462,7 +476,7 @@ function content(v) {
   const fit = v.search && fitNames(v.search.rows, v.kind === "gear" && v.search.by === "stats");
   const body = v.exchange ? exchange(v) : v.search ? [strip(v, fit), results(v, fit)] : nothing(v);
   // With many stats the room goes to the listings.
-  return [head(v), ...body, payload.showHint && !fit?.tight && keyHint(payload)].flat().filter(Boolean);
+  return [head(v), divineLine(v, fit?.tight), ...body, payload.showHint && !fit?.tight && keyHint(payload)].flat().filter(Boolean);
 }
 /** How tall the panel is with this in it. It fills a window that is taller than it needs (it never gets shorter for an item): measured without that. */
 function measure() {

@@ -155,6 +155,27 @@ test("an exchange item is priced without a search, and changes league at once", 
   assert.equal(w.searches.length, 0);
 });
 
+test("every item says what a divine buys, in the league picked, from one download and no search", async () => {
+  for (const text of [RING, ORB, GEM]) {
+    const { w, service, show } = setup({ live: false });
+    const first = service.open(1, text);
+    assert.deepEqual([first.divine, first.divineLoading], [null, true]);
+    await show(1, text);
+    assert.deepEqual([w.view().divine?.buys, w.view().divineLoading], [{ chaos: 200 }, false]);
+    service.act({ id: 1, do: "league", index: 1 });
+    assert.deepEqual(w.view().divine?.buys, { chaos: 100 });
+    assert.equal(w.searches.length, 0);
+    assert.equal(new Set(w.asked).size, w.asked.length);
+  }
+});
+
+test("no connection: no divine rate, and it stops loading", async () => {
+  const { w, show } = setup();
+  w.offline = true;
+  await show(1, RING);
+  assert.deepEqual([w.view().divine, w.view().divineLoading], [null, false]);
+});
+
 test("without the trade site's list, the exchange names the leagues to pick from", async () => {
   const { w, service, show } = setup({ list: null });
   await show(1, RING);

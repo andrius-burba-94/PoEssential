@@ -3,7 +3,7 @@ import type { GameId } from "../game.js";
 import { tradeUrl } from "../gap/actions.js";
 import { PRICE_CURRENCIES, PRICE_MARGINS, type PriceCurrency, type PriceMargin, type TradeStatus } from "../store.js";
 import { effectiveLeague, type LeagueList } from "../tradeLeagues.js";
-import { displayUnit, type ExchangePrice, type ExchangePrices, type ExchangeRates, type LoadResult, type Unit } from "./exchange.js";
+import { displayUnit, type DivineRate, type ExchangePrice, type ExchangePrices, type ExchangeRates, type LoadResult, type Unit } from "./exchange.js";
 import { minimumFor, readPriceItem, type PriceItem, type PriceRow } from "./item.js";
 import { typeKey, type CaughtKeys, type TypedKey } from "./keys.js";
 import { priceQuery } from "./query.js";
@@ -31,6 +31,9 @@ export interface PriceView {
   leaguesFailed?: true;
   /** What prices are converted to: exalted in PoE2, chaos in PoE1. */
   unit: Unit;
+  /** What one divine buys in that league, for every item; null when it isn't known (yet: `divineLoading`). */
+  divine: DivineRate | null;
+  divineLoading: boolean;
   /** Kind "exchange". */
   exchange?: {
     /** offline: no answer; `price` is then a saved one, if there is any. failed: the hours couldn't be had. */
@@ -178,7 +181,7 @@ export class PriceService {
       state: "idle",
       auto: false,
       clickFirst: false,
-      ratesLoading: false,
+      ratesLoading: true, // start() loads them
       canType: true,
     };
     this.open_ = o;
@@ -205,6 +208,7 @@ export class PriceService {
     const o = this.open_;
     if (!o) return;
     const before = this.league();
+    this.loadRates(o);
     if (o.exchange && before) void this.loadExchange(o);
     // With no league at all nothing can be priced: ask again soon after a failure.
     const list = this.o.leagues.get(before ? undefined : LEAGUE_RETRY_MS).then(() => {
@@ -245,7 +249,7 @@ export class PriceService {
   /** Something the open item asked for hasn't answered yet (for the self-test). */
   get busy(): boolean {
     const o = this.open_;
-    return !!o && (!!o.auto || o.state === "searching" || !!o.exchange?.loading || !!o.exchange?.week);
+    return !!o && (!!o.auto || o.ratesLoading || o.state === "searching" || !!o.exchange?.loading || !!o.exchange?.week);
   }
 
   /** Esc: leaves the field being typed in, with its old number. False when there's none (Esc closes the panel then). */
@@ -375,17 +379,22 @@ export class PriceService {
     if (this.remembered.size > REMEMBER_ITEMS) this.remembered.delete(this.remembered.keys().next().value!);
     o.state = "searching";
     o.clickFirst = false;
-    o.ratesLoading = true;
     // The rates come beside the search; the listings don't wait for them.
-    void this.o.exchange.loadLatest().then(() => {
-      o.ratesLoading = false;
-      this.send(o);
-    });
+    this.loadRates(o);
     this.send(o);
     const out = await this.o.search.search(key, league, query, () => this.open_ === o, o.shown?.key === key);
     o.state = out.ok || out.why === "stopped" || out.why === "superseded" ? "idle" : out.why;
     if (out.ok) o.shown = { key, answer: out.answer, stats, currency, league };
     this.send(o);
+  }
+
+  /** The last full hour, for what a divine buys and for converting listings. Every league is in it. */
+  private loadRates(o: Open): void {
+    o.ratesLoading = true;
+    void this.o.exchange.loadLatest().then(() => {
+      o.ratesLoading = false;
+      this.send(o);
+    });
   }
 
   private async loadExchange(o: Open): Promise<void> {
@@ -448,6 +457,7 @@ export class PriceService {
     const { item } = o;
     const league = this.league();
     const current = this.o.leagues.peek()?.current;
+    const divine = (league && this.o.exchange.divineRate(league)) || null;
     o.leagues = this.leagueNames();
     return {
       kind: item.kind,
@@ -466,6 +476,8 @@ export class PriceService {
       leaguesLoading: o.leaguesLoading,
       ...(!o.leaguesLoading && !this.league() && !this.o.exchange.leagues().length ? { leaguesFailed: true as const } : {}),
       unit: displayUnit(this.o.game),
+      divine,
+      divineLoading: !divine && o.ratesLoading,
       ...(o.exchange ? { exchange: this.exchangeView(o, o.exchange, league) } : {}),
       ...(item.kind === "unique" || item.kind === "gear" ? { search: this.searchView(o, league) } : {}),
     };

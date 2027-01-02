@@ -101,6 +101,13 @@ own, so the ten can be compared at a glance. The rate is the exchange feed's lat
 Without one, prices are shown as listed, and the pop-up says there is no exchange rate. Listings keep
 the trade site's order.
 
+**What a divine buys** (owner's request, 2 January 2027). Under the item's name, every price check
+says "1 divine = 346 exalted or 20.6 chaos" and the hour it's from (chaos first in PoE1), for the league
+picked. It's the exchange feed's average from the newest hour under a day old, so a key press on any item
+may download the last full hour. Without one: "There is no divine rate right now." Rates in this line
+aren't repeated under the listings. An exchange item also gets a row at the same hour's rate: "1 divine
+buys 349", or "In divine 2.5 divine" once it costs one or more. The three orbs don't, the line has them.
+
 **Colour** makes the price the first thing the eye finds. It also marks the 7-day change and graph
 (up or down), out-of-date listings and warnings. Each also has a sign, icon or words.
 
