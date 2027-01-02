@@ -2,6 +2,7 @@
 // `cases` below). Ticks, minus and plus, typing (click a minimum, then use the keyboard), both menus,
 // Search and the graph's loading work as in the app. Add &noart for pictures switched off, &poe1 for
 // chaos, &hint for the key hints of the first uses, &long for a long item name in the longest league,
+// &norate or &rateloading for no divine rate (yet),
 // &room for a window that opens near the bottom of the screen, as tall as the panel may become,
 // &menu=league or &menu=currency to open a menu, &type=<row> to start typing. Everything is made up.
 (() => {
@@ -68,6 +69,8 @@
     leagues,
     leaguesLoading: false,
     unit,
+    divine: q.has("norate") || q.has("rateloading") ? null : { hour, buys: poe1 ? { chaos: 172.4, exalted: 15.4 } : { exalted: 346, chaos: 20.6 } },
+    divineLoading: q.has("rateloading"),
     ...rest,
   });
   const search = (more = {}) => ({
@@ -85,7 +88,7 @@
     const first = at.find((p) => p.price !== null);
     const last = at.at(-1);
     const days = Math.round((last.hour - first.hour) / 86400);
-    return { price: last.price, unit, hour, traded: 344, points: at, ...(days ? { change: { pct: (last.price / first.price - 1) * 100, days } } : {}), ...more };
+    return { price: last.price, unit, divine: last.price / (poe1 ? 172.4 : 346), hour, traded: 344, points: at, ...(days ? { change: { pct: (last.price / first.price - 1) * 100, days } } : {}), ...more };
   };
   const gem = { name: "Uncut Skill Gem (Level 13)", baseType: undefined, rarity: "NORMAL", itemLevel: undefined, type: undefined };
   const exchange = (state, p, more = {}, rest = {}) => view("exchange", gem, { exchange: { state, ...(p ? { price: p } : {}), weekLoading: false, ...more }, ...rest });
@@ -159,7 +162,7 @@
     oneprice: () => exchange("ready", price([null, null, 0.99])),
     exchangeloading: () => exchange("loading", undefined, { weekLoading: true }),
     weekloading: () => exchange("ready", price([null, null, null, 0.4, null, null, null, 0.99], { change: undefined }), { weekLoading: true }),
-    otherunit: () => exchange("ready", price([0.071, 0.066, 0.062, 0.058, 0.061, 0.06, 0.0592, 0.0595], { unit: poe1 ? "divine" : "chaos", traded: 12904 })),
+    otherunit: () => exchange("ready", price([0.071, 0.066, 0.062, 0.058, 0.061, 0.06, 0.0592, 0.0595], { unit: poe1 ? "divine" : "chaos", divine: undefined, traded: 12904 })),
     notrades: () => exchange("noTrades"),
     exchangefailed: () => exchange("failed"),
     exchangeoffline: () => exchange("offline"),

@@ -80,7 +80,7 @@ type Answer = NonNullable<Search["answer"]>;
 const row = (name: string, min: number | null, on = true, more: Partial<Search["rows"][number]> = {}): Search["rows"][number] => ({ name, unit: "", value: min, min, step: 1, on, searchable: true, from: [], ...more });
 const view = (more: Partial<PriceView> = {}): PriceView => ({
   kind: "gear", item: { name: "Miracle Turn", baseType: "Sapphire Ring", rarity: "RARE", type: "ring", corrupted: false, mirrored: false },
-  league: "Covens", leagues: [{ name: "Covens", current: true }, { name: "Standard", current: false }], leaguesLoading: false, unit: "exalted", ...more,
+  league: "Covens", leagues: [{ name: "Covens", current: true }, { name: "Standard", current: false }], leaguesLoading: false, unit: "exalted", divine: null, divineLoading: false, ...more,
 });
 const search = (more: Partial<Search> = {}): Search => ({
   live: true, rows: [row("Total life", 61), row("Dexterity", 20)], onlyBase: false, by: "stats", canChoose: true, margin: 10, margins: [0, 10, 20], currency: "any", currencies: ["any", "exalted", "chaos", "divine"], typing: null, canType: true, canSearch: true,
@@ -164,6 +164,32 @@ test("other currencies: as listed, and converted at the feed's rate, or said tha
   assert.match(none, /2 divine/);
   assert.match(none, /There is no exchange rate right now, so prices are only shown as listed/);
   assert.doesNotMatch(none, /≈/);
+});
+
+test("what a divine buys is on every item, the game's own orb first, or it says there is no rate", () => {
+  const hour = Math.floor(Date.now() / 3600_000) * 3600 - 3600;
+  const divine = { hour, buys: { exalted: 346, chaos: 20.6 } };
+  const kinds: Partial<PriceView>[] = [{ search: search() }, { kind: "exchange", exchange: { state: "noTrades", weekLoading: false } }, { kind: "none", reason: "unsupported" }];
+  for (const more of kinds) {
+    assert.match(draw(view({ ...more, divine })).textContent, /1 divine = 346 exalted or 20\.6 chaos (yesterday, )?\d\d:00 to \d\d:00/);
+    assert.match(draw(view({ ...more, divine, unit: "chaos" })).textContent, /1 divine = 20\.6 chaos or 346 exalted/);
+    assert.match(draw(view(more)).textContent, /There is no divine rate right now\./);
+    assert.match(draw(view({ ...more, divineLoading: true })).textContent, /Loading the divine rate\./);
+  }
+  assert.match(gear({}, { divine: { hour, buys: { chaos: 20.6 } } }), /1 divine = 20\.6 chaos \D*\d\d:00/);
+  assert.doesNotMatch(gear({ canSearch: false }, { league: null }), /divine rate/); // the league comes first
+  // Under the listings it isn't said twice.
+  const mixed = gear({ answer: answer([listing(2, "divine", 692), listing(1, "chaos", 16.8)]), rates: { hour, rates: { exalted: 1, divine: 346, chaos: 16.8 } } }, { divine });
+  assert.match(mixed, /2 divine ≈ 692/);
+  assert.doesNotMatch(mixed, /1 (divine|chaos) is/);
+});
+
+test("an exchange item in divines: how many one buys, or its price once it costs more than one", () => {
+  const hour = Math.floor(Date.now() / 3600_000) * 3600 - 7200;
+  const text = (price: number, divine?: number) => draw(view({ kind: "exchange", exchange: { state: "ready", price: { price, unit: "exalted", ...(divine ? { divine } : {}), hour, traded: 344, points: [{ hour, price }] }, weekLoading: false } })).textContent;
+  assert.match(text(0.5, 0.5 / 346), /1 divine buys 692 /);
+  assert.match(text(865, 2.5), /In divine 2\.5 divine/);
+  assert.doesNotMatch(text(0.5), /divine buys|In divine/);
 });
 
 test("an exchange price: average, the hour, how many, the change with a sign and a word, and the hour of a saved one", () => {

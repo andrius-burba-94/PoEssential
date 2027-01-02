@@ -297,6 +297,28 @@ test("rates: a saved hour of the last day will do, an older one won't", async ()
   assert.deepEqual([rates(24), rates(0, "Other League")], [undefined, undefined]);
 });
 
+test("what a divine buys, in both games, and an item's price in divines at the same rate", async () => {
+  for (const game of ["poe1", "poe2"] as const) {
+    const { f, fetch } = feed({ [LATEST]: [market(DIV, 10, EX, 3000), market(DIV, 10, CHAOS, 200), market(GEM, 100, EX, 60_000), market(GEM, 100, CHAOS, 4000)], [LATEST - 3600]: [] });
+    const x = new ExchangePrices({ game, dir: dir(), fetch, now: () => NOW });
+    assert.equal(x.divineRate("Test League"), undefined);
+    await x.loadPrice([GEM], "Test League");
+    assert.deepEqual(x.divineRate("test league"), { hour: LATEST, buys: { exalted: 300, chaos: 20 } });
+    assert.equal(x.price([GEM], "Test League")?.divine, 2);
+    for (const orb of [EX, CHAOS, DIV]) assert.equal(x.price([orb], "Test League")?.divine, undefined);
+    assert.equal(x.divineRate("Other League"), undefined);
+    assert.deepEqual(f.asked, [LATEST]);
+  }
+});
+
+test("without divine trades there is no rate, and a price stays without one", async () => {
+  const { fetch } = feed({ [LATEST]: [market(GEM, 100, EX, 50)] });
+  const x = new ExchangePrices({ game: "poe2", dir: dir(), fetch, now: () => NOW });
+  await x.loadPrice([GEM], "Test League");
+  assert.equal(x.divineRate("Test League"), undefined);
+  assert.equal("divine" in x.price([GEM], "Test League")!, false);
+});
+
 test("a feed that asks to slow down isn't asked for the next hours at once", async () => {
   let asked = 0;
   const fetch = async () => (asked++, new Response("", { status: 429, headers: { "Retry-After": "60" } }));
